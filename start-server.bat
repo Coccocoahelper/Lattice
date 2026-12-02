@@ -99,7 +99,7 @@ if exist "%ROOT%\slime_worlds" (
 )
 
 rem --- the slime world manager (optional, but the default: maps load from one file and every game gets a copy) -------
-if not defined SWM_VERSION set "SWM_VERSION=5.1.0"
+if not defined SWM_VERSION set "SWM_VERSION=5.2.0"
 set "SWM_BASE=https://github.com/Swofty-Developments/Continued-Slime-World-Manager/releases/download/%SWM_VERSION%"
 if not exist "%ROOT%\libs\swm" mkdir "%ROOT%\libs\swm"
 call :download "%SWM_BASE%/swoftyworldmanager-plugin-%SWM_VERSION%.jar" "%ROOT%\libs\swm\swoftyworldmanager-plugin-%SWM_VERSION%.jar"
