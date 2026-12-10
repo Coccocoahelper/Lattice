@@ -114,7 +114,7 @@ public final class GameManagerImpl implements GameManager, Listener {
         List<MapTemplate> readyFirst = new ArrayList<>();
         List<MapTemplate> rest = new ArrayList<>();
         for (MapTemplate m : shuffled) {
-            if (net.h2020.api.map.SlimeWorlds.ready(m.name())) readyFirst.add(m); else rest.add(m);
+            if (net.h2020.api.map.SlimeWorlds.ready(m.name(), m.family())) readyFirst.add(m); else rest.add(m);
         }
         readyFirst.addAll(rest);
         shuffled = readyFirst;

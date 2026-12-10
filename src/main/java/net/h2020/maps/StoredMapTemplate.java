@@ -132,7 +132,7 @@ public final class StoredMapTemplate implements MapTemplate {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("createInstance must run on the main thread");
         // A map stores its blocks either in a slime file or, for a map that was never converted, in world/. The slime
         // copy is tried first: it is isolated by construction and costs a clone instead of a folder copy.
-        World slime = net.h2020.api.map.SlimeWorlds.spawn(name, "game");
+        World slime = net.h2020.api.map.SlimeWorlds.spawn(name, family(), "game");
         if (slime != null) {
             Vector at = point(MapKeys.WAITING_LOBBY);
             if (at == null) at = point(MapKeys.MID);

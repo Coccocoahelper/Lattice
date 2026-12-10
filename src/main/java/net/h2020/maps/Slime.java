@@ -1,5 +1,6 @@
 package net.h2020.maps;
 
+import net.h2020.api.game.GameFamily;
 import net.h2020.api.map.SlimeWorlds;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -26,7 +27,7 @@ import java.util.logging.Logger;
  *
  * <p>Reflection is deliberate: the world manager is an optional plugin and must not be a compile dependency.
  */
-public final class Slime implements SlimeWorlds.Spawner {
+public final class Slime implements SlimeWorlds.FamilySpawner {
     private final Logger log;
     private final Object plugin;
     private final Object fileLoader;
@@ -84,18 +85,26 @@ public final class Slime implements SlimeWorlds.Spawner {
         return mapName == null ? null : mapName.toLowerCase().replaceAll("[^a-z0-9]+", "_");
     }
 
-    /** True when a copy of this map is built and waiting, so a world can be handed out without a delay. */
-    public boolean ready(String mapName) {
-        String id = id(mapName);
-        if (id == null) return false;
-        Deque<World> d = pool.get(id);
-        return d != null && !d.isEmpty();
+    /**
+     * The slime id for a map in a family: {@code <family>/<id>}, the nested form CSWM 5.x stores in
+     * subfolders, falling back to the flat {@link #id(String)} when no nested world exists.
+     *
+     * <p>Two reasons for the prefix and the fallback. A map NAME is not unique across families - the
+     * archive has a Bedwars and a Skywars {@code Frost}, {@code Glacier}, {@code Temple}, {@code
+     * Sanctuary} and a dozen more - so a flat id is ambiguous the moment both are installed; nesting
+     * gives each its own file. But every install that already ran the flat import has its worlds at
+     * {@code slime_worlds/<id>.swofty}, and those must keep working without a re-import, hence the
+     * fallback rather than a rename.
+     */
+    public static String id(GameFamily family, String mapName) {
+        String flat = id(mapName);
+        if (flat == null) return null;
+        if (family == null) return flat;
+        return family.name().toLowerCase(java.util.Locale.ROOT) + "/" + flat;
     }
 
-    @Override
-    public boolean has(String mapName) {
-        String id = id(mapName);
-        if (id == null) return false;
+    /** True when this exact id exists in the store. */
+    private boolean existsAs(String id) {
         try {
             return Boolean.TRUE.equals(worldExists.invoke(fileLoader, id));
         } catch (Throwable t) {
@@ -103,18 +112,57 @@ public final class Slime implements SlimeWorlds.Spawner {
         }
     }
 
+    /**
+     * The id that is actually present for this map, nested first then flat, or null when neither is.
+     * Every lookup resolves through here so nothing else has to know the layout.
+     */
+    public String resolve(GameFamily family, String mapName) {
+        String nested = id(family, mapName);
+        if (nested != null && existsAs(nested)) return nested;
+        String flat = id(mapName);
+        return flat != null && existsAs(flat) ? flat : nested;
+    }
+
+    /** True when a copy of this map is built and waiting, so a world can be handed out without a delay. */
+    public boolean ready(String mapName) {
+        return ready(mapName, null);
+    }
+
+    @Override
+    public boolean ready(String mapName, GameFamily family) {
+        String id = resolve(family, mapName);
+        if (id == null) return false;
+        Deque<World> d = pool.get(id);
+        return d != null && !d.isEmpty();
+    }
+
+    @Override
+    public boolean has(String mapName) {
+        return resolve(null, mapName) != null && existsAs(resolve(null, mapName));
+    }
+
+    /** Family-aware form: nested {@code <family>/<id>} first, then the flat id. */
+    public boolean has(String mapName, GameFamily family) {
+        String id = resolve(family, mapName);
+        return id != null && existsAs(id);
+    }
+
     @Override
     public World spawn(String mapName, String purpose) {
-        String id = id(mapName);
+        return spawn(mapName, null, purpose);
+    }
+
+    public World spawn(String mapName, GameFamily family, String purpose) {
+        String id = resolve(family, mapName);
         if (id == null) return null;
         Deque<World> ready = pool.get(id);
         World w = ready == null ? null : ready.pollFirst();
         if (w == null) {
-            prepare(mapName);
+            prepare(mapName, family);
             return null;
         }
         Worlds.applyRules(w, true);
-        refill(mapName);
+        refill(mapName, family);
         log.info("[slime] " + purpose + " got " + w.getName() + " (" + mapName + ")");
         return w;
     }
@@ -178,9 +226,13 @@ public final class Slime implements SlimeWorlds.Spawner {
 
     /** Load the template for a map (once), then make sure one world is waiting. Safe to call repeatedly. */
     public void prepare(String mapName) {
-        final String id = id(mapName);
+        prepare(mapName, null);
+    }
+
+    public void prepare(String mapName, GameFamily family) {
+        final String id = resolve(family, mapName);
         if (id == null) return;
-        if (templates.containsKey(id)) { refill(mapName); return; }
+        if (templates.containsKey(id)) { refill(mapName, family); return; }
         Bukkit.getScheduler().runTaskAsynchronously(plugin( ), new Runnable() {
             @Override public void run() {
                 try {
@@ -194,23 +246,29 @@ public final class Slime implements SlimeWorlds.Spawner {
                     return;
                 }
                 Bukkit.getScheduler().runTask(plugin(), new Runnable() {
-                    @Override public void run() { refill(id); }
+                    @Override public void run() { refill(mapName, family); }
                 });
             }
         });
     }
 
     private void refill(String mapName) {
-        String id = id(mapName);
+        refill(mapName, null);
+    }
+
+    private void refill(String mapName, GameFamily family) {
+        String id = resolve(family, mapName);
         Object template = id == null ? null : templates.get(id);
-        if (template == null) { if (id != null) prepare(id); return; }
+        if (template == null) { if (id != null) prepare(mapName, family); return; }
         Deque<World> ready = pool.get(id);
         if (ready != null && !ready.isEmpty()) return;
         // Only one build per id at a time. Without this every caller that finds an empty pool starts its own clone,
         // and since the build is async they pile up (a lobby poll loop produced 45 copies of one map).
         if (!refilling.add(id)) return;
         try {
-            final String name = "instances/swm_" + id + "_" + seq.incrementAndGet();
+            // the Bukkit world name must not carry the nested path: 'instances/swm_bedwars/airshow_7' makes
+            // Bukkit try to create a subdirectory for every clone, so the '/' becomes '_' here only
+            final String name = "instances/swm_" + id.replace('/', '_') + "_" + seq.incrementAndGet();
             final Object copy = clone.invoke(template, name);
             @SuppressWarnings("unchecked")
             CompletableFuture<Void> future = (CompletableFuture<Void>) generateWorld.invoke(plugin, copy);

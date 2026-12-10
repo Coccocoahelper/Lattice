@@ -1,5 +1,6 @@
 package net.h2020.api.map;
 
+import net.h2020.api.game.GameFamily;
 import org.bukkit.World;
 
 /**
@@ -8,6 +9,11 @@ import org.bukkit.World;
  * <p>{@code net.h2020.maps.SlimeWorlds} in the core plugin installs itself here when Continued Slime World Manager is
  * present. Everything that wants a private world goes through this type, which keeps the replay and game modules free
  * of the world manager's own classes.
+ *
+ * <p>The {@code family} overloads exist because a map NAME is not unique: the archive holds a Bedwars and a Skywars
+ * {@code Frost} (and Glacier, Temple, Sanctuary, Courtyard...). Those worlds are stored nested as
+ * {@code <family>/<id>} so each has its own file; the flat overloads remain for the lobbies and for any install whose
+ * worlds still sit at the top level.
  */
 public final class SlimeWorlds {
 
@@ -49,8 +55,38 @@ public final class SlimeWorlds {
         return s == null ? null : s.spawn(mapName, purpose);
     }
 
+    /**
+     * Family-aware lookups. These fall back to the flat name, so a caller may always pass its family and still reach a
+     * world that an older install left at the top level.
+     */
+    public static boolean has(String mapName, GameFamily family) {
+        Spawner s = spawner;
+        return s != null && mapName != null && (s instanceof FamilySpawner
+                ? ((FamilySpawner) s).has(mapName, family) : s.has(mapName));
+    }
+
+    public static boolean ready(String mapName, GameFamily family) {
+        Spawner s = spawner;
+        return s != null && mapName != null && (s instanceof FamilySpawner
+                ? ((FamilySpawner) s).ready(mapName, family) : s.ready(mapName));
+    }
+
+    public static World spawn(String mapName, GameFamily family, String purpose) {
+        Spawner s = spawner;
+        if (s == null) return null;
+        return s instanceof FamilySpawner
+                ? ((FamilySpawner) s).spawn(mapName, family, purpose) : s.spawn(mapName, purpose);
+    }
+
     public static void release(World world) {
         Spawner s = spawner;
         if (s != null && world != null) s.release(world);
+    }
+
+    /** A spawner that can resolve a map within its family, not just by name. */
+    public interface FamilySpawner extends Spawner {
+        boolean has(String mapName, GameFamily family);
+        boolean ready(String mapName, GameFamily family);
+        World spawn(String mapName, GameFamily family, String purpose);
     }
 }

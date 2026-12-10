@@ -87,8 +87,8 @@ public final class MapServiceImpl implements MapService {
         if (slime != null) {
             int n = 0;
             for (StoredMapTemplate t : templates.values()) {
-                if (!slime.has(t.name)) continue;
-                slime.prepare(t.name);
+                if (!slime.has(t.name, t.family())) continue;
+                slime.prepare(t.name, t.family());
                 n++;
             }
             log.info("[slime] " + n + " map(s) have a slime copy; games and replays on them get their own world");
@@ -215,7 +215,7 @@ public final class MapServiceImpl implements MapService {
         for (StoredMapTemplate t : templates.values()) {
             File w = t.worldFolder();
             if (!w.isDirectory()) continue;
-            if (!slime.has(t.name)) continue;
+            if (!slime.has(t.name, t.family())) continue;
             long size = Worlds.sizeOf(w);
             if (Worlds.delete(w)) { freed += size; n++; }
         }
@@ -295,8 +295,9 @@ public final class MapServiceImpl implements MapService {
             }
         }
         for (StoredMapTemplate t : todo) {
-            String id = Slime.id(t.name);
-            if (slime.has(t.name)) { slime.prepare(t.name); done++; continue; }
+            // nested by family so a Bedwars 'Frost' and a Skywars 'Frost' cannot share one file
+            String id = Slime.id(t.family(), t.name);
+            if (slime.has(t.name, t.family())) { slime.prepare(t.name, t.family()); done++; continue; }
             // the importer refuses a folder that is inside a loaded world, so stage a copy outside the server world list
             File stage = new File(plugin.getDataFolder(), "swm_import/" + t.name);
             Worlds.delete(stage);
@@ -307,7 +308,7 @@ public final class MapServiceImpl implements MapService {
                 continue;
             }
             if (slime.importFolder(stage, id)) {
-                slime.prepare(t.name);
+                slime.prepare(t.name, t.family());
                 Worlds.delete(t.worldFolder());   // the blocks are in the slime file now
                 done++;
             }
@@ -336,7 +337,7 @@ public final class MapServiceImpl implements MapService {
     public java.util.List<String> slimeMaps() {
         java.util.List<String> out = new java.util.ArrayList<String>();
         if (slime == null) return out;
-        for (StoredMapTemplate t : templates.values()) if (slime.has(t.name)) out.add(t.name);
+        for (StoredMapTemplate t : templates.values()) if (slime.has(t.name, t.family())) out.add(t.name);
         return out;
     }
 
@@ -397,7 +398,7 @@ public final class MapServiceImpl implements MapService {
             }
             try {
                 StoredMapTemplate t = MapFiles.read(this, dir);
-                if (!new File(t.worldFolder(), "level.dat").isFile() && (slime == null || !slime.has(t.name))) {
+                if (!new File(t.worldFolder(), "level.dat").isFile() && (slime == null || !slime.has(t.name, t.family()))) {
                     log.warning("[maps] " + dir.getName() + ": no block data - neither world/level.dat nor "
                             + "slime_worlds/" + Slime.id(t.name) + ".swofty. Copy the shipped slime_worlds/ folder next to"
                             + " the jars, or run /lattice convert " + t.name);
