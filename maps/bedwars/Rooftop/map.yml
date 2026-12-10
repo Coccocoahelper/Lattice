@@ -2,6 +2,7 @@
 # map id: rooftop
 name: "Rooftop"
 family: BEDWARS
+generator-speed: Slow Iron
 teams: [8]
 build-limit: 100
 bounds:

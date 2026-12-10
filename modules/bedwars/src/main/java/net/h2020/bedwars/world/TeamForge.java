@@ -24,15 +24,35 @@ public final class TeamForge {
     private final String teamKey;
     private final Location at;
     private final boolean bigMode;
+    /** The map's authored speed category; null falls back to the server default. */
+    private final GeneratorSpeed speed;
     private final Random random = new Random();
     private double ironProgress, goldProgress, emeraldProgress;
     private int level;
+    /** Iron ingots this forge has produced, for a diagnostic that measures the cadence. */
+    public int ironProduced;
 
     public TeamForge(Plugin plugin, String teamKey, Location at, boolean bigMode) {
+        this(plugin, teamKey, at, bigMode, null);
+    }
+
+    public TeamForge(Plugin plugin, String teamKey, Location at, boolean bigMode, GeneratorSpeed speed) {
         this.plugin = plugin; this.teamKey = teamKey; this.at = at; this.bigMode = bigMode;
+        this.speed = speed;
+    }
+
+    /** One iron ingot per this many ticks at forge level 0, from the map's own category. */
+    private int baseIronTicks() {
+        GeneratorSpeed s = speed == null ? GeneratorSpeed.FAST : speed;
+        return s.ironTicks(bigMode);
     }
 
     public Location location() { return at.clone(); }
+
+    /** Ticks per iron ingot at this forge's current level, for a diagnostic. */
+    public double ironIntervalTicks() {
+        return baseIronTicks() / Math.max(0.01, multiplier());
+    }
     public void setLevel(int level) { this.level = level; }
 
     private double multiplier() {
@@ -47,14 +67,18 @@ public final class TeamForge {
     /** Called every tick. */
     public void tick() {
         double m = multiplier();
-        // base: 1 iron / ~1s (0.6s in 3s/4s), 1 gold / ~6s (4s in 3s/4s), 1 emerald / 60s (40s)
-        ironProgress += m / (bigMode ? 12.0 : 20.0);
-        goldProgress += m / (bigMode ? 80.0 : 120.0);
-        if (level >= 3) emeraldProgress += 1.0 / (bigMode ? 800.0 : 1200.0);
+        // Iron cadence comes from the map's category (Fast / Medium / Slow Iron), not a fixed
+        // constant, because Hypixel authors it per map. Gold is 6x the iron interval and an emerald
+        // forge is 60x, so a fast map speeds all three up together the way the real one does.
+        int ironTicks = baseIronTicks();
+        ironProgress += m / ironTicks;
+        goldProgress += m / (ironTicks * 6.0);
+        if (level >= 3) emeraldProgress += 1.0 / (ironTicks * 60.0);
         if (ironProgress >= 1) {
             ironProgress -= 1;
             // Hypixel's forge occasionally drops two at once.
             drop(Material.IRON_INGOT, random.nextInt(8) == 0 ? 2 : 1, IRON_CAP);
+            ironProduced++;
         }
         if (goldProgress >= 1) { goldProgress -= 1; drop(Material.GOLD_INGOT, 1, GOLD_CAP); }
         if (emeraldProgress >= 1) { emeraldProgress -= 1; drop(Material.EMERALD, 1, EMERALD_CAP); }

@@ -365,3 +365,4 @@ points:
     z: 0.5
     yaw: 0
 build-floor: 75
+generator-speed: Fast Iron

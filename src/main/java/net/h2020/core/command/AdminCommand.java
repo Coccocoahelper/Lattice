@@ -42,7 +42,7 @@ public final class AdminCommand implements TabExecutor {
     private static final Pattern DATE = Pattern.compile("\\d{2}/\\d{2}/\\d{2}");
     private static final String[] TEAMSHIFT_KEYS = {"spawn", "bed", "generator", "shop", "upgrades", "base"};
     private static final String TEAM_COLOURS = "red, blue, green, yellow, aqua, white, pink, gray";
-    private static final List<String> SUBS = Arrays.asList("menuprobe", "waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
+    private static final List<String> SUBS = Arrays.asList("forgespeed", "genspeed", "menuprobe", "waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
     private final Core core;
 
     public AdminCommand(Core core) { this.core = core; }
@@ -675,6 +675,57 @@ public final class AdminCommand implements TabExecutor {
                 s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.sent-the-play-again","p1",pp.getName()));
                 s.sendMessage(net.h2020.api.core.PlayAgain.legacyPrompt(a.length < 3 || !a[2].equalsIgnoreCase("loss"),
                         a.length < 4 || !a[3].equalsIgnoreCase("skywars")).replace('\u00a7', '&'));
+                return true;
+            }
+            case "forgespeed": {
+                // /lattice forgespeed <gameId> - the measured cadence and ingot count for a live game
+                if (a.length < 2) { s.sendMessage(r("/lattice forgespeed <gameId>")); return true; }
+                Game fg = null;
+                for (Game g : core.games.games()) if (g.id().equalsIgnoreCase(a[1])) { fg = g; break; }
+                if (fg == null) { s.sendMessage(r("No game " + a[1])); return true; }
+                try {
+                    java.lang.reflect.Method m = fg.getClass().getMethod("forgeReport");
+                    s.sendMessage(g(a[1] + " " + m.invoke(fg)));
+                } catch (Throwable t) {
+                    s.sendMessage(r("this game has no forge report (" + t.getClass().getSimpleName() + ")"));
+                }
+                return true;
+            }
+            case "genspeed": {
+                // /lattice genspeed [mode] - what each map resolves to, so Fast/Medium/Slow Iron is
+                // assertable instead of inferred from watching a forge. [mode] defaults to solo;
+                // 'three' uses the 3s/4s cadence.
+                boolean big = a.length > 1 && (a[1].equalsIgnoreCase("three") || a[1].equalsIgnoreCase("4"));
+                net.h2020.api.map.MapService gs = H2020.find(net.h2020.api.map.MapService.class);
+                if (gs == null) { s.sendMessage(r("No map service")); return true; }
+                java.util.Map<String, Integer> tally = new java.util.TreeMap<String, Integer>();
+                StringBuilder sb = new StringBuilder("generator speed (" + (big ? "3s/4s" : "solo") + "): ");
+                int unset = 0, total = 0;
+                try {
+                    java.lang.reflect.Method tf = gs.getClass().getMethod("templatesFor",
+                            net.h2020.api.game.GameMode.class);
+                    net.h2020.api.game.GameMode solo = net.h2020.api.game.GameModes.byId("bedwars_eight_one");
+                    @SuppressWarnings("unchecked")
+                    java.util.List<net.h2020.api.map.MapTemplate> maps = solo == null ? null
+                            : (java.util.List<net.h2020.api.map.MapTemplate>) tf.invoke(gs, solo);
+                    if (maps != null) for (net.h2020.api.map.MapTemplate m : maps) {
+                        total++;
+                        String raw = m.generatorSpeed();
+                        String speedName = (raw == null || raw.trim().isEmpty()) ? "unset" : raw.trim();
+                        if (speedName.equalsIgnoreCase("unset")) unset++;
+                        else tally.put(speedName, (tally.containsKey(speedName) ? tally.get(speedName) : 0) + 1);
+                    }
+                } catch (Throwable t) {
+                    s.sendMessage(r("could not list maps: " + t));
+                    return true;
+                }
+                for (java.util.Map.Entry<String, Integer> e : tally.entrySet())
+                    if (e.getValue() > 0) sb.append(e.getKey()).append('=').append(e.getValue()).append("  ");
+                if (unset > 0) sb.append("unset=").append(unset).append("  ");
+                sb.append("| ").append(total).append(" maps, ticks/iron: fast=")
+                  .append(big ? 16 : 20).append(" medium=").append(big ? 24 : 30)
+                  .append(" slow=").append(big ? 32 : 40);
+                s.sendMessage(g(sb.toString()));
                 return true;
             }
             case "menuprobe": {

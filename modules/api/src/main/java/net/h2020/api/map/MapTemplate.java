@@ -42,6 +42,18 @@ public interface MapTemplate {
      * lists show nothing rather than a guessed date.
      */
     default String addedDate() { return ""; }
+
+    /**
+     * Generator speed: how fast this map's team forge produces iron.
+     *
+     * <p>Hypixel classifies every Bed Wars map as Fast, Medium or Slow Iron, and it is a designer's
+     * choice per map rather than a function of the arena's size - two maps of identical layout can be
+     * authored at different speeds. The category therefore has to be data, which is what this is.
+     *
+     * <p>Returned as one of the {@code GeneratorSpeed} names, or null/empty when the map has not
+     * declared one, in which case the mode's own default applies.
+     */
+    default String generatorSpeed() { return ""; }
     Vector boundsMin();
     Vector boundsMax();
     /** Copy the template world folder to a fresh instance folder and load it (void generator, no mobs, no weather). */

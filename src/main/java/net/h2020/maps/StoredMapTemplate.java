@@ -34,6 +34,8 @@ public final class StoredMapTemplate implements MapTemplate {
     final List<Integer> teamCounts;
     final int buildLimitY;
     final int buildFloorY;
+    /** Fast / Medium / Slow Iron, from the map's own parentage; null when it declares none. */
+    final String generatorSpeed;
     final String addedDate;
     final Vector boundsMin, boundsMax;
     final Map<String, List<Vector>> points;
@@ -45,7 +47,7 @@ public final class StoredMapTemplate implements MapTemplate {
     final java.util.List<String> tags;
 
     StoredMapTemplate(MapServiceImpl service, File folder, String name, GameFamily family, List<Integer> teamCounts,
-                      int buildLimitY, int buildFloorY, String addedDate, Vector boundsMin, Vector boundsMax, Map<String, List<Vector>> points,
+                      int buildLimitY, int buildFloorY, String generatorSpeed, String addedDate, Vector boundsMin, Vector boundsMax, Map<String, List<Vector>> points,
                       Map<String, List<Float>> yaws, Biome biome, boolean generated, int generatorVersion, String theme,
                       java.util.List<String> tags) {
         this.service = service;
@@ -55,6 +57,7 @@ public final class StoredMapTemplate implements MapTemplate {
         this.teamCounts = Collections.unmodifiableList(new ArrayList<Integer>(teamCounts));
         this.buildLimitY = buildLimitY;
         this.buildFloorY = buildFloorY;
+        this.generatorSpeed = generatorSpeed;
         this.addedDate = addedDate;
         this.boundsMin = boundsMin;
         this.boundsMax = boundsMax;
@@ -109,6 +112,8 @@ public final class StoredMapTemplate implements MapTemplate {
 
     @Override public int buildLimitY() { return buildLimitY; }
     @Override public int buildFloorY() { return buildFloorY; }
+
+    @Override public String generatorSpeed() { return generatorSpeed; }
     @Override public String addedDate() { return addedDate; }
     @Override public Vector boundsMin() { return boundsMin.clone(); }
     @Override public Vector boundsMax() { return boundsMax.clone(); }

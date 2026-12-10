@@ -586,6 +586,32 @@ public final class BedwarsGame implements BedwarsView {
         }
     }
 
+    /**
+     * Measured forge cadence for every team, for a diagnostic.
+     *
+     * <p>Reports the resolved category, the ticks-per-iron it implies and the ingots actually
+     * produced so far, so a test can compare a Slow map against a Fast one by counting rather than
+     * by reading the code and believing it.
+     */
+    public String forgeReport() {
+        StringBuilder sb = new StringBuilder();
+        for (BwTeam t : teams) {
+            if (t.forge == null) continue;
+            if (sb.length() > 0) sb.append("  ");
+            sb.append(t.color.name().toLowerCase()).append(":")
+              .append(" interval=").append(Math.round(t.forge.ironIntervalTicks() * 10) / 10.0)
+              .append("t produced=").append(t.forge.ironProduced);
+        }
+        return generatorSpeedLabel() + " | " + sb;
+    }
+
+    /** The speed category this game is running, for the join message and the log. */
+    public String generatorSpeedLabel() {
+        net.h2020.bedwars.world.GeneratorSpeed s =
+                net.h2020.bedwars.world.GeneratorSpeed.parse(map.generatorSpeed());
+        return s == null ? "default" : s.label();
+    }
+
     private void hideWaitingBox() {
         try {
             org.bukkit.World w = world();
@@ -870,7 +896,10 @@ public final class BedwarsGame implements BedwarsView {
         for (BwTeam t : teams) {
             ensureBed(t);
             t.participated = !t.members.isEmpty();
-            t.forge = new TeamForge(module.plugin(), t.color.name(), t.generator, bigMode());
+            // the map's own Fast / Medium / Slow Iron category decides the forge cadence
+            net.h2020.bedwars.world.GeneratorSpeed speed =
+                    net.h2020.bedwars.world.GeneratorSpeed.parse(map.generatorSpeed());
+            t.forge = new TeamForge(module.plugin(), t.color.name(), t.generator, bigMode(), speed);
             if (!t.participated) {
                 // empty islands lose their bed straight away (scoreboard shows ✘)
                 t.bedAlive = false;
