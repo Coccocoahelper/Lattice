@@ -42,7 +42,7 @@ public final class AdminCommand implements TabExecutor {
     private static final Pattern DATE = Pattern.compile("\\d{2}/\\d{2}/\\d{2}");
     private static final String[] TEAMSHIFT_KEYS = {"spawn", "bed", "generator", "shop", "upgrades", "base"};
     private static final String TEAM_COLOURS = "red, blue, green, yellow, aqua, white, pink, gray";
-    private static final List<String> SUBS = Arrays.asList("games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
+    private static final List<String> SUBS = Arrays.asList("waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
     private final Core core;
 
     public AdminCommand(Core core) { this.core = core; }
@@ -675,6 +675,72 @@ public final class AdminCommand implements TabExecutor {
                 s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.sent-the-play-again","p1",pp.getName()));
                 s.sendMessage(net.h2020.api.core.PlayAgain.legacyPrompt(a.length < 3 || !a[2].equalsIgnoreCase("loss"),
                         a.length < 4 || !a[3].equalsIgnoreCase("skywars")).replace('\u00a7', '&'));
+                return true;
+            }
+            case "waitingbox": {
+                // /lattice waitingbox <map> build|hide|probe
+                // Builds or removes the generated waiting box on a live copy of the map, and probes it.
+                // Exists because the box is geometry, not map data: it cannot be checked by reading
+                // map.yml, and a box that is one block off is only visible in a running world.
+                if (a.length < 3) {
+                    s.sendMessage(r("/lattice waitingbox <map> build|hide|probe"));
+                    return true;
+                }
+                net.h2020.api.map.MapService wms = H2020.find(net.h2020.api.map.MapService.class);
+                net.h2020.api.map.MapTemplate wt = wms == null ? null : wms.byName(a[1]);
+                if (wt == null) { s.sendMessage(r("No map called " + a[1])); return true; }
+                org.bukkit.util.Vector wl = wt.point(net.h2020.api.map.MapKeys.WAITING_LOBBY);
+                if (wl == null) { s.sendMessage(r(a[1] + " has no waiting.lobby point")); return true; }
+                org.bukkit.World ww = net.h2020.api.map.SlimeWorlds.spawn(a[1], "probe");
+                if (ww == null) { s.sendMessage(r("No live copy of " + a[1] + " right now - try again")); return true; }
+                int bx = wl.getBlockX(), by = wl.getBlockY(), bz = wl.getBlockZ();
+                String mode = a[2].toLowerCase();
+                if (mode.equals("selftest")) {
+                    // build, probe, hide, probe again - all on the SAME instance, because each call to
+                    // spawn() hands out a different copy and a hide on a fresh copy proves nothing
+                    int r0 = net.h2020.api.map.WaitingBox.HALF_WIDTH;
+                    int f0 = by - net.h2020.api.map.WaitingBox.BELOW;
+                    int c0 = by + net.h2020.api.map.WaitingBox.ABOVE;
+                    String builtBefore = ww.getBlockAt(bx - r0, f0, bz - r0).getType()
+                            + "/" + ww.getBlockAt(bx, c0, bz).getType();
+                    net.h2020.api.map.WaitingBox.build(ww, bx, by, bz);
+                    String builtAfter = ww.getBlockAt(bx - r0, f0, bz - r0).getType()
+                            + "/" + ww.getBlockAt(bx, c0, bz).getType();
+                    int cleared = net.h2020.api.map.WaitingBox.hide(ww, bx, by, bz);
+                    String hiddenAfter = ww.getBlockAt(bx - r0, f0, bz - r0).getType()
+                            + "/" + ww.getBlockAt(bx, c0, bz).getType();
+                    s.sendMessage(g("selftest " + a[1] + ": before=" + builtBefore
+                            + " built=" + builtAfter + " cleared=" + cleared + " after=" + hiddenAfter));
+                    net.h2020.api.map.SlimeWorlds.release(ww);
+                    return true;
+                }
+                if (mode.equals("build")) {
+                    net.h2020.api.map.WaitingBox.build(ww, bx, by, bz);
+                    s.sendMessage(g("Built the waiting box around " + bx + "," + by + "," + bz + " on " + ww.getName()));
+                } else if (mode.equals("hide")) {
+                    int n = net.h2020.api.map.WaitingBox.hide(ww, bx, by, bz);
+                    s.sendMessage(g("Removed " + n + " box block(s) around " + bx + "," + by + "," + bz));
+                }
+                // probe: the shell corners and interior must match the geometry, whatever was just done
+                int r = net.h2020.api.map.WaitingBox.HALF_WIDTH;
+                int floorY = by - net.h2020.api.map.WaitingBox.BELOW;
+                int ceilY = by + net.h2020.api.map.WaitingBox.ABOVE;
+                String[] pts = {
+                        (bx - r) + "," + floorY + "," + (bz - r),      // corner, floor
+                        bx + "," + floorY + "," + bz,                   // centre, floor
+                        (bx + r) + "," + by + "," + (bz + r),           // wall mid-height, far corner
+                        bx + "," + ceilY + "," + bz,                    // centre, ceiling
+                        bx + "," + floorY + "," + bz,                   // (repeat) centre floor
+                };
+                StringBuilder sb = new StringBuilder("box " + a[1] + " at " + bx + "," + by + "," + bz
+                        + " r=" + r + " floor=" + floorY + " ceil=" + ceilY + " | ");
+                for (String pt : pts) {
+                    String[] c = pt.split(",");
+                    org.bukkit.block.Block b = ww.getBlockAt(Integer.parseInt(c[0]), Integer.parseInt(c[1]), Integer.parseInt(c[2]));
+                    sb.append(pt).append('=').append(b.getType()).append("  ");
+                }
+                s.sendMessage(g(sb.toString()));
+                net.h2020.api.map.SlimeWorlds.release(ww);
                 return true;
             }
             case "slimeprobe": {

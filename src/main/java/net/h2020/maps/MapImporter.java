@@ -216,7 +216,8 @@ public final class MapImporter {
         List<double[]> lobby = r.points.get("waiting.lobby");
         if (lobby == null || lobby.isEmpty()) return;
         double[] p = lobby.get(0);
-        buildWaitingBox(world, (int) Math.floor(p[0]), (int) Math.floor(p[1]) - 1, (int) Math.floor(p[2]));
+        // p[1] is the spawn itself (the player feet); the box derives its own floor from it.
+        buildWaitingBox(world, (int) Math.floor(p[0]), (int) Math.floor(p[1]), (int) Math.floor(p[2]));
     }
 
     public static Result importMap(World world, String name, GameFamily family, File mapsRoot) {
@@ -1026,16 +1027,30 @@ public final class MapImporter {
     }
 
     /** Hypixel-style waiting box: a glass floor with glass/barrier walls, built in place. */
-    private static void buildWaitingBox(World w, int x0, int y0, int z0) {
-        int r = 8;
-        for (int x = x0 - r; x <= x0 + r; x++)
-            for (int z = z0 - r; z <= z0 + r; z++) {
-                w.getBlockAt(x, y0, z).setType(Material.GLASS);
-                boolean edge = x == x0 - r || x == x0 + r || z == z0 - r || z == z0 + r;
-                if (!edge) continue;
-                for (int y = y0 + 1; y <= y0 + 4; y++)
-                    w.getBlockAt(x, y, z).setType(y <= y0 + 2 ? Material.GLASS : Material.BARRIER);
-            }
+    /** Half-width of the waiting box, measured from the spawn column. */
+    public static final int WAITING_HALF_WIDTH = net.h2020.api.map.WaitingBox.HALF_WIDTH;
+    /** Blocks below the waiting spawn that the floor sits on. */
+    public static final int WAITING_BELOW = net.h2020.api.map.WaitingBox.BELOW;
+    /** Blocks above the waiting spawn that the ceiling reaches. */
+    public static final int WAITING_ABOVE = net.h2020.api.map.WaitingBox.ABOVE;
+
+    /** The Bed Wars waiting box. Shape lives in the api module so the game can take it down again. */
+    public static boolean buildWaitingBox(World w, int x0, int spawnY, int z0) {
+        return net.h2020.api.map.WaitingBox.build(w, x0, spawnY, z0);
+    }
+
+    public static boolean buildWaitingBox(World w, int x0, int spawnY, int z0, int r, int below, int above) {
+        return net.h2020.api.map.WaitingBox.build(w, x0, spawnY, z0, r, below, above);
+    }
+
+    /** Every block position of a waiting box, so it can be removed as precisely as it was built. */
+    public static List<int[]> waitingBoxBlocks(int x0, int spawnY, int z0) {
+        return net.h2020.api.map.WaitingBox.blocks(x0, spawnY, z0);
+    }
+
+    /** Remove a waiting box from a live arena, leaving the map itself untouched. */
+    public static int hideWaitingBox(World w, int x0, int spawnY, int z0) {
+        return net.h2020.api.map.WaitingBox.hide(w, x0, spawnY, z0);
     }
 
     // ======================================================================================= output

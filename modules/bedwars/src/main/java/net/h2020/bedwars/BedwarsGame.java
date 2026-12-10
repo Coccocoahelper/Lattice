@@ -179,6 +179,10 @@ public final class BedwarsGame implements BedwarsView {
         if (mid == null) mid = world.getSpawnLocation();
         waitingLobby = point(MapKeys.WAITING_LOBBY, true);
         if (waitingLobby == null) waitingLobby = mid.clone().add(0, 40, 0);
+        // Build the waiting box now, while the map is fresh, rather than waiting for start() to need it.
+        // /lattice mapimportdir imports the archive in bulk and never builds a box, so most maps would
+        // otherwise queue players in open air with nothing to stand in.
+        ensureWaitingBox();
         spectatorSpawn = point(MapKeys.SPECTATOR, true);
         if (spectatorSpawn == null) spectatorSpawn = mid.clone().add(0, 20, 0);
         spectatorSpawn = safeSpawn(spectatorSpawn);
@@ -550,6 +554,53 @@ public final class BedwarsGame implements BedwarsView {
         return bs != null && bs.isBot(p);
     }
 
+    /**
+     * Take the waiting box down now that the game has begun.
+     *
+     * <p>The box is a generated shell around the waiting spawn - 12 blocks out each way, 2 below and 7
+     * above - so it is not part of the map and has no business being visible once players drop into the
+     * arena. Removal is position-exact and material-guarded: only the block positions the box geometry
+     * owns are touched, and only while they still hold glass or barrier, so a map's own glass survives.
+     *
+     * <p>Run on the main thread, which start() already is.
+     */
+    /**
+     * Make sure the waiting box exists, building it if this copy does not already have one.
+     *
+     * <p>Every game gets a private slime copy, so the box has to exist in that copy: a map that shipped
+     * with one baked in keeps it, and a map that did not gets the generated shell. Free, because build()
+     * writes the same positions either way and an already-present shell is simply rewritten.
+     */
+    private void ensureWaitingBox() {
+        try {
+            org.bukkit.World w = world();
+            if (w == null || waitingLobby == null) return;
+            net.h2020.api.map.WaitingBox.build(w,
+                    waitingLobby.getBlockX(), waitingLobby.getBlockY(), waitingLobby.getBlockZ());
+        } catch (Throwable t) {
+            module.plugin().getLogger().log(java.util.logging.Level.FINE,
+                    "[bedwars] could not build the waiting box", t);
+        }
+    }
+
+    private void hideWaitingBox() {
+        try {
+            org.bukkit.World w = world();
+            if (w == null) return;
+            org.bukkit.Location at = waitingLobby;
+            if (at == null) return;
+            int cleared = net.h2020.api.map.WaitingBox.hide(w,
+                    at.getBlockX(), at.getBlockY(), at.getBlockZ());
+            if (cleared > 0)
+                module.plugin().getLogger().info("[bedwars] waiting box removed for " + id()
+                        + " (" + cleared + " blocks)");
+        } catch (Throwable t) {
+            // a box that failed to come down must never stop a game from starting
+            module.plugin().getLogger().log(java.util.logging.Level.FINE,
+                    "[bedwars] could not remove the waiting box for " + id(), t);
+        }
+    }
+
     private void setState(GameState to) {
         GameState from = state;
         if (from == to) return;
@@ -809,6 +860,7 @@ public final class BedwarsGame implements BedwarsView {
     private void start() {
         countdown = -1;
         setState(GameState.PLAYING);
+        hideWaitingBox();
         playStartTick = tick;
         assignTeams();
         ScoreboardService sb = H2020.find(ScoreboardService.class);
