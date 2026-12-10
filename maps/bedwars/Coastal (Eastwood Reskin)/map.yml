@@ -1,6 +1,7 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Coastal (Eastwood Reskin)"
 family: BEDWARS
+generator-speed: Fast Iron
 teams: [4]
 build-limit: 96
 bounds:
