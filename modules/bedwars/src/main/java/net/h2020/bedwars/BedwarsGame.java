@@ -575,8 +575,11 @@ public final class BedwarsGame implements BedwarsView {
         try {
             org.bukkit.World w = world();
             if (w == null || waitingLobby == null) return;
-            net.h2020.api.map.WaitingBox.build(w,
+            boolean built = net.h2020.api.map.WaitingBox.buildIfMissing(w,
                     waitingLobby.getBlockX(), waitingLobby.getBlockY(), waitingLobby.getBlockZ());
+            if (built)
+                module.plugin().getLogger().info("[bedwars] " + map.name()
+                        + " has no waiting room of its own - built the fallback shell");
         } catch (Throwable t) {
             module.plugin().getLogger().log(java.util.logging.Level.FINE,
                     "[bedwars] could not build the waiting box", t);
@@ -589,7 +592,7 @@ public final class BedwarsGame implements BedwarsView {
             if (w == null) return;
             org.bukkit.Location at = waitingLobby;
             if (at == null) return;
-            int cleared = net.h2020.api.map.WaitingBox.hide(w,
+            int cleared = net.h2020.api.map.WaitingBox.hideAny(w,
                     at.getBlockX(), at.getBlockY(), at.getBlockZ());
             if (cleared > 0)
                 module.plugin().getLogger().info("[bedwars] waiting box removed for " + id()

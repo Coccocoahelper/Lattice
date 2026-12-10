@@ -112,6 +112,96 @@ public final class WaitingBox {
         return cleared;
     }
 
+    // ---------------------------------------------------------------- detection
+
+    /** Block ids a waiting-room floor is built from: glass, stained glass, barrier. */
+    private static boolean isWaitingMaterial(Material m) {
+        return m == Material.GLASS || m == Material.STAINED_GLASS || m == Material.BARRIER;
+    }
+
+    /**
+     * The waiting room already baked into a map, if it has one.
+     *
+     * <p>Every Hypixel Bed Wars capture ships its own waiting lobby: a 21x21 stained-glass floor
+     * (265 blocks, measured) sitting exactly one layer below the waiting spawn, with a barrier rim.
+     * That is the real thing and it should be used as-is rather than replaced with a generated box -
+     * so this scans a few layers under the spawn for it and reports the extent.
+     *
+     * @return {minX, minY, minZ, maxX, maxY, maxZ, blockCount}, or null when the map has none
+     */
+    public static int[] detect(World w, int x0, int spawnY, int z0) {
+        if (w == null) return null;
+        int reach = 24;
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
+        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        int found = 0;
+        // the floor is one layer under the spawn; allow a couple either way so a capture that shifted
+        // by a block still matches
+        for (int y = spawnY - 3; y <= spawnY + 2; y++) {
+            for (int x = x0 - reach; x <= x0 + reach; x++) {
+                for (int z = z0 - reach; z <= z0 + reach; z++) {
+                    if (!isWaitingMaterial(w.getBlockAt(x, y, z).getType())) continue;
+                    found++;
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (z < minZ) minZ = z;
+                    if (z > maxZ) maxZ = z;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        // a real lobby floor is hundreds of blocks; a few stray panes in an arena are not one
+        if (found < 40) return null;
+        return new int[]{minX, minY, minZ, maxX, maxY, maxZ, found};
+    }
+
+    /** Does this map already carry its own waiting room? */
+    public static boolean hasNative(World w, int x0, int spawnY, int z0) {
+        return detect(w, x0, spawnY, z0) != null;
+    }
+
+    // ---------------------------------------------------------------- fallback shell
+
+    /**
+     * Build the fallback shell, but only when the map has no waiting room of its own.
+     *
+     * <p>Most of the archive ships one, so this normally does nothing. It exists for a map that was
+     * never captured with a lobby, and returns false in that case so the caller can say which
+     * happened rather than assuming.
+     */
+    public static boolean buildIfMissing(World w, int x0, int spawnY, int z0) {
+        if (hasNative(w, x0, spawnY, z0)) return false;
+        return build(w, x0, spawnY, z0);
+    }
+
+    /**
+     * Remove whatever waiting room this map has, native or generated.
+     *
+     * <p>Uses detect() rather than the generated geometry, because the craft is Hypixel's: its extent
+     * is 21x21 at one layer, not the fallback's 25x25. Only glass, stained glass and barrier are
+     * cleared, so an arena's own coloured panes survive elsewhere.
+     *
+     * @return how many blocks were cleared
+     */
+    public static int hideAny(World w, int x0, int spawnY, int z0) {
+        if (w == null) return 0;
+        int[] box = detect(w, x0, spawnY, z0);
+        int cleared = 0;
+        if (box != null) {
+            for (int y = box[1]; y <= box[4]; y++)
+                for (int x = box[0]; x <= box[3]; x++)
+                    for (int z = box[2]; z <= box[5]; z++) {
+                        org.bukkit.block.Block b = w.getBlockAt(x, y, z);
+                        if (isWaitingMaterial(b.getType())) { b.setType(Material.AIR); cleared++; }
+                    }
+            return cleared;
+        }
+        // no native room found: fall back to the generated geometry, in case one was built
+        return hide(w, x0, spawnY, z0);
+    }
+
     /** True when this block is part of the box shell at that spawn, which a diagnostic can assert on. */
     public static boolean isBoxBlock(int x, int y, int z, int x0, int spawnY, int z0) {
         for (int[] p : blocks(x0, spawnY, z0)) if (p[0] == x && p[1] == y && p[2] == z) return true;

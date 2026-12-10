@@ -742,24 +742,24 @@ public final class AdminCommand implements TabExecutor {
                     int n = net.h2020.api.map.WaitingBox.hide(ww, bx, by, bz);
                     s.sendMessage(g("Removed " + n + " box block(s) around " + bx + "," + by + "," + bz));
                 }
-                // probe: the shell corners and interior must match the geometry, whatever was just done
-                int r = net.h2020.api.map.WaitingBox.HALF_WIDTH;
-                int floorY = by - net.h2020.api.map.WaitingBox.BELOW;
-                int ceilY = by + net.h2020.api.map.WaitingBox.ABOVE;
-                String[] pts = {
-                        (bx - r) + "," + floorY + "," + (bz - r),      // corner, floor
-                        bx + "," + floorY + "," + bz,                   // centre, floor
-                        (bx + r) + "," + by + "," + (bz + r),           // wall mid-height, far corner
-                        bx + "," + ceilY + "," + bz,                    // centre, ceiling
-                        bx + "," + floorY + "," + bz,                   // (repeat) centre floor
-                };
-                StringBuilder sb = new StringBuilder("box " + a[1] + " at " + bx + "," + by + "," + bz
-                        + " r=" + r + " floor=" + floorY + " ceil=" + ceilY + " | ");
-                for (String pt : pts) {
-                    String[] c = pt.split(",");
-                    org.bukkit.block.Block b = ww.getBlockAt(Integer.parseInt(c[0]), Integer.parseInt(c[1]), Integer.parseInt(c[2]));
-                    sb.append(pt).append('=').append(b.getType()).append("  ");
+                // report the map's OWN waiting room first: every Hypixel capture ships one, and that is
+                // what the server should be using instead of a generated shell
+                int[] nat = net.h2020.api.map.WaitingBox.detect(ww, bx, by, bz);
+                StringBuilder sb = new StringBuilder(a[1] + " at " + bx + "," + by + "," + bz + ": ");
+                if (nat == null) {
+                    sb.append("NO native waiting room");
+                } else {
+                    sb.append("native room x").append(nat[0]).append("..").append(nat[3])
+                      .append(" y").append(nat[1]).append("..").append(nat[4])
+                      .append(" z").append(nat[2]).append("..").append(nat[5])
+                      .append(" size=").append(nat[3] - nat[0] + 1).append("x").append(nat[5] - nat[2] + 1)
+                      .append(" blocks=").append(nat[6]);
                 }
+                // and the two spots a generated shell would have used, so a fallback is visible
+                int fy = by - net.h2020.api.map.WaitingBox.BELOW;
+                int cy = by + net.h2020.api.map.WaitingBox.ABOVE;
+                sb.append(" | gen-floor=").append(ww.getBlockAt(bx, fy, bz).getType())
+                  .append(" gen-ceil=").append(ww.getBlockAt(bx, cy, bz).getType());
                 s.sendMessage(g(sb.toString()));
                 net.h2020.api.map.SlimeWorlds.release(ww);
                 return true;
