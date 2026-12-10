@@ -1,6 +1,8 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Summer Skywars Lobby 2025"
 family: SKYWARS
+lobby-for: skywars
+tags: [lobby, skywars_lobby]
 teams: [17]
 build-limit: 96
 bounds:

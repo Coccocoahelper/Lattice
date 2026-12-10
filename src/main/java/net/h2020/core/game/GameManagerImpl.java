@@ -361,7 +361,7 @@ public final class GameManagerImpl implements GameManager, Listener {
             Game g = gameOf(player);
             if (g != null && g.state() != GameState.ENDING) leaveGame(player, g);
             resetPlayer(player, org.bukkit.GameMode.ADVENTURE);
-            World w = lobby != null ? lobby.lobbyWorld(family) : Bukkit.getWorlds().get(0);
+            World w = lobby != null ? lobby.lobbyWorld(player, family) : Bukkit.getWorlds().get(0);
             Location spawn = lobby != null ? lobby.spawn(w) : w.getSpawnLocation().add(0.5, 0, 0.5);
             player.teleport(spawn);
             player.setFallDistance(0);

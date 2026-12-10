@@ -1,6 +1,7 @@
 package net.h2020.maps;
 
 import net.h2020.api.H2020;
+import net.h2020.api.game.GameFamily;
 import net.h2020.api.game.TeamColor;
 import net.h2020.api.map.MapService;
 import net.h2020.api.map.MapTemplate;
@@ -251,10 +252,25 @@ public final class MapEditService implements Listener {
         actions.put(owner, act);
 
         if (page == 0) {
-            inv.setItem(10, item(Material.WOOL, ChatColor.WHITE + "Teams",
-                    ChatColor.GRAY + "Spawn, bed, generator, shop and upgrades",
-                    ChatColor.GRAY + "for each of the eight teams."));
-            act.put(10, "page:1");
+            GameFamily fam = familyOf(s);
+            // The overview is per family: what an arena needs differs, and a menu that offers beds on a
+            // Duels map is offering a point that map will never use.
+            if (fam == GameFamily.DUELS) {
+                inv.setItem(10, item(Material.IRON_SWORD, ChatColor.WHITE + "Spawn pads",
+                        ChatColor.GRAY + "The two pads a duel starts on.",
+                        ChatColor.GRAY + "DuelsMap derives mid and spectator", ChatColor.GRAY + "from these."));
+                act.put(10, "page:12");
+            } else if (fam == GameFamily.SKYWARS) {
+                inv.setItem(10, item(Material.FEATHER, ChatColor.WHITE + "Islands",
+                        ChatColor.GRAY + "Cages and chests per island.",
+                        ChatColor.GRAY + "SkyWars refuses a map with no cage."));
+                act.put(10, "page:13");
+            } else {
+                inv.setItem(10, item(Material.WOOL, ChatColor.WHITE + "Teams",
+                        ChatColor.GRAY + "Spawn, bed, generator, shop and upgrades",
+                        ChatColor.GRAY + "for each of the eight teams."));
+                act.put(10, "page:1");
+            }
             inv.setItem(12, item(Material.DIAMOND, ChatColor.AQUA + "Generators",
                     ChatColor.GRAY + "Diamond and emerald generators." ));
             act.put(12, "page:9");
@@ -349,6 +365,42 @@ public final class MapEditService implements Listener {
             inv.setItem(1, item(Material.EMERALD, ChatColor.GREEN + "Add emerald generator",
                     ChatColor.GRAY + "Arms a new one: left-click the block with the wand."));
             act.put(1, "new:gen.emerald");
+            inv.setItem(26, item(Material.ARROW, ChatColor.GRAY + "Back"));
+            act.put(26, "page:0");
+        } else if (page == 12) {
+            // Duels: two pads at opposite ends of one arena. DuelsMap derives mid and spectator from
+            // these and refuses to start a game with fewer than two, so these are the whole setup.
+            point(inv, act, 10, Material.IRON_SWORD, "Spawn pad A (north end)", net.h2020.api.map.MapKeys.DUEL_SPAWN_A, t, false);
+            point(inv, act, 12, Material.IRON_SWORD, "Spawn pad B (south end)", net.h2020.api.map.MapKeys.DUEL_SPAWN_B, t, false);
+            inv.setItem(14, item(Material.PAPER, ChatColor.GRAY + "Pads: " + ChatColor.WHITE
+                    + coord(t, net.h2020.api.map.MapKeys.DUEL_SPAWN_A, 0) + ChatColor.GRAY + " / "
+                    + ChatColor.WHITE + coord(t, net.h2020.api.map.MapKeys.DUEL_SPAWN_B, 0),
+                    ChatColor.GRAY + "Mid and spectator are derived, not asked for."));
+            inv.setItem(16, item(Material.BEACON, ChatColor.GOLD + "" + ChatColor.BOLD + "Arena setup",
+                    ChatColor.GRAY + "Walks both pads, then mid and spectator,",
+                    ChatColor.GRAY + "then asks for the build heights."));
+            act.put(16, "fastall");
+            inv.setItem(26, item(Material.ARROW, ChatColor.GRAY + "Back"));
+            act.put(26, "page:0");
+        } else if (page == 13) {
+            // SkyWars: islands are cage + chests + bounds, and the game refuses a map with no cage, so
+            // the count comes from what the map already declares rather than a fixed eight.
+            int islands = 0;
+            if (t != null) while (!t.points(net.h2020.api.map.MapKeys.islandCage(islands)).isEmpty() && islands < 24) islands++;
+            int want = Math.max(islands, 12);
+            int slot = 9;
+            for (int i = 0; i < want && slot < 26; i++) {
+                boolean has = t != null && !t.points(net.h2020.api.map.MapKeys.islandCage(i)).isEmpty();
+                inv.setItem(slot, item(has ? Material.CHEST : Material.STAINED_GLASS_PANE,
+                        (has ? ChatColor.WHITE : ChatColor.DARK_GRAY) + "Island " + (i + 1),
+                        ChatColor.GRAY + "cage " + ChatColor.WHITE + coord(t, net.h2020.api.map.MapKeys.islandCage(i), 0),
+                        ChatColor.YELLOW + "Click to arm the cage"));
+                act.put(slot, "arm:" + net.h2020.api.map.MapKeys.islandCage(i));
+                slot++;
+            }
+            inv.setItem(4, item(Material.FEATHER, ChatColor.WHITE + "Island cages",
+                    ChatColor.GRAY + "A map with no cage cannot start a game.",
+                    ChatColor.GRAY + "Chests are read from the world on import."));
             inv.setItem(26, item(Material.ARROW, ChatColor.GRAY + "Back"));
             act.put(26, "page:0");
         } else if (page == 10) {
@@ -478,7 +530,7 @@ public final class MapEditService implements Listener {
         StringBuilder sb = new StringBuilder("Map editor pages for " + st.name() + ": ");
         int[][] pages;
         try {
-            for (int page : new int[]{0, 1, 2, 9, 10, 11}) {
+            for (int page : new int[]{0, 1, 2, 9, 10, 11, 12, 13}) {
                 if (page == 2) s.team = "red";
                 Inventory inv = menu(s.player, s, page, page == 2 ? "red" : null, "selftest");
                 int filled = 0;
@@ -794,8 +846,11 @@ public final class MapEditService implements Listener {
      */
     private void startArenaWizard(Player p, Session s) {
         p.closeInventory();
-        List<String> teams = teamsOf(s);
-        if (teams.isEmpty()) {
+        GameFamily fam = familyOf(s);
+        // A Duels arena has no team bases at all: its setup is two pads plus the derived points, so
+        // walking teams would ask for eight bases that map never reads.
+        List<String> teams = fam == GameFamily.DUELS ? new ArrayList<String>() : teamsOf(s);
+        if (teams.isEmpty() && fam != GameFamily.DUELS) {
             p.sendMessage(ChatColor.RED + "This map declares no teams - set teams: [..] in map.yml first.");
             return;
         }
@@ -884,10 +939,20 @@ public final class MapEditService implements Listener {
      */
     private static List<String> missingShared(MapTemplate t) {
         List<String> out = new ArrayList<String>();
-        int dia = t == null ? 0 : t.points(net.h2020.api.map.MapKeys.DIAMOND_GEN).size();
-        int em = t == null ? 0 : t.points(net.h2020.api.map.MapKeys.EMERALD_GEN).size();
-        for (int i = dia; i < 4; i++) out.add(net.h2020.api.map.MapKeys.DIAMOND_GEN);
-        for (int i = em; i < 4; i++) out.add(net.h2020.api.map.MapKeys.EMERALD_GEN);
+        GameFamily fam = t == null ? GameFamily.BEDWARS : t.family();
+        // Only Bed Wars has diamond and emerald generators. Asking a Duels arena for four diamonds
+        // walks a builder through eight points their map will never read, so the tail is per family.
+        if (fam == GameFamily.BEDWARS || fam == null) {
+            int dia = t == null ? 0 : t.points(net.h2020.api.map.MapKeys.DIAMOND_GEN).size();
+            int em = t == null ? 0 : t.points(net.h2020.api.map.MapKeys.EMERALD_GEN).size();
+            for (int i = dia; i < 4; i++) out.add(net.h2020.api.map.MapKeys.DIAMOND_GEN);
+            for (int i = em; i < 4; i++) out.add(net.h2020.api.map.MapKeys.EMERALD_GEN);
+        }
+        if (fam == GameFamily.DUELS) {
+            // a duel needs its two pads; mid and spectator are derived from them
+            for (String k : new String[]{net.h2020.api.map.MapKeys.DUEL_SPAWN_A, net.h2020.api.map.MapKeys.DUEL_SPAWN_B})
+                if (t == null || t.points(k).isEmpty()) out.add(k);
+        }
         for (String k : new String[]{net.h2020.api.map.MapKeys.WAITING_LOBBY, net.h2020.api.map.MapKeys.MID,
                 net.h2020.api.map.MapKeys.SPECTATOR}) {
             if (t == null || t.points(k).isEmpty()) out.add(k);
@@ -1102,6 +1167,17 @@ public final class MapEditService implements Listener {
     private MapTemplate template(Session s) {
         MapService ms = H2020.find(MapService.class);
         return ms == null ? null : ms.byName(s.map);
+    }
+
+    /** The family this map belongs to, so the editor offers the points that family actually uses. */
+    private GameFamily familyOf(Session s) {
+        MapTemplate t = template(s);
+        if (t != null && t.family() != null) return t.family();
+        // a map whose template is not loaded yet: fall back to the folder it lives in
+        String dir = s.dir == null ? "" : s.dir.getAbsolutePath().toLowerCase(Locale.ROOT);
+        if (dir.contains("/duels/")) return GameFamily.DUELS;
+        if (dir.contains("/skywars/")) return GameFamily.SKYWARS;
+        return GameFamily.BEDWARS;
     }
 
     private static String coord(MapTemplate t, String key, int index) {

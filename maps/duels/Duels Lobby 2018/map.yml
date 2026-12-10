@@ -1,7 +1,8 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Duels Lobby 2018"
 family: DUELS
-tags: [lobby]
+lobby-for: duels
+tags: [lobby, duels_lobby]
 teams: [2]
 build-limit: 96
 bounds:

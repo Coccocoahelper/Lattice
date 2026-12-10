@@ -115,6 +115,25 @@ public final class LobbyManager implements LobbyHooks, Listener {
         return w != null ? w : Bukkit.getWorlds().get(0);
     }
 
+    /**
+     * The player's own hub for a family, falling back to the server default.
+     *
+     * <p>Resolved through MapServiceImpl so the pick is validated against a world that is actually
+     * standing; a choice naming a seasonal lobby that has been taken out of rotation falls back
+     * instead of dropping the player into the void.
+     */
+    @Override
+    public World lobbyWorld(Player p, GameFamily family) {
+        MapService ms = H2020.find(MapService.class);
+        if (ms instanceof net.h2020.maps.MapServiceImpl && p != null) {
+            try {
+                World chosen = ((net.h2020.maps.MapServiceImpl) ms).lobbyFor(p, family);
+                if (chosen != null) return chosen;
+            } catch (Throwable ignored) { }
+        }
+        return lobbyWorld(family);
+    }
+
     public boolean isMainLobby(World w) { return w != null && w.equals(lobbyWorld(null)); }
 
     public boolean isLobby(World w) {

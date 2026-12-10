@@ -1,5 +1,6 @@
 package net.h2020.maps;
 
+import net.h2020.api.H2020;
 import net.h2020.api.game.GameFamily;
 import net.h2020.api.game.GameType;
 import net.h2020.api.map.MapService;
@@ -8,6 +9,7 @@ import net.h2020.maps.gen.GeneratedMap;
 import net.h2020.maps.gen.LobbyGenerator;
 import net.h2020.maps.gen.SwoftyLobbies;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -752,6 +754,57 @@ public final class MapServiceImpl implements MapService {
                 : skywarsLobby;
         if (w != null && Bukkit.getWorld(w.getUID()) == null) w = null;
         return w != null ? w : mainLobby();
+    }
+
+    /**
+     * The hub this player wants for a family, honouring their settings choice and falling back to the
+     * server default.
+     *
+     * <p>A lobby world is not an arena, so it never comes from the map queue; it is either the
+     * configured default for the family or the world the player picked in /settings. The choice is
+     * stored per player and per family in profiles.yml, and a pick is validated here: a world that no
+     * longer exists (a seasonal lobby removed from rotation) falls back rather than stranding the
+     * player in the void.
+     */
+    public World lobbyFor(Player player, GameFamily family) {
+        if (player != null) {
+            net.h2020.api.core.ProfileService ps = H2020.find(net.h2020.api.core.ProfileService.class);
+            String want = ps == null ? null : ps.lobbyChoice(player, family == null ? "main" : family.name());
+            World picked = lobbyByWorldName(want);
+            if (picked != null) return picked;
+        }
+        return familyLobby(family);
+    }
+
+    /** A loaded lobby world by its map name or world name, or null when it is not standing right now. */
+    private World lobbyByWorldName(String name) {
+        if (name == null || name.isEmpty()) return null;
+        String key = name.toLowerCase(Locale.ROOT);
+        // the three configured hubs first, by the name the config uses
+        for (World w : new World[]{mainLobby, bedwarsLobby, skywarsLobby, duelsLobby}) {
+            if (w == null) continue;
+            if (w.getName().equalsIgnoreCase(name) || Slime.id(w.getName()).equals(key)) return w;
+        }
+        World direct = Bukkit.getWorld(name);
+        if (direct != null) return direct;
+        // a lobby template that is loaded signposts itself as instances/swm_<id>_<n>
+        for (World w : Bukkit.getWorlds())
+            if (w.getName().toLowerCase(Locale.ROOT).startsWith("instances/swm_" + key)) return w;
+        return null;
+    }
+
+    /** Every lobby world of a family, for the selector: the configured hub plus each `lobby`-tagged map. */
+    public java.util.List<String> lobbyChoices(GameFamily family) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        String fam = family == null ? "main" : family.name().toLowerCase(Locale.ROOT);
+        for (StoredMapTemplate t : templates.values()) {
+            if (!t.tags().contains("lobby")) continue;
+            // a lobby belongs to the family whose hub it is, which the tagger recorded
+            if (!t.tags().contains(fam + "_lobby")) continue;
+            out.add(t.name());
+        }
+        java.util.Collections.sort(out, String.CASE_INSENSITIVE_ORDER);
+        return out;
     }
 
     /** Templates with no folder (a family that builds its arenas in code), kept apart from the disk-loaded ones. */

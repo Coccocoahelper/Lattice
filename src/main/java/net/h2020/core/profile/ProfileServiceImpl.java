@@ -181,4 +181,20 @@ public final class ProfileServiceImpl implements ProfileService, Listener {
             plugin.getLogger().log(Level.WARNING, "Could not save profiles.yml", ex);
         }
     }
+
+    // ---------------------------------------------------------------- lobby preference
+
+    @Override
+    public String lobbyChoice(Player p, String family) {
+        return data(p).lobbyFor(family);
+    }
+
+    @Override
+    public void setLobbyChoice(Player p, String family, String world) {
+        ProfileData d = data(p);
+        d.setLobbyFor(family, world);
+        store(d);
+        saveFile();
+        fireChange(p);
+    }
 }

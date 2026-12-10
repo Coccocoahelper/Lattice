@@ -36,6 +36,29 @@ public final class ProfileData {
     /** Per-packet latency variability in milliseconds (0 = fixed). Real players only. */
     public volatile int simulatedJitter = 0;
 
+    /**
+     * Which hub to send this player to for a given mode family: bedwars / skywars / duels / main.
+     *
+     * <p>A lobby world is not an arena - it is the hub a queue's players wait in. Different players
+     * want different ones (a seasonal build, the newest, or the classic), so the choice is per
+     * player and per family rather than one server-wide world. An unset entry means "the configured
+     * default for that family", which is what the config already names.
+     */
+    public final java.util.Map<String, String> lobbyChoice = new java.util.concurrent.ConcurrentHashMap<String, String>();
+
+    /** The hub this player picked for a family, or null when they have not chosen. */
+    public String lobbyFor(String family) {
+        return family == null ? null : lobbyChoice.get(family.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /** Pick a hub, or clear the choice when {@code world} is null. */
+    public void setLobbyFor(String family, String world) {
+        if (family == null) return;
+        String key = family.toLowerCase(java.util.Locale.ROOT);
+        if (world == null || world.isEmpty()) lobbyChoice.remove(key);
+        else lobbyChoice.put(key, world);
+    }
+
     public ProfileData(UUID uuid, String name) { this.uuid = uuid; this.name = name; }
 
     /** Fill stats with plausible values for a given network level (used for new players and bots). */
@@ -91,6 +114,8 @@ public final class ProfileData {
         s.set("players-hidden", playersHidden);
         s.set("simulated-ping", simulatedPing);
         s.set("simulated-jitter", simulatedJitter);
+        for (java.util.Map.Entry<String, String> e : lobbyChoice.entrySet())
+            s.set("lobbies." + e.getKey(), e.getValue());
         s.set("bedwars.star", bwStar);
         s.set("bedwars.exp", bwExp);
         s.set("bedwars.coins", bwCoins);
@@ -121,6 +146,12 @@ public final class ProfileData {
         playersHidden = s.getBoolean("players-hidden", false);
         simulatedPing = Math.max(0, Math.min(1000, s.getInt("simulated-ping", simulatedPing)));
         simulatedJitter = Math.max(0, Math.min(500, s.getInt("simulated-jitter", simulatedJitter)));
+        lobbyChoice.clear();
+        ConfigurationSection lob = s.getConfigurationSection("lobbies");
+        if (lob != null) for (String k : lob.getKeys(false)) {
+            String v = lob.getString(k, null);
+            if (v != null && !v.isEmpty()) lobbyChoice.put(k.toLowerCase(java.util.Locale.ROOT), v);
+        }
         bwStar = s.getInt("bedwars.star", bwStar);
         bwExp = s.getInt("bedwars.exp", bwExp);
         bwCoins = s.getInt("bedwars.coins", bwCoins);

@@ -1,6 +1,8 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Halloween Bedwars Lobby 2023"
 family: BEDWARS
+lobby-for: bedwars
+tags: [lobby, bedwars_lobby]
 teams: [8]
 build-limit: 96
 bounds:
