@@ -152,14 +152,15 @@ if [ -d "$ROOT/slime_worlds" ]; then
 fi
 
 # --- the slime world manager (optional, but the default: maps load from one file and every game gets a copy) ----------
-SWM_VERSION="${SWM_VERSION:-5.1.0}"
+SWM_VERSION="${SWM_VERSION:-5.2.0}"
 SWM_BASE="https://github.com/Swofty-Developments/Continued-Slime-World-Manager/releases/download/$SWM_VERSION"
 fetch_swm() {
   local name="$1"
   local jar="$ROOT/libs/swm/$name-$SWM_VERSION.jar"
   if [ ! -f "$jar" ]; then
     mkdir -p "$ROOT/libs/swm"
-    echo "Downloading $name $SWM_VERSION..."
+    # progress must go to stderr: this function's stdout is the jar path (captured by the caller)
+    echo "Downloading $name $SWM_VERSION..." >&2
     download "$SWM_BASE/$name-$SWM_VERSION.jar" "$jar" || { echo "Could not download $name" >&2; return 1; }
   fi
   echo "$jar"

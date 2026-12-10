@@ -199,7 +199,9 @@ public final class MapImporter {
     /** derive(...) with tags written into map.yml (lower case, de-duplicated). */
     public static Result derive(Object scan, String name, GameFamily family, File mapsRoot, java.util.List<String> tags) {
         Scan s = (Scan) scan;
-        Result r = family == GameFamily.SKYWARS ? skywars(s, name) : bedwars(s, name);
+        Result r = family == GameFamily.SKYWARS ? skywars(s, name)
+                : family == GameFamily.DUELS ? duels(s, name)
+                : bedwars(s, name);
         if (tags != null) for (String t : tags) {
             String v = t.trim().toLowerCase(java.util.Locale.ROOT);
             if (!v.isEmpty() && !r.tags.contains(v)) r.tags.add(v);
@@ -398,6 +400,60 @@ public final class MapImporter {
         r.lines.add("beds " + pairs.size() + ", lobby y " + lobbyY);
         writeHeader(r, maxY + 30);
         return r;
+    }
+
+    // ======================================================================================= duels
+
+    /**
+     * A duels arena is a single playing floor with two pads at opposite ends, so unlike bedwars there is
+     * nothing to count: the pads come from the world's own footprint.
+     *
+     * <p>Duels maps in the archive are a mix of dedicated arenas and the Bridge's long two-bridge
+     * layout, and neither carries beds or chests, so the bedwars and skywars derivations both throw on
+     * them (`no beds found`, `no chests found`) and the whole group failed to register. The pads are
+     * placed along the arena's longest horizontal axis, inset from each end, which is where both
+     * layouts put them; DuelsMap supplies spectator/mid defaults, so these two keys are all it needs.
+     */
+    private static Result duels(Scan s, String name) {
+        Result r = new Result(name, GameFamily.DUELS, 2);
+        // the solid columns describe the arena; the extremes along the dominant axis are its ends
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        for (Map.Entry<Long, Integer> e : s.top.entrySet()) {
+            int y = e.getValue();
+            if (y <= 1) continue;                  // void / nothing built here
+            int x = xOf(e.getKey()), z = zOf(e.getKey());
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+        }
+        if (minX == Integer.MAX_VALUE) throw new IllegalStateException("no built columns: the arena is empty");
+        int spanX = maxX - minX, spanZ = maxZ - minZ;
+        double cx = (minX + maxX) / 2.0, cz = (minZ + maxZ) / 2.0;
+        // inset a tenth of the span from each end, so a pad never lands on the very edge block
+        double y;
+        double ax, az, bx, bz;
+        if (spanX >= spanZ) {
+            double inset = Math.max(2.0, spanX * 0.1);
+            ax = minX + inset; bx = maxX - inset; az = bz = cz;
+        } else {
+            double inset = Math.max(2.0, spanZ * 0.1);
+            az = minZ + inset; bz = maxZ - inset; ax = bx = cx;
+        }
+        y = floorY(s, (int) ax, (int) az);
+        r.points.put(net.h2020.api.map.MapKeys.DUEL_SPAWN_A, list(pt(ax, y, az)));
+        r.points.put(net.h2020.api.map.MapKeys.DUEL_SPAWN_B, list(pt(bx, y, bz)));
+        r.lines.add("duels arena " + spanX + "x" + spanZ + " pads at y=" + (int) y);
+        return r;
+    }
+
+    /** Unpack a column key back to x/z, matching however Scan.key() packs it. */
+    private static int xOf(long k) { return (int) (k >> 32); }
+    private static int zOf(long k) { return (int) k; }
+
+    /** The walking surface at a column: its top solid block, one above, or a sane default when it is void. */
+    private static double floorY(Scan s, int x, int z) {
+        Integer t = s.top.get(key(x, z));
+        return t != null && t > 1 ? t + 1 : 64;
     }
 
     // ======================================================================================= skywars
