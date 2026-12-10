@@ -349,4 +349,16 @@ points:
     y: 66
     z: 0.5
     yaw: 0
+  - x: 0.5
+    y: 66
+    z: -42.5
+    yaw: 0
+  - x: 43.5
+    y: 66
+    z: 0.5
+    yaw: 0
+  - x: 0.5
+    y: 66
+    z: 43.5
+    yaw: 0
 build-floor: 58
