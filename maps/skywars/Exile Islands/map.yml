@@ -1,0 +1,54 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Exile Islands"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -48, y: 0, z: 2147483633}
+  max: {x: 48, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 19.5, y: 84, z: 8.58993458775E10, yaw: 180}
+  island.0.chests:
+    - {x: 18, y: 83, z: -50}
+    - {x: 21, y: 78, z: -55}
+    - {x: 20, y: 77, z: -48}
+  island.0.bounds:
+    - {x: 14, y: 62, z: -60}
+    - {x: 33, y: 100, z: -43}
+  island.1.cage:
+    - {x: 19.5, y: 84, z: 8.16043786675E10, yaw: 180}
+  island.1.chests:
+    - {x: 18, y: 83, z: 50}
+  island.1.bounds:
+    - {x: 14, y: 62, z: 43}
+    - {x: 33, y: 100, z: 60}
+  island.2.cage:
+    - {x: -18.5, y: 84, z: -8.16043785805E10, yaw: 360}
+  island.2.chests:
+    - {x: -21, y: 78, z: 55}
+    - {x: -20, y: 77, z: 48}
+    - {x: -18, y: 83, z: 50}
+  island.2.bounds:
+    - {x: -33, y: 62, z: 43}
+    - {x: -14, y: 100, z: 60}
+  island.3.cage:
+    - {x: -18.5, y: 84, z: -7.73094113705E10, yaw: 360}
+  island.3.chests:
+    - {x: -21, y: 78, z: -55}
+    - {x: -18, y: 83, z: -50}
+    - {x: -20, y: 77, z: -48}
+  island.3.bounds:
+    - {x: -33, y: 62, z: -60}
+    - {x: -14, y: 100, z: -43}
+  mid.chests:
+    - {x: -18, y: 72, z: -10}
+    - {x: -18, y: 72, z: 10}
+    - {x: 18, y: 72, z: -10}
+    - {x: 18, y: 72, z: 10}
+  mid:
+    - {x: -2.429, y: 108, z: -6.857}
+  spectator:
+    - {x: -2.429, y: 125, z: -6.857}
+  waiting.lobby:
+    - {x: -2.429, y: 141, z: -6.857}

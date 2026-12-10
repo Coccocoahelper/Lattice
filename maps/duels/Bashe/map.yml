@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Bashe"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -55, y: 0, z: -15}
+  max: {x: 55, y: 255, z: 15}
+points:
+  duel.spawn.a:
+    - {x: -40, y: 81, z: 0}
+  duel.spawn.b:
+    - {x: 40, y: 81, z: 0}

@@ -1,0 +1,60 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Zion"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -60, y: 0, z: 2147483633}
+  max: {x: 56, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 30.5, y: 77, z: 1.288490188805E11, yaw: 180}
+  island.0.chests:
+    - {x: 33, y: 78, z: -4}
+    - {x: 35, y: 73, z: -3}
+    - {x: 40, y: 74, z: -1}
+  island.0.bounds:
+    - {x: 30, y: 57, z: -8}
+    - {x: 41, y: 95, z: 5}
+  island.1.cage:
+    - {x: 0.5, y: 78, z: 32.5, yaw: 175.60000610351562}
+  island.1.chests:
+    - {x: -1, y: 74, z: 42}
+    - {x: 1, y: 73, z: 37}
+    - {x: 2, y: 78, z: 35}
+  island.1.bounds:
+    - {x: -7, y: 57, z: 32}
+    - {x: 6, y: 95, z: 43}
+  island.2.cage:
+    - {x: -33.5, y: 78, z: -1.460288880615E11, yaw: 360}
+  island.2.chests:
+    - {x: -44, y: 74, z: 1}
+    - {x: -39, y: 73, z: 3}
+    - {x: -37, y: 78, z: 4}
+  island.2.bounds:
+    - {x: -45, y: 57, z: -5}
+    - {x: -34, y: 95, z: 8}
+  island.3.cage:
+    - {x: -0.5, y: 77, z: -32.5, yaw: 2.5999999046325684}
+  island.3.chests:
+    - {x: -6, y: 78, z: -35}
+    - {x: -5, y: 73, z: -37}
+    - {x: -3, y: 74, z: -42}
+  island.3.bounds:
+    - {x: -10, y: 57, z: -43}
+    - {x: 3, y: 95, z: -32}
+  mid.chests:
+    - {x: -18, y: 74, z: 0}
+    - {x: -2, y: 74, z: -16}
+    - {x: -2, y: 71, z: 0}
+    - {x: -2, y: 74, z: 16}
+    - {x: -2, y: 74, z: -16}
+    - {x: -2, y: 71, z: 0}
+    - {x: -2, y: 74, z: 16}
+    - {x: 14, y: 74, z: 0}
+  mid:
+    - {x: -1.5, y: 100, z: 0.5}
+  spectator:
+    - {x: -1.5, y: 121, z: 0.5}
+  waiting.lobby:
+    - {x: -1.5, y: 137, z: 0.5}

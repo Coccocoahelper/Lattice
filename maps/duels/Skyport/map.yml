@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Skyport"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -10, y: 0, z: -68}
+  max: {x: 20, y: 255, z: 121}
+points:
+  duel.spawn.a:
+    - {x: 5, y: 106, z: -52.3}
+  duel.spawn.b:
+    - {x: 5, y: 106, z: 105.3}

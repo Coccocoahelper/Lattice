@@ -1,0 +1,48 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Lions Temple"
+family: BEDWARS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -73, y: 0, z: -99}
+  max: {x: 69, y: 255, z: 99}
+points:
+  team.blue.bed:
+    - {x: -2, y: 73, z: -58}
+    - {x: -2, y: 73, z: -59}
+  team.blue.spawn:
+    - {x: -1.5, y: 75, z: -66.5, yaw: 0.4000000059604645}
+  team.blue.generator:
+    - {x: -1.5, y: 75, z: -73.5}
+  team.blue.shop:
+    - {x: -4.5, y: 75, z: -73.5, yaw: 358.1000061035156}
+  team.blue.upgrades:
+    - {x: 1.5, y: 75, z: -73.5, yaw: 2.700000047683716}
+  team.blue.base:
+    - {x: -13, y: 63, z: -84}
+    - {x: 9, y: 93, z: -53}
+  team.red.bed:
+    - {x: -2, y: 73, z: 58}
+    - {x: -2, y: 73, z: 59}
+  team.red.spawn:
+    - {x: -1.5, y: 75, z: 67.5, yaw: 179.60000610351562}
+  team.red.generator:
+    - {x: -1.5, y: 75, z: 74.5}
+  team.red.shop:
+    - {x: 1.5, y: 75, z: 74.5, yaw: 177.3000030517578}
+  team.red.upgrades:
+    - {x: -4.5, y: 75, z: 74.5, yaw: 181.89999389648438}
+  team.red.base:
+    - {x: -13, y: 63, z: 53}
+    - {x: 9, y: 93, z: 84}
+  gen.diamond:
+    - {x: -57.5, y: 85, z: 0.5}
+    - {x: 53.5, y: 85, z: 0.5}
+  gen.emerald:
+    - {x: -19.5, y: 78, z: 0.5}
+  mid:
+    - {x: -4.5, y: 79, z: 0.5}
+  spectator:
+    - {x: -1.5, y: 98, z: 0.5}
+  waiting.lobby:
+    - {x: -1.5, y: 173, z: 0.5}

@@ -1,0 +1,47 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Frost"
+family: BEDWARS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -53, y: 0, z: -96}
+  max: {x: 54, y: 255, z: 96}
+points:
+  team.aqua.bed:
+    - {x: 0, y: 72, z: -59}
+    - {x: 0, y: 72, z: -60}
+  team.aqua.spawn:
+    - {x: 0.5, y: 72, z: -66.5, yaw: 0.4000000059604645}
+  team.aqua.generator:
+    - {x: 0.5, y: 72, z: -74.5}
+  team.aqua.shop:
+    - {x: -2.5, y: 72, z: -73.5, yaw: 358.1000061035156}
+  team.aqua.upgrades:
+    - {x: 3.5, y: 72, z: -74.5, yaw: 2.700000047683716}
+  team.aqua.base:
+    - {x: -13, y: 62, z: -81}
+    - {x: 16, y: 92, z: -55}
+  team.blue.bed:
+    - {x: 0, y: 72, z: 59}
+    - {x: 0, y: 72, z: 60}
+  team.blue.spawn:
+    - {x: 0.5, y: 72, z: 67.5, yaw: 179.60000610351562}
+  team.blue.generator:
+    - {x: 0.5, y: 72, z: 75.5}
+  team.blue.shop:
+    - {x: 3.5, y: 72, z: 75.5, yaw: 177.3000030517578}
+  team.blue.upgrades:
+    - {x: -2.5, y: 72, z: 74.5, yaw: 181.89999389648438}
+  team.blue.base:
+    - {x: -13, y: 62, z: 55}
+    - {x: 16, y: 92, z: 81}
+  gen.diamond:
+    - {x: -37.5, y: 76, z: 10.5}
+    - {x: 38.5, y: 76, z: -9.5}
+  gen.emerald:
+  mid:
+    - {x: -2.5, y: 78, z: -6.5}
+  spectator:
+    - {x: 0.5, y: 97, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 140, z: 0.5}

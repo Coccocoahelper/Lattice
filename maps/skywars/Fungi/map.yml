@@ -1,0 +1,56 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Fungi"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -49, y: 0, z: 2147483633}
+  max: {x: 47, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 28.5, y: 44, z: 1.245540515745E11, yaw: 180}
+  island.0.chests:
+    - {x: 25, y: 42, z: -14}
+    - {x: 27, y: 37, z: -15}
+    - {x: 27, y: 37, z: -10}
+  island.0.bounds:
+    - {x: 22, y: 23, z: -18}
+    - {x: 32, y: 59, z: -7}
+  island.1.cage:
+    - {x: 28.5, y: 44, z: 1.202590842975E11, yaw: 180}
+  island.1.chests:
+    - {x: 25, y: 42, z: 14}
+    - {x: 27, y: 37, z: 10}
+    - {x: 27, y: 37, z: 15}
+  island.1.bounds:
+    - {x: 22, y: 23, z: 7}
+    - {x: 32, y: 59, z: 18}
+  island.2.cage:
+    - {x: -28.5, y: 44, z: -1.245540515745E11, yaw: 360}
+  island.2.chests:
+    - {x: -29, y: 36, z: 10}
+    - {x: -29, y: 36, z: 15}
+    - {x: -27, y: 41, z: 14}
+  island.2.bounds:
+    - {x: -34, y: 22, z: 7}
+    - {x: -24, y: 59, z: 18}
+  island.3.cage:
+    - {x: -28.5, y: 44, z: -1.202590842965E11, yaw: 360}
+  island.3.chests:
+    - {x: -29, y: 36, z: -15}
+    - {x: -29, y: 36, z: -10}
+    - {x: -27, y: 41, z: -14}
+  island.3.bounds:
+    - {x: -34, y: 22, z: -18}
+    - {x: -24, y: 59, z: -7}
+  mid.chests:
+    - {x: -2, y: 42, z: -9}
+    - {x: -12, y: 42, z: 0}
+    - {x: 1, y: 42, z: 9}
+    - {x: 10, y: 42, z: 0}
+  mid:
+    - {x: -0.437, y: 78, z: 0.5}
+  spectator:
+    - {x: -0.437, y: 99, z: 0.5}
+  waiting.lobby:
+    - {x: -0.437, y: 115, z: 0.5}

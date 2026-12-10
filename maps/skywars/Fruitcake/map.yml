@@ -1,0 +1,129 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Fruitcake"
+family: SKYWARS
+teams: [12]
+build-limit: 96
+bounds:
+  min: {x: -75, y: 0, z: 2147483633}
+  max: {x: 75, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 18.5, y: 90, z: 8.16043785775E10, yaw: 180}
+  island.0.chests:
+    - {x: 25, y: 93, z: -50}
+    - {x: 23, y: 93, z: -41}
+    - {x: 25, y: 88, z: -42}
+  island.0.bounds:
+    - {x: 17, y: 70, z: -53}
+    - {x: 35, y: 110, z: -37}
+  island.1.cage:
+    - {x: 37.5, y: 91, z: 1.632087572195E11, yaw: 180}
+  island.1.chests:
+    - {x: 41, y: 93, z: -23}
+    - {x: 42, y: 88, z: -25}
+    - {x: 50, y: 93, z: -25}
+  island.1.bounds:
+    - {x: 37, y: 70, z: -35}
+    - {x: 53, y: 110, z: -17}
+  island.2.cage:
+    - {x: 44.5, y: 90, z: 1.889785610245E11, yaw: 180}
+  island.2.chests:
+    - {x: 48, y: 93, z: 3}
+    - {x: 49, y: 88, z: 1}
+    - {x: 57, y: 93, z: 1}
+  island.2.bounds:
+    - {x: 44, y: 70, z: -9}
+    - {x: 60, y: 110, z: 9}
+  island.3.cage:
+    - {x: 37.5, y: 90, z: 1.589137899765E11, yaw: 180}
+  island.3.chests:
+    - {x: 41, y: 93, z: 23}
+    - {x: 42, y: 88, z: 25}
+    - {x: 50, y: 93, z: 25}
+  island.3.bounds:
+    - {x: 37, y: 70, z: 17}
+    - {x: 53, y: 110, z: 35}
+  island.4.cage:
+    - {x: 18.5, y: 90, z: 7.73094113715E10, yaw: 180}
+  island.4.chests:
+    - {x: 23, y: 93, z: 41}
+    - {x: 25, y: 88, z: 42}
+    - {x: 25, y: 93, z: 50}
+  island.4.bounds:
+    - {x: 17, y: 70, z: 37}
+    - {x: 35, y: 110, z: 53}
+  island.5.cage:
+    - {x: 0.5, y: 90, z: 44.5, yaw: 179.39999389648438}
+  island.5.chests:
+    - {x: -3, y: 93, z: 48}
+    - {x: -1, y: 88, z: 49}
+    - {x: -1, y: 93, z: 57}
+  island.5.bounds:
+    - {x: -9, y: 70, z: 44}
+    - {x: 9, y: 110, z: 60}
+  island.6.cage:
+    - {x: -17.5, y: 90, z: -7.73094112805E10, yaw: 360}
+  island.6.chests:
+    - {x: -25, y: 88, z: 42}
+    - {x: -23, y: 93, z: 41}
+    - {x: -25, y: 93, z: 50}
+  island.6.bounds:
+    - {x: -35, y: 70, z: 37}
+    - {x: -17, y: 110, z: 53}
+  island.7.cage:
+    - {x: -36.5, y: 91, z: -1.589137899225E11, yaw: 360}
+  island.7.chests:
+    - {x: -50, y: 93, z: 25}
+    - {x: -42, y: 88, z: 25}
+    - {x: -41, y: 93, z: 23}
+  island.7.bounds:
+    - {x: -53, y: 70, z: 17}
+    - {x: -37, y: 110, z: 35}
+  island.8.cage:
+    - {x: -43.5, y: 90, z: -1.846835937285E11, yaw: 360}
+  island.8.chests:
+    - {x: -57, y: 93, z: -1}
+    - {x: -49, y: 88, z: -1}
+    - {x: -48, y: 93, z: -3}
+  island.8.bounds:
+    - {x: -60, y: 70, z: -9}
+    - {x: -44, y: 110, z: 9}
+  island.9.cage:
+    - {x: -36.5, y: 90, z: -1.546188226795E11, yaw: 360}
+  island.9.chests:
+    - {x: -50, y: 93, z: -25}
+    - {x: -42, y: 88, z: -25}
+    - {x: -41, y: 93, z: -23}
+  island.9.bounds:
+    - {x: -53, y: 70, z: -35}
+    - {x: -37, y: 110, z: -17}
+  island.10.cage:
+    - {x: -17.5, y: 90, z: -7.30144440745E10, yaw: 360}
+  island.10.chests:
+    - {x: -25, y: 93, z: -50}
+    - {x: -25, y: 88, z: -42}
+    - {x: -23, y: 93, z: -41}
+  island.10.bounds:
+    - {x: -35, y: 70, z: -53}
+    - {x: -17, y: 110, z: -37}
+  island.11.cage:
+    - {x: -0.5, y: 91, z: -43.5, yaw: 359.29998779296875}
+  island.11.chests:
+    - {x: 1, y: 93, z: -57}
+    - {x: 1, y: 88, z: -49}
+    - {x: 3, y: 93, z: -48}
+  island.11.bounds:
+    - {x: -9, y: 70, z: -60}
+    - {x: 9, y: 110, z: -44}
+  mid.chests:
+    - {x: -14, y: 90, z: -12}
+    - {x: -12, y: 90, z: 14}
+    - {x: 12, y: 90, z: -14}
+    - {x: 14, y: 90, z: 12}
+    - {x: 0, y: 103, z: 1}
+  mid:
+    - {x: 0.5, y: 152, z: 0.524}
+  spectator:
+    - {x: 0.5, y: 173, z: 0.524}
+  waiting.lobby:
+    - {x: 0.5, y: 189, z: 0.524}

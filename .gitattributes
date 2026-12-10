@@ -2,3 +2,5 @@
 *.mca binary
 *.dat binary
 *.sh text eol=lf
+*.swofty binary
+*.slime binary

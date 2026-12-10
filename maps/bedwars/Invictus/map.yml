@@ -1,0 +1,49 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Invictus"
+family: BEDWARS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -126, y: 0, z: -143}
+  max: {x: 127, y: 255, z: 143}
+points:
+  team.white.bed:
+    - {x: 85, y: 73, z: -110}
+    - {x: 85, y: 73, z: -111}
+  team.white.spawn:
+    - {x: 91.5, y: 73, z: -116.5, yaw: 38.099998474121094}
+  team.white.generator:
+    - {x: 91.5, y: 73, z: -123.5}
+  team.white.shop:
+    - {x: 88.5, y: 73, z: -123.5, yaw: 35.599998474121094}
+  team.white.upgrades:
+    - {x: 94.5, y: 75, z: -123.5, yaw: 37.400001525878906}
+  team.white.base:
+    - {x: 59, y: 63, z: -128}
+    - {x: 111, y: 93, z: -84}
+  team.blue.bed:
+    - {x: -85, y: 73, z: 110}
+    - {x: -85, y: 73, z: 111}
+  team.blue.spawn:
+    - {x: -90.5, y: 73, z: 117.5, yaw: 217.60000610351562}
+  team.blue.generator:
+    - {x: -90.5, y: 73, z: 124.5}
+  team.blue.shop:
+    - {x: -87.5, y: 73, z: 124.5, yaw: 215.10000610351562}
+  team.blue.upgrades:
+    - {x: -93.5, y: 75, z: 124.5, yaw: 216.89999389648438}
+  team.blue.base:
+    - {x: -111, y: 63, z: 84}
+    - {x: -59, y: 93, z: 128}
+  gen.diamond:
+    - {x: -110.5, y: 70, z: 36.5}
+    - {x: 111.5, y: 70, z: -35.5}
+  gen.emerald:
+    - {x: -100.5, y: 75, z: -23.5}
+    - {x: 101.5, y: 75, z: 24.5}
+  mid:
+    - {x: -14.5, y: 73, z: -0.5}
+  spectator:
+    - {x: 0.5, y: 98, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 186, z: 0.5}

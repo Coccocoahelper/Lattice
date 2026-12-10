@@ -1,0 +1,56 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Reef V2"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -52, y: 0, z: 2147483633}
+  max: {x: 52, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 30.5, y: 79, z: 1.331439861425E11, yaw: 180}
+  island.0.chests:
+    - {x: 25, y: 73, z: -33}
+    - {x: 29, y: 81, z: -37}
+    - {x: 29, y: 80, z: -26}
+  island.0.bounds:
+    - {x: 20, y: 57, z: -40}
+    - {x: 37, y: 96, z: -25}
+  island.1.cage:
+    - {x: 30.5, y: 77, z: 1.288490189135E11, yaw: 180}
+  island.1.chests:
+    - {x: 29, y: 80, z: 26}
+    - {x: 25, y: 73, z: 33}
+    - {x: 29, y: 81, z: 37}
+  island.1.bounds:
+    - {x: 20, y: 57, z: 25}
+    - {x: 37, y: 96, z: 40}
+  island.2.cage:
+    - {x: -29.5, y: 79, z: -1.288490188455E11, yaw: 360}
+  island.2.chests:
+    - {x: -29, y: 80, z: 26}
+    - {x: -29, y: 81, z: 37}
+    - {x: -25, y: 73, z: 33}
+  island.2.bounds:
+    - {x: -37, y: 57, z: 25}
+    - {x: -20, y: 96, z: 40}
+  island.3.cage:
+    - {x: -29.5, y: 77, z: -1.245540516165E11, yaw: 360}
+  island.3.chests:
+    - {x: -29, y: 81, z: -37}
+    - {x: -25, y: 73, z: -33}
+    - {x: -29, y: 80, z: -26}
+  island.3.bounds:
+    - {x: -37, y: 57, z: -40}
+    - {x: -20, y: 96, z: -25}
+  mid.chests:
+    - {x: -8, y: 81, z: -11}
+    - {x: -8, y: 81, z: 11}
+    - {x: 8, y: 81, z: -11}
+    - {x: 8, y: 81, z: 11}
+  mid:
+    - {x: 0.5, y: 80, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 110, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 126, z: 0.5}

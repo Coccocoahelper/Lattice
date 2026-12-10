@@ -1,0 +1,58 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Boomerang"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -56, y: 0, z: 2147483633}
+  max: {x: 56, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: -0.5, y: 92, z: -31.5, yaw: 359.1000061035156}
+  island.0.chests:
+    - {x: -1, y: 88, z: -34}
+    - {x: 0, y: 85, z: -38}
+    - {x: 1, y: 89, z: -39}
+  island.0.bounds:
+    - {x: -3, y: 70, z: -41}
+    - {x: 7, y: 106, z: -31}
+  island.1.cage:
+    - {x: 31.5, y: 92, z: 1.374389534695E11, yaw: 180}
+  island.1.chests:
+    - {x: 34, y: 88, z: -5}
+    - {x: 38, y: 85, z: -4}
+    - {x: 39, y: 89, z: -3}
+  island.1.bounds:
+    - {x: 31, y: 70, z: -7}
+    - {x: 41, y: 106, z: 3}
+  island.2.cage:
+    - {x: 0.5, y: 92, z: 32.5, yaw: 179.10000610351562}
+  island.2.chests:
+    - {x: -1, y: 89, z: 39}
+    - {x: 0, y: 85, z: 38}
+    - {x: 1, y: 88, z: 34}
+  island.2.bounds:
+    - {x: -7, y: 70, z: 31}
+    - {x: 3, y: 106, z: 41}
+  island.3.cage:
+    - {x: -30.5, y: 92, z: -1.331439861725E11, yaw: 360}
+  island.3.chests:
+    - {x: -39, y: 89, z: 3}
+    - {x: -38, y: 85, z: 4}
+    - {x: -34, y: 88, z: 5}
+  island.3.bounds:
+    - {x: -41, y: 70, z: -3}
+    - {x: -31, y: 106, z: 7}
+  mid.chests:
+    - {x: -22, y: 87, z: -8}
+    - {x: -6, y: 87, z: -22}
+    - {x: -4, y: 85, z: -2}
+    - {x: 4, y: 85, z: 3}
+    - {x: 6, y: 87, z: 22}
+    - {x: 22, y: 87, z: 8}
+  mid:
+    - {x: 0.5, y: 133, z: 0.556}
+  spectator:
+    - {x: 0.5, y: 154, z: 0.556}
+  waiting.lobby:
+    - {x: 0.5, y: 170, z: 0.556}

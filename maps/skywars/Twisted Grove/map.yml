@@ -1,0 +1,84 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Twisted Grove"
+family: SKYWARS
+teams: [8]
+build-limit: 96
+bounds:
+  min: {x: -64, y: 0, z: 2147483633}
+  max: {x: 64, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 9.5, y: 22, z: 4.29496729195E10, yaw: 180}
+  island.0.chests:
+    - {x: 25, y: 18, z: -31}
+  island.0.bounds:
+    - {x: 9, y: 0, z: -46}
+    - {x: 42, y: 35, z: -18}
+  island.1.cage:
+    - {x: 32.5, y: 19, z: 1.374389534745E11, yaw: 180}
+  island.1.chests:
+    - {x: 36, y: 11, z: -2}
+    - {x: 37, y: 18, z: -10}
+    - {x: 40, y: 11, z: -8}
+  island.1.bounds:
+    - {x: 27, y: -3, z: -16}
+    - {x: 47, y: 35, z: 4}
+  island.2.cage:
+    - {x: 21.5, y: 22, z: 9.01943132475E10, yaw: 180}
+  island.2.chests:
+    - {x: 34, y: 18, z: 25}
+  island.2.bounds:
+    - {x: 21, y: 0, z: 9}
+    - {x: 49, y: 35, z: 42}
+  island.3.cage:
+    - {x: 0.5, y: 19, z: 38.5, yaw: 179}
+  island.3.chests:
+    - {x: 2, y: 11, z: 36}
+    - {x: 8, y: 11, z: 40}
+    - {x: 10, y: 18, z: 37}
+  island.3.bounds:
+    - {x: -4, y: -3, z: 27}
+    - {x: 16, y: 35, z: 47}
+  island.4.cage:
+    - {x: -8.5, y: 22, z: -3.86547056195E10, yaw: 360}
+  island.4.chests:
+    - {x: -27, y: 18, z: 35}
+  island.4.bounds:
+    - {x: -42, y: 0, z: 21}
+    - {x: -9, y: 35, z: 49}
+  island.5.cage:
+    - {x: -31.5, y: 19, z: -1.331439861775E11, yaw: 360}
+  island.5.chests:
+    - {x: -40, y: 11, z: 8}
+    - {x: -37, y: 18, z: 10}
+    - {x: -36, y: 11, z: 2}
+  island.5.bounds:
+    - {x: -47, y: -3, z: -4}
+    - {x: -27, y: 35, z: 16}
+  island.6.cage:
+    - {x: -20.5, y: 22, z: -8.58993459515E10, yaw: 360}
+  island.6.chests:
+    - {x: -34, y: 18, z: -26}
+  island.6.bounds:
+    - {x: -49, y: 0, z: -43}
+    - {x: -21, y: 35, z: -10}
+  island.7.cage:
+    - {x: -0.5, y: 17, z: -39.5, yaw: 359.6000061035156}
+  island.7.chests:
+    - {x: -10, y: 18, z: -37}
+    - {x: -8, y: 11, z: -40}
+    - {x: -2, y: 11, z: -36}
+  island.7.bounds:
+    - {x: -16, y: -3, z: -47}
+    - {x: 4, y: 35, z: -27}
+  mid.chests:
+    - {x: -4, y: 30, z: -1}
+    - {x: -1, y: 31, z: 3}
+    - {x: 0, y: 31, z: -3}
+    - {x: 3, y: 30, z: 0}
+  mid:
+    - {x: 0.3, y: 70, z: 0.6}
+  spectator:
+    - {x: 0.3, y: 91, z: 0.6}
+  waiting.lobby:
+    - {x: 0.3, y: 107, z: 0.6}

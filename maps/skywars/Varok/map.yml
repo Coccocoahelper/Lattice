@@ -1,0 +1,58 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Varok"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -67, y: 0, z: 2147483633}
+  max: {x: 67, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: -0.5, y: 82, z: -30.5, yaw: 359.20001220703125}
+  island.0.chests:
+    - {x: -6, y: 78, z: -39}
+    - {x: 1, y: 78, z: -46}
+    - {x: 6, y: 77, z: -32}
+  island.0.bounds:
+    - {x: -9, y: 61, z: -52}
+    - {x: 10, y: 105, z: -30}
+  island.1.cage:
+    - {x: 30.5, y: 81, z: 1.288490188805E11, yaw: 180}
+  island.1.chests:
+    - {x: 39, y: 78, z: -6}
+    - {x: 32, y: 77, z: 6}
+    - {x: 46, y: 78, z: 1}
+  island.1.bounds:
+    - {x: 30, y: 61, z: -9}
+    - {x: 52, y: 105, z: 10}
+  island.2.cage:
+    - {x: 0.5, y: 81, z: 30.5, yaw: 179}
+  island.2.chests:
+    - {x: -6, y: 77, z: 32}
+    - {x: -1, y: 78, z: 46}
+    - {x: 6, y: 78, z: 39}
+  island.2.bounds:
+    - {x: -10, y: 61, z: 30}
+    - {x: 9, y: 105, z: 52}
+  island.3.cage:
+    - {x: -29.5, y: 81, z: -1.245540515845E11, yaw: 360}
+  island.3.chests:
+    - {x: -46, y: 78, z: -1}
+    - {x: -39, y: 78, z: 6}
+    - {x: -32, y: 77, z: -6}
+  island.3.bounds:
+    - {x: -52, y: 61, z: -10}
+    - {x: -30, y: 105, z: 9}
+  mid.chests:
+    - {x: -13, y: 77, z: -8}
+    - {x: -9, y: 77, z: 12}
+    - {x: -1, y: 80, z: 0}
+    - {x: 9, y: 77, z: -12}
+    - {x: 1, y: 80, z: 0}
+    - {x: 12, y: 77, z: 9}
+  mid:
+    - {x: 0.444, y: 100, z: 0.556}
+  spectator:
+    - {x: 0.444, y: 121, z: 0.556}
+  waiting.lobby:
+    - {x: 0.444, y: 137, z: 0.556}

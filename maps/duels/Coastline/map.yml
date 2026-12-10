@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Coastline"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -15, y: 0, z: -83}
+  max: {x: 16, y: 255, z: 81}
+points:
+  duel.spawn.a:
+    - {x: 0.5, y: 99, z: -67.4}
+  duel.spawn.b:
+    - {x: 0.5, y: 99, z: 65.4}

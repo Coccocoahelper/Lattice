@@ -1,0 +1,133 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Gelato"
+family: BEDWARS
+teams: [8]
+build-limit: 96
+bounds:
+  min: {x: -109, y: 0, z: -109}
+  max: {x: 109, y: 255, z: 109}
+points:
+  team.blue.bed:
+    - {x: 19, y: 64, z: -70}
+    - {x: 19, y: 64, z: -71}
+  team.blue.spawn:
+    - {x: 19.5, y: 64, z: -77.5, yaw: 14.100000381469727}
+  team.blue.generator:
+    - {x: 19.5, y: 64, z: -89.5}
+  team.blue.shop:
+    - {x: 16.5, y: 66, z: -86.5, yaw: 10.800000190734863}
+  team.blue.upgrades:
+    - {x: 22.5, y: 64, z: -88.5, yaw: 14.300000190734863}
+  team.blue.base:
+    - {x: 11, y: 54, z: -94}
+    - {x: 34, y: 84, z: -64}
+  team.green.bed:
+    - {x: 70, y: 64, z: -19}
+    - {x: 71, y: 64, z: -19}
+  team.green.spawn:
+    - {x: 78.5, y: 64, z: -18.5, yaw: 76.69999694824219}
+  team.green.generator:
+    - {x: 90.5, y: 64, z: -18.5}
+  team.green.shop:
+    - {x: 89.5, y: 64, z: -21.5, yaw: 76.5}
+  team.green.upgrades:
+    - {x: 87.5, y: 66, z: -15.5, yaw: 80}
+  team.green.base:
+    - {x: 64, y: 54, z: -34}
+    - {x: 94, y: 84, z: -11}
+  team.yellow.bed:
+    - {x: 70, y: 64, z: 19}
+    - {x: 71, y: 64, z: 19}
+  team.yellow.spawn:
+    - {x: 78.5, y: 64, z: 19.5, yaw: 104}
+  team.yellow.generator:
+    - {x: 90.5, y: 64, z: 19.5}
+  team.yellow.shop:
+    - {x: 87.5, y: 66, z: 16.5, yaw: 100.69999694824219}
+  team.yellow.upgrades:
+    - {x: 89.5, y: 64, z: 22.5, yaw: 104.0999984741211}
+  team.yellow.base:
+    - {x: 64, y: 54, z: 11}
+    - {x: 94, y: 84, z: 34}
+  team.aqua.bed:
+    - {x: 19, y: 64, z: 70}
+    - {x: 19, y: 64, z: 71}
+  team.aqua.spawn:
+    - {x: 19.5, y: 64, z: 78.5, yaw: 166}
+  team.aqua.generator:
+    - {x: 19.5, y: 64, z: 90.5}
+  team.aqua.shop:
+    - {x: 22.5, y: 64, z: 89.5, yaw: 165.89999389648438}
+  team.aqua.upgrades:
+    - {x: 16.5, y: 66, z: 87.5, yaw: 169.3000030517578}
+  team.aqua.base:
+    - {x: 11, y: 54, z: 64}
+    - {x: 34, y: 84, z: 94}
+  team.white.bed:
+    - {x: -19, y: 64, z: 70}
+    - {x: -19, y: 64, z: 71}
+  team.white.spawn:
+    - {x: -18.5, y: 64, z: 78.5, yaw: 193.3000030517578}
+  team.white.generator:
+    - {x: -18.5, y: 64, z: 90.5}
+  team.white.shop:
+    - {x: -15.5, y: 66, z: 87.5, yaw: 190}
+  team.white.upgrades:
+    - {x: -21.5, y: 64, z: 89.5, yaw: 193.5}
+  team.white.base:
+    - {x: -34, y: 54, z: 64}
+    - {x: -11, y: 84, z: 94}
+  team.pink.bed:
+    - {x: -70, y: 64, z: 19}
+    - {x: -71, y: 64, z: 19}
+  team.pink.spawn:
+    - {x: -77.5, y: 64, z: 19.5, yaw: 255.89999389648438}
+  team.pink.generator:
+    - {x: -89.5, y: 64, z: 19.5}
+  team.pink.shop:
+    - {x: -88.5, y: 64, z: 22.5, yaw: 255.6999969482422}
+  team.pink.upgrades:
+    - {x: -86.5, y: 66, z: 16.5, yaw: 259.20001220703125}
+  team.pink.base:
+    - {x: -94, y: 54, z: 11}
+    - {x: -64, y: 84, z: 34}
+  team.gray.bed:
+    - {x: -70, y: 64, z: -19}
+    - {x: -71, y: 64, z: -19}
+  team.gray.spawn:
+    - {x: -77.5, y: 64, z: -18.5, yaw: 283.3999938964844}
+  team.gray.generator:
+    - {x: -89.5, y: 64, z: -18.5}
+  team.gray.shop:
+    - {x: -86.5, y: 66, z: -15.5, yaw: 280.20001220703125}
+  team.gray.upgrades:
+    - {x: -88.5, y: 64, z: -21.5, yaw: 283.70001220703125}
+  team.gray.base:
+    - {x: -94, y: 54, z: -34}
+    - {x: -64, y: 84, z: -11}
+  team.red.bed:
+    - {x: -19, y: 64, z: -70}
+    - {x: -19, y: 64, z: -71}
+  team.red.spawn:
+    - {x: -18.5, y: 64, z: -77.5, yaw: 346.6000061035156}
+  team.red.generator:
+    - {x: -18.5, y: 64, z: -89.5}
+  team.red.shop:
+    - {x: -21.5, y: 64, z: -88.5, yaw: 346.29998779296875}
+  team.red.upgrades:
+    - {x: -15.5, y: 66, z: -86.5, yaw: 349.79998779296875}
+  team.red.base:
+    - {x: -34, y: 54, z: -94}
+    - {x: -11, y: 84, z: -64}
+  gen.diamond:
+  gen.emerald:
+    - {x: -19.5, y: 68, z: -19.5}
+    - {x: -19.5, y: 68, z: 20.5}
+    - {x: 20.5, y: 68, z: -19.5}
+    - {x: 20.5, y: 68, z: 20.5}
+  mid:
+    - {x: 0.5, y: 68, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 89, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 150, z: 0.5}

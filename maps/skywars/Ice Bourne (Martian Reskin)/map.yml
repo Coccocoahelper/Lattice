@@ -1,0 +1,142 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Ice Bourne (Martian Reskin)"
+family: SKYWARS
+teams: [14]
+build-limit: 96
+bounds:
+  min: {x: -46, y: 0, z: 2147483633}
+  max: {x: 44, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 5.5, y: 64, z: 2.57698037095E10, yaw: 180}
+  island.0.chests:
+    - {x: 6, y: 62, z: -65}
+    - {x: 9, y: 57, z: -65}
+    - {x: 5, y: 57, z: -63}
+  island.0.bounds:
+    - {x: 2, y: 42, z: -67}
+    - {x: 12, y: 77, z: -57}
+  island.1.cage:
+    - {x: 19.5, y: 63, z: 8.58993458765E10, yaw: 180}
+  island.1.chests:
+    - {x: 25, y: 56, z: -43}
+    - {x: 27, y: 56, z: -47}
+    - {x: 27, y: 61, z: -44}
+  island.1.bounds:
+    - {x: 19, y: 41, z: -50}
+    - {x: 29, y: 77, z: -40}
+  island.2.cage:
+    - {x: 19.5, y: 63, z: 8.58993458895E10, yaw: 180}
+  island.2.chests:
+    - {x: 25, y: 56, z: -31}
+    - {x: 27, y: 61, z: -30}
+    - {x: 27, y: 56, z: -27}
+  island.2.bounds:
+    - {x: 19, y: 41, z: -34}
+    - {x: 29, y: 77, z: -24}
+  island.3.cage:
+    - {x: 19.5, y: 63, z: 8.16043786545E10, yaw: 180}
+  island.3.chests:
+    - {x: 25, y: 56, z: 31}
+    - {x: 27, y: 56, z: 27}
+    - {x: 27, y: 61, z: 30}
+  island.3.bounds:
+    - {x: 19, y: 41, z: 24}
+    - {x: 29, y: 77, z: 34}
+  island.4.cage:
+    - {x: 19.5, y: 63, z: 8.16043786675E10, yaw: 180}
+  island.4.chests:
+    - {x: 25, y: 56, z: 43}
+    - {x: 27, y: 61, z: 44}
+    - {x: 27, y: 56, z: 47}
+  island.4.bounds:
+    - {x: 19, y: 41, z: 40}
+    - {x: 29, y: 77, z: 50}
+  island.5.cage:
+    - {x: 5.5, y: 64, z: 2.14748365375E10, yaw: 180}
+  island.5.chests:
+    - {x: 5, y: 57, z: 63}
+    - {x: 6, y: 62, z: 65}
+    - {x: 9, y: 57, z: 65}
+  island.5.bounds:
+    - {x: 2, y: 42, z: 57}
+    - {x: 12, y: 77, z: 67}
+  island.6.cage:
+    - {x: 0.5, y: 64, z: 45.5, yaw: 178.10000610351562}
+  island.6.chests:
+    - {x: -1, y: 61, z: 36}
+  island.6.bounds:
+    - {x: -14, y: 42, z: 22}
+    - {x: 12, y: 73, z: 50}
+  island.7.cage:
+    - {x: -6.5, y: 64, z: -3.00647710045E10, yaw: 360}
+  island.7.chests:
+    - {x: -7, y: 57, z: 63}
+    - {x: -11, y: 57, z: 65}
+    - {x: -8, y: 62, z: 65}
+  island.7.bounds:
+    - {x: -14, y: 42, z: 57}
+    - {x: -4, y: 77, z: 67}
+  island.8.cage:
+    - {x: -20.5, y: 63, z: -9.01943131715E10, yaw: 360}
+  island.8.chests:
+    - {x: -29, y: 61, z: 44}
+    - {x: -29, y: 56, z: 47}
+    - {x: -27, y: 56, z: 43}
+  island.8.bounds:
+    - {x: -31, y: 41, z: 40}
+    - {x: -21, y: 77, z: 50}
+  island.9.cage:
+    - {x: -20.5, y: 63, z: -9.01943131845E10, yaw: 360}
+  island.9.chests:
+    - {x: -29, y: 56, z: 27}
+    - {x: -29, y: 61, z: 30}
+    - {x: -27, y: 56, z: 31}
+  island.9.bounds:
+    - {x: -31, y: 41, z: 24}
+    - {x: -21, y: 77, z: 34}
+  island.10.cage:
+    - {x: -20.5, y: 63, z: -8.58993459495E10, yaw: 360}
+  island.10.chests:
+    - {x: -29, y: 61, z: -30}
+    - {x: -29, y: 56, z: -27}
+    - {x: -27, y: 56, z: -31}
+  island.10.bounds:
+    - {x: -31, y: 41, z: -34}
+    - {x: -21, y: 77, z: -24}
+  island.11.cage:
+    - {x: -20.5, y: 63, z: -8.58993459625E10, yaw: 360}
+  island.11.chests:
+    - {x: -29, y: 56, z: -47}
+    - {x: -29, y: 61, z: -44}
+    - {x: -27, y: 56, z: -43}
+  island.11.bounds:
+    - {x: -31, y: 41, z: -50}
+    - {x: -21, y: 77, z: -40}
+  island.12.cage:
+    - {x: -6.5, y: 64, z: -2.57698038325E10, yaw: 360}
+  island.12.chests:
+    - {x: -11, y: 57, z: -65}
+    - {x: -8, y: 62, z: -65}
+    - {x: -7, y: 57, z: -63}
+  island.12.bounds:
+    - {x: -14, y: 42, z: -67}
+    - {x: -4, y: 77, z: -57}
+  island.13.cage:
+    - {x: -0.5, y: 64, z: -44.5, yaw: 0.6000000238418579}
+  island.13.chests:
+    - {x: -1, y: 61, z: -36}
+  island.13.bounds:
+    - {x: -14, y: 42, z: -50}
+    - {x: 12, y: 73, z: -22}
+  mid.chests:
+    - {x: -11, y: 62, z: 0}
+    - {x: -1, y: 55, z: 0}
+    - {x: 0, y: 61, z: 0}
+    - {x: 9, y: 62, z: 0}
+  mid:
+    - {x: -0.476, y: 97, z: 0.5}
+  spectator:
+    - {x: -0.476, y: 118, z: 0.5}
+  waiting.lobby:
+    - {x: -0.476, y: 134, z: 0.5}

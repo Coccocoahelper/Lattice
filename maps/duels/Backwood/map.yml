@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Backwood"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -14, y: 0, z: -109}
+  max: {x: 17, y: 255, z: 94}
+points:
+  duel.spawn.a:
+    - {x: 1.5, y: 69, z: -93.5}
+  duel.spawn.b:
+    - {x: 1.5, y: 69, z: 78.5}

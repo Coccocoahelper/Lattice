@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Ghost Town"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -72, y: 0, z: -14}
+  max: {x: 63, y: 255, z: 16}
+points:
+  duel.spawn.a:
+    - {x: -56.9, y: 67, z: 1}
+  duel.spawn.b:
+    - {x: 47.9, y: 67, z: 1}

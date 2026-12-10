@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Tribute"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -15, y: 0, z: -54}
+  max: {x: 15, y: 255, z: 96}
+points:
+  duel.spawn.a:
+    - {x: 0, y: 64, z: -38.2}
+  duel.spawn.b:
+    - {x: 0, y: 64, z: 80.2}

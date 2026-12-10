@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Space Mine"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -30, y: 0, z: -88}
+  max: {x: 1, y: 255, z: 95}
+points:
+  duel.spawn.a:
+    - {x: -14.5, y: 64, z: -72.1}
+  duel.spawn.b:
+    - {x: -14.5, y: 64, z: 79.1}

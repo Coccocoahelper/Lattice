@@ -1,0 +1,56 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Tourny"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -59, y: 0, z: 2147483633}
+  max: {x: 59, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 25.5, y: 83, z: 1.073741824005E11, yaw: 180}
+  island.0.chests:
+    - {x: 31, y: 79, z: -3}
+    - {x: 33, y: 75, z: 1}
+    - {x: 36, y: 82, z: 0}
+  island.0.bounds:
+    - {x: 25, y: 62, z: -10}
+    - {x: 44, y: 109, z: 9}
+  island.1.cage:
+    - {x: 0.5, y: 83, z: 25.5, yaw: 178.89999389648438}
+  island.1.chests:
+    - {x: -1, y: 75, z: 33}
+    - {x: 3, y: 79, z: 31}
+    - {x: 0, y: 82, z: 36}
+  island.1.bounds:
+    - {x: -9, y: 62, z: 25}
+    - {x: 10, y: 109, z: 44}
+  island.2.cage:
+    - {x: -24.5, y: 83, z: -1.030792151045E11, yaw: 360}
+  island.2.chests:
+    - {x: -33, y: 75, z: -1}
+    - {x: -36, y: 82, z: 0}
+    - {x: -31, y: 79, z: 3}
+  island.2.bounds:
+    - {x: -44, y: 62, z: -9}
+    - {x: -25, y: 109, z: 10}
+  island.3.cage:
+    - {x: -0.5, y: 83, z: -25.5, yaw: 358.8999938964844}
+  island.3.chests:
+    - {x: -3, y: 79, z: -31}
+    - {x: 0, y: 82, z: -36}
+    - {x: 1, y: 75, z: -33}
+  island.3.bounds:
+    - {x: -10, y: 62, z: -44}
+    - {x: 9, y: 109, z: -25}
+  mid.chests:
+    - {x: -1, y: 84, z: -8}
+    - {x: -8, y: 84, z: 1}
+    - {x: 8, y: 84, z: -1}
+    - {x: 1, y: 84, z: 8}
+  mid:
+    - {x: 0.5, y: 144, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 165, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 181, z: 0.5}

@@ -1,0 +1,35 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Eirene"
+family: SKYWARS
+teams: [0]
+build-limit: 96
+bounds:
+  min: {x: -56, y: 0, z: -56}
+  max: {x: 56, y: 255, z: 56}
+points:
+  mid.chests:
+    - {x: -41, y: 61, z: 0}
+    - {x: -39, y: 55, z: 2}
+    - {x: -36, y: 55, z: 3}
+    - {x: -11, y: 52, z: 0}
+    - {x: -3, y: 55, z: -36}
+    - {x: -2, y: 55, z: -39}
+    - {x: 0, y: 61, z: -41}
+    - {x: 0, y: 52, z: -11}
+    - {x: -11, y: 52, z: 0}
+    - {x: 0, y: 52, z: -11}
+    - {x: 0, y: 52, z: 11}
+    - {x: 11, y: 52, z: 0}
+    - {x: 0, y: 61, z: 41}
+    - {x: 2, y: 55, z: 39}
+    - {x: 3, y: 55, z: 36}
+    - {x: 11, y: 52, z: 0}
+    - {x: 36, y: 55, z: -3}
+    - {x: 39, y: 55, z: -2}
+    - {x: 41, y: 61, z: 0}
+  mid:
+    - {x: 0.5, y: 256, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 270, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 286, z: 0.5}

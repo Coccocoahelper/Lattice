@@ -1,0 +1,78 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Hell Temple (Obelisk Reskin)"
+family: BEDWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -110, y: 0, z: -110}
+  max: {x: 110, y: 255, z: 110}
+points:
+  team.red.bed:
+    - {x: 0, y: 74, z: -75}
+    - {x: 0, y: 74, z: -76}
+  team.red.spawn:
+    - {x: 0.5, y: 74, z: -81.5, yaw: 0.4000000059604645}
+  team.red.generator:
+    - {x: 0.5, y: 74, z: -86.5}
+  team.red.shop:
+    - {x: -2.5, y: 74, z: -86.5, yaw: 358.29998779296875}
+  team.red.upgrades:
+    - {x: 3.5, y: 74, z: -86.5, yaw: 2.299999952316284}
+  team.red.base:
+    - {x: -11, y: 64, z: -95}
+    - {x: 12, y: 94, z: -69}
+  team.blue.bed:
+    - {x: 75, y: 74, z: 0}
+    - {x: 76, y: 74, z: 0}
+  team.blue.spawn:
+    - {x: 82.5, y: 74, z: 0.5, yaw: 90.30000305175781}
+  team.blue.generator:
+    - {x: 87.5, y: 74, z: 0.5}
+  team.blue.shop:
+    - {x: 87.5, y: 74, z: -2.5, yaw: 88.4000015258789}
+  team.blue.upgrades:
+    - {x: 87.5, y: 74, z: 3.5, yaw: 92.30000305175781}
+  team.blue.base:
+    - {x: 69, y: 64, z: -11}
+    - {x: 95, y: 94, z: 12}
+  team.green.bed:
+    - {x: 0, y: 74, z: 75}
+    - {x: 0, y: 74, z: 76}
+  team.green.spawn:
+    - {x: 0.5, y: 74, z: 82.5, yaw: 179.6999969482422}
+  team.green.generator:
+    - {x: 0.5, y: 74, z: 87.5}
+  team.green.shop:
+    - {x: 3.5, y: 74, z: 87.5, yaw: 177.6999969482422}
+  team.green.upgrades:
+    - {x: -2.5, y: 74, z: 87.5, yaw: 181.60000610351562}
+  team.green.base:
+    - {x: -12, y: 64, z: 69}
+    - {x: 11, y: 94, z: 95}
+  team.yellow.bed:
+    - {x: -75, y: 74, z: 0}
+    - {x: -76, y: 74, z: 0}
+  team.yellow.spawn:
+    - {x: -81.5, y: 74, z: 0.5, yaw: 269.6000061035156}
+  team.yellow.generator:
+    - {x: -86.5, y: 74, z: 0.5}
+  team.yellow.shop:
+    - {x: -86.5, y: 74, z: 3.5, yaw: 267.70001220703125}
+  team.yellow.upgrades:
+    - {x: -86.5, y: 74, z: -2.5, yaw: 271.70001220703125}
+  team.yellow.base:
+    - {x: -95, y: 64, z: -12}
+    - {x: -69, y: 94, z: 11}
+  gen.diamond:
+    - {x: -34.5, y: 71, z: -34.5}
+    - {x: -34.5, y: 71, z: 35.5}
+    - {x: 35.5, y: 71, z: -34.5}
+    - {x: 35.5, y: 71, z: 35.5}
+  gen.emerald:
+    - {x: 0.5, y: 70, z: 0.5}
+  mid:
+    - {x: -0.5, y: 71, z: -0.5}
+  spectator:
+    - {x: 0.5, y: 99, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 159, z: 0.5}

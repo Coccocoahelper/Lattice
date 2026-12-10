@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Rooftop"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -21, y: 0, z: -81}
+  max: {x: 9, y: 255, z: 115}
+points:
+  duel.spawn.a:
+    - {x: -6, y: 170, z: -65.4}
+  duel.spawn.b:
+    - {x: -6, y: 170, z: 99.4}

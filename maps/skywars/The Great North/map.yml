@@ -1,0 +1,56 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "The Great North"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -56, y: 0, z: -55}
+  max: {x: 54, y: 255, z: 55}
+points:
+  island.0.cage:
+    - {x: 32.5, y: 82, z: -2.5, yaw: 85.69999694824219}
+  island.0.chests:
+    - {x: 28, y: 79, z: -4}
+    - {x: 27, y: 79, z: 0}
+    - {x: 35, y: 77, z: 2}
+  island.0.bounds:
+    - {x: 26, y: 57, z: -8}
+    - {x: 39, y: 96, z: 6}
+  island.1.cage:
+    - {x: 2.5, y: 82, z: 33.5, yaw: 174.5}
+  island.1.chests:
+    - {x: -1, y: 79, z: 28}
+    - {x: -3, y: 77, z: 36}
+    - {x: 3, y: 79, z: 29}
+  island.1.bounds:
+    - {x: -7, y: 57, z: 27}
+    - {x: 7, y: 96, z: 40}
+  island.2.cage:
+    - {x: -33.5, y: 82, z: 3.5, yaw: 263.8999938964844}
+  island.2.chests:
+    - {x: -37, y: 77, z: -2}
+    - {x: -30, y: 79, z: 4}
+    - {x: -29, y: 79, z: 0}
+  island.2.bounds:
+    - {x: -41, y: 57, z: -6}
+    - {x: -28, y: 96, z: 8}
+  island.3.cage:
+    - {x: -3.5, y: 82, z: -32.5, yaw: 355.20001220703125}
+  island.3.chests:
+    - {x: -5, y: 79, z: -29}
+    - {x: -1, y: 79, z: -28}
+    - {x: 1, y: 77, z: -36}
+  island.3.bounds:
+    - {x: -9, y: 57, z: -40}
+    - {x: 5, y: 96, z: -27}
+  mid.chests:
+    - {x: -9, y: 78, z: -2}
+    - {x: -1, y: 74, z: 3}
+    - {x: 1, y: 74, z: -3}
+    - {x: 9, y: 78, z: 2}
+  mid:
+    - {x: -0.25, y: 111, z: 0.5}
+  spectator:
+    - {x: -0.25, y: 132, z: 0.5}
+  waiting.lobby:
+    - {x: -0.25, y: 148, z: 0.5}

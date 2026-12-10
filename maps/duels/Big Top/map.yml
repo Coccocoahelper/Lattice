@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Big Top"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -15, y: 0, z: -67}
+  max: {x: 15, y: 255, z: 67}
+points:
+  duel.spawn.a:
+    - {x: 0, y: 107, z: -51.2}
+  duel.spawn.b:
+    - {x: 0, y: 107, z: 51.2}

@@ -1,0 +1,78 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Stonekeep"
+family: BEDWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -105, y: 0, z: -105}
+  max: {x: 105, y: 255, z: 105}
+points:
+  team.red.bed:
+    - {x: 0, y: 40, z: -66}
+    - {x: 0, y: 40, z: -67}
+  team.red.spawn:
+    - {x: 4.5, y: 41, z: -73.5, yaw: 3.5}
+  team.red.generator:
+    - {x: 4.5, y: 41, z: -80.5}
+  team.red.shop:
+    - {x: 2.5, y: 41, z: -71.5}
+  team.red.upgrades:
+    - {x: 6.5, y: 41, z: -71.5}
+  team.red.base:
+    - {x: -14, y: 30, z: -90}
+    - {x: 14, y: 60, z: -62}
+  team.blue.bed:
+    - {x: 66, y: 40, z: 0}
+    - {x: 67, y: 40, z: 0}
+  team.blue.spawn:
+    - {x: 74.5, y: 41, z: 4.5, yaw: 93.5}
+  team.blue.generator:
+    - {x: 81.5, y: 41, z: 4.5}
+  team.blue.shop:
+    - {x: 72.5, y: 41, z: 2.5}
+  team.blue.upgrades:
+    - {x: 72.5, y: 41, z: 6.5}
+  team.blue.base:
+    - {x: 62, y: 30, z: -14}
+    - {x: 90, y: 60, z: 14}
+  team.green.bed:
+    - {x: 0, y: 40, z: 66}
+    - {x: 0, y: 40, z: 67}
+  team.green.spawn:
+    - {x: -3.5, y: 41, z: 74.5, yaw: 182.6999969482422}
+  team.green.generator:
+    - {x: -3.5, y: 41, z: 81.5}
+  team.green.shop:
+    - {x: -1.5, y: 41, z: 72.5}
+  team.green.upgrades:
+    - {x: -5.5, y: 41, z: 72.5}
+  team.green.base:
+    - {x: -14, y: 30, z: 62}
+    - {x: 14, y: 60, z: 90}
+  team.yellow.bed:
+    - {x: -66, y: 40, z: 0}
+    - {x: -67, y: 40, z: 0}
+  team.yellow.spawn:
+    - {x: -73.5, y: 41, z: -3.5, yaw: 272.70001220703125}
+  team.yellow.generator:
+    - {x: -80.5, y: 41, z: -3.5}
+  team.yellow.shop:
+    - {x: -71.5, y: 41, z: -1.5}
+  team.yellow.upgrades:
+    - {x: -71.5, y: 41, z: -5.5}
+  team.yellow.base:
+    - {x: -90, y: 30, z: -14}
+    - {x: -62, y: 60, z: 14}
+  gen.diamond:
+    - {x: -43.5, y: 40, z: -43.5}
+    - {x: -43.5, y: 40, z: 44.5}
+    - {x: 44.5, y: 40, z: -43.5}
+    - {x: 44.5, y: 40, z: 44.5}
+  gen.emerald:
+    - {x: 0.5, y: 42, z: 0.5}
+  mid:
+    - {x: -0.5, y: 43, z: -0.5}
+  spectator:
+    - {x: 0.5, y: 65, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 140, z: 0.5}

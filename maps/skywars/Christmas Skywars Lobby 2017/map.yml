@@ -1,0 +1,72 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Christmas Skywars Lobby 2017"
+family: SKYWARS
+teams: [6]
+build-limit: 96
+bounds:
+  min: {x: -46, y: 0, z: -72}
+  max: {x: 98, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 39.5, y: 66, z: 1.717986918035E11, yaw: 180}
+  island.0.chests:
+    - {x: 61, y: 88, z: -36}
+    - {x: 63, y: 88, z: -39}
+  island.0.bounds:
+    - {x: 31, y: 44, z: -42}
+    - {x: 69, y: 124, z: -6}
+  island.1.cage:
+    - {x: 71.5, y: 94, z: 3.049426780245E11, yaw: 180}
+  island.1.chests:
+    - {x: 78, y: 84, z: 12}
+    - {x: 81, y: 84, z: 10}
+  island.1.bounds:
+    - {x: 70, y: 73, z: 3}
+    - {x: 83, y: 126, z: 15}
+  island.2.cage:
+    - {x: 52.5, y: 129, z: 66.5, yaw: 163.39999389648438}
+  island.2.chests:
+    - {x: 48, y: 110, z: 58}
+    - {x: 53, y: 109, z: 54}
+    - {x: 53, y: 110, z: 62}
+    - {x: 54, y: 117, z: 58}
+    - {x: 51, y: 118, z: 66}
+    - {x: 53, y: 118, z: 66}
+  island.2.bounds:
+    - {x: 40, y: 94, z: 51}
+    - {x: 59, y: 144, z: 68}
+  island.3.cage:
+    - {x: 3.5, y: 64, z: 1.28849019295E10, yaw: 180}
+  island.3.chests:
+    - {x: -9, y: 94, z: 40}
+    - {x: -7, y: 94, z: 43}
+    - {x: -5, y: 100, z: 45}
+  island.3.bounds:
+    - {x: -28, y: 43, z: 10}
+    - {x: 21, y: 109, z: 47}
+  island.4.cage:
+    - {x: -6.5, y: 70, z: -11.5, yaw: 300.3999938964844}
+  island.4.chests:
+    - {x: -8, y: 91, z: -42}
+    - {x: -6, y: 86, z: -43}
+    - {x: -5, y: 87, z: -40}
+  island.4.bounds:
+    - {x: -31, y: 40, z: -51}
+    - {x: 22, y: 114, z: -12}
+  island.5.cage:
+    - {x: 25.5, y: 97, z: 1.116691496455E11, yaw: 180}
+  island.5.chests:
+    - {x: 26, y: 91, z: -52}
+    - {x: 30, y: 91, z: -50}
+  island.5.bounds:
+    - {x: 22, y: 75, z: -57}
+    - {x: 32, y: 104, z: -46}
+  mid.chests:
+    - {x: 61, y: 89, z: 34}
+    - {x: 65, y: 89, z: 32}
+  mid:
+    - {x: 37.35, y: 106, z: 14.4}
+  spectator:
+    - {x: 37.35, y: 165, z: 14.4}
+  waiting.lobby:
+    - {x: 37.35, y: 181, z: 14.4}

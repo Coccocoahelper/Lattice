@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "White Crystal"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -16, y: 0, z: -81}
+  max: {x: 14, y: 255, z: 57}
+points:
+  duel.spawn.a:
+    - {x: -1, y: 134, z: -65.6}
+  duel.spawn.b:
+    - {x: -1, y: 134, z: 41.6}

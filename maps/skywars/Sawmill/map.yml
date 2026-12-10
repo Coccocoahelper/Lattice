@@ -1,0 +1,57 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Sawmill"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -70, y: 0, z: 2147483633}
+  max: {x: 70, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 14.5, y: 78, z: 6.44245093925E10, yaw: 180}
+  island.0.chests:
+    - {x: 38, y: 76, z: -52}
+    - {x: 42, y: 71, z: -46}
+    - {x: 48, y: 78, z: -45}
+  island.0.bounds:
+    - {x: 8, y: 56, z: -55}
+    - {x: 53, y: 94, z: -22}
+  island.1.cage:
+    - {x: 37.5, y: 78, z: 1.589137900015E11, yaw: 180}
+  island.1.chests:
+    - {x: 46, y: 71, z: 42}
+    - {x: 45, y: 78, z: 48}
+    - {x: 52, y: 76, z: 38}
+  island.1.bounds:
+    - {x: 16, y: 56, z: 12}
+    - {x: 55, y: 94, z: 53}
+  island.2.cage:
+    - {x: -17.5, y: 78, z: -7.73094112775E10, yaw: 360}
+  island.2.chests:
+    - {x: -48, y: 78, z: 45}
+    - {x: -42, y: 71, z: 46}
+    - {x: -38, y: 76, z: 52}
+  island.2.bounds:
+    - {x: -53, y: 56, z: 15}
+    - {x: -18, y: 94, z: 55}
+  island.3.cage:
+    - {x: -33.5, y: 78, z: -1.417339207755E11, yaw: 360}
+  island.3.chests:
+    - {x: -52, y: 76, z: -38}
+    - {x: -46, y: 71, z: -42}
+    - {x: -45, y: 78, z: -48}
+  island.3.bounds:
+    - {x: -55, y: 56, z: -53}
+    - {x: -22, y: 94, z: -8}
+  mid.chests:
+    - {x: -40, y: 79, z: 0}
+    - {x: 0, y: 79, z: -40}
+    - {x: 0, y: 75, z: 0}
+    - {x: 0, y: 79, z: 40}
+    - {x: 40, y: 79, z: 0}
+  mid:
+    - {x: 0.5, y: 116, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 137, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 153, z: 0.5}

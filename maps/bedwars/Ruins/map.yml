@@ -1,0 +1,49 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Ruins"
+family: BEDWARS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -62, y: 0, z: -103}
+  max: {x: 63, y: 255, z: 103}
+points:
+  team.aqua.bed:
+    - {x: 4, y: 71, z: 65}
+    - {x: 4, y: 71, z: 64}
+  team.aqua.spawn:
+    - {x: 0.5, y: 72, z: 75.5, yaw: 179.60000610351562}
+  team.aqua.generator:
+    - {x: 0.5, y: 72, z: 82.5}
+  team.aqua.shop:
+    - {x: 3.5, y: 72, z: 82.5, yaw: 177.60000610351562}
+  team.aqua.upgrades:
+    - {x: -2.5, y: 72, z: 81.5, yaw: 181.8000030517578}
+  team.aqua.base:
+    - {x: -12, y: 61, z: 59}
+    - {x: 15, y: 91, z: 88}
+  team.blue.bed:
+    - {x: -4, y: 71, z: -65}
+    - {x: -4, y: 71, z: -64}
+  team.blue.spawn:
+    - {x: 0.5, y: 72, z: -74.5, yaw: 0.4000000059604645}
+  team.blue.generator:
+    - {x: 0.5, y: 72, z: -81.5}
+  team.blue.shop:
+    - {x: -2.5, y: 72, z: -81.5, yaw: 358.20001220703125}
+  team.blue.upgrades:
+    - {x: 3.5, y: 72, z: -80.5, yaw: 2.5}
+  team.blue.base:
+    - {x: -15, y: 61, z: -88}
+    - {x: 12, y: 91, z: -59}
+  gen.diamond:
+    - {x: -46.5, y: 70, z: -9.5}
+    - {x: 47.5, y: 70, z: 10.5}
+  gen.emerald:
+    - {x: -16.5, y: 70, z: 6.5}
+    - {x: 17.5, y: 70, z: -5.5}
+  mid:
+    - {x: 0.5, y: 70, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 96, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 161, z: 0.5}

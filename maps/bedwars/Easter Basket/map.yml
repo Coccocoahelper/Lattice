@@ -1,0 +1,137 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Easter Basket"
+family: BEDWARS
+teams: [8]
+build-limit: 96
+bounds:
+  min: {x: -105, y: 0, z: -105}
+  max: {x: 106, y: 255, z: 106}
+points:
+  team.red.bed:
+    - {x: 38, y: 81, z: -63}
+    - {x: 38, y: 81, z: -62}
+  team.red.spawn:
+    - {x: 38.5, y: 82, z: -67.5, yaw: 29.700000762939453}
+  team.red.generator:
+    - {x: 38.5, y: 82, z: -77.5}
+  team.red.shop:
+    - {x: 35.5, y: 82, z: -75.5, yaw: 25.200000762939453}
+  team.red.upgrades:
+    - {x: 41.5, y: 82, z: -75.5, yaw: 28.799999237060547}
+  team.red.base:
+    - {x: 29, y: 71, z: -81}
+    - {x: 47, y: 101, z: -58}
+  team.blue.bed:
+    - {x: 63, y: 81, z: -38}
+    - {x: 62, y: 81, z: -38}
+  team.blue.spawn:
+    - {x: 68.5, y: 82, z: -37.5, yaw: 61.29999923706055}
+  team.blue.generator:
+    - {x: 78.5, y: 82, z: -37.5}
+  team.blue.shop:
+    - {x: 76.5, y: 82, z: -40.5, yaw: 62.099998474121094}
+  team.blue.upgrades:
+    - {x: 76.5, y: 82, z: -34.5, yaw: 65.69999694824219}
+  team.blue.base:
+    - {x: 58, y: 71, z: -47}
+    - {x: 81, y: 101, z: -29}
+  team.green.bed:
+    - {x: 63, y: 81, z: 38}
+    - {x: 62, y: 81, z: 38}
+  team.green.spawn:
+    - {x: 68.5, y: 82, z: 38.5, yaw: 119.30000305175781}
+  team.green.generator:
+    - {x: 78.5, y: 82, z: 38.5}
+  team.green.shop:
+    - {x: 76.5, y: 82, z: 35.5, yaw: 114.9000015258789}
+  team.green.upgrades:
+    - {x: 76.5, y: 82, z: 41.5, yaw: 118.5}
+  team.green.base:
+    - {x: 58, y: 71, z: 29}
+    - {x: 81, y: 101, z: 47}
+  team.yellow.bed:
+    - {x: 38, y: 81, z: 63}
+    - {x: 38, y: 81, z: 62}
+  team.yellow.spawn:
+    - {x: 38.5, y: 82, z: 68.5, yaw: 150.6999969482422}
+  team.yellow.generator:
+    - {x: 38.5, y: 82, z: 78.5}
+  team.yellow.shop:
+    - {x: 41.5, y: 82, z: 76.5, yaw: 151.5}
+  team.yellow.upgrades:
+    - {x: 35.5, y: 82, z: 76.5, yaw: 155.10000610351562}
+  team.yellow.base:
+    - {x: 29, y: 71, z: 58}
+    - {x: 47, y: 101, z: 81}
+  team.aqua.bed:
+    - {x: -38, y: 81, z: 63}
+    - {x: -38, y: 81, z: 62}
+  team.aqua.spawn:
+    - {x: -37.5, y: 82, z: 68.5, yaw: 208.6999969482422}
+  team.aqua.generator:
+    - {x: -37.5, y: 82, z: 78.5}
+  team.aqua.shop:
+    - {x: -34.5, y: 82, z: 76.5, yaw: 204.3000030517578}
+  team.aqua.upgrades:
+    - {x: -40.5, y: 82, z: 76.5, yaw: 207.89999389648438}
+  team.aqua.base:
+    - {x: -47, y: 71, z: 58}
+    - {x: -29, y: 101, z: 81}
+  team.white.bed:
+    - {x: -63, y: 81, z: 38}
+    - {x: -62, y: 81, z: 38}
+  team.white.spawn:
+    - {x: -67.5, y: 82, z: 38.5, yaw: 240.3000030517578}
+  team.white.generator:
+    - {x: -77.5, y: 82, z: 38.5}
+  team.white.shop:
+    - {x: -75.5, y: 82, z: 41.5, yaw: 241.1999969482422}
+  team.white.upgrades:
+    - {x: -75.5, y: 82, z: 35.5, yaw: 244.8000030517578}
+  team.white.base:
+    - {x: -81, y: 71, z: 29}
+    - {x: -58, y: 101, z: 47}
+  team.pink.bed:
+    - {x: -63, y: 81, z: -38}
+    - {x: -62, y: 81, z: -38}
+  team.pink.spawn:
+    - {x: -67.5, y: 82, z: -37.5, yaw: 299.1000061035156}
+  team.pink.generator:
+    - {x: -77.5, y: 82, z: -37.5}
+  team.pink.shop:
+    - {x: -75.5, y: 82, z: -34.5, yaw: 294.6000061035156}
+  team.pink.upgrades:
+    - {x: -75.5, y: 82, z: -40.5, yaw: 298.20001220703125}
+  team.pink.base:
+    - {x: -81, y: 71, z: -47}
+    - {x: -58, y: 101, z: -29}
+  team.gray.bed:
+    - {x: -38, y: 81, z: -63}
+    - {x: -38, y: 81, z: -62}
+  team.gray.spawn:
+    - {x: -37.5, y: 82, z: -67.5, yaw: 330.8999938964844}
+  team.gray.generator:
+    - {x: -37.5, y: 82, z: -77.5}
+  team.gray.shop:
+    - {x: -40.5, y: 82, z: -75.5, yaw: 331.79998779296875}
+  team.gray.upgrades:
+    - {x: -34.5, y: 82, z: -75.5, yaw: 335.3999938964844}
+  team.gray.base:
+    - {x: -47, y: 71, z: -81}
+    - {x: -29, y: 101, z: -58}
+  gen.diamond:
+    - {x: -89.5, y: 80, z: 0.5}
+    - {x: 0.5, y: 80, z: -89.5}
+    - {x: 0.5, y: 80, z: 90.5}
+    - {x: 90.5, y: 80, z: 0.5}
+  gen.emerald:
+    - {x: -16.5, y: 80, z: 0.5}
+    - {x: 0.5, y: 80, z: -17.5}
+    - {x: 0.5, y: 80, z: 18.5}
+    - {x: 17.5, y: 80, z: 0.5}
+  mid:
+    - {x: -12.5, y: 81, z: -0.5}
+  spectator:
+    - {x: 0.5, y: 106, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 163, z: 0.5}

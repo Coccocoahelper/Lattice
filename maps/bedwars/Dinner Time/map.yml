@@ -1,0 +1,129 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Dinner Time"
+family: BEDWARS
+teams: [8]
+build-limit: 96
+bounds:
+  min: {x: -122, y: 0, z: -122}
+  max: {x: 122, y: 255, z: 122}
+points:
+  team.gray.bed:
+    - {x: 34, y: 52, z: -81}
+    - {x: 34, y: 52, z: -82}
+  team.gray.spawn:
+    - {x: 34.5, y: 55, z: -92.5, yaw: 20.5}
+  team.gray.generator:
+    - {x: 34.5, y: 55, z: -99.5}
+  team.gray.shop:
+    - {x: 31.5, y: 55, z: -99.5, yaw: 17.600000381469727}
+  team.gray.upgrades:
+    - {x: 37.5, y: 55, z: -99.5, yaw: 20.700000762939453}
+  team.gray.base:
+    - {x: 22, y: 42, z: -107}
+    - {x: 46, y: 72, z: -77}
+  team.red.bed:
+    - {x: 81, y: 52, z: -34}
+    - {x: 82, y: 52, z: -34}
+  team.red.spawn:
+    - {x: 93.5, y: 55, z: -33.5, yaw: 70.30000305175781}
+  team.red.generator:
+    - {x: 100.5, y: 55, z: -33.5}
+  team.red.shop:
+    - {x: 100.5, y: 55, z: -36.5, yaw: 70}
+  team.red.upgrades:
+    - {x: 100.5, y: 55, z: -30.5, yaw: 73.0999984741211}
+  team.red.base:
+    - {x: 77, y: 42, z: -46}
+    - {x: 107, y: 72, z: -22}
+  team.blue.bed:
+    - {x: 81, y: 52, z: 34}
+    - {x: 82, y: 52, z: 34}
+  team.blue.spawn:
+    - {x: 93.5, y: 55, z: 34.5, yaw: 110.30000305175781}
+  team.blue.generator:
+    - {x: 100.5, y: 55, z: 34.5}
+  team.blue.shop:
+    - {x: 100.5, y: 55, z: 31.5, yaw: 107.4000015258789}
+  team.blue.upgrades:
+    - {x: 100.5, y: 55, z: 37.5, yaw: 110.5}
+  team.blue.base:
+    - {x: 77, y: 42, z: 22}
+    - {x: 107, y: 72, z: 46}
+  team.green.bed:
+    - {x: 34, y: 52, z: 81}
+    - {x: 34, y: 52, z: 82}
+  team.green.spawn:
+    - {x: 34.5, y: 55, z: 93.5, yaw: 159.6999969482422}
+  team.green.generator:
+    - {x: 34.5, y: 55, z: 100.5}
+  team.green.shop:
+    - {x: 37.5, y: 55, z: 100.5, yaw: 159.5}
+  team.green.upgrades:
+    - {x: 31.5, y: 55, z: 100.5, yaw: 162.60000610351562}
+  team.green.base:
+    - {x: 22, y: 42, z: 77}
+    - {x: 46, y: 72, z: 107}
+  team.yellow.bed:
+    - {x: -34, y: 52, z: 81}
+    - {x: -34, y: 52, z: 82}
+  team.yellow.spawn:
+    - {x: -33.5, y: 55, z: 93.5, yaw: 199.6999969482422}
+  team.yellow.generator:
+    - {x: -33.5, y: 55, z: 100.5}
+  team.yellow.shop:
+    - {x: -30.5, y: 55, z: 100.5, yaw: 196.89999389648438}
+  team.yellow.upgrades:
+    - {x: -36.5, y: 55, z: 100.5, yaw: 200}
+  team.yellow.base:
+    - {x: -46, y: 42, z: 77}
+    - {x: -22, y: 72, z: 107}
+  team.aqua.bed:
+    - {x: -81, y: 52, z: 34}
+    - {x: -82, y: 52, z: 34}
+  team.aqua.spawn:
+    - {x: -92.5, y: 55, z: 34.5, yaw: 249.5}
+  team.aqua.generator:
+    - {x: -99.5, y: 55, z: 34.5}
+  team.aqua.shop:
+    - {x: -99.5, y: 55, z: 37.5, yaw: 249.3000030517578}
+  team.aqua.upgrades:
+    - {x: -99.5, y: 55, z: 31.5, yaw: 252.39999389648438}
+  team.aqua.base:
+    - {x: -107, y: 42, z: 22}
+    - {x: -77, y: 72, z: 46}
+  team.white.bed:
+    - {x: -81, y: 52, z: -34}
+    - {x: -82, y: 52, z: -34}
+  team.white.spawn:
+    - {x: -92.5, y: 55, z: -33.5, yaw: 289.8999938964844}
+  team.white.generator:
+    - {x: -99.5, y: 55, z: -33.5}
+  team.white.shop:
+    - {x: -99.5, y: 55, z: -30.5, yaw: 287}
+  team.white.upgrades:
+    - {x: -99.5, y: 55, z: -36.5, yaw: 290.1000061035156}
+  team.white.base:
+    - {x: -107, y: 42, z: -46}
+    - {x: -77, y: 72, z: -22}
+  team.pink.bed:
+    - {x: -34, y: 52, z: -81}
+    - {x: -34, y: 52, z: -82}
+  team.pink.spawn:
+    - {x: -33.5, y: 55, z: -92.5, yaw: 340.1000061035156}
+  team.pink.generator:
+    - {x: -33.5, y: 55, z: -99.5}
+  team.pink.shop:
+    - {x: -36.5, y: 55, z: -99.5, yaw: 339.8999938964844}
+  team.pink.upgrades:
+    - {x: -30.5, y: 55, z: -99.5, yaw: 343}
+  team.pink.base:
+    - {x: -46, y: 42, z: -107}
+    - {x: -22, y: 72, z: -77}
+  gen.diamond:
+  gen.emerald:
+  mid:
+    - {x: -2.5, y: 58, z: -2.5}
+  spectator:
+    - {x: 0.5, y: 77, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 147, z: 0.5}

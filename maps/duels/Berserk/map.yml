@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Berserk"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -54, y: 0, z: -15}
+  max: {x: 54, y: 255, z: 15}
+points:
+  duel.spawn.a:
+    - {x: -38.4, y: 118, z: 0}
+  duel.spawn.b:
+    - {x: 38.4, y: 118, z: 0}

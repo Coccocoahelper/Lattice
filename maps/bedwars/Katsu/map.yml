@@ -1,0 +1,73 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Katsu"
+family: BEDWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -113, y: 0, z: -113}
+  max: {x: 113, y: 255, z: 113}
+points:
+  team.red.bed:
+    - {x: 0, y: 73, z: -74}
+    - {x: 0, y: 73, z: -73}
+  team.red.spawn:
+    - {x: 0.5, y: 76, z: -80.5, yaw: 0.4000000059604645}
+  team.red.generator:
+    - {x: 0.5, y: 76, z: -87.5}
+  team.red.shop:
+    - {x: -2.5, y: 76, z: -87.5, yaw: 358.3999938964844}
+  team.red.upgrades:
+    - {x: 3.5, y: 76, z: -87.5, yaw: 2.299999952316284}
+  team.red.base:
+    - {x: -12, y: 63, z: -98}
+    - {x: 12, y: 93, z: -69}
+  team.blue.bed:
+    - {x: 74, y: 73, z: 0}
+    - {x: 73, y: 73, z: 0}
+  team.blue.spawn:
+    - {x: 81.5, y: 76, z: 0.5, yaw: 90.4000015258789}
+  team.blue.generator:
+    - {x: 88.5, y: 76, z: 0.5}
+  team.blue.shop:
+    - {x: 88.5, y: 76, z: -2.5, yaw: 88.4000015258789}
+  team.blue.upgrades:
+    - {x: 88.5, y: 76, z: 3.5, yaw: 92.30000305175781}
+  team.blue.base:
+    - {x: 69, y: 63, z: -12}
+    - {x: 98, y: 93, z: 12}
+  team.green.bed:
+    - {x: 0, y: 73, z: 74}
+    - {x: 0, y: 73, z: 73}
+  team.green.spawn:
+    - {x: 0.5, y: 76, z: 81.5, yaw: 179.60000610351562}
+  team.green.generator:
+    - {x: 0.5, y: 76, z: 88.5}
+  team.green.shop:
+    - {x: 3.5, y: 76, z: 88.5, yaw: 177.6999969482422}
+  team.green.upgrades:
+    - {x: -2.5, y: 76, z: 88.5, yaw: 181.60000610351562}
+  team.green.base:
+    - {x: -12, y: 63, z: 69}
+    - {x: 12, y: 93, z: 98}
+  team.yellow.bed:
+    - {x: -74, y: 73, z: 0}
+    - {x: -73, y: 73, z: 0}
+  team.yellow.spawn:
+    - {x: -80.5, y: 76, z: 0.5, yaw: 269.6000061035156}
+  team.yellow.generator:
+    - {x: -87.5, y: 76, z: 0.5}
+  team.yellow.shop:
+    - {x: -87.5, y: 76, z: 3.5, yaw: 267.70001220703125}
+  team.yellow.upgrades:
+    - {x: -87.5, y: 76, z: -2.5, yaw: 271.6000061035156}
+  team.yellow.base:
+    - {x: -98, y: 63, z: -12}
+    - {x: -69, y: 93, z: 12}
+  gen.diamond:
+  gen.emerald:
+  mid:
+    - {x: -6.5, y: 71, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 98, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 164, z: 0.5}

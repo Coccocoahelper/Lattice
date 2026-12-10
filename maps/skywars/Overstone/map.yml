@@ -1,0 +1,56 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Overstone"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -46, y: 0, z: 2147483633}
+  max: {x: 46, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 11.5, y: 83, z: 5.15396075225E10, yaw: 180}
+  island.0.chests:
+    - {x: 13, y: 79, z: -30}
+    - {x: 16, y: 74, z: -23}
+    - {x: 20, y: 79, z: -23}
+  island.0.bounds:
+    - {x: 11, y: 63, z: -31}
+    - {x: 21, y: 96, z: -21}
+  island.1.cage:
+    - {x: 21.5, y: 83, z: 9.01943132275E10, yaw: 180}
+  island.1.chests:
+    - {x: 30, y: 79, z: 13}
+    - {x: 23, y: 74, z: 16}
+    - {x: 23, y: 79, z: 20}
+  island.1.bounds:
+    - {x: 21, y: 63, z: 11}
+    - {x: 31, y: 96, z: 21}
+  island.2.cage:
+    - {x: -10.5, y: 83, z: -4.72446402255E10, yaw: 360}
+  island.2.chests:
+    - {x: -20, y: 79, z: 23}
+    - {x: -16, y: 74, z: 23}
+    - {x: -13, y: 79, z: 30}
+  island.2.bounds:
+    - {x: -21, y: 63, z: 21}
+    - {x: -11, y: 96, z: 31}
+  island.3.cage:
+    - {x: -20.5, y: 83, z: -8.58993459305E10, yaw: 360}
+  island.3.chests:
+    - {x: -23, y: 79, z: -20}
+    - {x: -30, y: 79, z: -13}
+    - {x: -23, y: 74, z: -16}
+  island.3.bounds:
+    - {x: -31, y: 63, z: -21}
+    - {x: -21, y: 96, z: -11}
+  mid.chests:
+    - {x: -6, y: 71, z: -6}
+    - {x: -6, y: 71, z: 6}
+    - {x: 6, y: 71, z: -6}
+    - {x: 6, y: 71, z: 6}
+  mid:
+    - {x: 0.5, y: 148, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 169, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 185, z: 0.5}

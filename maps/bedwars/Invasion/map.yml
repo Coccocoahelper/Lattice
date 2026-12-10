@@ -1,0 +1,77 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Invasion"
+family: BEDWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -80, y: 0, z: -80}
+  max: {x: 80, y: 255, z: 80}
+points:
+  team.red.bed:
+    - {x: 39, y: 94, z: -39}
+    - {x: 39, y: 94, z: -40}
+  team.red.spawn:
+    - {x: 43.5, y: 94, z: -42.5, yaw: 45.70000076293945}
+  team.red.generator:
+    - {x: 45.5, y: 94, z: -45.5}
+  team.red.shop:
+    - {x: 43.5, y: 94, z: -47.5, yaw: 42.5}
+  team.red.upgrades:
+    - {x: 47.5, y: 94, z: -43.5, yaw: 47.5}
+  team.red.base:
+    - {x: 28, y: 84, z: -65}
+    - {x: 65, y: 114, z: -28}
+  team.blue.bed:
+    - {x: 39, y: 94, z: 39}
+    - {x: 40, y: 94, z: 39}
+  team.blue.spawn:
+    - {x: 43.5, y: 94, z: 43.5, yaw: 135}
+  team.blue.generator:
+    - {x: 46.5, y: 94, z: 45.5}
+  team.blue.shop:
+    - {x: 48.5, y: 94, z: 43.5, yaw: 131.89999389648438}
+  team.blue.upgrades:
+    - {x: 44.5, y: 94, z: 47.5, yaw: 136.89999389648438}
+  team.blue.base:
+    - {x: 28, y: 84, z: 28}
+    - {x: 65, y: 114, z: 65}
+  team.green.bed:
+    - {x: -39, y: 94, z: 39}
+    - {x: -39, y: 94, z: 40}
+  team.green.spawn:
+    - {x: -42.5, y: 94, z: 43.5, yaw: 224.3000030517578}
+  team.green.generator:
+    - {x: -44.5, y: 94, z: 46.5}
+  team.green.shop:
+    - {x: -42.5, y: 94, z: 48.5, yaw: 221.1999969482422}
+  team.green.upgrades:
+    - {x: -46.5, y: 94, z: 44.5, yaw: 226.3000030517578}
+  team.green.base:
+    - {x: -65, y: 84, z: 28}
+    - {x: -28, y: 114, z: 65}
+  team.yellow.bed:
+    - {x: -39, y: 94, z: -39}
+    - {x: -40, y: 94, z: -39}
+  team.yellow.spawn:
+    - {x: -42.5, y: 94, z: -42.5, yaw: 315}
+  team.yellow.generator:
+    - {x: -45.5, y: 94, z: -44.5}
+  team.yellow.shop:
+    - {x: -47.5, y: 94, z: -42.5, yaw: 311.79998779296875}
+  team.yellow.upgrades:
+    - {x: -43.5, y: 94, z: -46.5, yaw: 316.8999938964844}
+  team.yellow.base:
+    - {x: -65, y: 84, z: -65}
+    - {x: -28, y: 114, z: -28}
+  gen.diamond:
+    - {x: -47.5, y: 87, z: 0.5}
+    - {x: 0.5, y: 87, z: -47.5}
+    - {x: 0.5, y: 87, z: 48.5}
+    - {x: 48.5, y: 87, z: 0.5}
+  gen.emerald:
+  mid:
+    - {x: -0.5, y: 90, z: -0.5}
+  spectator:
+    - {x: 0.5, y: 119, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 140, z: 0.5}

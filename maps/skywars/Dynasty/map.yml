@@ -1,0 +1,74 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Dynasty"
+family: SKYWARS
+teams: [7]
+build-limit: 96
+bounds:
+  min: {x: -59, y: 0, z: 2147483633}
+  max: {x: 69, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: -0.5, y: 54, z: -12.5, yaw: 357.70001220703125}
+  island.0.chests:
+    - {x: 0, y: 50, z: -42}
+  island.0.bounds:
+    - {x: -22, y: 33, z: -54}
+    - {x: 21, y: 99, z: -12}
+  island.1.cage:
+    - {x: 29.5, y: 56, z: 1.288490188415E11, yaw: 180}
+  island.1.chests:
+    - {x: 33, y: 54, z: -38}
+    - {x: 36, y: 50, z: -40}
+    - {x: 41, y: 54, z: -41}
+  island.1.bounds:
+    - {x: 29, y: 36, z: -44}
+    - {x: 44, y: 71, z: -28}
+  island.2.cage:
+    - {x: 12.5, y: 54, z: 5.15396075525E10, yaw: 180}
+  island.2.chests:
+    - {x: 42, y: 50, z: 0}
+  island.2.bounds:
+    - {x: 12, y: 33, z: -22}
+    - {x: 54, y: 99, z: 21}
+  island.3.cage:
+    - {x: 28.5, y: 58, z: 1.202590843235E11, yaw: 180}
+  island.3.chests:
+    - {x: 38, y: 54, z: 33}
+    - {x: 40, y: 50, z: 36}
+    - {x: 41, y: 54, z: 41}
+  island.3.bounds:
+    - {x: 28, y: 36, z: 29}
+    - {x: 44, y: 71, z: 44}
+  island.4.cage:
+    - {x: 0.5, y: 54, z: 12.5, yaw: 177.6999969482422}
+  island.4.chests:
+    - {x: 0, y: 50, z: 42}
+  island.4.bounds:
+    - {x: -21, y: 33, z: 12}
+    - {x: 22, y: 99, z: 54}
+  island.5.cage:
+    - {x: -28.5, y: 56, z: -1.245540515445E11, yaw: 360}
+  island.5.chests:
+    - {x: -41, y: 54, z: 41}
+    - {x: -36, y: 50, z: 40}
+    - {x: -33, y: 54, z: 38}
+  island.5.bounds:
+    - {x: -44, y: 36, z: 28}
+    - {x: -29, y: 71, z: 44}
+  island.6.cage:
+    - {x: -27.5, y: 58, z: -1.159641170265E11, yaw: 360}
+  island.6.chests:
+    - {x: -41, y: 54, z: -41}
+    - {x: -40, y: 50, z: -36}
+    - {x: -38, y: 54, z: -33}
+  island.6.bounds:
+    - {x: -44, y: 36, z: -44}
+    - {x: -28, y: 71, z: -29}
+  mid.chests:
+    - {x: -42, y: 50, z: 0}
+  mid:
+    - {x: 0.5, y: 91, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 112, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 128, z: 0.5}

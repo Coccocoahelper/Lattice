@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Sugarplum"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -15, y: 0, z: -83}
+  max: {x: 15, y: 255, z: 83}
+points:
+  duel.spawn.a:
+    - {x: 0, y: 87, z: -68}
+  duel.spawn.b:
+    - {x: 0, y: 87, z: 68}

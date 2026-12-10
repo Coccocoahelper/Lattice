@@ -1,0 +1,58 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Humidity"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -71, y: 0, z: 2147483633}
+  max: {x: 69, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 34.5, y: 50, z: 1.503238553305E11, yaw: 180}
+  island.0.chests:
+    - {x: 38, y: 46, z: -26}
+    - {x: 49, y: 42, z: -28}
+    - {x: 49, y: 46, z: -20}
+  island.0.bounds:
+    - {x: 34, y: 28, z: -36}
+    - {x: 54, y: 63, z: -14}
+  island.1.cage:
+    - {x: 34.5, y: 50, z: 1.460288880905E11, yaw: 180}
+  island.1.chests:
+    - {x: 38, y: 46, z: 28}
+    - {x: 49, y: 46, z: 22}
+    - {x: 49, y: 42, z: 30}
+  island.1.bounds:
+    - {x: 34, y: 28, z: 16}
+    - {x: 54, y: 63, z: 38}
+  island.2.cage:
+    - {x: -35.5, y: 50, z: -1.546188226235E11, yaw: 360}
+  island.2.chests:
+    - {x: -51, y: 46, z: 22}
+    - {x: -51, y: 42, z: 30}
+    - {x: -40, y: 46, z: 28}
+  island.2.bounds:
+    - {x: -56, y: 28, z: 16}
+    - {x: -36, y: 63, z: 38}
+  island.3.cage:
+    - {x: -35.5, y: 50, z: -1.503238553835E11, yaw: 360}
+  island.3.chests:
+    - {x: -51, y: 42, z: -28}
+    - {x: -51, y: 46, z: -20}
+    - {x: -40, y: 46, z: -26}
+  island.3.bounds:
+    - {x: -56, y: 28, z: -36}
+    - {x: -36, y: 63, z: -14}
+  mid.chests:
+    - {x: -23, y: 42, z: 0}
+    - {x: -2, y: 39, z: -7}
+    - {x: -2, y: 40, z: 7}
+    - {x: -2, y: 39, z: -7}
+    - {x: -2, y: 40, z: 7}
+    - {x: 21, y: 42, z: 0}
+  mid:
+    - {x: -0.625, y: 95, z: 1.25}
+  spectator:
+    - {x: -0.625, y: 116, z: 1.25}
+  waiting.lobby:
+    - {x: -0.625, y: 132, z: 1.25}

@@ -1,0 +1,32 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Generator"
+family: SKYWARS
+teams: [0]
+build-limit: 96
+bounds:
+  min: {x: -43, y: 0, z: -43}
+  max: {x: 43, y: 255, z: 43}
+points:
+  mid.chests:
+    - {x: -28, y: 83, z: 0}
+    - {x: -26, y: 78, z: 0}
+    - {x: -20, y: 80, z: 0}
+    - {x: -5, y: 83, z: 5}
+    - {x: 0, y: 77, z: -4}
+    - {x: 5, y: 83, z: -5}
+    - {x: 0, y: 77, z: 4}
+    - {x: 0, y: 83, z: -28}
+    - {x: 0, y: 78, z: -26}
+    - {x: 0, y: 80, z: -20}
+    - {x: 0, y: 80, z: 20}
+    - {x: 0, y: 78, z: 26}
+    - {x: 0, y: 83, z: 28}
+    - {x: 20, y: 80, z: 0}
+    - {x: 26, y: 78, z: 0}
+    - {x: 28, y: 83, z: 0}
+  mid:
+    - {x: 0.5, y: 114, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 135, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 151, z: 0.5}

@@ -1,0 +1,133 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Pernicious V2"
+family: BEDWARS
+teams: [8]
+build-limit: 96
+bounds:
+  min: {x: -112, y: 0, z: -112}
+  max: {x: 112, y: 255, z: 112}
+points:
+  team.white.bed:
+    - {x: 34, y: 68, z: -78}
+    - {x: 34, y: 68, z: -79}
+  team.white.spawn:
+    - {x: 34.5, y: 68, z: -84.5, yaw: 22.200000762939453}
+  team.white.generator:
+    - {x: 34.5, y: 68, z: -87.5}
+  team.white.shop:
+    - {x: 31.5, y: 68, z: -87.5, yaw: 19.799999237060547}
+  team.white.upgrades:
+    - {x: 37.5, y: 68, z: -87.5, yaw: 23.200000762939453}
+  team.white.base:
+    - {x: 24, y: 58, z: -97}
+    - {x: 45, y: 88, z: -74}
+  team.pink.bed:
+    - {x: 78, y: 68, z: -34}
+    - {x: 79, y: 68, z: -34}
+  team.pink.spawn:
+    - {x: 85.5, y: 68, z: -33.5, yaw: 68.5999984741211}
+  team.pink.generator:
+    - {x: 88.5, y: 68, z: -33.5}
+  team.pink.shop:
+    - {x: 88.5, y: 68, z: -36.5, yaw: 67.5999984741211}
+  team.pink.upgrades:
+    - {x: 88.5, y: 68, z: -30.5, yaw: 71}
+  team.pink.base:
+    - {x: 74, y: 58, z: -44}
+    - {x: 97, y: 88, z: -23}
+  team.gray.bed:
+    - {x: 78, y: 68, z: 34}
+    - {x: 79, y: 68, z: 34}
+  team.gray.spawn:
+    - {x: 85.5, y: 68, z: 34.5, yaw: 112}
+  team.gray.generator:
+    - {x: 88.5, y: 68, z: 34.5}
+  team.gray.shop:
+    - {x: 88.5, y: 68, z: 31.5, yaw: 109.5999984741211}
+  team.gray.upgrades:
+    - {x: 88.5, y: 68, z: 37.5, yaw: 113}
+  team.gray.base:
+    - {x: 74, y: 58, z: 24}
+    - {x: 97, y: 88, z: 45}
+  team.red.bed:
+    - {x: 34, y: 68, z: 78}
+    - {x: 34, y: 68, z: 79}
+  team.red.spawn:
+    - {x: 34.5, y: 68, z: 85.5, yaw: 158}
+  team.red.generator:
+    - {x: 34.5, y: 68, z: 88.5}
+  team.red.shop:
+    - {x: 37.5, y: 68, z: 88.5, yaw: 157}
+  team.red.upgrades:
+    - {x: 31.5, y: 68, z: 88.5, yaw: 160.39999389648438}
+  team.red.base:
+    - {x: 23, y: 58, z: 74}
+    - {x: 44, y: 88, z: 97}
+  team.blue.bed:
+    - {x: -34, y: 68, z: 78}
+    - {x: -34, y: 68, z: 79}
+  team.blue.spawn:
+    - {x: -33.5, y: 68, z: 85.5, yaw: 201.39999389648438}
+  team.blue.generator:
+    - {x: -33.5, y: 68, z: 88.5}
+  team.blue.shop:
+    - {x: -30.5, y: 68, z: 88.5, yaw: 199}
+  team.blue.upgrades:
+    - {x: -36.5, y: 68, z: 88.5, yaw: 202.39999389648438}
+  team.blue.base:
+    - {x: -45, y: 58, z: 74}
+    - {x: -24, y: 88, z: 97}
+  team.green.bed:
+    - {x: -78, y: 68, z: 34}
+    - {x: -79, y: 68, z: 34}
+  team.green.spawn:
+    - {x: -84.5, y: 68, z: 34.5, yaw: 247.8000030517578}
+  team.green.generator:
+    - {x: -87.5, y: 68, z: 34.5}
+  team.green.shop:
+    - {x: -87.5, y: 68, z: 37.5, yaw: 246.8000030517578}
+  team.green.upgrades:
+    - {x: -87.5, y: 68, z: 31.5, yaw: 250.1999969482422}
+  team.green.base:
+    - {x: -97, y: 58, z: 23}
+    - {x: -74, y: 88, z: 44}
+  team.yellow.bed:
+    - {x: -78, y: 68, z: -34}
+    - {x: -79, y: 68, z: -34}
+  team.yellow.spawn:
+    - {x: -84.5, y: 68, z: -33.5, yaw: 291.6000061035156}
+  team.yellow.generator:
+    - {x: -87.5, y: 68, z: -33.5}
+  team.yellow.shop:
+    - {x: -87.5, y: 68, z: -30.5, yaw: 289.20001220703125}
+  team.yellow.upgrades:
+    - {x: -87.5, y: 68, z: -36.5, yaw: 292.6000061035156}
+  team.yellow.base:
+    - {x: -97, y: 58, z: -45}
+    - {x: -74, y: 88, z: -24}
+  team.aqua.bed:
+    - {x: -34, y: 68, z: -78}
+    - {x: -34, y: 68, z: -79}
+  team.aqua.spawn:
+    - {x: -33.5, y: 68, z: -84.5, yaw: 338.3999938964844}
+  team.aqua.generator:
+    - {x: -33.5, y: 68, z: -87.5}
+  team.aqua.shop:
+    - {x: -36.5, y: 68, z: -87.5, yaw: 337.3999938964844}
+  team.aqua.upgrades:
+    - {x: -30.5, y: 68, z: -87.5, yaw: 340.79998779296875}
+  team.aqua.base:
+    - {x: -44, y: 58, z: -97}
+    - {x: -23, y: 88, z: -74}
+  gen.diamond:
+  gen.emerald:
+    - {x: -28.5, y: 69, z: 0.5}
+    - {x: 0.5, y: 69, z: -28.5}
+    - {x: 0.5, y: 69, z: 29.5}
+    - {x: 29.5, y: 69, z: 0.5}
+  mid:
+    - {x: -5.5, y: 70, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 93, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 140, z: 0.5}

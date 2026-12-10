@@ -1,0 +1,56 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Charging"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -59, y: 0, z: -59}
+  max: {x: 59, y: 255, z: 59}
+points:
+  island.0.cage:
+    - {x: -1.5, y: 78, z: -39.5, yaw: 357.79998779296875}
+  island.0.chests:
+    - {x: -8, y: 73, z: -36}
+    - {x: 8, y: 73, z: -36}
+    - {x: 3, y: 71, z: -30}
+  island.0.bounds:
+    - {x: -10, y: 49, z: -44}
+    - {x: 10, y: 84, z: -22}
+  island.1.cage:
+    - {x: 38.5, y: 78, z: -1.5, yaw: 87.80000305175781}
+  island.1.chests:
+    - {x: 30, y: 71, z: 3}
+    - {x: 36, y: 73, z: -8}
+    - {x: 36, y: 73, z: 8}
+  island.1.bounds:
+    - {x: 22, y: 49, z: -10}
+    - {x: 44, y: 84, z: 10}
+  island.2.cage:
+    - {x: -1.5, y: 78, z: 38.5, yaw: 182.1999969482422}
+  island.2.chests:
+    - {x: -3, y: 71, z: 30}
+    - {x: -8, y: 73, z: 36}
+    - {x: 8, y: 73, z: 36}
+  island.2.bounds:
+    - {x: -10, y: 49, z: 22}
+    - {x: 10, y: 84, z: 44}
+  island.3.cage:
+    - {x: -39.5, y: 78, z: -1.5, yaw: 272.20001220703125}
+  island.3.chests:
+    - {x: -36, y: 73, z: -8}
+    - {x: -36, y: 73, z: 8}
+    - {x: -30, y: 71, z: -3}
+  island.3.bounds:
+    - {x: -44, y: 49, z: -10}
+    - {x: -22, y: 84, z: 10}
+  mid.chests:
+    - {x: -11, y: 72, z: -11}
+    - {x: -11, y: 72, z: 11}
+    - {x: 11, y: 72, z: -11}
+    - {x: 11, y: 72, z: 11}
+  mid:
+    - {x: 0.5, y: 85, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 99, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 115, z: 0.5}

@@ -1,0 +1,47 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Summer Bedwars Lobby 2021"
+family: BEDWARS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: 35, y: 0, z: -88}
+  max: {x: 111, y: 255, z: 45}
+points:
+  team.red.bed:
+    - {x: 60, y: 98, z: 8}
+    - {x: 60, y: 98, z: 7}
+  team.red.spawn:
+    - {x: 60.5, y: 98, z: -0.5, yaw: 4.099999904632568}
+  team.red.generator:
+    - {x: 61.5, y: 98, z: -1.5}
+  team.red.shop:
+    - {x: 57.5, y: 98, z: -0.5}
+  team.red.upgrades:
+    - {x: 60.5, y: 98, z: 2.5}
+  team.red.base:
+    - {x: 50, y: 88, z: 4}
+    - {x: 68, y: 118, z: 22}
+  team.blue.bed:
+    - {x: 59, y: 98, z: 19}
+    - {x: 60, y: 98, z: 19}
+  team.blue.spawn:
+    - {x: 58.5, y: 98, z: 28.5, yaw: 183.8000030517578}
+  team.blue.generator:
+    - {x: 58.5, y: 98, z: 29.5}
+  team.blue.shop:
+    - {x: 60.5, y: 98, z: 26.5}
+  team.blue.upgrades:
+    - {x: 56.5, y: 98, z: 26.5}
+  team.blue.base:
+    - {x: 50, y: 88, z: 4}
+    - {x: 68, y: 118, z: 22}
+  gen.diamond:
+    - {x: 95.5, y: 139, z: -50.5}
+  gen.emerald:
+    - {x: 95.5, y: 172, z: -72.5}
+  mid:
+    - {x: 59.5, y: 172, z: 13.5}
+  spectator:
+    - {x: 60, y: 123, z: 14}
+  waiting.lobby:
+    - {x: 60, y: 189, z: 14}

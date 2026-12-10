@@ -1,0 +1,51 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Picnic"
+family: BEDWARS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -51, y: 0, z: -97}
+  max: {x: 52, y: 255, z: 96}
+points:
+  team.aqua.bed:
+    - {x: 0, y: 64, z: -62}
+    - {x: 0, y: 64, z: -63}
+  team.aqua.spawn:
+    - {x: 0.5, y: 63, z: -71.5, yaw: 0.4000000059604645}
+  team.aqua.generator:
+    - {x: 0.5, y: 63, z: -77.5}
+  team.aqua.shop:
+    - {x: -2.5, y: 63, z: -76.5, yaw: 358.1000061035156}
+  team.aqua.upgrades:
+    - {x: 3.5, y: 63, z: -76.5, yaw: 2.5999999046325684}
+  team.aqua.base:
+    - {x: -12, y: 54, z: -82}
+    - {x: 14, y: 84, z: -56}
+  team.blue.bed:
+    - {x: 0, y: 64, z: 61}
+    - {x: 0, y: 64, z: 62}
+  team.blue.spawn:
+    - {x: 0.5, y: 63, z: 71.5, yaw: 179.60000610351562}
+  team.blue.generator:
+    - {x: 0.5, y: 63, z: 77.5}
+  team.blue.shop:
+    - {x: 3.5, y: 63, z: 76.5, yaw: 177.39999389648438}
+  team.blue.upgrades:
+    - {x: -2.5, y: 63, z: 76.5, yaw: 181.89999389648438}
+  team.blue.base:
+    - {x: -14, y: 54, z: 55}
+    - {x: 12, y: 84, z: 81}
+  gen.diamond:
+    - {x: -35.5, y: 64, z: -37.5}
+    - {x: -35.5, y: 64, z: 32.5}
+    - {x: 36.5, y: 64, z: -32.5}
+    - {x: 36.5, y: 64, z: 37.5}
+  gen.emerald:
+    - {x: -6.5, y: 68, z: -10.5}
+    - {x: 8.5, y: 68, z: 12.5}
+  mid:
+    - {x: 0.5, y: 64, z: -0.5}
+  spectator:
+    - {x: 0.5, y: 89, z: 0}
+  waiting.lobby:
+    - {x: 0.5, y: 139, z: 0}

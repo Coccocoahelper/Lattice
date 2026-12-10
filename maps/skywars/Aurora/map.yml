@@ -1,0 +1,142 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Aurora"
+family: SKYWARS
+teams: [14]
+build-limit: 96
+bounds:
+  min: {x: -81, y: 0, z: 2147483633}
+  max: {x: 79, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 4.5, y: 63, z: 2.14748364455E10, yaw: 180}
+  island.0.chests:
+    - {x: 5, y: 60, z: -39}
+    - {x: 8, y: 64, z: -42}
+    - {x: 13, y: 63, z: -37}
+  island.0.bounds:
+    - {x: 3, y: 42, z: -45}
+    - {x: 16, y: 92, z: -33}
+  island.1.cage:
+    - {x: 37.5, y: 62, z: 1.632087572035E11, yaw: 180}
+  island.1.chests:
+    - {x: 33, y: 63, z: -37}
+    - {x: 38, y: 64, z: -42}
+    - {x: 41, y: 60, z: -39}
+  island.1.bounds:
+    - {x: 30, y: 42, z: -45}
+    - {x: 43, y: 92, z: -33}
+  island.2.cage:
+    - {x: 52.5, y: 63, z: 2.276332666535E11, yaw: 180}
+  island.2.chests:
+    - {x: 53, y: 60, z: -39}
+    - {x: 56, y: 64, z: -42}
+    - {x: 61, y: 63, z: -37}
+  island.2.bounds:
+    - {x: 51, y: 42, z: -45}
+    - {x: 64, y: 92, z: -33}
+  island.3.cage:
+    - {x: 34.5, y: 63, z: 1.460288880715E11, yaw: 180}
+  island.3.chests:
+    - {x: 47, y: 63, z: -7}
+    - {x: 47, y: 63, z: 7}
+  island.3.bounds:
+    - {x: 17, y: 42, z: -24}
+    - {x: 61, y: 106, z: 23}
+  island.4.cage:
+    - {x: 52.5, y: 63, z: 2.233382994275E11, yaw: 180}
+  island.4.chests:
+    - {x: 53, y: 60, z: 39}
+    - {x: 56, y: 64, z: 42}
+    - {x: 61, y: 63, z: 37}
+  island.4.bounds:
+    - {x: 51, y: 42, z: 33}
+    - {x: 64, y: 92, z: 45}
+  island.5.cage:
+    - {x: 37.5, y: 64, z: 1.589137899855E11, yaw: 180}
+  island.5.chests:
+    - {x: 33, y: 63, z: 37}
+    - {x: 38, y: 64, z: 42}
+    - {x: 41, y: 60, z: 39}
+  island.5.bounds:
+    - {x: 30, y: 42, z: 33}
+    - {x: 43, y: 92, z: 45}
+  island.6.cage:
+    - {x: 4.5, y: 63, z: 1.71798692195E10, yaw: 180}
+  island.6.chests:
+    - {x: 5, y: 60, z: 39}
+    - {x: 8, y: 64, z: 42}
+    - {x: 13, y: 63, z: 37}
+  island.6.bounds:
+    - {x: 3, y: 42, z: 33}
+    - {x: 16, y: 92, z: 45}
+  island.7.cage:
+    - {x: -5.5, y: 63, z: -2.57698037405E10, yaw: 360}
+  island.7.chests:
+    - {x: -15, y: 63, z: 37}
+    - {x: -10, y: 64, z: 42}
+    - {x: -7, y: 60, z: 39}
+  island.7.bounds:
+    - {x: -18, y: 42, z: 33}
+    - {x: -5, y: 92, z: 45}
+  island.8.cage:
+    - {x: -38.5, y: 62, z: -1.675037244985E11, yaw: 360}
+  island.8.chests:
+    - {x: -43, y: 60, z: 39}
+    - {x: -40, y: 64, z: 42}
+    - {x: -35, y: 63, z: 37}
+  island.8.bounds:
+    - {x: -45, y: 42, z: 33}
+    - {x: -32, y: 92, z: 45}
+  island.9.cage:
+    - {x: -53.5, y: 63, z: -2.319282339485E11, yaw: 360}
+  island.9.chests:
+    - {x: -63, y: 63, z: 37}
+    - {x: -58, y: 64, z: 42}
+    - {x: -55, y: 60, z: 39}
+  island.9.bounds:
+    - {x: -66, y: 42, z: 33}
+    - {x: -53, y: 92, z: 45}
+  island.10.cage:
+    - {x: -35.5, y: 63, z: -1.503238553665E11, yaw: 360}
+  island.10.chests:
+    - {x: -49, y: 63, z: -7}
+    - {x: -49, y: 63, z: 7}
+  island.10.bounds:
+    - {x: -63, y: 42, z: -24}
+    - {x: -19, y: 106, z: 23}
+  island.11.cage:
+    - {x: -53.5, y: 63, z: -2.276332667225E11, yaw: 360}
+  island.11.chests:
+    - {x: -63, y: 63, z: -37}
+    - {x: -58, y: 64, z: -42}
+    - {x: -55, y: 60, z: -39}
+  island.11.bounds:
+    - {x: -66, y: 42, z: -45}
+    - {x: -53, y: 92, z: -33}
+  island.12.cage:
+    - {x: -38.5, y: 64, z: -1.632087572805E11, yaw: 360}
+  island.12.chests:
+    - {x: -43, y: 60, z: -39}
+    - {x: -40, y: 64, z: -42}
+    - {x: -35, y: 63, z: -37}
+  island.12.bounds:
+    - {x: -45, y: 42, z: -45}
+    - {x: -32, y: 92, z: -33}
+  island.13.cage:
+    - {x: -5.5, y: 63, z: -2.14748365145E10, yaw: 360}
+  island.13.chests:
+    - {x: -15, y: 63, z: -37}
+    - {x: -10, y: 64, z: -42}
+    - {x: -7, y: 60, z: -39}
+  island.13.bounds:
+    - {x: -18, y: 42, z: -45}
+    - {x: -5, y: 92, z: -33}
+  mid.chests:
+    - {x: -1, y: 63, z: -7}
+    - {x: -1, y: 63, z: 7}
+  mid:
+    - {x: -0.5, y: 114, z: 0.5}
+  spectator:
+    - {x: -0.5, y: 135, z: 0.5}
+  waiting.lobby:
+    - {x: -0.5, y: 151, z: 0.5}

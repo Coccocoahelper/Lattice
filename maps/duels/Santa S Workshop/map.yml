@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Santa S Workshop"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -18, y: 0, z: -86}
+  max: {x: 13, y: 255, z: 107}
+points:
+  duel.spawn.a:
+    - {x: -2.5, y: 93, z: -70.7}
+  duel.spawn.b:
+    - {x: -2.5, y: 93, z: 91.7}

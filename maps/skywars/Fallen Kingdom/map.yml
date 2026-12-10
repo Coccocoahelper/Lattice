@@ -1,0 +1,56 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Fallen Kingdom"
+family: SKYWARS
+teams: [4]
+build-limit: 96
+bounds:
+  min: {x: -58, y: 0, z: 2147483633}
+  max: {x: 58, y: 255, z: -2147483634}
+points:
+  island.0.cage:
+    - {x: 1.5, y: 74, z: 8.5899345555E9, yaw: 180}
+  island.0.chests:
+    - {x: -1, y: 79, z: -30}
+    - {x: -1, y: 72, z: -26}
+    - {x: 2, y: 70, z: -37}
+  island.0.bounds:
+    - {x: -9, y: 52, z: -43}
+    - {x: 11, y: 96, z: -24}
+  island.1.cage:
+    - {x: 24.5, y: 74, z: 1.030792151095E11, yaw: 180}
+  island.1.chests:
+    - {x: 26, y: 72, z: -1}
+    - {x: 30, y: 79, z: -1}
+    - {x: 37, y: 70, z: 2}
+  island.1.bounds:
+    - {x: 24, y: 52, z: -9}
+    - {x: 43, y: 96, z: 11}
+  island.2.cage:
+    - {x: -0.5, y: 74, z: -4.2949672585E9, yaw: 360}
+  island.2.chests:
+    - {x: -2, y: 70, z: 37}
+    - {x: 1, y: 72, z: 26}
+    - {x: 1, y: 79, z: 30}
+  island.2.bounds:
+    - {x: -11, y: 52, z: 24}
+    - {x: 9, y: 96, z: 43}
+  island.3.cage:
+    - {x: -23.5, y: 74, z: -9.87842478125E10, yaw: 360}
+  island.3.chests:
+    - {x: -37, y: 70, z: -2}
+    - {x: -30, y: 79, z: 1}
+    - {x: -26, y: 72, z: 1}
+  island.3.bounds:
+    - {x: -43, y: 52, z: -11}
+    - {x: -24, y: 96, z: 9}
+  mid.chests:
+    - {x: -12, y: 76, z: -12}
+    - {x: -12, y: 76, z: 12}
+    - {x: 12, y: 76, z: -12}
+    - {x: 12, y: 76, z: 12}
+  mid:
+    - {x: 0.5, y: 74, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 106, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 122, z: 0.5}

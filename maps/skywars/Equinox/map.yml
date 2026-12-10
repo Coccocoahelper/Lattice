@@ -1,0 +1,36 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Equinox"
+family: SKYWARS
+teams: [0]
+build-limit: 96
+bounds:
+  min: {x: -41, y: 0, z: -41}
+  max: {x: 41, y: 255, z: 41}
+points:
+  mid.chests:
+    - {x: -26, y: 66, z: -25}
+    - {x: -22, y: 61, z: -18}
+    - {x: -20, y: 65, z: -21}
+    - {x: -14, y: 65, z: 0}
+    - {x: 0, y: 65, z: -14}
+    - {x: -25, y: 66, z: 26}
+    - {x: -21, y: 65, z: 20}
+    - {x: -18, y: 61, z: 22}
+    - {x: -14, y: 65, z: 0}
+    - {x: 0, y: 65, z: 14}
+    - {x: -14, y: 65, z: 0}
+    - {x: 0, y: 65, z: -14}
+    - {x: 0, y: 65, z: 14}
+    - {x: 14, y: 65, z: 0}
+    - {x: 18, y: 61, z: -22}
+    - {x: 21, y: 65, z: -20}
+    - {x: 25, y: 66, z: -26}
+    - {x: 20, y: 65, z: 21}
+    - {x: 22, y: 61, z: 18}
+    - {x: 26, y: 66, z: 25}
+  mid:
+    - {x: 0.5, y: 110, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 131, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 147, z: 0.5}

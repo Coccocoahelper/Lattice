@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Treehouse"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -54, y: 0, z: -13}
+  max: {x: 56, y: 255, z: 17}
+points:
+  duel.spawn.a:
+    - {x: -39, y: 117, z: 2}
+  duel.spawn.b:
+    - {x: 41, y: 117, z: 2}

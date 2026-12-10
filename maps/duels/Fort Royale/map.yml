@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Fort Royale"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -15, y: 0, z: -43}
+  max: {x: 15, y: 255, z: 43}
+points:
+  duel.spawn.a:
+    - {x: 0, y: 101, z: -28}
+  duel.spawn.b:
+    - {x: 0, y: 101, z: 28}

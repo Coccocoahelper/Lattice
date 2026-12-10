@@ -1,0 +1,32 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Copper Cliff"
+family: SKYWARS
+teams: [0]
+build-limit: 96
+bounds:
+  min: {x: -39, y: 0, z: -39}
+  max: {x: 39, y: 255, z: 39}
+points:
+  mid.chests:
+    - {x: -24, y: 107, z: -21}
+    - {x: -21, y: 103, z: -16}
+    - {x: -15, y: 102, z: -20}
+    - {x: -20, y: 102, z: 15}
+    - {x: -21, y: 107, z: 24}
+    - {x: -16, y: 103, z: 21}
+    - {x: -15, y: 103, z: 0}
+    - {x: 0, y: 103, z: -15}
+    - {x: 0, y: 103, z: 15}
+    - {x: 15, y: 103, z: 0}
+    - {x: 15, y: 102, z: 20}
+    - {x: 21, y: 103, z: 16}
+    - {x: 24, y: 107, z: 21}
+    - {x: 16, y: 103, z: -21}
+    - {x: 21, y: 107, z: -24}
+    - {x: 20, y: 102, z: -15}
+  mid:
+    - {x: 0.5, y: 107, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 131, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 147, z: 0.5}

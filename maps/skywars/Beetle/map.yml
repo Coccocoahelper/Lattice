@@ -1,0 +1,142 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Beetle"
+family: SKYWARS
+teams: [14]
+build-limit: 96
+bounds:
+  min: {x: -125, y: 0, z: -95}
+  max: {x: 125, y: 255, z: 95}
+points:
+  island.0.cage:
+    - {x: 23.5, y: 100, z: -77.5, yaw: 16.899999618530273}
+  island.0.chests:
+    - {x: 21, y: 88, z: -76}
+    - {x: 25, y: 88, z: -72}
+    - {x: 23, y: 87, z: -64}
+  island.0.bounds:
+    - {x: 16, y: 63, z: -80}
+    - {x: 30, y: 105, z: -57}
+  island.1.cage:
+    - {x: 53.5, y: 100, z: -77.5, yaw: 34.599998474121094}
+  island.1.chests:
+    - {x: 51, y: 88, z: -76}
+    - {x: 55, y: 88, z: -72}
+    - {x: 53, y: 87, z: -64}
+  island.1.bounds:
+    - {x: 46, y: 63, z: -80}
+    - {x: 60, y: 105, z: -57}
+  island.2.cage:
+    - {x: 104.5, y: 98, z: -12.5, yaw: 83.19999694824219}
+  island.2.chests:
+    - {x: 94, y: 87, z: -15}
+    - {x: 106, y: 88, z: -17}
+    - {x: 102, y: 88, z: -13}
+  island.2.bounds:
+    - {x: 87, y: 63, z: -22}
+    - {x: 110, y: 105, z: -8}
+  island.3.cage:
+    - {x: 32.5, y: 90, z: -1.5, yaw: 87.4000015258789}
+  island.3.chests:
+    - {x: 38, y: 87, z: 0}
+  island.3.bounds:
+    - {x: 28, y: 66, z: -20}
+    - {x: 50, y: 96, z: 20}
+  island.4.cage:
+    - {x: 108.5, y: 100, z: 15.5, yaw: 98.0999984741211}
+  island.4.chests:
+    - {x: 94, y: 87, z: 15}
+    - {x: 106, y: 88, z: 13}
+    - {x: 102, y: 88, z: 17}
+  island.4.bounds:
+    - {x: 87, y: 63, z: 8}
+    - {x: 110, y: 105, z: 22}
+  island.5.cage:
+    - {x: 51.5, y: 98, z: 74.5, yaw: 145.3000030517578}
+  island.5.chests:
+    - {x: 51, y: 88, z: 72}
+    - {x: 53, y: 87, z: 64}
+    - {x: 55, y: 88, z: 76}
+  island.5.bounds:
+    - {x: 46, y: 63, z: 57}
+    - {x: 60, y: 105, z: 80}
+  island.6.cage:
+    - {x: 21.5, y: 98, z: 74.5, yaw: 163.89999389648438}
+  island.6.chests:
+    - {x: 21, y: 88, z: 72}
+    - {x: 23, y: 87, z: 64}
+    - {x: 25, y: 88, z: 76}
+  island.6.bounds:
+    - {x: 16, y: 63, z: 57}
+    - {x: 30, y: 105, z: 80}
+  island.7.cage:
+    - {x: -24.5, y: 98, z: 74.5, yaw: 198.1999969482422}
+  island.7.chests:
+    - {x: -25, y: 88, z: 72}
+    - {x: -23, y: 87, z: 64}
+    - {x: -21, y: 88, z: 76}
+  island.7.bounds:
+    - {x: -30, y: 63, z: 57}
+    - {x: -16, y: 105, z: 80}
+  island.8.cage:
+    - {x: -54.5, y: 98, z: 74.5, yaw: 216.1999969482422}
+  island.8.chests:
+    - {x: -55, y: 88, z: 72}
+    - {x: -53, y: 87, z: 64}
+    - {x: -51, y: 88, z: 76}
+  island.8.bounds:
+    - {x: -60, y: 63, z: 57}
+    - {x: -46, y: 105, z: 80}
+  island.9.cage:
+    - {x: -107.5, y: 100, z: 15.5, yaw: 261.79998779296875}
+  island.9.chests:
+    - {x: -102, y: 88, z: 13}
+    - {x: -106, y: 88, z: 17}
+    - {x: -94, y: 87, z: 15}
+  island.9.bounds:
+    - {x: -110, y: 63, z: 8}
+    - {x: -87, y: 105, z: 22}
+  island.10.cage:
+    - {x: -31.5, y: 90, z: -1.5, yaw: 272.70001220703125}
+  island.10.chests:
+    - {x: -38, y: 87, z: 0}
+  island.10.bounds:
+    - {x: -50, y: 66, z: -20}
+    - {x: -28, y: 96, z: 20}
+  island.11.cage:
+    - {x: -104.5, y: 98, z: -16.5, yaw: 279}
+  island.11.chests:
+    - {x: -102, y: 88, z: -17}
+    - {x: -106, y: 88, z: -13}
+    - {x: -94, y: 87, z: -15}
+  island.11.bounds:
+    - {x: -110, y: 63, z: -22}
+    - {x: -87, y: 105, z: -8}
+  island.12.cage:
+    - {x: -52.5, y: 100, z: -77.5, yaw: 325.8999938964844}
+  island.12.chests:
+    - {x: -55, y: 88, z: -76}
+    - {x: -51, y: 88, z: -72}
+    - {x: -53, y: 87, z: -64}
+  island.12.bounds:
+    - {x: -60, y: 63, z: -80}
+    - {x: -46, y: 105, z: -57}
+  island.13.cage:
+    - {x: -22.5, y: 100, z: -77.5, yaw: 343.79998779296875}
+  island.13.chests:
+    - {x: -25, y: 88, z: -76}
+    - {x: -21, y: 88, z: -72}
+    - {x: -23, y: 87, z: -64}
+  island.13.bounds:
+    - {x: -30, y: 63, z: -80}
+    - {x: -16, y: 105, z: -57}
+  mid.chests:
+    - {x: -13, y: 87, z: -9}
+    - {x: -9, y: 87, z: 13}
+    - {x: 9, y: 87, z: -13}
+    - {x: 13, y: 87, z: 9}
+  mid:
+    - {x: 0.5, y: 144, z: 0.5}
+  spectator:
+    - {x: 0.5, y: 165, z: 0.5}
+  waiting.lobby:
+    - {x: 0.5, y: 181, z: 0.5}

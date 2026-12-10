@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Chicken Jockey"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -73, y: 0, z: -15}
+  max: {x: 73, y: 255, z: 15}
+points:
+  duel.spawn.a:
+    - {x: -57.6, y: 212, z: 0}
+  duel.spawn.b:
+    - {x: 57.6, y: 212, z: 0}

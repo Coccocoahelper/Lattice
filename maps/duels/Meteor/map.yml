@@ -1,0 +1,13 @@
+# Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
+name: "Meteor"
+family: DUELS
+teams: [2]
+build-limit: 96
+bounds:
+  min: {x: -134, y: 0, z: -44}
+  max: {x: -31, y: 255, z: -14}
+points:
+  duel.spawn.a:
+    - {x: -118.9, y: 64, z: -29}
+  duel.spawn.b:
+    - {x: -46.1, y: 64, z: -29}
