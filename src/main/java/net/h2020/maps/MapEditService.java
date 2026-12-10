@@ -87,6 +87,17 @@ public final class MapEditService implements Listener {
         /** Asking for the two build heights, which are typed numbers rather than blocks. */
         boolean awaitHeights;
         boolean holograms = true;
+        /**
+         * The first block of a two-block pick, waiting for its partner.
+         *
+         * <p>Shift-left-click picks two blocks and writes the point at the centre of them. That is the
+         * difference between placing a generator "on the nearer of two iron blocks" and on the seam
+         * between them, which is where an even-width generator actually sits - and which the single
+         * block picker cannot express, because a coordinate is a column, not a boundary.
+         */
+        Block pickFrom;
+        /** The armed key the pair belongs to, so re-opening the menu cannot half-finish somebody else's pick. */
+        String pickKey;
 
         Session(UUID player, String map, File dir, World world, String worldName) {
             this.player = player;
@@ -280,6 +291,20 @@ public final class MapEditService implements Listener {
             inv.setItem(16, item(Material.BARRIER, ChatColor.YELLOW + "Build limit and bounds",
                     ChatColor.GRAY + "Build height and the play box."));
             act.put(16, "page:11");
+            // The arena-wide wizard belongs on the setup menu itself, not inside a team: it walks EVERY
+            // team and then the shared points, so hiding it behind one team's page made it look like a
+            // per-team tool and meant you had to pick a team before you could set up the whole map.
+            ItemStack fastAll = item(Material.BEACON, ChatColor.GOLD + "" + ChatColor.BOLD + "Arena setup",
+                    ChatColor.GRAY + "Walks every team, then the shared points",
+                    ChatColor.GRAY + "(diamonds, emeralds, waiting lobby, mid,",
+                    ChatColor.GRAY + "spectator), then asks for the two",
+                    ChatColor.GRAY + "build heights.",
+                    "",
+                    ChatColor.GRAY + "Only asks for what is still missing.",
+                    ChatColor.YELLOW + "Click to start");
+            if (s.arenaWizard) fastAll = glow(fastAll);
+            inv.setItem(20, fastAll);
+            act.put(20, "fastall");
             inv.setItem(22, item(Material.COMPASS, ChatColor.RED + "Leave the editor",
                     ChatColor.GRAY + "Every change is already saved."));
             act.put(22, "exit");
@@ -321,19 +346,6 @@ public final class MapEditService implements Listener {
             if (!s.queue.isEmpty() && c.equals(s.queueTeam)) fast = glow(fast);
             inv.setItem(20, fast);
             act.put(20, "fastsetup");
-            // the arena-wide wizard, next to the per-team one: the per-team button is for fixing one base, this one
-            // walks the whole map. It needs an ITEM, not just a handler - registering the action alone left a working
-            // click handler on an empty slot, so the button did not exist to click.
-            ItemStack fastAll = item(Material.BEACON, ChatColor.GOLD + "" + ChatColor.BOLD + "Arena setup",
-                    ChatColor.GRAY + "Walks EVERY team, then diamonds, emeralds,",
-                    ChatColor.GRAY + "waiting lobby, mid and spectator, then asks",
-                    ChatColor.GRAY + "for the minimum and maximum build heights.",
-                    "",
-                    ChatColor.GRAY + "Only asks for what is still missing.",
-                    ChatColor.YELLOW + "Click to start");
-            if (s.arenaWizard) fastAll = glow(fastAll);
-            inv.setItem(19, fastAll);
-            act.put(19, "fastall");
             inv.setItem(22, item(Material.ARROW, ChatColor.GRAY + "Back"));
             act.put(22, "page:1");
             inv.setItem(26, item(Material.COMPASS, ChatColor.RED + "Leave the editor"));
@@ -567,7 +579,15 @@ public final class MapEditService implements Listener {
         sb.append("actions=").append(page2 == null ? 0 : page2.size());
         sb.append(" orphanActions=").append(orphanActions);
         sb.append(" deadItems=").append(deadItems);
-        sb.append(" fastallAt=").append(slotOf(page2, "fastall"));
+        // Arena setup lives on the OVERVIEW now, so assert it there. Building the overview last also
+        // leaves its action map in `actions`, which is what slotOf reads.
+        Inventory overview = menu(s.player, s, 0, null, "selftest");
+        Map<Integer, String> page0 = actions.get(s.player);
+        int fastallAt = slotOf(page0, "fastall");
+        sb.append(" fastallAt=").append(fastallAt);
+        // and prove the button is a real item on that slot, not only a registered handler
+        sb.append(" fastallItem=").append(fastallAt >= 0 && fastallAt < overview.getSize()
+                && overview.getItem(fastallAt) != null ? overview.getItem(fastallAt).getType().name() : "NONE");
         actions.remove(s.player);
         return sb.toString();
     }
@@ -599,6 +619,18 @@ public final class MapEditService implements Listener {
             if (s.armed == null && s.queue.isEmpty()) {
                 net.h2020.api.core.Messages.send(e.getPlayer(), "core.mapeditservice.nothing-armed-open-the");
                 return;
+            }
+            // Shift-left-click measures TWO blocks and writes the middle. Two reasons this matters: a
+            // generator or NPC on an even-width feature sits between two columns, and a point placed on
+            // one of them is visibly off; and clicking both ends of a bed or a base box is tedious.
+            if (e.getPlayer().isSneaking()) {
+                pickPair(e.getPlayer(), s, e.getClickedBlock());
+                return;
+            }
+            if (s.pickFrom != null) {
+                // a plain click ends a half-finished pair rather than silently writing one-ended
+                s.pickFrom = null;
+                s.pickKey = null;
             }
             apply(e.getPlayer(), s, e.getClickedBlock());
             return;
@@ -795,6 +827,117 @@ public final class MapEditService implements Listener {
     }
 
     // ===================================================================================== writing
+
+    /**
+     * Shift-left-click on the wand: the first block arms a pair, the second writes the CENTRE of the two.
+     *
+     * <p>This exists because a point is a column and some features are not. An even-width generator
+     * (two blocks of iron, a 2x2 diamond pool, a 2-wide villager pad) is centred on the seam BETWEEN
+     * two columns, and a single-block pick can only land on one of them - visibly off by half a block,
+     * which is exactly the complaint that produced this. Picking both ends of the feature and taking
+     * the middle expresses the seam directly.
+     *
+     * <p>The centre is the arithmetic mean of the two blocks with the block-centre offset (0.5)
+     * applied, so two adjacent blocks at x=10 and x=11 give x=11.0 - the boundary between them, which
+     * is where a generator wants to be. Y is the mean too, so a 2-tall feature centres vertically. A
+     * bed keeps its own two-block handling: a bed point is a block PAIR, not a centre, so a shift-click
+     * on a bed still writes the bed itself.
+     *
+     * <p>Picking two blocks that are far apart is almost always a misclick, so a pair wider than the
+     * map's own bounds is rejected rather than writing a point in the void.
+     */
+    private boolean pickPair(Player p, Session s, Block block) {
+        if (block == null) return false;
+        String key = s.armed != null ? s.armed : (s.queue.isEmpty() ? null : s.queue.get(0));
+        if (key == null) {
+            p.sendMessage(ChatColor.RED + "Nothing armed - open the book and pick a point first.");
+            return false;
+        }
+        if (s.pickFrom == null || s.pickKey == null || !s.pickKey.equals(key)) {
+            s.pickFrom = block;
+            s.pickKey = key;
+            p.sendMessage(ChatColor.AQUA + "" + ChatColor.BOLD + "Two-block pick " + ChatColor.GRAY
+                    + "for " + ChatColor.WHITE + key + ChatColor.GRAY + ": first block "
+                    + ChatColor.WHITE + at(block) + ChatColor.GRAY + ". Shift-click the other end.");
+            return false;
+        }
+
+        Block a = s.pickFrom;
+        s.pickFrom = null;
+        s.pickKey = null;
+        if (!a.getWorld().equals(block.getWorld())) {
+            p.sendMessage(ChatColor.RED + "Those two blocks are in different worlds.");
+            return false;
+        }
+        int dx = Math.abs(a.getX() - block.getX());
+        int dy = Math.abs(a.getY() - block.getY());
+        int dz = Math.abs(a.getZ() - block.getZ());
+        // a pair is meant to span ONE feature; anything this wide is a misclick, not a measurement
+        if (dx > 24 || dy > 24 || dz > 24) {
+            p.sendMessage(ChatColor.RED + "Those blocks are " + Math.max(dx, Math.max(dy, dz))
+                    + " apart - too far to be one feature. Start the pair again.");
+            return false;
+        }
+
+        if (s.armedBed || key.endsWith(".bed")) {
+            // A bed is genuinely two blocks, but setBed derives the head from the clicked block's own
+            // bed data - so it takes ONE block and writes both halves. Passing the pair would be
+            // wrong: the second block of a two-block pick is the partner, not necessarily the head.
+            boolean ok = MapEditor.setBed(s.dir, key, a);
+            if (ok) {
+                service.reload();
+                spawnHolograms(s);
+                p.sendMessage(net.h2020.api.core.Messages.get("core.mapeditservice.set-to-on-map",
+                        "p1", key, "p2", a.getX(), "p3", a.getY(), "p4", a.getZ(), "p5", s.map));
+            } else {
+                p.sendMessage(net.h2020.api.core.Messages.get("core.mapeditservice.could-not-write-into",
+                        "p1", key));
+            }
+            return ok;
+        }
+
+        // the centre: mean of the two block centres, which for adjacent columns is the boundary
+        double cx = (a.getX() + block.getX()) / 2.0 + 0.5;
+        double cy = (a.getY() + block.getY()) / 2.0 + 0.5;
+        double cz = (a.getZ() + block.getZ()) / 2.0 + 0.5;
+        Location centre = new Location(a.getWorld(), cx, cy, cz,
+                block.getWorld() != null ? 0f : 0f, 0f);
+        int index = s.armedIndex;
+        boolean ok = MapEditor.writePoint(s.dir, key, centre, false, index);
+        if (ok) {
+            service.reload();
+            spawnHolograms(s);
+            p.sendMessage(ChatColor.GREEN + "Set " + ChatColor.WHITE + key + ChatColor.GREEN + " to the centre of "
+                    + ChatColor.WHITE + at(a) + ChatColor.GREEN + " and " + ChatColor.WHITE + at(block)
+                    + ChatColor.GREEN + " -> " + ChatColor.WHITE
+                    + (Math.round(cx * 10) / 10.0) + ", " + (Math.round(cy * 10) / 10.0) + ", "
+                    + (Math.round(cz * 10) / 10.0));
+            // a queued wizard point advances, exactly as a single click does
+            boolean queued = !s.queue.isEmpty();
+            s.armed = null;
+            s.armedBed = false;
+            s.armedIndex = -1;
+            if (queued) {
+                s.queue.remove(0);
+                if (s.arenaWizard) { s.arenaStep++; advanceTeam(p, s, s.arenaTeams); }
+                else if (!s.queue.isEmpty()) {
+                    String next = s.queue.get(0);
+                    p.sendMessage(ChatColor.AQUA + "Fast setup: left-click the " + stepName(next)
+                            + " block with the wand (" + (6 - s.queue.size()) + "/5)");
+                } else {
+                    finishFastSetup(p, s);
+                }
+            }
+            return true;
+        }
+        p.sendMessage(net.h2020.api.core.Messages.get("core.mapeditservice.could-not-write-into", "p1", key));
+        return false;
+    }
+
+    /** "x, y, z" of a block. */
+    private static String at(Block b) {
+        return b == null ? "?" : b.getX() + ", " + b.getY() + ", " + b.getZ();
+    }
 
     /** The wand landed: write the armed point at that block. */
     private boolean apply(Player p, Session s, Block block) {
