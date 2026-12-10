@@ -626,16 +626,61 @@ public final class MapServiceImpl implements MapService {
         return Collections.unmodifiableList(l);
     }
 
+    /**
+     * Maps that can host this mode.
+     *
+     * <p>Family and team count are not enough for DUELS: all 142 duels worlds are two-team maps, so a
+     * Sumo duel was being handed a Bridge arena or a Spleef court. The pool a map came from is carried
+     * in its tags (imported from the archive's own folder: 'sumo', 'bridge', 'spleef'...) and this
+     * filters on it. A map with NO arena tag is kept, so an imported map nobody has tagged yet still
+     * queues rather than silently disappearing; 'lobby' maps are always excluded because they are a
+     * hub, not a place to fight.
+     */
     @Override
     public List<MapTemplate> templatesFor(net.h2020.api.game.GameMode type) {
         List<MapTemplate> l = new ArrayList<MapTemplate>();
         if (type == null) return l;
         List<String> off = disabledTags();
-        for (StoredMapTemplate t : templates.values())
-            if (t.family == type.family() && t.teamCounts.contains(type.teams()) && !taggedOff(t, off)) l.add(t);
+        String want = poolTagFor(type);
+        for (StoredMapTemplate t : templates.values()) {
+            if (t.family != type.family() || !t.teamCounts.contains(type.teams()) || taggedOff(t, off)) continue;
+            if (isLobby(t)) continue;
+            if (want != null && hasArenaTag(t) && !t.tags().contains(want)) continue;
+            l.add(t);
+        }
         for (MapTemplate t : virtual.values())
             if (t.family() == type.family() && t.supportedTeamCounts().contains(type.teams())) l.add(t);
         return Collections.unmodifiableList(l);
+    }
+
+    /** Arena pool tags, which are exactly the archive's duels folders. */
+    private static final java.util.Set<String> POOL_TAGS = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "sumo", "bridge", "spleef", "bowspleef", "bedwars", "bedrush", "skywars", "quake", "parkour", "uhc",
+            "classic"));
+
+    /** The pool tag this mode wants, or null when the mode does not care. */
+    private static String poolTagFor(net.h2020.api.game.GameMode type) {
+        String id = type.id() == null ? "" : type.id().toLowerCase(Locale.ROOT);
+        if (type.family() != GameFamily.DUELS) return null;
+        if (id.equals("duels_sumo")) return "sumo";
+        if (id.equals("duels_uhc")) return "uhc";
+        if (id.contains("bridge")) return "bridge";
+        if (id.contains("spleef")) return "spleef";
+        if (id.contains("parkour")) return "parkour";
+        if (id.contains("quake")) return "quake";
+        // classic, boxing, nodebuff, combo, op and bow are all fought on the plain arena capture
+        return "classic";
+    }
+
+    /** True when the map carries any arena-pool tag, i.e. somebody has told us what it is. */
+    private static boolean hasArenaTag(MapTemplate t) {
+        for (String tag : t.tags()) if (POOL_TAGS.contains(tag)) return true;
+        return false;
+    }
+
+    /** A duels/skywars hub is not an arena. */
+    private static boolean isLobby(MapTemplate t) {
+        return t.tags().contains("lobby");
     }
 
     /** Tags switched off in config.yml (maps/disabled-tags), lower case. */

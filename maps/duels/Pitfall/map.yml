@@ -1,6 +1,7 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Pitfall"
 family: DUELS
+tags: [skywars]
 teams: [2]
 build-limit: 96
 bounds:

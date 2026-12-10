@@ -1,6 +1,7 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Jerry's Lunch"
 family: DUELS
+tags: [spleef]
 teams: [2]
 build-limit: 96
 bounds:
