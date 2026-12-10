@@ -42,7 +42,7 @@ public final class AdminCommand implements TabExecutor {
     private static final Pattern DATE = Pattern.compile("\\d{2}/\\d{2}/\\d{2}");
     private static final String[] TEAMSHIFT_KEYS = {"spawn", "bed", "generator", "shop", "upgrades", "base"};
     private static final String TEAM_COLOURS = "red, blue, green, yellow, aqua, white, pink, gray";
-    private static final List<String> SUBS = Arrays.asList("waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
+    private static final List<String> SUBS = Arrays.asList("menuprobe", "waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
     private final Core core;
 
     public AdminCommand(Core core) { this.core = core; }
@@ -675,6 +675,27 @@ public final class AdminCommand implements TabExecutor {
                 s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.sent-the-play-again","p1",pp.getName()));
                 s.sendMessage(net.h2020.api.core.PlayAgain.legacyPrompt(a.length < 3 || !a[2].equalsIgnoreCase("loss"),
                         a.length < 4 || !a[3].equalsIgnoreCase("skywars")).replace('\u00a7', '&'));
+                return true;
+            }
+            case "menuprobe": {
+                // /lattice menuprobe <player> - what the Game Menu actually says about each family.
+                // The menu is the only place a player learns a mode exists, so "is Duels clickable"
+                // has to be assertable without a human reading a chest GUI.
+                if (a.length < 2) { s.sendMessage(r("/lattice menuprobe <player>")); return true; }
+                Player mp = Bukkit.getPlayerExact(a[1]);
+                if (mp == null) { s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.no-player", "p1", a[1])); return true; }
+                StringBuilder sb = new StringBuilder("game menu for " + mp.getName() + ": ");
+                for (net.h2020.api.game.GameFamily f : new net.h2020.api.game.GameFamily[]{
+                        net.h2020.api.game.GameFamily.BEDWARS, net.h2020.api.game.GameFamily.SKYWARS,
+                        net.h2020.api.game.GameFamily.DUELS}) {
+                    int modes = net.h2020.api.game.GameModes.of(f).size();
+                    int maps = 0;
+                    net.h2020.api.map.MapService msx = H2020.find(net.h2020.api.map.MapService.class);
+                    if (msx != null) for (net.h2020.api.game.GameMode gm : net.h2020.api.game.GameModes.of(f))
+                        maps += msx.templatesFor(gm).size();
+                    sb.append(f).append("{modes=").append(modes).append(" maps=").append(maps).append("} ");
+                }
+                s.sendMessage(g(sb.toString()));
                 return true;
             }
             case "waitingbox": {
