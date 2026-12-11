@@ -3,7 +3,7 @@ name: "Gingerbread"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 107
 bounds:
   min: {x: -89, y: 0, z: -89}
   max: {x: 89, y: 255, z: 89}

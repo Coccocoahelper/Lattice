@@ -69,6 +69,26 @@ def norm(s):
     return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
 
 
+def _resolve_folder(root, name):
+    """Case- and separator-insensitive map folder lookup (see apply_build_limits.resolve)."""
+    exact = os.path.join(root, "bedwars", name, "map.yml")
+    if os.path.isfile(exact):
+        return exact
+    slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    alt = os.path.join(root, "bedwars", slug, "map.yml")
+    if os.path.isfile(alt):
+        return alt
+    want = re.sub(r"[^a-z0-9]+", "", name.lower())
+    base = os.path.join(root, "bedwars")
+    if os.path.isdir(base):
+        for d in os.listdir(base):
+            if re.sub(r"[^a-z0-9]+", "", d.lower()) == want:
+                cand = os.path.join(base, d, "map.yml")
+                if os.path.isfile(cand):
+                    return cand
+    return None
+
+
 def main():
     root = "maps"
     dry = "--dry-run" in sys.argv

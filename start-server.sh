@@ -109,14 +109,27 @@ install_maps() {
   from="$1"
   family="$2"
   [ -d "$from" ] || return 0
+  # Compare by the map's NAME, not by its folder. The repo files a map under its display name
+  # ("Trick Or Yeet") while the importer files it under a lowercased id ("trick_or_yeet"), so a
+  # folder-name test sees two maps where there is one and copies the same arena in again - which
+  # then loads as a duplicate and gets skipped by name, every boot.
+  want=""
+  if [ -d "$DATA/maps/$family" ]; then
+    want="$(sed -n 's/^name:[[:space:]]*"\([^"]*\)".*/\1/p; s/^name:[[:space:]]*\([^"[:space:]].*\)$/\1/p'       "$DATA/maps/$family"/*/map.yml 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  fi
   n=0
   for m in "$from"/*/; do
     [ -d "$m" ] || continue
     name="$(basename "$m")"
     if [ -d "$DATA/maps/$family/$name" ]; then continue; fi
     if [ -d "$DATA/maps/$name" ]; then continue; fi   # still flat: the plugin files it on boot
+    mapname="$(sed -n 's/^name:[[:space:]]*"\([^"]*\)".*/\1/p; s/^name:[[:space:]]*\([^"[:space:]].*\)$/\1/p' \
+      "$m/map.yml" 2>/dev/null | head -1 | tr '[:upper:]' '[:lower:]')"
+    if [ -n "$mapname" ] && printf '%s\n' "$want" | grep -qxF "$mapname"; then continue; fi
     cp -r "$m" "$DATA/maps/$family/$name"
     n=$((n + 1))
+    want="$want
+$mapname"
   done
   if [ "$n" -gt 0 ]; then echo "Installed $n $family map(s)"; fi
   return 0

@@ -3,7 +3,7 @@ name: "Blizzard Bay"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 93
 bounds:
   min: {x: -143, y: 0, z: -142}
   max: {x: 136, y: 255, z: 142}

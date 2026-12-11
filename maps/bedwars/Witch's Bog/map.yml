@@ -3,7 +3,7 @@ name: "Witch's Bog"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 101
 bounds:
   min: {x: -99, y: 0, z: -99}
   max: {x: 99, y: 255, z: 99}

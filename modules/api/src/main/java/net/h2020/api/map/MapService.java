@@ -12,6 +12,15 @@ public interface MapService {
     /** Templates usable for this type (team count matches). */
     List<MapTemplate> templatesFor(net.h2020.api.game.GameMode type);
     MapTemplate byName(String name);
+
+    /**
+     * Exact lookup within one family.
+     *
+     * <p>A map name is not unique across families - the archive has a Bedwars and a Duels
+     * 'Lighthouse', 'Rooftop' and 'Grave' - so {@link #byName(String)} can only answer with the
+     * first family that has the name. Anything that knows which family it wants must use this.
+     */
+    default MapTemplate byName(GameFamily family, String name) { return byName(name); }
     /** Re-read every map folder (used after editing a map.yml in place). */
     void reload();
     /** Folder of a map, or null if there is no such map. */

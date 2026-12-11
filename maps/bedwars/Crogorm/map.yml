@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Crogorm"
 family: BEDWARS
+build-floor: 79
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 124
 bounds:
   min: {x: -115, y: 0, z: -115}
   max: {x: 116, y: 255, z: 116}

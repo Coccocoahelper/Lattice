@@ -3,7 +3,7 @@ name: "Bloom"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 100
 bounds:
   min: {x: -127, y: 0, z: -127}
   max: {x: 127, y: 255, z: 127}

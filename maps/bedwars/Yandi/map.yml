@@ -3,7 +3,7 @@ name: "Yandi"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 81
 bounds:
   min: {x: -101, y: 0, z: -101}
   max: {x: 101, y: 255, z: 101}

@@ -3,7 +3,7 @@ name: "Temple"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 107
 bounds:
   min: {x: -95, y: 0, z: -95}
   max: {x: 95, y: 255, z: 95}

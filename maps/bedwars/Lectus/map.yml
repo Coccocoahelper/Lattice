@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Lectus"
 family: BEDWARS
+build-floor: 55
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 91
 bounds:
   min: {x: -74, y: 0, z: -74}
   max: {x: 74, y: 255, z: 74}

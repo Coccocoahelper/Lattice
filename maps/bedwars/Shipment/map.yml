@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Shipment"
 family: BEDWARS
+build-floor: 68
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 102
 bounds:
   min: {x: -112, y: 0, z: -112}
   max: {x: 113, y: 255, z: 113}

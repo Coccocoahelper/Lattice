@@ -3,7 +3,7 @@ name: "Ivory Castle"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 111
 bounds:
   min: {x: -120, y: 0, z: -143}
   max: {x: 120, y: 255, z: 144}

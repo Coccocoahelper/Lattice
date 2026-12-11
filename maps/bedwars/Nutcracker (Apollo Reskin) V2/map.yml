@@ -1,6 +1,7 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Nutcracker (Apollo Reskin) V2"
 family: BEDWARS
+build-floor: 58
 generator-speed: Fast Iron
 teams: [8]
 build-limit: 96

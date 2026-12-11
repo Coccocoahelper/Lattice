@@ -3,7 +3,7 @@ name: "Picnic"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [2]
-build-limit: 96
+build-limit: 121
 bounds:
   min: {x: -51, y: 0, z: -97}
   max: {x: 52, y: 255, z: 96}

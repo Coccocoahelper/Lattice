@@ -3,7 +3,7 @@ name: "Varyth"
 family: BEDWARS
 generator-speed: Slow Iron
 teams: [8]
-build-limit: 96
+build-limit: 105
 bounds:
   min: {x: -105, y: 0, z: -105}
   max: {x: 105, y: 255, z: 105}

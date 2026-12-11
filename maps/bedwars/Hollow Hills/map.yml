@@ -3,7 +3,7 @@ name: "Hollow Hills"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 103
 bounds:
   min: {x: -117, y: 0, z: -141}
   max: {x: 117, y: 255, z: 141}

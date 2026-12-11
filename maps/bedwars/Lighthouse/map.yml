@@ -2,9 +2,10 @@
 # map id: lighthouse
 name: "Lighthouse"
 family: BEDWARS
+build-floor: 60
 generator-speed: Medium Iron
 teams: [8]
-build-limit: 100
+build-limit: 111
 bounds:
   min: {x: -100, y: -100, z: -100}
   max: {x: 100, y: 100, z: 100}

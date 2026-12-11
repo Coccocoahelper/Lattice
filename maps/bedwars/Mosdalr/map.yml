@@ -3,7 +3,7 @@ name: "Mosdalr"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 105
 bounds:
   min: {x: -109, y: 0, z: -109}
   max: {x: 109, y: 255, z: 109}

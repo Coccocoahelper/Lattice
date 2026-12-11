@@ -3,7 +3,7 @@ name: "Sanctuary"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 92
 bounds:
   min: {x: -113, y: 0, z: -113}
   max: {x: 113, y: 255, z: 113}

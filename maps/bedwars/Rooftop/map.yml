@@ -2,9 +2,10 @@
 # map id: rooftop
 name: "Rooftop"
 family: BEDWARS
+build-floor: 62
 generator-speed: Slow Iron
 teams: [8]
-build-limit: 100
+build-limit: 92
 bounds:
   min: {x: -100, y: -100, z: -100}
   max: {x: 100, y: 100, z: 100}

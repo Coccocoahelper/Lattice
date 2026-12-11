@@ -281,7 +281,7 @@ public final class MapServiceImpl implements MapService {
         java.util.List<StoredMapTemplate> todo = new java.util.ArrayList<StoredMapTemplate>();
         if (mapName == null || mapName.equalsIgnoreCase("all")) todo.addAll(templates.values());
         else {
-            StoredMapTemplate t = templates.get(mapName.toLowerCase(java.util.Locale.ROOT));
+            StoredMapTemplate t = lookup(mapName);
             if (t == null) return -2;
             todo.add(t);
         }
@@ -345,7 +345,7 @@ public final class MapServiceImpl implements MapService {
 
     /** Folder a map lives in, or null if there is no such map. */
     public java.io.File folderOf(String name) {
-        StoredMapTemplate t = templates.get(name == null ? "" : name.toLowerCase(Locale.ROOT));
+        StoredMapTemplate t = lookup(name);
         if (t == null) return null;
         java.io.File f = t.folder();
         java.io.File[] candidates = {f, f.getAbsoluteFile(), new java.io.File(familyDir(t.family), f.getName()),
@@ -448,13 +448,60 @@ public final class MapServiceImpl implements MapService {
         }
     }
 
+    /**
+     * Registry key for a map: family and name.
+     *
+     * <p>A map NAME is not unique across families. The archive holds a Bedwars and a Duels
+     * 'Lighthouse', 'Rooftop', 'Mirage' and 'Grave', and an Agni Temple in both Duels and Skywars -
+     * about 95 collisions in the current set. Keying on the name alone silently skipped every second
+     * one ("duplicate map name ... - skipped" on every boot) and left those maps unreachable by
+     * lookup, which is a whole family's worth of arenas for the same label.
+     */
+    private static String key(GameFamily family, String name) {
+        return (family == null ? "?" : family.name().toLowerCase(Locale.ROOT))
+                + "/" + (name == null ? "" : name.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Look a map up by bare name.
+     *
+     * <p>Commands take a bare name, and a name can exist in more than one family. This returns the
+     * first match in enum order, which is enough for `/lattice edit Airshow`; anything that cares
+     * which family must ask with {@link #byName(GameFamily, String)} or filter by family itself.
+     */
+    private StoredMapTemplate lookup(String name) {
+        if (name == null) return null;
+        String want = name.toLowerCase(Locale.ROOT);
+        for (GameFamily f : GameFamily.values()) {
+            StoredMapTemplate t = templates.get(key(f, name));
+            if (t != null) return t;
+        }
+        // a folder-name match, for a map whose yml name differs from its id
+        for (StoredMapTemplate t : templates.values())
+            if (t.name.toLowerCase(Locale.ROOT).equals(want)) return t;
+        return null;
+    }
+
+    /** Exact lookup within a family - the only unambiguous form when names are reused. */
+    @Override
+    public MapTemplate byName(GameFamily family, String name) {
+        if (name == null) return null;
+        StoredMapTemplate t = templates.get(key(family, name));
+        if (t != null) return t;
+        for (StoredMapTemplate s : templates.values())
+            if (s.family == family && s.name.equalsIgnoreCase(name)) return s;
+        return null;
+    }
+
     private void register(StoredMapTemplate t) {
-        String key = t.name.toLowerCase(Locale.ROOT);
-        if (templates.containsKey(key)) {
-            log.warning("[maps] duplicate map name " + t.name + " in " + t.folder + " - skipped");
+        String k = key(t.family, t.name);
+        if (templates.containsKey(k)) {
+            StoredMapTemplate other = templates.get(k);
+            log.warning("[maps] duplicate map " + t.family + " " + t.name + " in " + t.folder
+                    + " - skipped (already loaded from " + other.folder + ")");
             return;
         }
-        templates.put(key, t);
+        templates.put(k, t);
     }
 
     // ============================================================================================ lobbies
@@ -730,7 +777,7 @@ public final class MapServiceImpl implements MapService {
     @Override
     public MapTemplate byName(String name) {
         if (name == null) return null;
-        StoredMapTemplate t = templates.get(name.toLowerCase(Locale.ROOT));
+        StoredMapTemplate t = lookup(name);
         if (t != null) return t;
         MapTemplate v = virtual.get(name.toLowerCase(Locale.ROOT));
         if (v != null) return v;

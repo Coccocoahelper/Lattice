@@ -3,7 +3,7 @@ name: "Beldam"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 92
 bounds:
   min: {x: -98, y: 0, z: -98}
   max: {x: 98, y: 255, z: 98}

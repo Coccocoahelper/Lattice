@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Easter Basket"
 family: BEDWARS
+build-floor: 71
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 94
 bounds:
   min: {x: -105, y: 0, z: -105}
   max: {x: 106, y: 255, z: 106}

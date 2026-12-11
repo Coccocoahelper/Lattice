@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Steampunk"
 family: BEDWARS
+build-floor: 64
 generator-speed: Slow Iron
 teams: [8]
-build-limit: 96
+build-limit: 100
 bounds:
   min: {x: -129, y: 0, z: -129}
   max: {x: 129, y: 255, z: 129}

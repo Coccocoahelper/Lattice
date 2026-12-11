@@ -3,7 +3,7 @@ name: "Frost"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [2]
-build-limit: 96
+build-limit: 122
 bounds:
   min: {x: -53, y: 0, z: -96}
   max: {x: 54, y: 255, z: 96}

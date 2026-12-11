@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Yue"
 family: BEDWARS
+build-floor: 73
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 102
 bounds:
   min: {x: -112, y: 0, z: -112}
   max: {x: 112, y: 255, z: 112}

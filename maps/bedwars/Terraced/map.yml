@@ -3,7 +3,7 @@ name: "Terraced"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 90
 bounds:
   min: {x: -102, y: 0, z: -102}
   max: {x: 102, y: 255, z: 102}

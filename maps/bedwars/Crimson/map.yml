@@ -3,7 +3,7 @@ name: "Crimson"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 106
 bounds:
   min: {x: -119, y: 0, z: -119}
   max: {x: 119, y: 255, z: 119}

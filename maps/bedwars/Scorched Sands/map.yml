@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Scorched Sands"
 family: BEDWARS
+build-floor: 55
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 93
 bounds:
   min: {x: -126, y: 0, z: -126}
   max: {x: 126, y: 255, z: 126}

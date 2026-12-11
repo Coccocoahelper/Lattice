@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Fort Doon"
 family: BEDWARS
+build-floor: 42
 generator-speed: Fast Iron
 teams: [4]
-build-limit: 96
+build-limit: 140
 bounds:
   min: {x: -109, y: 0, z: -109}
   max: {x: 109, y: 255, z: 109}

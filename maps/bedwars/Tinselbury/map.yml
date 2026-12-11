@@ -3,7 +3,7 @@ name: "Tinselbury"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 101
 bounds:
   min: {x: -122, y: 0, z: -122}
   max: {x: 122, y: 255, z: 122}

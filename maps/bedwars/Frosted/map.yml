@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Frosted"
 family: BEDWARS
+build-floor: 65
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 91
 bounds:
   min: {x: -92, y: 0, z: -92}
   max: {x: 92, y: 255, z: 92}

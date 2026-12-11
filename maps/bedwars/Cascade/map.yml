@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Cascade"
 family: BEDWARS
+build-floor: 59
 generator-speed: Fast Iron
 teams: [8]
-build-limit: 96
+build-limit: 88
 bounds:
   min: {x: -133, y: 0, z: -133}
   max: {x: 133, y: 255, z: 133}

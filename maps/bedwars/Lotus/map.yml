@@ -1,9 +1,10 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Lotus"
 family: BEDWARS
+build-floor: 62
 generator-speed: Slow Iron
 teams: [8]
-build-limit: 96
+build-limit: 90
 bounds:
   min: {x: -114, y: 0, z: -114}
   max: {x: 114, y: 255, z: 114}

@@ -3,7 +3,7 @@ name: "Cryptic"
 family: BEDWARS
 generator-speed: Fast Iron
 teams: [2]
-build-limit: 96
+build-limit: 105
 bounds:
   min: {x: -85, y: 0, z: -110}
   max: {x: 86, y: 255, z: 110}
