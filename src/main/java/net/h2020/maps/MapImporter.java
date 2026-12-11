@@ -275,8 +275,10 @@ public final class MapImporter {
      *       37%.</li>
      * </ul>
      *
-     * <p>Mean absolute error 4.7 blocks on the fitted set and 5.1 held out, against 6.7 and 6.2 for
-     * the band rule alone and 76.5 for the old `maxY + 30`. It is not exact, and the residual is a
+     * <p>Fitted on 182 maps: mean absolute error 5.3 blocks, within 2 on 70% and within 5 on 76%.
+     * Held out over six random 70/30 splits it wins every fold, at 5.5 against the band rule's 7.3
+     * and a within-5 of 73% against 59%; the old `maxY + 30` was off by 76 on average. It is not
+     * exact, and the residual is a
      * recognisable class: a map whose arena has tall CONTINUOUS decoration well above its play
      * ceiling (Entangle tops out at y=132 with a published ceiling of 96) has no lobby gap to
      * measure and no way to tell build from ornament, so it still overshoots. No geometric rule can
@@ -296,8 +298,14 @@ public final class MapImporter {
         return Math.max(1, Math.min(255, guess));
     }
 
-    /** Air between the arena top and the world top before we treat the upper cluster as a lobby. */
-    private static final int LOBBY_GAP_THRESHOLD = 45;
+    /**
+     * Air between the arena top and the world top before we treat the upper cluster as a lobby.
+     *
+     * <p>Six random 70/30 splits over the 182 maps with a published limit picked 40 in five of them
+     * and 35 in the sixth, so 40 is where the data settles rather than where the first fit happened
+     * to land.
+     */
+    private static final int LOBBY_GAP_THRESHOLD = 40;
     /** Blocks between the build ceiling and the waiting lobby, which Hypixel keeps constant. */
     private static final int LOBBY_CLEARANCE = 53;
 
