@@ -11,6 +11,9 @@ maps:
   main-lobby-world: swofty_lobby_main
   bedwars-lobby-world: swofty_lobby_bedwars
   skywars-lobby-world: swofty_lobby_skywars
+  # Duels gets its own hub, as it has on Hypixel. This names a `lobby`-tagged map from the archive
+  # (Duels Lobby 2018 / 2021, or a seasonal one), which is cloned from the slime store on boot.
+  duels-lobby-world: Duels Lobby 2021
 
 core:
   # Date shown on every scoreboard: MM/dd/yy, or "today" for the real date. In-game: /h2020 date 07/14/20 | today | 2020

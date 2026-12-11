@@ -42,7 +42,7 @@ public final class AdminCommand implements TabExecutor {
     private static final Pattern DATE = Pattern.compile("\\d{2}/\\d{2}/\\d{2}");
     private static final String[] TEAMSHIFT_KEYS = {"spawn", "bed", "generator", "shop", "upgrades", "base"};
     private static final String TEAM_COLOURS = "red, blue, green, yellow, aqua, white, pink, gray";
-    private static final List<String> SUBS = Arrays.asList("forgespeed", "genspeed", "menuprobe", "waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
+    private static final List<String> SUBS = Arrays.asList("lobbychoose", "lobbypick", "forgespeed", "genspeed", "menuprobe", "waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
     private final Core core;
 
     public AdminCommand(Core core) { this.core = core; }
@@ -204,6 +204,61 @@ public final class AdminCommand implements TabExecutor {
                     return true;
                 }
                 s.sendMessage(g(a[1] + " = ") + net.h2020.api.core.Messages.get(a[1]));
+                return true;
+            }
+            case "lobbychoose": {
+                // /lattice lobbychoose <player> <family> <world|default> - set a pick exactly the way the
+                // /settings menu does, so the whole path (store -> resolve -> spawn) is testable without
+                // a human clicking a chest GUI.
+                if (a.length < 4) { s.sendMessage(r("/lattice lobbychoose <player> <family> <world|default>")); return true; }
+                Player cp = Bukkit.getPlayerExact(a[1]);
+                if (cp == null) { s.sendMessage(r("no player " + a[1])); return true; }
+                String famName = a[2].toUpperCase(java.util.Locale.ROOT);
+                net.h2020.api.game.GameFamily fam;
+                try { fam = net.h2020.api.game.GameFamily.valueOf(famName); }
+                catch (IllegalArgumentException bad) { s.sendMessage(r("unknown family " + a[2])); return true; }
+                // a lobby name has spaces, so take everything after the family as one name
+                StringBuilder wb = new StringBuilder(a[3]);
+                for (int i = 4; i < a.length; i++) wb.append(' ').append(a[i]);
+                String world = wb.toString().equalsIgnoreCase("default") ? null : wb.toString();
+                if (core.profiles != null) core.profiles.setLobbyChoice(cp, fam.name(), world);
+                s.sendMessage(g("stored " + fam + " pick = " + (world == null ? "default" : world)));
+                return true;
+            }
+            case "lobbypick": {
+                // /lattice lobbypick [player] - what the lobby picker offers and where a pick resolves.
+                // The switch being broken was invisible from the GUI: the menu listed hubs, the click
+                // stored one, and nothing changed, so this reports each link in that chain.
+                net.h2020.api.map.MapService lms = H2020.find(net.h2020.api.map.MapService.class);
+                if (!(lms instanceof net.h2020.maps.MapServiceImpl)) { s.sendMessage(r("no map service")); return true; }
+                net.h2020.maps.MapServiceImpl impl = (net.h2020.maps.MapServiceImpl) lms;
+                StringBuilder sb = new StringBuilder("lobby picker: ");
+                for (net.h2020.api.game.GameFamily f : new net.h2020.api.game.GameFamily[]{
+                        net.h2020.api.game.GameFamily.BEDWARS, net.h2020.api.game.GameFamily.SKYWARS,
+                        net.h2020.api.game.GameFamily.DUELS}) {
+                    java.util.List<String> choices = impl.lobbyChoices(f);
+                    net.h2020.api.map.MapTemplate cur = impl.familyLobbyTemplate(f);
+                    sb.append(f).append("{default=").append(cur == null ? "none" : cur.name())
+                      .append(" choices=").append(choices.size()).append("}");
+                    if (!choices.isEmpty()) {
+                        sb.append(" [").append(choices.get(0));
+                        if (choices.size() > 1) sb.append(" .. ").append(choices.get(choices.size() - 1));
+                        sb.append("]");
+                    }
+                    sb.append("  ");
+                }
+                s.sendMessage(g(sb.toString()));
+                if (a.length > 1) {
+                    Player lp = Bukkit.getPlayerExact(a[1]);
+                    if (lp == null) { s.sendMessage(r("no player " + a[1])); return true; }
+                    for (net.h2020.api.game.GameFamily f : new net.h2020.api.game.GameFamily[]{
+                            net.h2020.api.game.GameFamily.BEDWARS, net.h2020.api.game.GameFamily.SKYWARS,
+                            net.h2020.api.game.GameFamily.DUELS}) {
+                        String picked = core.profiles == null ? null : core.profiles.lobbyChoice(lp, f.name());
+                        org.bukkit.World w = impl.lobbyFor(lp, f);
+                        s.sendMessage(g("  " + f + " picked=" + picked + " resolves=" + (w == null ? "null" : w.getName())));
+                    }
+                }
                 return true;
             }
             case "lobbyprobe": {

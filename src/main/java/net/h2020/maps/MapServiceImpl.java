@@ -136,6 +136,8 @@ public final class MapServiceImpl implements MapService {
                 cfg.getString("bedwars-lobby-world", "h2020_lobby_bedwars"),
                 cfg.getString("skywars-lobby-world", "h2020_lobby_skywars")};
         // an explicitly configured world is somebody's own map: leave it on the folder path
+        // an explicitly configured world is somebody's own map: leave it on the folder path. The
+        // DUELS hub is a template, not one of these three, so it does not participate here.
         if (!names[0].equals("h2020_lobby") || !names[1].equals("h2020_lobby_bedwars")
                 || !names[2].equals("h2020_lobby_skywars")) return false;
         final String[] ids = {"lobby_main", "lobby_bedwars", "lobby_skywars"};
@@ -510,6 +512,88 @@ public final class MapServiceImpl implements MapService {
         mainLobby = lobby(cfg.getString("main-lobby-world", ""), LobbyGenerator.MAIN, 0);
         bedwarsLobby = lobby(cfg.getString("bedwars-lobby-world", ""), LobbyGenerator.BEDWARS, 1);
         skywarsLobby = lobby(cfg.getString("skywars-lobby-world", ""), LobbyGenerator.SKYWARS, 2);
+        // Duels has its own hub on Hypixel, and it is a real one from the archive rather than a
+        // generated stand-in. duelsLobby used to be assigned only inside a slime-swap path, so it was
+        // null on a normal boot and every Duels queue sent players to the SkyWars hub.
+        final String duels = cfg.getString("duels-lobby-world", DEFAULT_DUELS_LOBBY);
+        if (duels == null || duels.isEmpty()) {
+            duelsLobby = null;
+            return;
+        }
+        duelsLobby = lobbyFromTemplate(duels);
+        if (duelsLobby != null) return;
+        // finishBoot runs before every template is registered and the clone itself takes seconds, so a
+        // single retry was doomed. Poll until the hub stands, then stop: the Duels default is worth
+        // waiting for because otherwise every Duels queue lands on the SkyWars hub.
+        final int[] dtries = {0};
+        final org.bukkit.scheduler.BukkitTask[] dtask = new org.bukkit.scheduler.BukkitTask[1];
+        dtask[0] = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
+            @Override public void run() {
+                if (duelsLobby != null) { dtask[0].cancel(); return; }
+                duelsLobby = lobbyFromTemplate(duels);
+                if (duelsLobby != null) {
+                    log.info("[maps] Duels lobby ready: " + duels);
+                    dtask[0].cancel();
+                } else if (++dtries[0] > 150) {
+                    log.warning("[maps] no Duels lobby after 30s; tried '" + duels
+                            + "' - set duels-lobby-world in config.yml");
+                    dtask[0].cancel();
+                }
+            }
+        }, 20L, 4L);
+    }
+
+    /** The Duels hub used when config.yml does not name one. */
+    public static final String DEFAULT_DUELS_LOBBY = "Duels Lobby 2021";
+
+    /**
+     * Stand up a hub from a lobby MAP TEMPLATE rather than from a world name.
+     *
+     * <p>The archive ships eight Duels lobbies as `lobby`-tagged maps (2018, 2021, and six seasonal
+     * ones), the same way it ships the Bed Wars hubs. They are templates in the slime store, not
+     * worlds, so they are cloned under a stable name and reused; that is what makes both the default
+     * Duels hub and a player's pick of "Summer Duels Lobby 2025" actually appear.
+     */
+    private World lobbyFromTemplate(String templateName) {
+        MapTemplate t = byName(templateName);
+        if (t == null) {
+            log.warning("[maps] " + templateName + " is not a loaded map template");
+            return null;
+        }
+        final String worldName = CHOICE_PREFIX + Slime.id(templateName);
+        World w = Bukkit.getWorld(worldName);
+        if (w != null) return w;
+        if (slime == null) return null;
+        // spawnNamed is keyed by the SLIME id, not by the map's display name: the store nests worlds
+        // by family ("duels/duels_lobby_2021"), so passing "Duels Lobby 2021" found no template and
+        // every Duels lobby silently failed to stand up.
+        final String slimeId = Slime.id(t.family(), t.name());
+        // request the clone exactly once: a second spawnNamed for the same name throws "already exists"
+        // inside the world manager and the world is left half-built. The poll below waits for it.
+        if (choiceSpawning.add(worldName)) slime.spawnNamed(slimeId, worldName);
+        final int[] tries = {0};
+        final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
+        task[0] = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
+            @Override public void run() {
+                World got = Bukkit.getWorld(worldName);
+                if (got != null) {
+                    choiceSpawning.remove(worldName);
+                    if (worldName.toLowerCase(Locale.ROOT).contains("duels")) duelsLobby = got;
+                    log.info("[maps] lobby " + worldName + " standing");
+                    task[0].cancel();
+                    return;
+                }
+                // a lobby template is ~850KB of slime data and the clone plus chunk generation takes
+                // seconds, not ticks: 100 polls at 4 ticks gave up after 5s and the world then loaded
+                // fine a moment later. 30s is the real budget.
+                if (++tries[0] > 150) {
+                    log.warning("[maps] lobby " + worldName + " never materialised after 30s");
+                    choiceSpawning.remove(worldName);
+                    task[0].cancel();
+                }
+            }
+        }, 4L, 4L);
+        return null;
     }
 
     private World lobby(String override, String name, int kind) {
@@ -816,28 +900,94 @@ public final class MapServiceImpl implements MapService {
     public World lobbyFor(Player player, GameFamily family) {
         if (player != null) {
             net.h2020.api.core.ProfileService ps = H2020.find(net.h2020.api.core.ProfileService.class);
-            String want = ps == null ? null : ps.lobbyChoice(player, family == null ? "main" : family.name());
+            final String want = ps == null ? null : ps.lobbyChoice(player, family == null ? "main" : family.name());
             World picked = lobbyByWorldName(want);
             if (picked != null) return picked;
+            if (want != null && !want.isEmpty()) {
+                // The pick exists but its lobby is still being cloned (a lobby template takes seconds).
+                // Returning the default and stopping there is what made a pick feel broken: the player
+                // landed in the default hub and nothing ever moved them. So keep watching, and carry
+                // them to the hub they asked for as soon as it stands.
+                final Player who = player;
+                final String worldName = CHOICE_PREFIX + Slime.id(want);
+                final int[] tries = {0};
+                final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
+                task[0] = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
+                    @Override public void run() {
+                        if (!who.isOnline()) { task[0].cancel(); return; }
+                        World up = Bukkit.getWorld(worldName);
+                        if (up != null) {
+                            task[0].cancel();
+                            who.teleport(up.getSpawnLocation());
+                            who.setFallDistance(0);
+                            who.sendMessage(org.bukkit.ChatColor.GREEN + "Moved you to " + want + ".");
+                        } else if (++tries[0] > 150) {
+                            task[0].cancel();
+                        }
+                    }
+                }, 20L, 5L);
+            }
         }
         return familyLobby(family);
     }
 
-    /** A loaded lobby world by its map name or world name, or null when it is not standing right now. */
+    /**
+     * A lobby world for a pick, spawning it if it is not standing yet.
+     *
+     * <p>This is the piece that made the picker do nothing. The old version only looked at worlds
+     * that were ALREADY loaded: the three configured hubs and whatever an instance happened to be
+     * named. Every entry the picker listed was a lobby TEMPLATE that had never been spawned, so the
+     * lookup returned null, lobbyFor() fell through to the family default, and the player landed in
+     * the same place they were already standing. The menu stored the pick and nothing moved.
+     *
+     * <p>So a pick now materialises its lobby: if the template is in the slime store it is cloned
+     * under a stable world name and reused from then on, and a pick naming something that does not
+     * exist at all returns null so the caller falls back rather than dropping the player into void.
+     */
     private World lobbyByWorldName(String name) {
         if (name == null || name.isEmpty()) return null;
         String key = name.toLowerCase(Locale.ROOT);
-        // the three configured hubs first, by the name the config uses
+        // the configured hubs first, by the name the config uses
         for (World w : new World[]{mainLobby, bedwarsLobby, skywarsLobby, duelsLobby}) {
             if (w == null) continue;
             if (w.getName().equalsIgnoreCase(name) || Slime.id(w.getName()).equals(key)) return w;
         }
         World direct = Bukkit.getWorld(name);
         if (direct != null) return direct;
-        // a lobby template that is loaded signposts itself as instances/swm_<id>_<n>
+        // a lobby instance that is already standing signposts itself as instances/swm_<id>_<n>, and a
+        // previous pick under this very name lives at h2020_lobby_choice/<id>
+        String stable = CHOICE_PREFIX + Slime.id(name);
+        World already = Bukkit.getWorld(stable);
+        if (already != null) return already;
         for (World w : Bukkit.getWorlds())
             if (w.getName().toLowerCase(Locale.ROOT).startsWith("instances/swm_" + key)) return w;
-        return null;
+        return spawnLobbyChoice(name, stable);
+    }
+
+    /** Lobby world names a clone has already been requested for, so a race cannot build one twice. */
+    private final java.util.Set<String> choiceSpawning = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** World-name prefix for a lobby spawned because somebody picked it. */
+    private static final String CHOICE_PREFIX = "h2020_lobby_choice/";
+
+    /**
+     * Clone a picked lobby out of the slime store under a stable name, once.
+     *
+     * <p>The clone arrives asynchronously - the world manager registers it a tick or two later - so
+     * this returns null on the tick it starts and the caller falls back to the family default for
+     * that instant. From the next tick on the world exists and the pick resolves to it.
+     */
+    private World spawnLobbyChoice(String templateName, String worldName) {
+        if (slime == null) return null;
+        MapTemplate t = byName(templateName);
+        if (t == null) return null;
+        World standing = Bukkit.getWorld(worldName);
+        if (standing != null) return standing;
+        // one request per world name, for the same reason as lobbyFromTemplate
+        if (choiceSpawning.add(worldName)) slime.spawnNamed(Slime.id(t.family(), t.name()), worldName);
+        // the clone is asynchronous and spawnNamed returns null until the template has been fetched,
+        // so the caller falls back to the default hub for a tick or two and then lands in the pick
+        return Bukkit.getWorld(worldName);
     }
 
     /** Every lobby world of a family, for the selector: the configured hub plus each `lobby`-tagged map. */
@@ -850,8 +1000,38 @@ public final class MapServiceImpl implements MapService {
             if (!t.tags().contains(fam + "_lobby")) continue;
             out.add(t.name());
         }
+        // the configured default hub is a legitimate choice too, and it is what a player returns to
+        // when they clear their pick - listing it means the menu never looks empty for a family
+        MapTemplate def = familyLobbyTemplate(family);
+        if (def != null && !out.contains(def.name())) out.add(0, def.name());
         java.util.Collections.sort(out, String.CASE_INSENSITIVE_ORDER);
         return out;
+    }
+
+    /** The configured default hub for a family, as a template - what the picker lists as "default". */
+    public MapTemplate familyLobbyTemplate(GameFamily family) {
+        ConfigurationSection cfg = config();
+        String name = family == null ? cfg.getString("main-lobby-world", "")
+                : family == GameFamily.BEDWARS ? cfg.getString("bedwars-lobby-world", "")
+                : family == GameFamily.DUELS ? cfg.getString("duels-lobby-world", DEFAULT_DUELS_LOBBY)
+                : cfg.getString("skywars-lobby-world", "");
+        if (name == null || name.isEmpty()) return null;
+        MapTemplate direct = byName(name);
+        if (direct != null) return direct;
+        // the Bed Wars and SkyWars hubs are configured by their SLIME id (swofty_lobby_bedwars),
+        // which is a world, not a map template, so byName cannot see them. The picker needs the
+        // family's lobby MAP, so fall back to the first `lobby`-tagged template of that family.
+        String fam = family == null ? "main" : family.name().toLowerCase(Locale.ROOT);
+        MapTemplate best = null;
+        for (StoredMapTemplate t : templates.values()) {
+            if (!t.tags().contains("lobby") || !t.tags().contains(fam + "_lobby")) continue;
+            // "Bedwars Lobby 2023" reads as the canonical hub: no season in the name
+            boolean seasonal = t.name().toLowerCase(Locale.ROOT).matches(
+                    ".*(autumn|winter|spring|summer|christmas|halloween|easter|lunar).*");
+            if (!seasonal) return t;
+            if (best == null || t.name().compareTo(best.name()) > 0) best = t;
+        }
+        return best;
     }
 
     /** Templates with no folder (a family that builds its arenas in code), kept apart from the disk-loaded ones. */
