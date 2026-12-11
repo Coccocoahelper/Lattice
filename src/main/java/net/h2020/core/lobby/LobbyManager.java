@@ -128,7 +128,10 @@ public final class LobbyManager implements LobbyHooks, Listener {
         if (ms instanceof net.h2020.maps.MapServiceImpl && p != null) {
             try {
                 World chosen = ((net.h2020.maps.MapServiceImpl) ms).lobbyFor(p, family);
+                // null means "their pick is still cloning" and must NOT be papered over with the
+                // default hub: the caller holds the player instead, so they arrive in the right place
                 if (chosen != null) return chosen;
+                if (((net.h2020.maps.MapServiceImpl) ms).pendingLobby(p) != null) return null;
             } catch (Throwable ignored) { }
         }
         return lobbyWorld(family);
@@ -140,8 +143,14 @@ public final class LobbyManager implements LobbyHooks, Listener {
         if (w == null) return false;
         if (isMainLobby(w)) return true;
         for (GameFamily f : GameFamily.values()) if (w.equals(lobbyWorld(f))) return true;
-        return false;
+        // A hub somebody PICKED in /settings is a lobby too. It lives under its own world name, so
+        // without this the editor commands (/h2020 setspawn, /h2020 npc) refused to touch it - you
+        // could stand in a seasonal lobby and be told you were not in one.
+        return w.getName().startsWith(LOBBY_CHOICE_PREFIX);
     }
+
+    /** World-name prefix the map service gives a hub spawned because somebody picked it. */
+    public static final String LOBBY_CHOICE_PREFIX = "h2020_lobby_choice/";
 
     /** Family of a family-lobby world; null for the main lobby or any non-lobby world. */
     public GameFamily familyOf(World w) {

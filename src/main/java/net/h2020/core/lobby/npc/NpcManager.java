@@ -178,6 +178,16 @@ public final class NpcManager implements Listener, PacketHub.Listener {
     private Location position(Spec s) {
         World w = core.lobby.lobbyWorld(s.lobby);
         if (w == null) return null;
+        // A position belongs to the hub it was set in. The old single entry per NPC id meant moving
+        // "bedwars" inside a seasonal lobby overwrote the main lobby's placement, so the two hubs
+        // could never have their own NPC pads. The per-world entry wins; the global one stays as the
+        // fallback so positions already configured keep working.
+        ConfigurationSection perWorld = core.plugin.getConfig()
+                .getConfigurationSection("core.npc-positions." + s.id + ".worlds." + w.getName());
+        if (perWorld != null) {
+            return new Location(w, perWorld.getDouble("x"), perWorld.getDouble("y"),
+                    perWorld.getDouble("z"), (float) perWorld.getDouble("yaw"), 0f);
+        }
         ConfigurationSection c = core.plugin.getConfig().getConfigurationSection("core.npc-positions." + s.id);
         if (c != null) {
             World cw = Bukkit.getWorld(c.getString("world", w.getName()));
@@ -216,8 +226,8 @@ public final class NpcManager implements Listener, PacketHub.Listener {
         Spec spec = null;
         for (Spec s : SPECS) if (s.id.equalsIgnoreCase(id)) spec = s;
         if (spec == null) return false;
-        String path = "core.npc-positions." + spec.id;
-        core.plugin.getConfig().set(path + ".world", to.getWorld().getName());
+        // per-world, so each hub keeps its own pads - see position()
+        String path = "core.npc-positions." + spec.id + ".worlds." + to.getWorld().getName();
         core.plugin.getConfig().set(path + ".x", Math.round(to.getX() * 100) / 100.0);
         core.plugin.getConfig().set(path + ".y", Math.round(to.getY() * 100) / 100.0);
         core.plugin.getConfig().set(path + ".z", Math.round(to.getZ() * 100) / 100.0);

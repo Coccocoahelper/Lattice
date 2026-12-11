@@ -362,6 +362,13 @@ public final class GameManagerImpl implements GameManager, Listener {
             if (g != null && g.state() != GameState.ENDING) leaveGame(player, g);
             resetPlayer(player, org.bukkit.GameMode.ADVENTURE);
             World w = lobby != null ? lobby.lobbyWorld(player, family) : Bukkit.getWorlds().get(0);
+            if (w == null) {
+                // The player picked a hub whose clone is still being built. Do NOT send them to the
+                // default and correct it later - that is the yank this replaced. Hold them where they
+                // are and poll, then deliver them straight to the hub they chose.
+                holdForPick(player, family);
+                return;
+            }
             Location spawn = lobby != null ? lobby.spawn(w) : w.getSpawnLocation().add(0.5, 0, 0.5);
             player.teleport(spawn);
             player.setFallDistance(0);
@@ -369,6 +376,43 @@ public final class GameManagerImpl implements GameManager, Listener {
         } finally {
             routing.remove(player.getUniqueId());
         }
+    }
+
+    /** Players waiting on a picked hub that is still being cloned. */
+    private final Set<java.util.UUID> holding = new HashSet<>();
+
+    /**
+     * Wait for a picked hub to finish cloning, then put the player in it.
+     *
+     * <p>Runs on the main thread on a short timer. The wait is short in practice - a lobby template
+     * clones in a second or two - and it ends in the right hub instead of the wrong one followed by a
+     * correction. Gives up after 30s (or if they log out), falling back to the default so nobody is
+     * stranded in a dead instance.
+     */
+    private void holdForPick(final Player player, final GameFamily family) {
+        if (!holding.add(player.getUniqueId())) return;
+        final int[] tries = {0};
+        final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
+        task[0] = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
+            @Override public void run() {
+                if (!player.isOnline()) { holding.remove(player.getUniqueId()); task[0].cancel(); return; }
+                net.h2020.api.map.MapService ms = net.h2020.api.H2020.find(net.h2020.api.map.MapService.class);
+                World up = null;
+                if (ms instanceof net.h2020.maps.MapServiceImpl)
+                    up = ((net.h2020.maps.MapServiceImpl) ms).pickedLobbyReady(player, family);
+                if (up == null && ++tries[0] < 150) return;
+                holding.remove(player.getUniqueId());
+                task[0].cancel();
+                World target = up != null ? up
+                        : (lobby != null ? lobby.lobbyWorld(family) : Bukkit.getWorlds().get(0));
+                if (target == null) return;
+                player.teleport(lobby != null ? lobby.spawn(target) : target.getSpawnLocation());
+                player.setFallDistance(0);
+                if (lobby != null) lobby.entered(player, family);
+                if (up == null) player.sendMessage(org.bukkit.ChatColor.GRAY
+                        + "Your lobby is not ready yet, so you are in the default hub for now.");
+            }
+        }, 5L, 5L);
     }
 
     /** Full reset: inventory, armor, effects, health, food, xp, gamemode, flight, fire. */

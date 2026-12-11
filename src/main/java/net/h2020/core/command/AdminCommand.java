@@ -1334,19 +1334,51 @@ public final class AdminCommand implements TabExecutor {
                 return true;
             }
             case "setspawn": {
-                if (!(s instanceof Player)) return true;
-                Player p = (Player) s;
-                if (!core.lobby.isLobby(p.getWorld())) { s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.stand-in-a-lobby")); return true; }
-                core.lobby.setSpawn(p.getLocation());
+                // In-game: where you stand. From console (or with coordinates): an explicit point, and
+                // an optional world, so every hub's spawn can be set without a client - which is the
+                // only way a picked lobby like Summer Duels Lobby 2025 can be given its own spawn.
+                if (s instanceof Player && a.length == 1) {
+                    Player p = (Player) s;
+                    if (!core.lobby.isLobby(p.getWorld())) { s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.stand-in-a-lobby")); return true; }
+                    core.lobby.setSpawn(p.getLocation());
+                    if (core.npcs != null) core.npcs.rebuild();
+                    s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.lobby-spawn-for-set","p1",p.getWorld().getName()));
+                    return true;
+                }
+                if (a.length < 4) { s.sendMessage(r("/lattice setspawn <x> <y> <z> [yaw] [world]  (or run it in-game)")); return true; }
+                double sx = parseDouble(a[1], 0), sy = parseDouble(a[2], 64), sz = parseDouble(a[3], 0);
+                float syaw = a.length > 4 ? (float) parseDouble(a[4], 0) : 0f;
+                String sworld = a.length > 5 ? a[5]
+                        : (s instanceof Player ? ((Player) s).getWorld().getName() : null);
+                if (sworld == null) { s.sendMessage(r("say which world: /lattice setspawn <x> <y> <z> [yaw] <world>")); return true; }
+                org.bukkit.World sw = Bukkit.getWorld(sworld);
+                if (sw == null) { s.sendMessage(r("no world " + sworld)); return true; }
+                core.lobby.setSpawn(new org.bukkit.Location(sw, sx, sy, sz, syaw, 0f));
                 if (core.npcs != null) core.npcs.rebuild();
-                s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.lobby-spawn-for-set","p1",p.getWorld().getName()));
+                s.sendMessage(g("lobby spawn for " + sworld + " set to " + sx + "," + sy + "," + sz + " yaw " + syaw));
                 return true;
             }
             case "npc": {
-                if (!(s instanceof Player)) return true;
                 if (a.length < 2) { s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.h2020-npc-id-ids","p1",NpcManager.ids())); return true; }
-                boolean ok = core.npcs != null && core.npcs.move(a[1], ((Player) s).getLocation());
-                s.sendMessage(ok ? g("NPC " + a[1] + " moved here.") : r("Unknown NPC. ids: " + NpcManager.ids()));
+                org.bukkit.Location where;
+                if (s instanceof Player && a.length == 2) {
+                    where = ((Player) s).getLocation();
+                } else if (a.length >= 5) {
+                    // /lattice npc <id> <x> <y> <z> [yaw] [world] - explicit, for console setup
+                    String nworld = a.length > 6 ? a[6]
+                            : (s instanceof Player ? ((Player) s).getWorld().getName() : null);
+                    org.bukkit.World nw = nworld == null ? null : Bukkit.getWorld(nworld);
+                    if (nw == null) { s.sendMessage(r("say which world: /lattice npc <id> <x> <y> <z> [yaw] <world>")); return true; }
+                    where = new org.bukkit.Location(nw, parseDouble(a[2], 0), parseDouble(a[3], 64),
+                            parseDouble(a[4], 0), a.length > 5 ? (float) parseDouble(a[5], 0) : 0f, 0f);
+                } else {
+                    s.sendMessage(r("/lattice npc <id> [x y z [yaw] [world]]"));
+                    return true;
+                }
+                boolean ok = core.npcs != null && core.npcs.move(a[1], where);
+                s.sendMessage(ok ? g("NPC " + a[1] + " placed in " + where.getWorld().getName()
+                        + " at " + where.getBlockX() + "," + where.getBlockY() + "," + where.getBlockZ())
+                        : r("Unknown NPC. ids: " + NpcManager.ids()));
                 return true;
             }
             case "cheaters": {

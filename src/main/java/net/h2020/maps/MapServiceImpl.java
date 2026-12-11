@@ -897,38 +897,47 @@ public final class MapServiceImpl implements MapService {
      * longer exists (a seasonal lobby removed from rotation) falls back rather than stranding the
      * player in the void.
      */
+    /**
+     * The hub a player should be sent to for a family: their pick if it resolves, else the default.
+     *
+     * <p>Returns null when the pick exists but its lobby has not been cloned yet, and that null is
+     * deliberate. The alternative - handing back the default and following up with a teleport - is what
+     * made a seasonal pick feel broken: the player visibly arrived in the wrong hub, then got yanked.
+     * A null tells the caller to hold the player where they are and ask again in a tick, so they go
+     * straight to the hub they chose.
+     */
     public World lobbyFor(Player player, GameFamily family) {
-        if (player != null) {
-            net.h2020.api.core.ProfileService ps = H2020.find(net.h2020.api.core.ProfileService.class);
-            final String want = ps == null ? null : ps.lobbyChoice(player, family == null ? "main" : family.name());
-            World picked = lobbyByWorldName(want);
-            if (picked != null) return picked;
-            if (want != null && !want.isEmpty()) {
-                // The pick exists but its lobby is still being cloned (a lobby template takes seconds).
-                // Returning the default and stopping there is what made a pick feel broken: the player
-                // landed in the default hub and nothing ever moved them. So keep watching, and carry
-                // them to the hub they asked for as soon as it stands.
-                final Player who = player;
-                final String worldName = CHOICE_PREFIX + Slime.id(want);
-                final int[] tries = {0};
-                final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
-                task[0] = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
-                    @Override public void run() {
-                        if (!who.isOnline()) { task[0].cancel(); return; }
-                        World up = Bukkit.getWorld(worldName);
-                        if (up != null) {
-                            task[0].cancel();
-                            who.teleport(up.getSpawnLocation());
-                            who.setFallDistance(0);
-                            who.sendMessage(org.bukkit.ChatColor.GREEN + "Moved you to " + want + ".");
-                        } else if (++tries[0] > 150) {
-                            task[0].cancel();
-                        }
-                    }
-                }, 20L, 5L);
-            }
-        }
-        return familyLobby(family);
+        if (player == null) return familyLobby(family);
+        net.h2020.api.core.ProfileService ps = H2020.find(net.h2020.api.core.ProfileService.class);
+        String want = ps == null ? null : ps.lobbyChoice(player, family == null ? "main" : family.name());
+        if (want == null || want.isEmpty()) return familyLobby(family);
+        World picked = lobbyByWorldName(want);
+        if (picked != null) return picked;
+        // start (or continue) the clone and report "not ready" rather than the wrong hub
+        pendingLobby.put(player.getUniqueId(), want);
+        return null;
+    }
+
+    /** A pick that is still being cloned, per player, so /settings and the trip can report it. */
+    private final Map<java.util.UUID, String> pendingLobby = new java.util.concurrent.ConcurrentHashMap<java.util.UUID, String>();
+
+    /** The pick this player is waiting on, or null. */
+    public String pendingLobby(Player p) {
+        return p == null ? null : pendingLobby.get(p.getUniqueId());
+    }
+
+    /**
+     * Is this player's picked hub standing now? Called on a short timer by whoever is holding them.
+     *
+     * @return the world, or null while it is still being cloned
+     */
+    public World pickedLobbyReady(Player p, GameFamily family) {
+        if (p == null) return null;
+        String want = pendingLobby.get(p.getUniqueId());
+        if (want == null) return null;
+        World w = lobbyByWorldName(want);
+        if (w != null) pendingLobby.remove(p.getUniqueId());
+        return w;
     }
 
     /**
