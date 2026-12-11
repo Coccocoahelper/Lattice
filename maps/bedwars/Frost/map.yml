@@ -2,6 +2,8 @@
 name: "Frost"
 family: BEDWARS
 generator-speed: Fast Iron
+build-floor: 64
+build-floor-estimated: true
 teams: [2]
 build-limit: 122
 bounds:

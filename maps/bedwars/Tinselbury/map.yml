@@ -2,6 +2,8 @@
 name: "Tinselbury"
 family: BEDWARS
 generator-speed: Fast Iron
+build-floor: 66
+build-floor-estimated: true
 teams: [8]
 build-limit: 101
 bounds:

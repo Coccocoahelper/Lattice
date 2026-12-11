@@ -2,6 +2,8 @@
 name: "Winterland"
 family: BEDWARS
 generator-speed: Slow Iron
+build-floor: 89
+build-floor-estimated: true
 teams: [8]
 build-limit: 96
 bounds:

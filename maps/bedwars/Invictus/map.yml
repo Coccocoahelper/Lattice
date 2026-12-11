@@ -2,6 +2,8 @@
 name: "Invictus"
 family: BEDWARS
 teams: [2]
+build-floor: 65
+build-floor-estimated: true
 build-limit: 96
 bounds:
   min: {x: -126, y: 0, z: -143}

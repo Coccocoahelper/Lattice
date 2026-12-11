@@ -2,6 +2,8 @@
 name: "Metro"
 family: BEDWARS
 teams: [8]
+build-floor: 81
+build-floor-estimated: true
 build-limit: 96
 bounds:
   min: {x: -108, y: 0, z: -108}

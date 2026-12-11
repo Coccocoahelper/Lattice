@@ -2,6 +2,8 @@
 name: "Polemus"
 family: BEDWARS
 generator-speed: Slow Iron
+build-floor: 91
+build-floor-estimated: true
 teams: [8]
 build-limit: 96
 bounds:

@@ -2,6 +2,8 @@
 name: "Yandi"
 family: BEDWARS
 generator-speed: Fast Iron
+build-floor: 52
+build-floor-estimated: true
 teams: [4]
 build-limit: 81
 bounds:

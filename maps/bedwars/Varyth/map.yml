@@ -2,6 +2,8 @@
 name: "Varyth"
 family: BEDWARS
 generator-speed: Slow Iron
+build-floor: 81
+build-floor-estimated: true
 teams: [8]
 build-limit: 105
 bounds:

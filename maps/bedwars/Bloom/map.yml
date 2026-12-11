@@ -2,6 +2,8 @@
 name: "Bloom"
 family: BEDWARS
 generator-speed: Fast Iron
+build-floor: 73
+build-floor-estimated: true
 teams: [8]
 build-limit: 100
 bounds:

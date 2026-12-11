@@ -2,6 +2,8 @@
 name: "Crimson"
 family: BEDWARS
 generator-speed: Fast Iron
+build-floor: 68
+build-floor-estimated: true
 teams: [4]
 build-limit: 106
 bounds:

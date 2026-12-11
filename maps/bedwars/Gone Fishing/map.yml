@@ -2,6 +2,8 @@
 name: "Gone Fishing"
 family: BEDWARS
 teams: [4]
+build-floor: 63
+build-floor-estimated: true
 build-limit: 96
 bounds:
   min: {x: -124, y: 0, z: -124}

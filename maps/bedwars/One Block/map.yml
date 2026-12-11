@@ -2,6 +2,8 @@
 name: "One Block"
 family: BEDWARS
 teams: [8]
+build-floor: 63
+build-floor-estimated: true
 build-limit: 96
 bounds:
   min: {x: -43, y: 0, z: -43}

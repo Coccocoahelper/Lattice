@@ -2,6 +2,8 @@
 name: "Mosdalr"
 family: BEDWARS
 generator-speed: Fast Iron
+build-floor: 71
+build-floor-estimated: true
 teams: [4]
 build-limit: 105
 bounds:

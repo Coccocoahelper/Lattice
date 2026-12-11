@@ -2,6 +2,8 @@
 name: "Witch's Bog"
 family: BEDWARS
 generator-speed: Fast Iron
+build-floor: 67
+build-floor-estimated: true
 teams: [4]
 build-limit: 101
 bounds:

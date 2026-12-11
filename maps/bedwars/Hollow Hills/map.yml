@@ -2,6 +2,8 @@
 name: "Hollow Hills"
 family: BEDWARS
 generator-speed: Fast Iron
+build-floor: 76
+build-floor-estimated: true
 teams: [8]
 build-limit: 103
 bounds:
