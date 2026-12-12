@@ -205,6 +205,11 @@ public final class ProfileServiceImpl implements ProfileService, Listener {
         return data(p).lobbyFor(family);
     }
 
+    /** The family whose hub this player picked most recently, or null. */
+    public String mostRecentLobbyFamily(Player p) {
+        return data(p).mostRecentLobbyFamily();
+    }
+
     @Override
     public void setLobbyChoice(Player p, String family, String world) {
         ProfileData d = data(p);

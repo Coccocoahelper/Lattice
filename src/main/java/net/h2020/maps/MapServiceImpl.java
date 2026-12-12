@@ -909,13 +909,53 @@ public final class MapServiceImpl implements MapService {
     public World lobbyFor(Player player, GameFamily family) {
         if (player == null) return familyLobby(family);
         net.h2020.api.core.ProfileService ps = H2020.find(net.h2020.api.core.ProfileService.class);
-        String want = ps == null ? null : ps.lobbyChoice(player, family == null ? "main" : family.name());
+
+        // A joining player has NO family - they are just coming back to the server. Their pick is
+        // stored per family (bedwars/skywars/duels), so asking for the "main" key finds nothing and the
+        // choice was silently ignored on every login. Resolve it the way a player thinks about it: if
+        // they picked exactly one family's hub, that is where they belong, and if they picked several,
+        // the most recently chosen one wins.
+        if (family == null && ps != null) {
+            Resolved pick = latestPick(player, ps);
+            if (pick != null) {
+                World picked = lobbyByWorldName(pick.world);
+                if (picked != null) return picked;
+                pendingLobby.put(player.getUniqueId(), pick.world);
+                return null;
+            }
+            return mainLobby();
+        }
+
+        String want = ps == null ? null : ps.lobbyChoice(player, family.name());
         if (want == null || want.isEmpty()) return familyLobby(family);
         World picked = lobbyByWorldName(want);
         if (picked != null) return picked;
         // start (or continue) the clone and report "not ready" rather than the wrong hub
         pendingLobby.put(player.getUniqueId(), want);
         return null;
+    }
+
+    /** A lobby a player picked, and which family picked it. */
+    private static final class Resolved {
+        final String world, family;
+        Resolved(String world, String family) { this.world = world; this.family = family; }
+    }
+
+    /**
+     * The pick to honour when no family is named: the most recently stored one.
+     *
+     * <p>Ordering comes from {@code profiles.yml}, where a re-set key is re-inserted and therefore
+     * loads last - so the last entry in the loaded map is the newest choice. That is a property of the
+     * YAML writer rather than a timestamp, so an explicit empty result falls back to the main lobby
+     * instead of guessing.
+     */
+    private Resolved latestPick(Player p, net.h2020.api.core.ProfileService ps) {
+        // the profile records when each family was picked, so this is real recency rather than map order
+        if (!(ps instanceof net.h2020.core.profile.ProfileServiceImpl)) return null;
+        String fam = ((net.h2020.core.profile.ProfileServiceImpl) ps).mostRecentLobbyFamily(p);
+        if (fam == null) return null;
+        String world = ps.lobbyChoice(p, fam.toUpperCase(java.util.Locale.ROOT));
+        return world == null || world.isEmpty() ? null : new Resolved(world, fam);
     }
 
     /** A pick that is still being cloned, per player, so /settings and the trip can report it. */

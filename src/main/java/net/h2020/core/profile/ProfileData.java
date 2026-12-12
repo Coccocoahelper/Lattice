@@ -60,6 +60,15 @@ public final class ProfileData {
         return "data." + namespace.replace('.', '/');
     }
 
+    /**
+     * When each family's hub was picked, so "where does this player belong on login" has a real answer.
+     *
+     * <p>The family a player picked most recently is the one they get on join, because a join has no
+     * family of its own. Deriving that from map iteration order would be wrong - the loaded order is
+     * whatever the YAML happens to hold - so the pick carries a timestamp.
+     */
+    public final java.util.Map<String, Long> lobbyPickedAt = new java.util.concurrent.ConcurrentHashMap<String, Long>();
+
     /** The hub this player picked for a family, or null when they have not chosen. */
     public String lobbyFor(String family) {
         return family == null ? null : lobbyChoice.get(family.toLowerCase(java.util.Locale.ROOT));
@@ -69,8 +78,25 @@ public final class ProfileData {
     public void setLobbyFor(String family, String world) {
         if (family == null) return;
         String key = family.toLowerCase(java.util.Locale.ROOT);
-        if (world == null || world.isEmpty()) lobbyChoice.remove(key);
-        else lobbyChoice.put(key, world);
+        if (world == null || world.isEmpty()) {
+            lobbyChoice.remove(key);
+            lobbyPickedAt.remove(key);
+        } else {
+            lobbyChoice.put(key, world);
+            lobbyPickedAt.put(key, System.currentTimeMillis());
+        }
+    }
+
+    /** The family whose hub was picked most recently, or null when nothing is picked. */
+    public String mostRecentLobbyFamily() {
+        String best = null;
+        long at = Long.MIN_VALUE;
+        for (java.util.Map.Entry<String, String> e : lobbyChoice.entrySet()) {
+            Long when = lobbyPickedAt.get(e.getKey());
+            long stamp = when == null ? 0L : when;
+            if (stamp >= at) { at = stamp; best = e.getKey(); }
+        }
+        return best;
     }
 
     public ProfileData(UUID uuid, String name) { this.uuid = uuid; this.name = name; }
@@ -130,6 +156,8 @@ public final class ProfileData {
         s.set("simulated-jitter", simulatedJitter);
         for (java.util.Map.Entry<String, String> e : lobbyChoice.entrySet())
             s.set("lobbies." + e.getKey(), e.getValue());
+        for (java.util.Map.Entry<String, Long> e : lobbyPickedAt.entrySet())
+            s.set("lobbies-picked-at." + e.getKey(), e.getValue());
         for (java.util.Map.Entry<String, String> e : pluginData.entrySet())
             s.set(dataKey(e.getKey()), e.getValue());
         s.set("bedwars.star", bwStar);
@@ -178,6 +206,10 @@ public final class ProfileData {
             String v = lob.getString(k, null);
             if (v != null && !v.isEmpty()) lobbyChoice.put(k.toLowerCase(java.util.Locale.ROOT), v);
         }
+        lobbyPickedAt.clear();
+        ConfigurationSection when = s.getConfigurationSection("lobbies-picked-at");
+        if (when != null) for (String k : when.getKeys(false))
+            lobbyPickedAt.put(k.toLowerCase(java.util.Locale.ROOT), when.getLong(k, 0L));
         bwStar = s.getInt("bedwars.star", bwStar);
         bwExp = s.getInt("bedwars.exp", bwExp);
         bwCoins = s.getInt("bedwars.coins", bwCoins);
