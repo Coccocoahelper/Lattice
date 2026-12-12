@@ -46,6 +46,20 @@ public final class ProfileData {
      */
     public final java.util.Map<String, String> lobbyChoice = new java.util.concurrent.ConcurrentHashMap<String, String>();
 
+    /**
+     * Plugin-owned per-player data, keyed by namespace (for example "bedwars.quickbuy").
+     *
+     * <p>Other plugins keep their own state here rather than in their own files, so a player's
+     * settings travel with their profile and survive a restart. Values are opaque strings: the owner
+     * decides the format.
+     */
+    public final java.util.Map<String, String> pluginData = new java.util.concurrent.ConcurrentHashMap<String, String>();
+
+    /** Nested sections use '.' as a path separator, so a namespace has to be escaped. */
+    private static String dataKey(String namespace) {
+        return "data." + namespace.replace('.', '/');
+    }
+
     /** The hub this player picked for a family, or null when they have not chosen. */
     public String lobbyFor(String family) {
         return family == null ? null : lobbyChoice.get(family.toLowerCase(java.util.Locale.ROOT));
@@ -116,6 +130,8 @@ public final class ProfileData {
         s.set("simulated-jitter", simulatedJitter);
         for (java.util.Map.Entry<String, String> e : lobbyChoice.entrySet())
             s.set("lobbies." + e.getKey(), e.getValue());
+        for (java.util.Map.Entry<String, String> e : pluginData.entrySet())
+            s.set(dataKey(e.getKey()), e.getValue());
         s.set("bedwars.star", bwStar);
         s.set("bedwars.exp", bwExp);
         s.set("bedwars.coins", bwCoins);
@@ -146,6 +162,16 @@ public final class ProfileData {
         playersHidden = s.getBoolean("players-hidden", false);
         simulatedPing = Math.max(0, Math.min(1000, s.getInt("simulated-ping", simulatedPing)));
         simulatedJitter = Math.max(0, Math.min(500, s.getInt("simulated-jitter", simulatedJitter)));
+        pluginData.clear();
+        ConfigurationSection data = s.getConfigurationSection("data");
+        if (data != null) {
+            // walk it flat so a nested namespace comes back as the dotted key it was stored under
+            for (String path : data.getKeys(true)) {
+                if (data.isConfigurationSection(path)) continue;
+                String value = data.getString(path);
+                if (value != null) pluginData.put(path.replace('/', '.'), value);
+            }
+        }
         lobbyChoice.clear();
         ConfigurationSection lob = s.getConfigurationSection("lobbies");
         if (lob != null) for (String k : lob.getKeys(false)) {

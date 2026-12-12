@@ -185,6 +185,22 @@ public final class ProfileServiceImpl implements ProfileService, Listener {
     // ---------------------------------------------------------------- lobby preference
 
     @Override
+    public String playerData(Player p, String namespace) {
+        return namespace == null ? null : data(p).pluginData.get(namespace);
+    }
+
+    @Override
+    public void setPlayerData(Player p, String namespace, String value) {
+        if (namespace == null) return;
+        ProfileData d = data(p);
+        if (value == null) d.pluginData.remove(namespace);
+        else d.pluginData.put(namespace, value);
+        store(d);
+        saveFile();
+        fireChange(p);
+    }
+
+    @Override
     public String lobbyChoice(Player p, String family) {
         return data(p).lobbyFor(family);
     }

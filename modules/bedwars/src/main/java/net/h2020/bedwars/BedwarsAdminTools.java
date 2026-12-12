@@ -122,6 +122,7 @@ public final class BedwarsAdminTools implements BedwarsTools {
         }
         if (!unknown.isEmpty()) return "unknown shop item(s): " + String.join(", ", unknown);
         module.setQuickBuy(p.getUniqueId(), layout);
+        module.saveQuickBuy(p.getUniqueId());
         return null;
     }
 

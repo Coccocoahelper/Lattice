@@ -137,13 +137,59 @@ public final class BedwarsModule implements Module, GameProvider {
         if (cur != null && cur != except) cur.removePlayer(p);
     }
 
+    /** Namespace this module's per-player layout lives under in profiles.yml. */
+    public static final String QUICKBUY_KEY = "bedwars.quickbuy";
+
     public BedwarsShopItem[] quickBuy(UUID id) {
         BedwarsShopItem[] qb = quickBuy.get(id);
         if (qb == null) {
-            qb = ShopCatalog.defaultQuickBuy();
+            // a saved layout wins over the stock one; the profile is the authority across restarts
+            BedwarsShopItem[] saved = fromStored(stored(id));
+            qb = saved != null ? saved : ShopCatalog.defaultQuickBuy();
             quickBuy.put(id, qb);
         }
         return qb;
+    }
+
+    /** The layout as it sits in this player's profile, or null. */
+    private String stored(UUID id) {
+        Player p = Bukkit.getPlayer(id);
+        net.h2020.api.core.ProfileService ps = H2020.find(net.h2020.api.core.ProfileService.class);
+        if (p == null || ps == null) return null;
+        return ps.playerData(p, QUICKBUY_KEY);
+    }
+
+    /** Persist a layout, so it survives a restart rather than resetting on relog. */
+    public void saveQuickBuy(UUID id) {
+        Player p = Bukkit.getPlayer(id);
+        net.h2020.api.core.ProfileService ps = H2020.find(net.h2020.api.core.ProfileService.class);
+        BedwarsShopItem[] qb = quickBuy.get(id);
+        if (p == null || ps == null || qb == null) return;
+        ps.setPlayerData(p, QUICKBUY_KEY, toStored(qb));
+    }
+
+    /** Item names joined by commas, empty slots written as an empty token so positions are kept. */
+    static String toStored(BedwarsShopItem[] qb) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < qb.length; i++) {
+            if (i > 0) sb.append(',');
+            if (qb[i] != null) sb.append(qb[i].name());
+        }
+        return sb.toString();
+    }
+
+    /** Inverse of toStored; null when the string is empty or carries no usable item. */
+    static BedwarsShopItem[] fromStored(String stored) {
+        if (stored == null || stored.trim().isEmpty()) return null;
+        String[] parts = stored.split(",", -1);
+        BedwarsShopItem[] out = new BedwarsShopItem[Math.max(parts.length, 21)];
+        boolean any = false;
+        for (int i = 0; i < parts.length; i++) {
+            BedwarsShopItem item = shopItem(parts[i]);
+            out[i] = item;
+            if (item != null) any = true;
+        }
+        return any ? out : null;
     }
 
     void forgetQuickBuy(UUID id) { quickBuy.remove(id); }

@@ -202,6 +202,7 @@ public final class ItemShop {
                     @Override public void click(Player pl, ClickType type) {
                         if (type.isShiftClick()) {
                             qb[index] = null;
+                            g.module().saveQuickBuy(pl.getUniqueId());
                             render(m, g, pl, cat);
                             return;
                         }
@@ -253,6 +254,8 @@ public final class ItemShop {
             m.set(SLOTS[i], shown, new Menu.Click() {
                 @Override public void click(Player pl, ClickType type) {
                     if (index < qb.length) qb[index] = item;
+                    // persist as it is set: a layout the player built in-shop should not vanish on relog
+                    g.module().saveQuickBuy(pl.getUniqueId());
                     open(g, pl, ShopCategory.QUICK_BUY);
                 }
             });

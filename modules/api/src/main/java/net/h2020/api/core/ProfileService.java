@@ -23,4 +23,17 @@ public interface ProfileService {
 
     /** Record a hub pick for a family; null clears it. */
     void setLobbyChoice(Player p, String family, String world);
+
+    /**
+     * A blob of plugin-owned data for this player, persisted in profiles.yml under its own namespace.
+     *
+     * <p>This is how a module keeps per-player state without depending on core's ProfileData: it stores
+     * a string under its own key and gets it back on the next login. Null when nothing is stored.
+     *
+     * @param namespace the owning plugin or feature, e.g. "bedwars.quickbuy"
+     */
+    String playerData(Player p, String namespace);
+
+    /** Store plugin-owned data; null removes it. Written to disk with the rest of the profile. */
+    void setPlayerData(Player p, String namespace, String value);
 }
