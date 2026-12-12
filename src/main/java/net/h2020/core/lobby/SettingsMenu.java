@@ -208,11 +208,18 @@ public final class SettingsMenu implements org.bukkit.event.Listener {
             p.sendMessage(ChatColor.RED + "Could not import that layout: " + problem);
             return;
         }
-        int used = 0;
-        for (String item : layout) if (item != null) used++;
+        int used = 0, empty = 0;
+        for (String item : layout) {
+            if (item == null || item.trim().isEmpty()) empty++;
+            else used++;
+        }
         p.playSound(p.getLocation(), Sound.LEVEL_UP, 1f, 1.4f);
         p.sendMessage(ChatColor.GREEN + "Quick Buy layout set from " + ChatColor.WHITE + answer
                 + ChatColor.GREEN + " (" + used + " items).");
+        if (empty > 0) {
+            // Hypixel's own slugs we could not translate would otherwise vanish without a word
+            p.sendMessage(ChatColor.GRAY + String.valueOf(empty) + " slot(s) were empty or unrecognised.");
+        }
         p.sendMessage(ChatColor.GRAY + "It applies from your next game.");
     }
 

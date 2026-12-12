@@ -172,20 +172,26 @@ public final class BedwarsAdminTools implements BedwarsTools {
     }
 
     /**
-     * Hypixel's own layout for a player, if this server has an API key.
+     * A player's own layout, read from Bordic's cached copy of the Hypixel API.
      *
-     * @return the layout, or null when there is no key or the player has none
+     * <p>Bordic republishes Hypixel's player document without needing a key, which is what makes
+     * "type any username" actually work on a server that has none. The layout lives at
+     * {@code stats.Bedwars.favourites_<mode>} as a comma-separated list of the shop's own item ids.
+     *
+     * <p>A uuid or a username both work: Bordic takes either, and typing a name is the whole point of
+     * the flow.
+     *
+     * @return the layout, or null when the player has none or the lookup failed
      */
-    private java.util.List<String> fromHypixel(String username) {
-        String apiKey = module.plugin().getConfig().getString("quick-buy.hypixel-api-key", "");
-        if (apiKey == null || apiKey.trim().isEmpty())
-            apiKey = System.getenv("HYPIXEL_API_KEY");
-        if (apiKey == null || apiKey.trim().isEmpty()) return null;
+    private java.util.List<String> fromHypixel(String usernameOrUuid) {
+        String base = module.plugin().getConfig()
+                .getString("quick-buy.cache-api", "https://api.bordic.xyz/v3/cache/hypixel");
+        if (base == null || base.trim().isEmpty()) return null;
         try {
+            String param = usernameOrUuid.matches("[0-9a-fA-F-]{32,36}") ? "uuid" : "name";
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
-                    "https://api.hypixel.net/v2/player?name=" + java.net.URLEncoder.encode(username, "UTF-8"))
-                    .openConnection();
-            c.setRequestProperty("API-Key", apiKey.trim());
+                    base.trim() + "?" + param + "="
+                            + java.net.URLEncoder.encode(usernameOrUuid.trim(), "UTF-8")).openConnection();
             c.setRequestProperty("User-Agent", "Lattice/1.0");
             c.setConnectTimeout(8000);
             c.setReadTimeout(8000);
@@ -193,32 +199,101 @@ public final class BedwarsAdminTools implements BedwarsTools {
             String body = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next();
             return parseFavourites(body);
         } catch (Throwable t) {
-            module.plugin().getLogger().fine("[bedwars] hypixel layout lookup failed: " + t);
+            module.plugin().getLogger().fine("[bedwars] layout lookup failed for " + usernameOrUuid + ": " + t);
             return null;
         }
     }
 
     /**
-     * Pull {@code stats.Bedwars.favourites_<mode>} out of a Hypixel player document.
+     * Translate Hypixel's shop ids into this server's item names.
      *
-     * <p>Deliberately a hand parse over the small region we need rather than a JSON dependency in the
-     * module: the field is a flat comma-separated string, and the response is large enough that a real
-     * parser would be the only thing in this method worth testing.
+     * <p>Hypixel stores DISPLAY slugs - "chainmail_boots", "speed_ii_potion_(45_seconds)",
+     * "stick_(knockback_i)" - not the enum names used here, so an import has to translate or every
+     * slot lands empty. The table is built from slugs actually observed on real players (see
+     * tools/collect_hypixel_shop_slugs.py and tools/derive_shop_slug_map.py); a few are inferred from
+     * Hypixel's own item names and are marked as such in that tool.
+     *
+     * <p>Anything unrecognised maps to null, which empties that slot rather than corrupting it, and the
+     * caller reports how many were dropped so a silently shortened layout cannot happen.
+     */
+    static final java.util.Map<String, String> HYPIXEL_SLUGS = buildSlugMap();
+
+    private static java.util.Map<String, String> buildSlugMap() {
+        java.util.Map<String, String> m = new java.util.HashMap<>();
+        // observed on real layouts
+        m.put("wool", "WOOL");
+        m.put("oak_wood_planks", "WOOD");
+        m.put("wood", "WOOD");
+        m.put("hardened_clay", "HARDENED_CLAY");
+        m.put("blast-proof_glass", "BLAST_PROOF_GLASS");
+        m.put("end_stone", "END_STONE");
+        m.put("ladder", "LADDER");
+        m.put("obsidian", "OBSIDIAN");
+        m.put("stone_sword", "STONE_SWORD");
+        m.put("iron_sword", "IRON_SWORD");
+        m.put("diamond_sword", "DIAMOND_SWORD");
+        m.put("stick_(knockback_i)", "KNOCKBACK_STICK");
+        m.put("chainmail_boots", "CHAINMAIL_ARMOR");
+        m.put("iron_boots", "IRON_ARMOR");
+        m.put("diamond_boots", "DIAMOND_ARMOR");
+        m.put("shears", "SHEARS");
+        m.put("wooden_pickaxe", "PICKAXE");
+        m.put("wooden_axe", "AXE");
+        m.put("arrow", "ARROW");
+        m.put("bow", "BOW");
+        m.put("bow_(power_i)", "POWER_BOW");
+        m.put("bow_(power_i__punch_i)", "PUNCH_BOW");
+        m.put("speed_ii_potion_(45_seconds)", "SPEED_POTION");
+        m.put("jump_v_potion_(45_seconds)", "JUMP_POTION");
+        m.put("invisibility_potion_(30_seconds)", "INVISIBILITY_POTION");
+        m.put("golden_apple", "GOLDEN_APPLE");
+        m.put("bed_bug", "BEDBUG");
+        m.put("dream_defender", "DREAM_DEFENDER");
+        m.put("fireball", "FIREBALL");
+        m.put("tnt", "TNT");
+        m.put("ender_pearl", "ENDER_PEARL");
+        m.put("water_bucket", "WATER_BUCKET");
+        m.put("bridge_egg", "BRIDGE_EGG");
+        m.put("magic_milk", "MAGIC_MILK");
+        m.put("sponge", "SPONGE");
+        m.put("pop-up_tower", "POPUP_TOWER");
+        // spawn-egg spellings Hypixel also uses for the same two items
+        m.put("iron_golem_spawn_egg", "DREAM_DEFENDER");
+        m.put("silverfish_spawn_egg", "BEDBUG");
+        m.put("compact_pop-up_tower", "POPUP_TOWER");
+        return m;
+    }
+
+    /** How many slots of the last import could not be translated, for the caller's message. */
+    static int lastDropped;
+
+    /**
+     * Pull {@code favourites_<mode>} out of a player document and translate the ids.
+     *
+     * <p>Hand parsed rather than pulling a JSON library into the module: the field is a flat
+     * comma-separated string, and the surrounding document is large enough that a real parser would be
+     * the only thing in here worth testing.
      */
     static java.util.List<String> parseFavourites(String body) {
         if (body == null) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("\"favourites_(?:eight_one|eight_two|four_three|four_four|two_four)\"\\s*:\\s*\"([^\"]*)\"")
-                .matcher(body);
+                .compile("\"favourites_[a-z0-9_]+\"\\s*:\\s*\"([^\"]*)\"").matcher(body);
         if (!m.find()) return null;
         String csv = m.group(1);
         if (csv.trim().isEmpty()) return null;
         java.util.List<String> out = new java.util.ArrayList<>();
-        for (String raw : csv.split(",")) {
-            String id = raw.trim().toUpperCase(java.util.Locale.ROOT).replace(' ', '_');
-            if (id.isEmpty() || id.equals("EMPTY") || id.equals("NULL")) { out.add(null); continue; }
-            out.add(id);
+        int dropped = 0;
+        for (String raw : csv.split(",", -1)) {
+            String slug = raw.trim().toLowerCase(java.util.Locale.ROOT);
+            if (slug.isEmpty() || slug.equals("null") || slug.equals("empty")) {
+                out.add(null);
+                continue;
+            }
+            String item = HYPIXEL_SLUGS.get(slug);
+            if (item == null) dropped++;
+            out.add(item);
         }
+        lastDropped = dropped;
         return out;
     }
 
@@ -233,7 +308,7 @@ public final class BedwarsAdminTools implements BedwarsTools {
                 java.nio.file.Files.copy(in, target.toPath());
             }
         } catch (Throwable ignored) {
-            // an unwritable data folder must not stop the plugin; the import then just has only "default"
+            // an unwritable data folder must not stop the plugin; the import then has only "default"
         }
     }
 
