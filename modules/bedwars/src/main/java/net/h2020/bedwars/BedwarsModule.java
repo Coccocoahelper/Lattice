@@ -148,6 +148,21 @@ public final class BedwarsModule implements Module, GameProvider {
 
     void forgetQuickBuy(UUID id) { quickBuy.remove(id); }
 
+    /** Replace a player's layout outright (used by the /settings import). */
+    public void setQuickBuy(UUID id, net.h2020.api.game.BedwarsShopItem[] layout) {
+        quickBuy.put(id, layout);
+    }
+
+    /** The shop item with this enum name, or null. */
+    public static net.h2020.api.game.BedwarsShopItem shopItem(String name) {
+        if (name == null || name.isEmpty()) return null;
+        try {
+            return net.h2020.api.game.BedwarsShopItem.valueOf(name.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException noSuch) {
+            return null;
+        }
+    }
+
     /** /shout <message> (team modes, 60s cooldown). */
     private final class ShoutCommand implements CommandExecutor {
         @Override

@@ -98,6 +98,144 @@ public final class BedwarsAdminTools implements BedwarsTools {
         net.h2020.bedwars.world.PopUpTower.build(module.plugin(), s instanceof Player ? (Player) s : null, at, (byte) 11, 0f);
     }
 
+    // ---------------------------------------------------------------- quick buy layouts
+
+    @Override
+    public java.util.List<String> quickBuyLayout(Player p) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (net.h2020.api.game.BedwarsShopItem i : module.quickBuy(p.getUniqueId()))
+            out.add(i == null ? null : i.name());
+        return out;
+    }
+
+    @Override
+    public String setQuickBuyLayout(Player p, java.util.List<String> items) {
+        if (items == null) return "no layout given";
+        net.h2020.api.game.BedwarsShopItem[] layout =
+                new net.h2020.api.game.BedwarsShopItem[Math.max(items.size(), 21)];
+        java.util.List<String> unknown = new java.util.ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            String name = items.get(i);
+            if (name == null || name.trim().isEmpty()) { layout[i] = null; continue; }
+            net.h2020.api.game.BedwarsShopItem item = BedwarsModule.shopItem(name);
+            if (item == null) unknown.add(name); else layout[i] = item;
+        }
+        if (!unknown.isEmpty()) return "unknown shop item(s): " + String.join(", ", unknown);
+        module.setQuickBuy(p.getUniqueId(), layout);
+        return null;
+    }
+
+    @Override
+    public java.util.List<String> defaultQuickBuyLayout() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (net.h2020.api.game.BedwarsShopItem i : net.h2020.bedwars.shop.ShopCatalog.defaultQuickBuy())
+            out.add(i == null ? null : i.name());
+        return out;
+    }
+
+    /**
+     * A layout by name.
+     *
+     * <p>Three routes, in order:
+     *
+     * <ol>
+     *   <li>a preset shipped in {@code shops/quick-buy-presets.yml}, so an operator can curate the
+     *       layouts people can import;</li>
+     *   <li>{@code default}, the layout Hypixel gives a new player;</li>
+     *   <li>a HYPIXEL USERNAME, fetched live from api.hypixel.net when an API key is configured.</li>
+     * </ol>
+     *
+     * <p>The API half is real rather than simulated: Hypixel publishes each player's Quick Buy as
+     * {@code stats.Bedwars.favourites_<mode>} (a comma-separated list of shop item ids). Without a key
+     * that call cannot succeed, so a username returns null and the caller says so instead of
+     * pretending to have imported something.
+     */
+    @Override
+    public java.util.List<String> namedQuickBuyLayout(String name) {
+        if (name == null) return null;
+        String key = name.trim();
+        if (key.equalsIgnoreCase("default")) return defaultQuickBuyLayout();
+
+        java.io.File presets = new java.io.File(module.plugin().getDataFolder(), "shops/quick-buy-presets.yml");
+        // write the bundled examples out on first use, the same way shops/bedwars.yml is seeded, so the
+        // feature has something to offer without an operator authoring a file first
+        ensurePresets(presets);
+        if (presets.isFile()) {
+            org.bukkit.configuration.file.YamlConfiguration y =
+                    org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(presets);
+            java.util.List<String> preset = y.getStringList(key.toLowerCase(java.util.Locale.ROOT));
+            if (preset == null || preset.isEmpty()) preset = y.getStringList(key);
+            if (preset != null && !preset.isEmpty()) return preset;
+        }
+        return fromHypixel(key);
+    }
+
+    /**
+     * Hypixel's own layout for a player, if this server has an API key.
+     *
+     * @return the layout, or null when there is no key or the player has none
+     */
+    private java.util.List<String> fromHypixel(String username) {
+        String apiKey = module.plugin().getConfig().getString("quick-buy.hypixel-api-key", "");
+        if (apiKey == null || apiKey.trim().isEmpty())
+            apiKey = System.getenv("HYPIXEL_API_KEY");
+        if (apiKey == null || apiKey.trim().isEmpty()) return null;
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                    "https://api.hypixel.net/v2/player?name=" + java.net.URLEncoder.encode(username, "UTF-8"))
+                    .openConnection();
+            c.setRequestProperty("API-Key", apiKey.trim());
+            c.setRequestProperty("User-Agent", "Lattice/1.0");
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            if (c.getResponseCode() != 200) return null;
+            String body = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next();
+            return parseFavourites(body);
+        } catch (Throwable t) {
+            module.plugin().getLogger().fine("[bedwars] hypixel layout lookup failed: " + t);
+            return null;
+        }
+    }
+
+    /**
+     * Pull {@code stats.Bedwars.favourites_<mode>} out of a Hypixel player document.
+     *
+     * <p>Deliberately a hand parse over the small region we need rather than a JSON dependency in the
+     * module: the field is a flat comma-separated string, and the response is large enough that a real
+     * parser would be the only thing in this method worth testing.
+     */
+    static java.util.List<String> parseFavourites(String body) {
+        if (body == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\"favourites_(?:eight_one|eight_two|four_three|four_four|two_four)\"\\s*:\\s*\"([^\"]*)\"")
+                .matcher(body);
+        if (!m.find()) return null;
+        String csv = m.group(1);
+        if (csv.trim().isEmpty()) return null;
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String raw : csv.split(",")) {
+            String id = raw.trim().toUpperCase(java.util.Locale.ROOT).replace(' ', '_');
+            if (id.isEmpty() || id.equals("EMPTY") || id.equals("NULL")) { out.add(null); continue; }
+            out.add(id);
+        }
+        return out;
+    }
+
+    /** Seed shops/quick-buy-presets.yml from the jar when it is absent. */
+    static void ensurePresets(java.io.File target) {
+        if (target.isFile()) return;
+        try {
+            java.io.File dir = target.getParentFile();
+            if (!dir.isDirectory() && !dir.mkdirs()) return;
+            try (java.io.InputStream in = BedwarsAdminTools.class.getResourceAsStream("/shops/quick-buy-presets.yml")) {
+                if (in == null) return;
+                java.nio.file.Files.copy(in, target.toPath());
+            }
+        } catch (Throwable ignored) {
+            // an unwritable data folder must not stop the plugin; the import then just has only "default"
+        }
+    }
+
     @Override public void reload() {
         net.h2020.bedwars.shop.ShopCatalog.load(new java.io.File(module.plugin().getDataFolder(), "shops/bedwars.yml"));
     }

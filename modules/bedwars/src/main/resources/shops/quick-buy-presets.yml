@@ -1,0 +1,47 @@
+# Named Quick Buy layouts a player can import from /settings -> Import Quick Buy layout.
+#
+# Each key is a name the player types; the value is bedwars shop item ids in slot order.
+# Valid ids are the BedwarsShopItem enum names, lowercased:
+#   wool hardened_clay blast_proof_glass end_stone ladder wood obsidian
+#   stone_sword iron_sword diamond_sword knockback_stick
+#   chainmail_armor iron_armor diamond_armor
+#   shears pickaxe axe
+#   arrow bow power_bow punch_bow
+#   speed_potion jump_potion invisibility_potion
+#   golden_apple bedbug dream_defender fireball tnt ender_pearl
+#   water_bucket bridge_egg magic_milk sponge popup_tower
+#
+# A layout shorter than 21 slots is padded with empty slots, so partial layouts work.
+# "default" is always available and does not need an entry here.
+#
+# To import a REAL Hypixel player's layout by username, set an API key:
+#   /plugins/Lattice/config.yml -> quick-buy.hypixel-api-key, or the HYPIXEL_API_KEY env var.
+# Hypixel publishes each player's layout as stats.Bedwars.favourites_<mode>.
+
+# Cheap blocks and a sword first: the standard rush opening.
+rusher:
+  - wool
+  - stone_sword
+  - iron_armor
+  - pickaxe
+  - fireball
+  - tnt
+
+# Survival tools for a long game.
+defensive:
+  - wool
+  - hardened_clay
+  - end_stone
+  - iron_sword
+  - iron_armor
+  - golden_apple
+  - water_bucket
+
+# Mobility and escapes.
+clutch:
+  - wool
+  - ender_pearl
+  - golden_apple
+  - water_bucket
+  - fireball
+  - ladder

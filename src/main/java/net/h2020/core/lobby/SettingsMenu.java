@@ -13,7 +13,7 @@ import org.bukkit.event.inventory.ClickType;
 import java.util.UUID;
 
 /** The lobby settings GUI: pick a simulated latency and variability for the real client connection. */
-public final class SettingsMenu {
+public final class SettingsMenu implements org.bukkit.event.Listener {
     private static final int MAX_PING = 1000;
     private static final int MAX_JITTER = 500;
     private static final int STEP = 5;
@@ -21,6 +21,25 @@ public final class SettingsMenu {
     private final Core core;
 
     public SettingsMenu(Core core) { this.core = core; }
+
+    /** The registered instance: a per-open object could never receive the chat reply. */
+    private static SettingsMenu shared;
+
+    /**
+     * The one SettingsMenu, registered as a listener.
+     *
+     * <p>The menu used to be constructed fresh for every open, which is fine for drawing an inventory
+     * but useless for a chat reply - the object that asked the question is gone by the time the player
+     * types. The awaiting-name set is static, so the answer must land on a listener that is still
+     * registered, hence one shared instance.
+     */
+    public static SettingsMenu shared(Core core) {
+        if (shared == null) {
+            shared = new SettingsMenu(core);
+            org.bukkit.Bukkit.getPluginManager().registerEvents(shared, core.plugin);
+        }
+        return shared;
+    }
 
     public void open(Player p) {
         Menu m = new Menu("Settings", 3);
@@ -109,6 +128,20 @@ public final class SettingsMenu {
             @Override public void click(Player pl, ClickType type) { openLobbies(pl); }
         });
 
+        // Import a Quick Buy layout straight from Hypixel by username - the flow the request describes:
+        // click, type the name in chat, and your shop layout is replaced.
+        m.set(18, new ItemBuilder(Material.CHEST)
+                .name(ChatColor.GREEN + "Import Quick Buy layout")
+                .lore(ChatColor.GRAY + "Copy a Bed Wars Quick Buy layout from",
+                        ChatColor.GRAY + "a Hypixel username. Type the name in",
+                        ChatColor.GRAY + "chat after clicking; 'default' restores",
+                        ChatColor.GRAY + "the stock layout.",
+                        "",
+                        ChatColor.YELLOW + "Click to enter a username")
+                .hideAll().build(), new Menu.Click() {
+            @Override public void click(Player pl, ClickType type) { promptQuickBuy(pl); }
+        });
+
         m.set(24, new ItemBuilder(Material.BOOK)
                 .name(ChatColor.GREEN + "What a lobby is")
                 .lore(ChatColor.GRAY + "Each mode has a hub you queue from;",
@@ -117,6 +150,70 @@ public final class SettingsMenu {
                         ChatColor.GRAY + "stand while you wait.")
                 .hideAll().build());
         m.open(p);
+    }
+
+    // ---------------------------------------------------------------- quick buy import
+
+    /** Players waiting to type a username for the layout import. */
+    private static final java.util.Set<java.util.UUID> awaitingName =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private void promptQuickBuy(Player p) {
+        p.closeInventory();
+        awaitingName.add(p.getUniqueId());
+        p.sendMessage(ChatColor.GREEN + "Type the Hypixel username whose Quick Buy layout you want, "
+                + "or " + ChatColor.WHITE + "default" + ChatColor.GREEN + " for the stock one.");
+        p.sendMessage(ChatColor.GRAY + "Type " + ChatColor.WHITE + "cancel" + ChatColor.GRAY + " to leave it alone.");
+    }
+
+    /** Chat line: the username for the import, or cancel. */
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+    public void onChat(org.bukkit.event.player.AsyncPlayerChatEvent e) {
+        if (!awaitingName.remove(e.getPlayer().getUniqueId())) return;
+        e.setCancelled(true);
+        final Player p = e.getPlayer();
+        final String answer = e.getMessage().trim();
+        // the profile service reads Bukkit state, and the chat event is async
+        org.bukkit.Bukkit.getScheduler().runTask(core.plugin, new Runnable() {
+            @Override public void run() { importQuickBuy(p, answer); }
+        });
+    }
+
+    /**
+     * Apply a layout by name to the player who asked.
+     *
+     * <p>All the failure modes get a distinct message, because "nothing happened" is the worst
+     * outcome for a flow that asks the player to type something: an unknown name, a name with no
+     * layout, and a server with no Hypixel API key are three different problems with three different
+     * fixes.
+     */
+    void importQuickBuy(Player p, String answer) {
+        if (answer == null || answer.isEmpty() || answer.equalsIgnoreCase("cancel")) {
+            p.sendMessage(ChatColor.GRAY + "Quick Buy import cancelled.");
+            return;
+        }
+        net.h2020.api.game.BedwarsTools tools = net.h2020.api.H2020.find(net.h2020.api.game.BedwarsTools.class);
+        if (tools == null) {
+            p.sendMessage(ChatColor.RED + "The Bed Wars module is not loaded, so there is no shop to set.");
+            return;
+        }
+        java.util.List<String> layout = tools.namedQuickBuyLayout(answer);
+        if (layout == null) {
+            p.sendMessage(ChatColor.RED + "No layout for " + ChatColor.WHITE + answer + ChatColor.RED
+                    + ". A Hypixel username needs an API key on this server; 'default' always works.");
+            return;
+        }
+        String problem = tools.setQuickBuyLayout(p, layout);
+        if (problem != null) {
+            p.sendMessage(ChatColor.RED + "Could not import that layout: " + problem);
+            return;
+        }
+        int used = 0;
+        for (String item : layout) if (item != null) used++;
+        p.playSound(p.getLocation(), Sound.LEVEL_UP, 1f, 1.4f);
+        p.sendMessage(ChatColor.GREEN + "Quick Buy layout set from " + ChatColor.WHITE + answer
+                + ChatColor.GREEN + " (" + used + " items).");
+        p.sendMessage(ChatColor.GRAY + "It applies from your next game.");
     }
 
     /** "Bed Wars: Bedwars Lobby 2023" lines, one per family that has a choice. */

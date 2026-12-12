@@ -42,7 +42,7 @@ public final class AdminCommand implements TabExecutor {
     private static final Pattern DATE = Pattern.compile("\\d{2}/\\d{2}/\\d{2}");
     private static final String[] TEAMSHIFT_KEYS = {"spawn", "bed", "generator", "shop", "upgrades", "base"};
     private static final String TEAM_COLOURS = "red, blue, green, yellow, aqua, white, pink, gray";
-    private static final List<String> SUBS = Arrays.asList("lobbychoose", "lobbypick", "forgespeed", "genspeed", "menuprobe", "waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
+    private static final List<String> SUBS = Arrays.asList("quickbuy", "lobbychoose", "lobbypick", "forgespeed", "genspeed", "menuprobe", "waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
     private final Core core;
 
     public AdminCommand(Core core) { this.core = core; }
@@ -223,6 +223,31 @@ public final class AdminCommand implements TabExecutor {
                 String world = wb.toString().equalsIgnoreCase("default") ? null : wb.toString();
                 if (core.profiles != null) core.profiles.setLobbyChoice(cp, fam.name(), world);
                 s.sendMessage(g("stored " + fam + " pick = " + (world == null ? "default" : world)));
+                return true;
+            }
+            case "quickbuy": {
+                // /lattice quickbuy <player> [name] - run the same import the /settings button runs,
+                // and print the resulting layout, so the flow is testable without a chest GUI.
+                if (a.length < 2) { s.sendMessage(r("/lattice quickbuy <player> [name]")); return true; }
+                Player qp = Bukkit.getPlayerExact(a[1]);
+                if (qp == null) { s.sendMessage(r("no player " + a[1])); return true; }
+                net.h2020.api.game.BedwarsTools bt2 = H2020.find(net.h2020.api.game.BedwarsTools.class);
+                if (bt2 == null) { s.sendMessage(r("bedwars module not loaded")); return true; }
+                String name = a.length > 2 ? a[2] : "default";
+                java.util.List<String> before = bt2.quickBuyLayout(qp);
+                java.util.List<String> got = bt2.namedQuickBuyLayout(name);
+                if (got == null) {
+                    s.sendMessage(r("no layout for '" + name + "' (a username needs an API key; 'default' always works)"));
+                    return true;
+                }
+                String problem = bt2.setQuickBuyLayout(qp, got);
+                if (problem != null) { s.sendMessage(r("apply failed: " + problem)); return true; }
+                java.util.List<String> after = bt2.quickBuyLayout(qp);
+                int used = 0;
+                for (String i : after) if (i != null) used++;
+                s.sendMessage(g("quickbuy " + qp.getName() + " from '" + name + "': " + used + " items"));
+                s.sendMessage(g("  before: " + before));
+                s.sendMessage(g("  after : " + after));
                 return true;
             }
             case "lobbypick": {

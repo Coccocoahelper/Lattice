@@ -139,7 +139,7 @@ public final class CoreModule implements Module {
                     sender.sendMessage(net.h2020.api.core.Messages.get("core.command.players-only"));
                     return true;
                 }
-                new SettingsMenu(core).open((Player) sender);
+                SettingsMenu.shared(core).open((Player) sender);
                 return true;
             }
         });
