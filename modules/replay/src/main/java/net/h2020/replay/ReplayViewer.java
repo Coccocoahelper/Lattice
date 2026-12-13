@@ -1255,15 +1255,22 @@ public final class ReplayViewer {
                     // equipment: held item and the four armour slots, sent only when they change.
                     // Minecraft slots are 0 held, 1 boots, 2 leggings, 3 chestplate, 4 helmet.
                     int[] eq = {(int) v[7], (int) v[11], (int) v[10], (int) v[9], (int) v[8]};
+                    // After a seek the folded state in worn[] is correct but has never been SENT: the
+                    // frame at the new position carries -1 for every slot the player did not change on
+                    // that exact tick, and -1 means "unchanged" and gets skipped. Push the whole folded
+                    // set first, then let this frame's own deltas land on top of it.
+                    if (ses.forceEquipment) {
+                        for (int slot = 0; slot < 5; slot++)
+                            if (pu.worn[slot] != Integer.MIN_VALUE)
+                                pu.npc.setEquipment(p, slot, pu.worn[slot]);
+                    }
                     for (int slot = 0; slot < 5; slot++) {
                         int packed = eq[slot];
                         // -1 means "unchanged since the previous frame", and 0 is a real EMPTY slot -
                         // skipping 0 as if it were nothing is what left a puppet holding an item after
                         // the player had put it away.
                         if (packed < 0) continue;
-                        // after a seek, worn[] was folded forward from the recording start, so a stale
-                        // puppet value cannot survive: anything that differs is a real change
-                        if (!ses.forceEquipment && packed == pu.worn[slot]) continue;
+                        if (packed == pu.worn[slot] && !ses.forceEquipment) continue;
                         pu.worn[slot] = packed;
                         pu.npc.setEquipment(p, slot, packed);
                     }
@@ -1296,6 +1303,9 @@ public final class ReplayViewer {
                     if (!label.equals(pu.label)) { pu.label = label; pu.npc.setLabel(p, label); }
                 }
                 ses.forceTick = false;      // the one frame a seek asked for has been drawn
+                // every puppet has now been sent its whole folded equipment set; from here only real
+                // changes go out again
+                ses.forceEquipment = false;
             if (ses.ticks % 5 == 0) replayBoard(p, ses);
             }
         }
