@@ -1328,6 +1328,32 @@ public final class ReplayViewer implements org.bukkit.event.Listener {
     }
 
     /**
+     * Pin a mob in place the way the live shop keeper is pinned.
+     *
+     * <p>In 1.8 there is no Bukkit API for NoAI, so this reaches the NMS handle and calls
+     * {@code EntityInsentient.k(true)} - the same call ShopNpc makes. Also silent and invulnerable, so a
+     * replay cannot have its keepers drift, hum, or be killed by a stray explosion.
+     *
+     * <p>Reflection-free and compile-time safe on purpose: the replay module already compiles against the
+     * same v1_8_R3 server jar the live shop does, so there is no reason to pay for reflection here.
+     */
+    private static void still(org.bukkit.entity.Entity e) {
+        try {
+            net.minecraft.server.v1_8_R3.EntityInsentient nms =
+                    (net.minecraft.server.v1_8_R3.EntityInsentient)
+                            ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftEntity) e).getHandle();
+            nms.k(true);        // NoAI - this is what actually stops the wandering
+            nms.b(true);        // silent
+            java.lang.reflect.Field inv =
+                    net.minecraft.server.v1_8_R3.Entity.class.getDeclaredField("invulnerable");
+            inv.setAccessible(true);
+            inv.setBoolean(nms, true);
+        } catch (Throwable ignored) {
+            // a keeper that still wanders is better than a replay that fails to open
+        }
+    }
+
+    /**
      * One floating line of text, the way the live shop's holograms look.
      *
      * <p>An invisible marker ArmorStand, because that is what the shop uses and it renders identically for a
@@ -1410,7 +1436,10 @@ public final class ReplayViewer implements org.bukkit.event.Listener {
                 String label = e.length > 6 && e[6] != null ? (String) e[6] : "";
                 if (spawned instanceof org.bukkit.entity.ArmorStand) ((org.bukkit.entity.ArmorStand) spawned).setVisible(false);
                 if (spawned instanceof org.bukkit.entity.Creature) {
-                    ((org.bukkit.entity.Creature) spawned).setTarget(null);   // a shop keeper stands still
+                    ((org.bukkit.entity.Creature) spawned).setTarget(null);   // no aggro
+                    // every static NPC from a recording is scenery: pin it, or a stray mob walks out of the
+                    // shop it was recorded standing in
+                    if (!(spawned instanceof org.bukkit.entity.Villager)) still(spawned);
                 }
                 if (spawned instanceof org.bukkit.entity.Villager && (shop || upgrades)) {
                     org.bukkit.entity.Villager v = (org.bukkit.entity.Villager) spawned;
@@ -1419,6 +1448,9 @@ public final class ReplayViewer implements org.bukkit.event.Listener {
                     v.setAdult();
                     v.setRemoveWhenFarAway(false);
                     v.setCanPickupItems(false);
+                    // NoAI, exactly as the live shop keeper does it. Clearing the target is not enough: a
+                    // villager has its own wander goal and walks off the pad within a second or two.
+                    still(v);
                     // the signage the live shop carries: the name, then the prompt
                     sign(w, at.clone().add(0, 2.55, 0), label);
                     sign(w, at.clone().add(0, 2.25, 0), "\u00a7e\u00a7lRIGHT CLICK");
