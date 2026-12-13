@@ -34,7 +34,7 @@ import java.util.UUID;
  * The world is deliberately never unloaded: WindSpigot can race a world unload against its own world ticker, and a
  * spectator feature is not worth a crash. Cinema worlds are reused per map name.
  */
-public final class ReplayViewer {
+public final class ReplayViewer implements org.bukkit.event.Listener {
     private static final Map<UUID, Session> SESSIONS = new HashMap<UUID, Session>();
     /** One kept-alive game per map name, purely as a world for replaying that map. */
     private static final Map<String, net.h2020.api.game.Game> HOSTS = new HashMap<String, net.h2020.api.game.Game>();
@@ -109,6 +109,8 @@ public final class ReplayViewer {
         task = new Task();
         Bukkit.getScheduler().runTaskTimer(p, task, 20L, 1L);
         Bukkit.getPluginManager().registerEvents(new Controls(), p);
+        // the shop keepers in a replay are scenery; this is what stops them opening a menu
+        Bukkit.getPluginManager().registerEvents(new ReplayViewer(), p);
         net.h2020.api.H2020.register(net.h2020.api.game.ReplayService.class, new net.h2020.api.game.ReplayService() {
             @Override public void openBrowser(Player who) { ReplayViewer.openBrowser(who); }
             @Override public void serverLine(World w, String text) { Recorder.serverLine(w, text); }
@@ -605,6 +607,7 @@ public final class ReplayViewer {
         Session ses = new Session();
         ses.gameId = gameId;
         ses.world = world;
+        REPLAY_WORLDS.add(world.getUID());
         ses.ownsWorld = net.h2020.api.map.SlimeWorlds.available()
                 && world.getName().startsWith("instances/swm_");
         ses.times = times;
@@ -796,6 +799,7 @@ public final class ReplayViewer {
             if (gm != null) gm.sendToLobby(p, null);
             else if (ses.cameFrom != null && ses.cameFrom.getWorld() != null) p.teleport(ses.cameFrom);
         } catch (Throwable ignored) { }
+        if (ses.world != null) REPLAY_WORLDS.remove(ses.world.getUID());
         if (ses.ownsWorld) {
             ses.ownsWorld = false;
             try { net.h2020.api.map.SlimeWorlds.release(ses.world); } catch (Throwable ignored) { }
@@ -1323,12 +1327,84 @@ public final class ReplayViewer {
         return line.substring(j, end);
     }
 
+    /**
+     * One floating line of text, the way the live shop's holograms look.
+     *
+     * <p>An invisible marker ArmorStand, because that is what the shop uses and it renders identically for a
+     * spectator without needing the hologram module.
+     */
+    private static void sign(World w, Location at, String text) {
+        if (text == null || text.isEmpty()) return;
+        try {
+            org.bukkit.entity.ArmorStand stand = w.spawn(at, org.bukkit.entity.ArmorStand.class);
+            stand.setVisible(false);
+            stand.setGravity(false);
+            stand.setSmall(true);
+            stand.setMarker(true);
+            stand.setCustomName(text);
+            stand.setCustomNameVisible(true);
+        } catch (Throwable ignored) {
+            // a replay that loses one label still plays
+        }
+    }
+
+    // ---------------------------------------------------------------- replay shop keepers are inert
+
+    /** Worlds a replay is currently presenting, so the click guards only touch replays. */
+    private static final java.util.Set<java.util.UUID> REPLAY_WORLDS =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * A shop keeper in a replay is scenery: it must never open a menu.
+     *
+     * <p>The live game gets away with real villagers because GameListener cancels the interaction unless the
+     * player is actually playing a game - and in a replay nobody is playing one, so nothing cancelled it and
+     * right-clicking opened the shop or the upgrade menu over the replay. Cancelling here, at MONITOR priority
+     * on every path that can open a villager or a stand, keeps the viewer a spectator.
+     */
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+    public void onShopClick(org.bukkit.event.player.PlayerInteractEntityEvent e) {
+        if (e.getPlayer().getWorld() != null && REPLAY_WORLDS.contains(e.getPlayer().getWorld().getUID())) {
+            e.setCancelled(true);
+        }
+    }
+
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+    public void onShopClickAt(org.bukkit.event.player.PlayerInteractAtEntityEvent e) {
+        if (e.getPlayer().getWorld() != null && REPLAY_WORLDS.contains(e.getPlayer().getWorld().getUID())) {
+            e.setCancelled(true);
+        }
+    }
+
+    /** An inventory a replay somehow opened (a stale menu, a plugin) closes rather than trapping the viewer. */
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+    public void onInventoryOpen(org.bukkit.event.inventory.InventoryOpenEvent e) {
+        if (e.getPlayer().getWorld() == null) return;
+        if (!REPLAY_WORLDS.contains(e.getPlayer().getWorld().getUID())) return;
+        // the replay's own control menus are opened deliberately and are not inventories
+        if (e.getInventory() == null || e.getInventory().getHolder() == null) e.setCancelled(true);
+    }
+
     /** Static entities that were in the game world (shops, generators, decorations) come back as real entities. */
     private static List<org.bukkit.entity.Entity> spawnNpcs(World w, List<Object[]> list) {
         List<org.bukkit.entity.Entity> out = new ArrayList<org.bukkit.entity.Entity>();
         for (Object[] e : list) {
             try {
-                org.bukkit.entity.EntityType type = org.bukkit.entity.EntityType.valueOf((String) e[2]);
+                String kindName = (String) e[2];
+                // "SHOP"/"UPGRADES" are the two shop keepers. They are rebuilt the way the live game builds
+                // them - a farmer for the item shop, a librarian for upgrades, with the same two-line sign -
+                // rather than as a bare villager, so a replay looks like the game it is replaying.
+                // "SHOP"/"UPGRADES" are the current recording format. Older files wrote a bare "VILLAGER"
+                // with the label in the last field, so a labelled villager is treated as a shop keeper too -
+                // otherwise every existing replay would lose its profession and, worse, its click guard.
+                String labelField = e.length > 6 && e[6] != null ? (String) e[6] : "";
+                boolean legacyShop = "VILLAGER".equals(kindName) && !labelField.isEmpty();
+                boolean shop = "SHOP".equals(kindName) || (legacyShop && !labelField.toLowerCase().contains("upgrade"));
+                boolean upgrades = "UPGRADES".equals(kindName)
+                        || (legacyShop && labelField.toLowerCase().contains("upgrade"));
+                org.bukkit.entity.EntityType type = shop || upgrades
+                        ? org.bukkit.entity.EntityType.VILLAGER
+                        : org.bukkit.entity.EntityType.valueOf(kindName);
                 Location at = new Location(w, (Double) e[3], (Double) e[4], (Double) e[5]);
                 org.bukkit.entity.Entity spawned = w.spawnEntity(at, type);
                 String label = e.length > 6 && e[6] != null ? (String) e[6] : "";
@@ -1336,7 +1412,20 @@ public final class ReplayViewer {
                 if (spawned instanceof org.bukkit.entity.Creature) {
                     ((org.bukkit.entity.Creature) spawned).setTarget(null);   // a shop keeper stands still
                 }
-                if (spawned instanceof org.bukkit.entity.LivingEntity) {
+                if (spawned instanceof org.bukkit.entity.Villager && (shop || upgrades)) {
+                    org.bukkit.entity.Villager v = (org.bukkit.entity.Villager) spawned;
+                    v.setProfession(shop ? org.bukkit.entity.Villager.Profession.FARMER
+                            : org.bukkit.entity.Villager.Profession.LIBRARIAN);
+                    v.setAdult();
+                    v.setRemoveWhenFarAway(false);
+                    v.setCanPickupItems(false);
+                    // the signage the live shop carries: the name, then the prompt
+                    sign(w, at.clone().add(0, 2.55, 0), label);
+                    sign(w, at.clone().add(0, 2.25, 0), "\u00a7e\u00a7lRIGHT CLICK");
+                }
+                if (spawned instanceof org.bukkit.entity.LivingEntity && !(shop || upgrades)) {
+                    // a shop keeper gets its label from the floating sign, not from a name tag, so skip it
+                    // here or the villager shows the name twice
                     org.bukkit.entity.LivingEntity le = (org.bukkit.entity.LivingEntity) spawned;
                     if (!label.isEmpty()) {
                         le.setCustomName(label);

@@ -179,8 +179,11 @@ public final class Recorder {
             if (g instanceof net.h2020.api.game.BedwarsView) {
                 net.h2020.api.game.BedwarsView bw = (net.h2020.api.game.BedwarsView) g;
                 for (net.h2020.api.game.GameTeam t : g.teams()) {
-                    addNpc(h, "VILLAGER", bw.shopNpc(t.color()), "Item Shop");
-                    addNpc(h, "VILLAGER", bw.upgradesNpc(t.color()), "Team Upgrades");
+                    // The KIND is recorded rather than a bare entity type, so the viewer can stand up a real shop
+                    // keeper (right profession, right signage) instead of an anonymous villager. It also lets the
+                    // viewer tell a shop apart from a decorative villager - those exist on some maps.
+                    addNpc(h, "SHOP", bw.shopNpc(t.color()), "Item Shop");
+                    addNpc(h, "UPGRADES", bw.upgradesNpc(t.color()), "Team Upgrades");
                 }
             }
             h.append("]}");
