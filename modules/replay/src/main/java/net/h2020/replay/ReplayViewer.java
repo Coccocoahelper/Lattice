@@ -49,6 +49,8 @@ public final class ReplayViewer {
         PacketNpc npc;
         boolean visible;
         int[] worn = new int[]{-1, -1, -1, -1, -1};
+        /** The last real (non -1) value per slot, so a seek can restore an unchanged hand. */
+        final int[] lastReal = new int[5];
         int sneakState = -1;
         boolean invisible;
         String label;
@@ -74,6 +76,8 @@ public final class ReplayViewer {
         List<long[]> blocks = new ArrayList<long[]>();
         // (npc list lives in the parse step, not on the session)
         int blockIdx;
+        /** Set after a seek: the next frame must apply every equipment slot, even unchanged ones. */
+        boolean forceEquipment;
         long appliedT = -1;
         Map<String, int[]> originals = new HashMap<String, int[]>();   // what the world looked like before we touched it
         int blockErrors;
@@ -977,7 +981,11 @@ public final class ReplayViewer {
             try {
                 org.bukkit.block.Block b = w.getBlockAt(x, y, z);
                 if (!ses.originals.containsKey(key)) ses.originals.put(key, new int[]{b.getTypeId(), b.getData()});
-                if (id == 0) b.setTypeIdAndData(old == 0 ? 0 : old, (byte) data, false);
+                // A break is recorded as id=0 with the old block in `old`. Writing `old` back would
+                // REPLACE the block with itself, so broken blocks never disappeared from a replay - the
+                // old code did exactly that. A break means AIR; `old` is only there so a restore (the
+                // undo pass) can put the original back.
+                if (id == 0) b.setTypeIdAndData(0, (byte) 0, false);
                 else b.setTypeIdAndData(id, (byte) data, false);
                 p.playSound(new Location(w, x + 0.5, y + 0.5, z + 0.5),
                         blockSound(id == 0 ? old : id, id != 0), 0.7f, 1f);
@@ -1112,6 +1120,12 @@ public final class ReplayViewer {
         // anything alive (arrows, dropped items) and any crack overlay belongs to the old position
         clearLive(ses);
         ses.breaking.clear();
+        // Equipment too. The recorder only sends a slot when it CHANGES, so after a jump the frames at the
+        // new position carry -1 for every slot the player has not touched since before the seek, and the
+        // puppet keeps whatever it was holding at the old position. Forcing every slot to be re-sent makes
+        // the next frame authoritative: that is the grass-in-hand when the clock skips.
+        for (Puppet pu : ses.puppets) java.util.Arrays.fill(pu.worn, Integer.MIN_VALUE);
+        ses.forceEquipment = true;
         if (ses.paused) ses.forceTick = true;
     }
 
@@ -1185,6 +1199,10 @@ public final class ReplayViewer {
                         pu.sneakState = -1;
                         pu.invisible = false;
                         pu.label = null;
+                        // force the next frame to set every equipment slot: an untouched slot renders as
+                        // whatever the packet default is, which is not "empty"
+                        java.util.Arrays.fill(pu.worn, Integer.MIN_VALUE);
+                        java.util.Arrays.fill(pu.lastReal, Integer.MIN_VALUE);
                     }
                     if (dead) continue;
                     pu.npc.moveTo(p, v[0], v[1] + ses.lift, v[2], (float) v[3], (float) v[4]);
@@ -1193,7 +1211,20 @@ public final class ReplayViewer {
                     int[] eq = {(int) v[7], (int) v[11], (int) v[10], (int) v[9], (int) v[8]};
                     for (int slot = 0; slot < 5; slot++) {
                         int packed = eq[slot];
-                        if (packed < 0) continue;                    // unchanged since the previous frame
+                        // NOT "value > 0 means real": 0 is an EMPTY hand/armour slot and a real state to
+                        // apply. Only a negative packed value means unchanged. Skipping 0 left the puppet
+                        // holding whatever it held before - the grass-in-hand when the clock jumps.
+                        if (packed < 0) {
+                            // unchanged since the previous frame. After a seek this cannot be trusted to
+                            // mean "still correct on the puppet", so the last real value is re-applied.
+                            if (ses.forceEquipment && pu.lastReal[slot] != Integer.MIN_VALUE) {
+                                pu.worn[slot] = Integer.MIN_VALUE;
+                                pu.npc.setEquipment(p, slot, pu.lastReal[slot]);
+                                pu.worn[slot] = pu.lastReal[slot];
+                            }
+                            continue;
+                        }
+                        pu.lastReal[slot] = packed;
                         if (packed == pu.worn[slot]) continue;
                         pu.worn[slot] = packed;
                         pu.npc.setEquipment(p, slot, packed);
