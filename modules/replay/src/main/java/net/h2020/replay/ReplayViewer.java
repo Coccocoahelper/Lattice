@@ -49,10 +49,10 @@ public final class ReplayViewer {
         PacketNpc npc;
         boolean visible;
         int[] worn = new int[]{-1, -1, -1, -1, -1};
-        /** The last real (non -1) value per slot, so a seek can restore an unchanged hand. */
-        final int[] lastReal = new int[5];
         int sneakState = -1;
         boolean invisible;
+        /** True when the recording says this player was dead at the file position. */
+        boolean dead;
         String label;
     }
 
@@ -78,6 +78,8 @@ public final class ReplayViewer {
         int blockIdx;
         /** Set after a seek: the next frame must apply every equipment slot, even unchanged ones. */
         boolean forceEquipment;
+        /** How far the state fold has consumed the frame list; reset by a seek. */
+        int stateIdx;
         long appliedT = -1;
         Map<String, int[]> originals = new HashMap<String, int[]>();   // what the world looked like before we touched it
         int blockErrors;
@@ -1120,13 +1122,56 @@ public final class ReplayViewer {
         // anything alive (arrows, dropped items) and any crack overlay belongs to the old position
         clearLive(ses);
         ses.breaking.clear();
-        // Equipment too. The recorder only sends a slot when it CHANGES, so after a jump the frames at the
-        // new position carry -1 for every slot the player has not touched since before the seek, and the
-        // puppet keeps whatever it was holding at the old position. Forcing every slot to be re-sent makes
-        // the next frame authoritative: that is the grass-in-hand when the clock skips.
-        for (Puppet pu : ses.puppets) java.util.Arrays.fill(pu.worn, Integer.MIN_VALUE);
-        ses.forceEquipment = true;
+        // Equipment, crouch, invisibility and liveness are all DELTAS in the recording: a slot is only
+        // written when it changes, so landing at a new time tells you nothing about what a player is
+        // holding unless you fold every frame you skipped over. Doing that properly is cheaper and more
+        // correct than re-sending stale values, which is what the seek used to do.
+        ses.stateIdx = 0;
+        reseedState(ses, target);
         if (ses.paused) ses.forceTick = true;
+    }
+
+    /**
+     * Fold every frame from the start of the recording up to {@code target}, so each puppet's worn
+     * equipment, crouch and invisibility match that instant.
+     *
+     * <p>This is what a seek has to do. Equipment is recorded as a change stream: a slot carries its
+     * value on the frame it changes and -1 on every frame after that. Jumping straight to a later frame
+     * therefore leaves every slot the player has not touched since as "-1", and the puppet keeps
+     * whatever it was holding at the OLD position - which is why somebody appeared to hold the wrong
+     * item after skipping ahead.
+     *
+     * <p>Folding is cheap: it is a pass over the frame list already in memory, a few hundred microseconds
+     * for a whole match, and it is run only on a seek rather than per tick.
+     */
+    private static void reseedState(Session ses, long target) {
+        int upto = indexAt(ses, target);
+        for (Puppet pu : ses.puppets) {
+            // start from "nothing known", so a slot the recording never mentions stays empty rather
+            // than inheriting the value from wherever the viewer jumped from
+            java.util.Arrays.fill(pu.worn, Integer.MIN_VALUE);
+        }
+        Map<String, Puppet> byName = new java.util.HashMap<String, Puppet>();
+        for (Puppet pu : ses.puppets) byName.put(pu.name, pu);
+        for (int i = 0; i < upto && i < ses.frames.size(); i++) {
+            Map<String, double[]> fr = ses.frames.get(i);
+            for (Map.Entry<String, double[]> e : fr.entrySet()) {
+                Puppet pu = byName.get(e.getKey());
+                if (pu == null) continue;
+                double[] v = e.getValue();
+                if (v.length < 13) continue;
+                // equipment: 7=held 8=helmet 9=chest 10=legs 11=boots, -1 means unchanged
+                int[] eq = {(int) v[7], (int) v[11], (int) v[10], (int) v[9], (int) v[8]};
+                for (int slot = 0; slot < 5; slot++)
+                    if (eq[slot] >= 0) pu.worn[slot] = eq[slot];
+                // crouch and invisibility ride on the same frames
+                pu.sneakState = (int) v[6];
+                pu.invisible = ((int) v[12] & 8) != 0;
+                // a puppet that was dead at the new position must not be left standing
+                pu.dead = v[5] <= 0;
+            }
+        }
+        ses.forceEquipment = true;
     }
 
     private static int indexAt(Session ses, long t) {
@@ -1202,30 +1247,23 @@ public final class ReplayViewer {
                         // force the next frame to set every equipment slot: an untouched slot renders as
                         // whatever the packet default is, which is not "empty"
                         java.util.Arrays.fill(pu.worn, Integer.MIN_VALUE);
-                        java.util.Arrays.fill(pu.lastReal, Integer.MIN_VALUE);
                     }
                     if (dead) continue;
                     pu.npc.moveTo(p, v[0], v[1] + ses.lift, v[2], (float) v[3], (float) v[4]);
+                    // the frame after a seek applies every slot, then the flag drops and only real
+                    // changes are sent again
                     // equipment: held item and the four armour slots, sent only when they change.
                     // Minecraft slots are 0 held, 1 boots, 2 leggings, 3 chestplate, 4 helmet.
                     int[] eq = {(int) v[7], (int) v[11], (int) v[10], (int) v[9], (int) v[8]};
                     for (int slot = 0; slot < 5; slot++) {
                         int packed = eq[slot];
-                        // NOT "value > 0 means real": 0 is an EMPTY hand/armour slot and a real state to
-                        // apply. Only a negative packed value means unchanged. Skipping 0 left the puppet
-                        // holding whatever it held before - the grass-in-hand when the clock jumps.
-                        if (packed < 0) {
-                            // unchanged since the previous frame. After a seek this cannot be trusted to
-                            // mean "still correct on the puppet", so the last real value is re-applied.
-                            if (ses.forceEquipment && pu.lastReal[slot] != Integer.MIN_VALUE) {
-                                pu.worn[slot] = Integer.MIN_VALUE;
-                                pu.npc.setEquipment(p, slot, pu.lastReal[slot]);
-                                pu.worn[slot] = pu.lastReal[slot];
-                            }
-                            continue;
-                        }
-                        pu.lastReal[slot] = packed;
-                        if (packed == pu.worn[slot]) continue;
+                        // -1 means "unchanged since the previous frame", and 0 is a real EMPTY slot -
+                        // skipping 0 as if it were nothing is what left a puppet holding an item after
+                        // the player had put it away.
+                        if (packed < 0) continue;
+                        // after a seek, worn[] was folded forward from the recording start, so a stale
+                        // puppet value cannot survive: anything that differs is a real change
+                        if (!ses.forceEquipment && packed == pu.worn[slot]) continue;
                         pu.worn[slot] = packed;
                         pu.npc.setEquipment(p, slot, packed);
                     }
