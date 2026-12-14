@@ -84,6 +84,9 @@ public final class CoreModule implements Module {
         register(plugin, core.scoreboards);
         register(plugin, new ChatListener(core));
         register(plugin, new StatsListener(core.profiles));
+        // the map editor can configure a generated hub too, but the maps module cannot see core - hand it the
+        // two things it needs instead of reversing the dependency
+        installHubEditorHooks(core);
         // time played is a duration, not an event: it needs its own minute ticker
         net.h2020.core.profile.PlaytimeAwarder.start(plugin, core.profiles, core.games);
         register(plugin, core.games);
@@ -200,5 +203,27 @@ public final class CoreModule implements Module {
         for (Listener l : listeners) HandlerList.unregisterAll(l);
         listeners.clear();
         core = null;
+    }
+
+    /**
+     * Give the map editor access to the lobby's spawn and NPC pads.
+     *
+     * <p>Core depends on maps, not the other way round, so the editor gets callbacks rather than a Core reference.
+     * Without this the main lobby - a generated hub with no map folder - could not be configured in game at all.
+     */
+    private void installHubEditorHooks(final Core core) {
+        net.h2020.maps.MapEditService.installHubHooks(new net.h2020.maps.MapEditService.HubHooks(
+                new net.h2020.maps.MapEditService.HubSpawn() {
+                    @Override public org.bukkit.Location spawn(org.bukkit.World w) { return core.lobby.spawn(w); }
+                    @Override public void setSpawn(org.bukkit.Location at) { core.lobby.setSpawn(at); }
+                    @Override public org.bukkit.World mainLobby() { return core.lobby.lobbyWorld(null); }
+                    @Override public org.bukkit.World familyLobby(net.h2020.api.game.GameFamily f) { return core.lobby.lobbyWorld(f); }
+                    @Override public net.h2020.api.game.GameFamily familyOf(org.bukkit.World w) { return core.lobby.familyOf(w); }
+                    @Override public boolean isMainLobby(org.bukkit.World w) { return core.lobby.isMainLobby(w); }
+                },
+                new net.h2020.maps.MapEditService.HubNpcs() {
+                    @Override public java.util.Map<String, org.bukkit.Location> positions() { return core.npcs.positions(); }
+                    @Override public boolean move(String id, org.bukkit.Location at) { return core.npcs.move(id, at); }
+                }));
     }
 }

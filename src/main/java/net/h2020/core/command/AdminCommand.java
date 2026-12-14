@@ -502,6 +502,8 @@ public final class AdminCommand implements TabExecutor {
                 if (ed == null) { s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.the-editor-is-not")); return true; }
                 if (a.length < 2) {
                     s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.h2020-edit-map-leave"));
+                    s.sendMessage(g("/lattice edit main - the main lobby (spawn and NPC pads)"));
+                    s.sendMessage(g("/lattice edit <map> - an arena"));
                     StringBuilder names = new StringBuilder();
                     for (net.h2020.api.map.MapTemplate t : ms.templates(null)) {
                         if (names.length() > 0) names.append(", ");

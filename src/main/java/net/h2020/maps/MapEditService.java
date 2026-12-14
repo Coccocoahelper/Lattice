@@ -159,6 +159,10 @@ public final class MapEditService implements Listener {
     public String open(Player p, String mapName) {
         MapService ms = H2020.find(MapService.class);
         MapTemplate t = ms == null ? null : ms.byName(mapName);
+        // The main lobby is a GENERATED hub: it has no map folder, because its world comes from the slime store
+        // (or LobbyGenerator when there is none) rather than from maps/. Opening it by name still has to work,
+        // or the one hub every player sees first cannot be configured at all.
+        if (t == null && isGeneratedHub(mapName)) return openGeneratedHub(p, mapName);
         if (!(t instanceof StoredMapTemplate)) return "No map " + mapName;
         StoredMapTemplate st = (StoredMapTemplate) t;
         if (sessions.containsKey(p.getUniqueId())) close(sessions.get(p.getUniqueId()), true);
@@ -200,6 +204,93 @@ public final class MapEditService implements Listener {
         p.sendMessage(net.h2020.api.core.Messages.get("core.mapeditservice.editing-right-click-the","p1",st.name));
         return null;
     }
+
+    /** A hub this server builds rather than loads from maps/: the named main lobby, or a family hub. */
+    private boolean isGeneratedHub(String name) {
+        if (name == null) return false;
+        String n = name.toLowerCase(Locale.ROOT);
+        return n.contains("lobby");
+    }
+
+    /**
+     * Open the editor on a generated hub.
+     *
+     * <p>There is no folder to copy or write, so the session edits live positions instead: the wand writes through
+     * the lobby service (spawn) and the NPC manager (pads), both of which already persist under a stable hub key.
+     * Everything else about the editor is the same, which is the point - a hub is configured with the tool admins
+     * already know.
+     */
+    private String openGeneratedHub(Player p, String mapName) {
+        World w = lobbyWorldFor(mapName);
+        if (w == null) return "No hub " + mapName + " is standing";
+        if (sessions.containsKey(p.getUniqueId())) close(sessions.get(p.getUniqueId()), true);
+        Session s = new Session(p.getUniqueId(), mapName, null, w, w.getName());
+        sessions.put(p.getUniqueId(), s);
+        HubHooks hkOpen = hooks();
+        if (hkOpen != null) p.teleport(hkOpen.spawn.spawn(w));
+        p.setGameMode(org.bukkit.GameMode.CREATIVE);
+        p.setAllowFlight(true);
+        p.setFlying(true);
+        p.getInventory().clear();
+        p.getInventory().setItem(0, item(Material.BOOK, ChatColor.AQUA + "Lobby Editor",
+                ChatColor.GRAY + "Right-click: open the setup menu",
+                ChatColor.GRAY + "Hub: " + ChatColor.WHITE + mapName));
+        p.getInventory().setItem(1, item(Material.BLAZE_ROD, ChatColor.YELLOW + "Setup Wand",
+                ChatColor.GRAY + "Left-click a block: set the armed point there",
+                ChatColor.GRAY + "Right-click: open the setup menu"));
+        p.getInventory().setItem(7, item(Material.PAPER, ChatColor.GREEN + "Save and leave",
+                ChatColor.GRAY + "Every change is already saved.",
+                ChatColor.GRAY + "Right-click to return to the lobby."));
+        p.getInventory().setItem(8, item(Material.COMPASS, ChatColor.RED + "Exit editor",
+                ChatColor.GRAY + "Right-click to leave; nothing is lost."));
+        p.updateInventory();
+        p.sendMessage(ChatColor.AQUA + "Editing hub " + ChatColor.WHITE + mapName
+                + ChatColor.AQUA + ". Left-click a block with the wand to place the armed point.");
+        return null;
+    }
+
+    /** The live world of a hub, by the name an admin would type. */
+    private World lobbyWorldFor(String mapName) {
+        HubHooks hk = hooks();
+        if (hk == null) return null;
+        HubSpawn lm = hk.spawn;
+        String n = mapName.toLowerCase(Locale.ROOT);
+        if (n.contains("bedwars")) return lm.familyLobby(GameFamily.BEDWARS);
+        if (n.contains("skywars")) return lm.familyLobby(GameFamily.SKYWARS);
+        if (n.contains("duels")) return lm.familyLobby(GameFamily.DUELS);
+        return lm.mainLobby();
+    }
+
+    /**
+     * Hub support, injected by core at boot.
+     *
+     * <p>The maps module does not depend on core (core depends on maps), so the lobby editor cannot look these up
+     * itself. Core hands over two callbacks it already has the objects for, which keeps the dependency pointing the
+     * same way it always has.
+     */
+    public static final class HubHooks {
+        public final HubSpawn spawn;
+        public final HubNpcs npcs;
+        public HubHooks(HubSpawn spawn, HubNpcs npcs) { this.spawn = spawn; this.npcs = npcs; }
+    }
+    public interface HubSpawn {
+        org.bukkit.Location spawn(org.bukkit.World w);
+        void setSpawn(org.bukkit.Location at);
+        org.bukkit.World mainLobby();
+        org.bukkit.World familyLobby(net.h2020.api.game.GameFamily f);
+        net.h2020.api.game.GameFamily familyOf(org.bukkit.World w);
+        boolean isMainLobby(org.bukkit.World w);
+    }
+    public interface HubNpcs {
+        /** id -> where it stands, for the pads in this hub. */
+        java.util.Map<String, org.bukkit.Location> positions();
+        boolean move(String id, org.bukkit.Location at);
+    }
+
+    private static volatile HubHooks hubHooks;
+    /** Called by core once the lobby and NPC systems exist. */
+    public static void installHubHooks(HubHooks h) { hubHooks = h; }
+    private static HubHooks hooks() { return hubHooks; }
 
     /** Leave the editor by player (public entry point for commands and tests). */
     public boolean leave(Player p) {
@@ -272,6 +363,18 @@ public final class MapEditService implements Listener {
         Map<Integer, String> act = new LinkedHashMap<Integer, String>();
         actions.put(owner, act);
 
+        if (page == 0 && s.dir == null) {
+            // A generated hub has exactly two things to set: where players land, and where each NPC stands.
+            inv.setItem(11, item(Material.BEACON, ChatColor.GOLD + "" + ChatColor.BOLD + "Lobby setup",
+                    ChatColor.GRAY + "Spawn and every NPC pad in this hub."));
+            act.put(11, "page:20");
+            inv.setItem(13, item(Material.COMPASS, ChatColor.WHITE + "Walk every pad",
+                    ChatColor.GRAY + "Asks for the spawn, then each NPC."));
+            act.put(13, "fastlobby");
+            inv.setItem(26, item(Material.ARROW, ChatColor.GRAY + "Back"));
+            act.put(26, "page:0");
+            return inv;
+        }
         if (page == 0 && isLobbyEditor(s)) {
             // A hub offered team pages and build limits it has no use for. Its whole setup is spawn + NPC pads.
             inv.setItem(11, item(Material.BEACON, ChatColor.GOLD + "" + ChatColor.BOLD + "Lobby setup",
@@ -439,6 +542,28 @@ public final class MapEditService implements Listener {
             inv.setItem(26, item(Material.ARROW, ChatColor.GRAY + "Back"));
             act.put(26, "page:0");
         } else if (page == 20) {
+            if (s.dir == null) {          // generated hub: read the live positions, not a map.yml
+                HubHooks hk0 = hooks();
+                org.bukkit.Location sp = (hk0 == null || s.world == null) ? null : hk0.spawn.spawn(s.world);
+                inv.setItem(10, item(Material.BEACON, ChatColor.WHITE + "Lobby spawn",
+                        ChatColor.GRAY + "at " + ChatColor.WHITE + hubAt(sp),
+                        ChatColor.YELLOW + "Click to arm, then left-click a block"));
+                act.put(10, "arm:spawn");
+                int slot0 = 11;
+                for (java.util.Map.Entry<String, org.bukkit.Location> e : hubNpcPositions(s.world).entrySet()) {
+                    if (slot0 > 25) break;
+                    boolean has = e.getValue() != null;
+                    inv.setItem(slot0, item(has ? Material.EMERALD : Material.STAINED_GLASS_PANE,
+                            (has ? ChatColor.GREEN : ChatColor.GRAY) + e.getKey(),
+                            ChatColor.GRAY + "at " + ChatColor.WHITE + (has ? hubAt(e.getValue()) : "not set"),
+                            ChatColor.YELLOW + "Click to arm, then left-click a block"));
+                    act.put(slot0, "arm:npc." + e.getKey());
+                    slot0++;
+                }
+                inv.setItem(26, item(Material.ARROW, ChatColor.GRAY + "Back"));
+                act.put(26, "page:0");
+                return inv;
+            }
             // Lobby setup: the hub equivalent of an arena's team pages. A hub needs exactly two things - where a
             // player lands - and where each NPC stands, which is what a click on "Bed Wars" out in the main
             // lobby has to hit. Same wand, same arm-then-click flow as a map, so nothing new to learn.
@@ -583,7 +708,28 @@ public final class MapEditService implements Listener {
     public String selftest(String mapName) {
         MapService ms = H2020.find(MapService.class);
         MapTemplate t = ms == null ? null : ms.byName(mapName);
-        if (!(t instanceof StoredMapTemplate)) return "No map " + mapName;
+        if (!(t instanceof StoredMapTemplate)) {
+            // a generated hub has no template; assert its pages against the live world instead
+            HubHooks hk = hooks();
+            World hw = hk == null ? null : lobbyWorldFor(mapName);
+            if (hw == null) return "No map " + mapName;
+            Session hs = new Session(new UUID(0, 0), mapName, null, hw, hw.getName());
+            StringBuilder sb = new StringBuilder("Lobby editor pages for " + mapName + ": ");
+            for (int page : new int[]{0, 20}) {
+                Inventory inv = menu(hs.player, hs, page, null, "selftest");
+                int filled = 0;
+                for (int i = 0; i < inv.getSize(); i++) if (inv.getItem(i) != null) filled++;
+                sb.append("p").append(page).append("=").append(filled).append("/").append(inv.getSize()).append(' ');
+            }
+            java.util.Map<Integer, String> acts = actions.get(hs.player);
+            int orphans = 0;
+            Inventory inv = menu(hs.player, hs, 20, null, "selftest");
+            if (acts != null) for (java.util.Map.Entry<Integer, String> e : acts.entrySet())
+                if (e.getKey() < inv.getSize() && inv.getItem(e.getKey()) == null) orphans++; {
+                    sb.append("orphanActions=").append(orphans).append(' ');
+                }
+            return sb.toString();
+        }
         StoredMapTemplate st = (StoredMapTemplate) t;
         Session s = new Session(new UUID(0, 0), st.name(), st.folder(), st.worldFolder() != null
                 ? Bukkit.getWorlds().get(0) : Bukkit.getWorlds().get(0), "selftest");
@@ -718,11 +864,15 @@ public final class MapEditService implements Listener {
             // the same arm-and-click flow, queued over a hub's points instead of a team's
             s.queue.clear();
             s.queue.add("spawn");
-            for (String k : new String[]{"bedwars", "skywars", "duels",
-                    "bedwars_eight_one", "bedwars_eight_two", "bedwars_four_three", "bedwars_four_four",
-                    "solo_normal", "solo_insane", "teams_normal", "teams_insane",
-                    "duels_classic", "duels_sumo", "duels_boxing", "duels_nodebuff"}) {
-                s.queue.add("npc." + k);
+            // only the pads this hub is allowed to hold: the main lobby's three portals, or one family's modes
+            for (String k : hubNpcPositions(s.world).keySet()) s.queue.add("npc." + k);
+            if (s.queue.size() == 1) {
+                for (String k : new String[]{"bedwars", "skywars", "duels",
+                        "bw_solo", "bw_doubles", "bw_3v3v3v3", "bw_4v4v4v4",
+                        "sw_solo_normal", "sw_solo_insane", "sw_teams_normal", "sw_teams_insane",
+                        "duels_classic", "duels_sumo", "duels_boxing", "duels_nodebuff"}) {
+                    s.queue.add("npc." + k);
+                }
             }
             s.queueTeam = null;
             p.closeInventory();
@@ -1209,8 +1359,20 @@ public final class MapEditService implements Listener {
     /** The wizard's five points are in: derive and write the team's base box, then announce the result. */
     private void finishFastSetup(Player p, Session s) {
         if (isLobbyEditor(s)) {
-            MapTemplate lt = template(s);
+            MapTemplate lt = s.dir == null ? null : template(s);
             int have = 0, want = 0;
+            java.util.List<String> keys = new java.util.ArrayList<String>();
+            keys.add("spawn");
+            if (s.dir == null) {
+                // generated hub: everything is already persisted, so this only reports what is in place
+                java.util.Map<String, org.bukkit.Location> pads = hubNpcPositions(s.world);
+                int set = 0;
+                for (org.bukkit.Location l : pads.values()) if (l != null) set++;
+                p.sendMessage(ChatColor.GREEN + "Lobby setup done for " + ChatColor.WHITE + s.map
+                        + ChatColor.GREEN + ": spawn and " + set + "/" + pads.size()
+                        + " NPC pads set. Everything is saved and survives a restart.");
+                return;
+            }
             for (String k : new String[]{"spawn", "npc.bedwars", "npc.skywars", "npc.duels"}) {
                 want++;
                 if (lt != null && lt.point(k) != null) have++;
@@ -1286,6 +1448,9 @@ public final class MapEditService implements Listener {
     }
 
     private boolean write(Session s, String key, boolean bed, Location at, Block block) {
+        // A generated hub has no map.yml: its points are live positions owned by the lobby service (spawn) and
+        // the NPC manager (pads). Routing them there is what makes the same wand work on a hub as on a map.
+        if (s.dir == null) return writeHubPoint(s, key, block != null ? picker(block) : at);
         boolean ok;
         if (key.startsWith("bounds.")) {
             if (block == null) return false;
@@ -1303,6 +1468,52 @@ public final class MapEditService implements Listener {
             spawnHolograms(s);
         }
         return ok;
+    }
+
+    /**
+     * Write one point into a generated hub.
+     *
+     * <p>Only two kinds of point exist in a hub - where players land, and where each NPC stands - and both already
+     * have somewhere to live that survives a restart. Anything else (bounds, build limits, team points) has no
+     * meaning here and is refused rather than silently accepted.
+     */
+    /**
+     * The NPC ids that belong in this hub, with where each one currently stands.
+     *
+     * <p>Read back from the NPC manager, so the menu shows exactly what the type rule allows in this hub rather
+     * than a fixed list that could offer a pad the lobby is not permitted to hold.
+     */
+    private java.util.Map<String, org.bukkit.Location> hubNpcPositions(World w) {
+        java.util.Map<String, org.bukkit.Location> out = new java.util.LinkedHashMap<String, org.bukkit.Location>();
+        HubHooks hk = hooks();
+        if (hk == null || w == null) return out;
+        for (java.util.Map.Entry<String, org.bukkit.Location> e : hk.npcs.positions().entrySet()) {
+            org.bukkit.Location l = e.getValue();
+            if (l != null && w.equals(l.getWorld())) out.put(e.getKey(), l);
+        }
+        return out;
+    }
+
+    /** Readable position, or "not set". */
+    private static String hubAt(org.bukkit.Location l) {
+        if (l == null) return "not set";
+        return l.getBlockX() + "," + l.getBlockY() + "," + l.getBlockZ() + " yaw " + Math.round(l.getYaw());
+    }
+
+    private boolean writeHubPoint(Session s, String key, Location at) {
+        if (at == null) return false;
+        HubHooks hk = hooks();
+        if (hk == null) return false;
+        HubSpawn lm = hk.spawn;
+        if (key.equals("spawn")) {
+            lm.setSpawn(at);
+            return true;
+        }
+        if (key.startsWith("npc.")) {
+            String id = key.substring("npc.".length());
+            return hk.npcs.move(id, at);
+        }
+        return false;
     }
 
     // ===================================================================================== helpers
