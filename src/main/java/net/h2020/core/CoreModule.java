@@ -84,6 +84,8 @@ public final class CoreModule implements Module {
         register(plugin, core.scoreboards);
         register(plugin, new ChatListener(core));
         register(plugin, new StatsListener(core.profiles));
+        // time played is a duration, not an event: it needs its own minute ticker
+        net.h2020.core.profile.PlaytimeAwarder.start(plugin, core.profiles, core.games);
         register(plugin, core.games);
         register(plugin, new MenuListener());
         tab = new TabFilter(plugin);

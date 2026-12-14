@@ -31,6 +31,8 @@ public final class Core {
         this.profiles = new ProfileServiceImpl(plugin, config);
         this.scoreboards = new ScoreboardServiceImpl();
         this.games = new GameManagerImpl(plugin, config);
+        // after games exists, not before: binding a field that is still null would silently do nothing
+        this.profiles.bindGames(this.games);
         this.filler = new BotQueueFiller(plugin, config, games);
         this.counts = new PlayerCounts(config, games);
         games.setFiller(filler);

@@ -162,6 +162,16 @@ public final class ProfileServiceImpl implements ProfileService, Listener {
         }
     }
 
+    /** Set by Core once the game manager exists; the stat listeners then need no game plumbing of their own. */
+    private net.h2020.api.game.GameManager games;
+    public void bindGames(net.h2020.api.game.GameManager gm) { this.games = gm; }
+
+    /** The game a player is in, if any. */
+    public net.h2020.api.game.Game gameOf(Player p) {
+        if (games == null || p == null) return null;
+        return games.gameOf(p);
+    }
+
     /**
      * A stat changed during play: write it and refresh what the player is looking at.
      *

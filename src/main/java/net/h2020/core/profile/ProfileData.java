@@ -29,6 +29,12 @@ public final class ProfileData {
     public volatile int bwStar, bwExp, bwCoins, bwKills, bwFinalKills, bwWins, bwBedsBroken, bwLootChests;
     // SkyWars
     public volatile int swLevel, swExpProgressPct, swCoins, swSouls, swTokens, swKills, swWins;
+    /**
+     * Lifetime SkyWars XP. This is the source of truth for the level - Hypixel derives the level from the
+     * total rather than counting up a percentage, so a rebalance of the curve re-levels existing players
+     * instead of leaving them stranded on a number with no basis.
+     */
+    public volatile int swExp;
 
     public volatile boolean playersHidden = false;
     /** Client-side latency simulation in milliseconds (0 = off). Real players only. */
@@ -137,7 +143,7 @@ public final class ProfileData {
     public void resetProgress() {
         bwStar = 0; bwExp = 0; bwCoins = 0; bwKills = 0; bwFinalKills = 0;
         bwWins = 0; bwBedsBroken = 0; bwLootChests = 0;
-        swLevel = 0; swExpProgressPct = 0; swCoins = 0; swSouls = 0; swTokens = 0;
+        swExp = 0; swLevel = 0; swExpProgressPct = 0; swCoins = 0; swSouls = 0; swTokens = 0;
         swKills = 0; swWins = 0;
         achievementPoints = 0;
         karma = 0;
@@ -185,6 +191,13 @@ public final class ProfileData {
         s.set("bedwars.wins", bwWins);
         s.set("bedwars.beds-broken", bwBedsBroken);
         s.set("bedwars.loot-chests", bwLootChests);
+        // the level is DERIVED from the XP total, using Hypixel's own curve, so a hand-edited file or a
+        // curve change cannot leave a player on a level the XP does not justify
+        int lvl = net.h2020.core.HypixelFormat.skywarsLevelForExp(swExp);
+        swLevel = Math.max(1, lvl);
+        swExpProgressPct = (int) Math.round(100.0 * net.h2020.core.HypixelFormat.skywarsProgressInto(swExp)
+                / Math.max(1, net.h2020.core.HypixelFormat.skywarsExpForLevel(swLevel)));
+        s.set("skywars.exp", swExp);
         s.set("skywars.level", swLevel);
         s.set("skywars.progress", swExpProgressPct);
         s.set("skywars.coins", swCoins);
@@ -235,6 +248,7 @@ public final class ProfileData {
         bwWins = s.getInt("bedwars.wins", bwWins);
         bwBedsBroken = s.getInt("bedwars.beds-broken", bwBedsBroken);
         bwLootChests = s.getInt("bedwars.loot-chests", bwLootChests);
+        swExp = s.getInt("skywars.exp", swExp);
         swLevel = s.getInt("skywars.level", swLevel);
         swExpProgressPct = s.getInt("skywars.progress", swExpProgressPct);
         swCoins = s.getInt("skywars.coins", swCoins);
