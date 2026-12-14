@@ -877,6 +877,30 @@ public final class MapServiceImpl implements MapService {
         return mainLobby;
     }
 
+    /**
+     * Is this lobby world a real, complete map yet?
+     *
+     * <p>Not the same as "does it exist". At boot each configured hub stands up as an EMPTY void world and is swapped
+     * for the slime copy a few ticks later. Anything that only null-checks the world sees "ready" during that window,
+     * drops players or bots in, and they fall through the floor - which is what produced hundreds of "fell out of the
+     * world" lines in a single boot. A world is only ready once nothing is still being spawned for it AND there is
+     * solid ground under its spawn.
+     */
+    public boolean lobbyReady(World w) {
+        if (w == null) return false;
+        String name = w.getName();
+        for (String spawning : lobbySpawning) {
+            // a swap or first spawn is still pending for this hub - whatever is standing is the placeholder
+            if (name.equals(spawning) || name.contains(spawning)) return false;
+        }
+        org.bukkit.Location sp = w.getSpawnLocation();
+        if (sp == null) return false;
+        return w.getBlockAt(sp.getBlockX(), sp.getBlockY() - 1, sp.getBlockZ()).getType() != org.bukkit.Material.AIR;
+    }
+
+    /** The main lobby, ready to receive players. */
+    public boolean mainLobbyReady() { return lobbyReady(mainLobby()); }
+
     @Override
     public World familyLobby(GameFamily family) {
         if (family == null) return mainLobby();

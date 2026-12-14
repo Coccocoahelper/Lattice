@@ -288,6 +288,10 @@ public final class MapSelector {
         try {
             for (MapTemplate t : ms.templates(mode.family())) {
                 if (t.name() == null || t.name().isEmpty()) continue;
+                // A lobby is a hub, not an arena. templatesFor() filters these out, but this selector read the raw
+                // family list instead, so "Bedwars Lobby 2023" sat in the Solo map picker and could be dragged
+                // into a queue as if it were a playable map.
+                if (isLobby(t)) continue;
                 if (!fits(t, mode)) continue;
                 out.add(t);
             }
@@ -299,6 +303,21 @@ public final class MapSelector {
             }
         });
         return out;
+    }
+
+    /**
+     * True for a hub world rather than an arena.
+     *
+     * <p>Flagged by the {@code lobby} tag, with the name as a backstop: every shipped hub carries "Lobby" in its
+     * name ("Bedwars Lobby 2023", "Summer Skywars Lobby 2025"), so a hub imported before tagging existed still
+     * stays out of the map list rather than silently becoming a Solo map.
+     */
+    private static boolean isLobby(MapTemplate t) {
+        try {
+            if (t.tags() != null && t.tags().contains("lobby")) return true;
+        } catch (Throwable ignored) { }
+        String n = t.name() == null ? "" : t.name().toLowerCase(java.util.Locale.ROOT);
+        return n.contains(" lobby") || n.startsWith("lobby");
     }
 
     /** Does this map's team count match what the mode seats? */

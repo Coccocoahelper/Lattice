@@ -351,9 +351,31 @@ public final class LobbyManager implements LobbyHooks, Listener {
     public void onJoin(PlayerJoinEvent e) {
         final Player p = e.getPlayer();
         final boolean bot = CoreUtil.isBot(p);
+        // Nobody is placed until the main lobby actually exists. A slime hub is copied on demand, so a join during
+        // boot used to land the player in whatever world happened to be loaded - the raw template, or nothing -
+        // and they were then moved again once the hub arrived. Both humans and bots wait, since a bot in the wrong
+        // world is just as wrong and it feeds the same routing.
+        settle(p, bot, 0);
+    }
+
+    /**
+     * Put a joining player in a lobby, or hold them until the main lobby is ready.
+     *
+     * <p>Retries every ten ticks rather than giving up: the hub is a slime copy that takes as long as it takes on
+     * a cold boot, and the alternative - dropping the player somewhere else - is exactly the "wrong lobby on
+     * join" behaviour this replaces. Bounded to about a minute so a genuinely broken map does not leave somebody
+     * stuck in limbo forever; after that they are sent to whatever exists so the server is still usable.
+     */
+    private void settle(final Player p, final boolean bot, final int attempt) {
         Bukkit.getScheduler().runTaskLater(core.plugin, new Runnable() {
             @Override public void run() {
                 if (!p.isOnline()) return;
+                boolean ready = mainLobbyReady();
+                if (!ready && attempt < 120) { settle(p, bot, attempt + 1); return; }
+                if (!ready) {
+                    core.plugin.getLogger().warning("[lobby] main lobby still not ready after "
+                            + (attempt / 2) + "s - placing " + p.getName() + " anyway");
+                }
                 if (bot) {
                     // bots log in where the bots module put them; only dress them if that is a lobby
                     if (inLobby(p) && core.games.gameOf(p) == null) entered(p, familyOf(p.getWorld()));
@@ -363,6 +385,19 @@ public final class LobbyManager implements LobbyHooks, Listener {
                 }
             }
         }, bot ? 2L : 1L);
+    }
+
+    /** True once the main lobby world is loaded and standing, which is when a join can be placed safely. */
+    private boolean mainLobbyReady() {
+        try {
+            net.h2020.api.map.MapService ms = net.h2020.api.H2020.find(net.h2020.api.map.MapService.class);
+            if (!(ms instanceof net.h2020.maps.MapServiceImpl)) return true;   // no map service: nothing to wait for
+            // the map service owns this answer: during boot the hub is an empty stand-in that gets swapped for the
+            // slime copy, and only it knows whether that swap has happened
+            return ((net.h2020.maps.MapServiceImpl) ms).mainLobbyReady();
+        } catch (Throwable t) {
+            return true;    // never block a join on a broken check
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

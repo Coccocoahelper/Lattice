@@ -73,11 +73,13 @@ public final class LobbyMenus {
         m.set(15, deco(new ItemBuilder(Material.SAPLING, 1, 3), "SkyBlock", "Sandbox", "Collect resources, craft items, and grow your island in the brand-new SkyBlock world!", 31000, 1));
 
         m.set(19, deco(new ItemBuilder(Material.BOW), "Murder Mystery", "Social Deduction", "Can you find the Murderer before everyone is killed?", 12500, 2));
-        // Duels is a live family now, so it gets a real entry rather than the greyed-out decorative one.
+        // Duels behaves like Bed Wars and SkyWars: clicking it takes you to the Duels hub, where the mode NPCs
+        // live, rather than opening a mode list in the lobby. The queue is reached from there, which is also how
+        // a player sets up where they wait.
         m.set(20, gameIcon(new ItemBuilder(Material.FISHING_ROD), "Duels", "1v1 Combat",
                 "Fight your opponents in a variety of 1v1 modes, from classic to UHC, bow, sumo and The Bridge.",
                 core.counts.count(GameFamily.DUELS), true), new Menu.Click() {
-            @Override public void click(Player pl, ClickType type) { pl.closeInventory(); openModeSelect(pl, GameFamily.DUELS); }
+            @Override public void click(Player pl, ClickType type) { pl.closeInventory(); core.lobby.connectFamily(pl, GameFamily.DUELS); }
         });
         m.set(21, deco(new ItemBuilder(Material.WORKBENCH), "Build Battle", "Creative Building", "Build a masterpiece on a given theme and vote on everyone's builds!", 2600, 4));
         m.set(22, deco(new ItemBuilder(Material.GOLDEN_APPLE), "UHC Champions", "Survival PvP", "Gather resources, craft gear and fight to be the last one standing in the Ultra Hardcore world.", 900, 5));

@@ -28,13 +28,50 @@ public final class LobbyBots {
 
     public void start() {
         Bukkit.getScheduler().runTaskLater(core.plugin, new Runnable() {
-            @Override public void run() {
-                for (World w : lobbies()) setCount(w, core.config.lobbyBots);
-            }
+            @Override public void run() { fillWhenReady(0); }
         }, 200L);
         Bukkit.getScheduler().runTaskTimer(core.plugin, new Runnable() {
             @Override public void run() { trim(); }
         }, 20L * 60, 20L * 30);
+    }
+
+    /**
+     * Populate the lobbies, but only once the hub is a real map.
+     *
+     * <p>At boot each hub stands up as an empty void world and is swapped for the slime copy a few ticks later. Filling
+     * before that swap put a hundred bots into the placeholder, where they fell out of the world (measured: 500+
+     * "fell out of the world" lines in a single boot) and then had to be dragged across. Waiting is cheaper and the
+     * only visible difference is that the hubs fill a second or two later.
+     */
+    private void fillWhenReady(final int attempt) {
+        if (!mainReady() && attempt < 120) {
+            Bukkit.getScheduler().runTaskLater(core.plugin, new Runnable() {
+                @Override public void run() { fillWhenReady(attempt + 1); }
+            }, 10L);
+            return;
+        }
+        for (World w : lobbies()) {
+            // per hub, not global: the bedwars hub can be swapped while the main one still is not
+            if (ready(w)) setCount(w, core.config.lobbyBots);
+        }
+    }
+
+    /** The map service is authoritative: it knows whether a hub's swap has happened. */
+    private boolean ready(World w) {
+        try {
+            net.h2020.api.map.MapService ms = net.h2020.api.H2020.find(net.h2020.api.map.MapService.class);
+            if (ms instanceof net.h2020.maps.MapServiceImpl) return ((net.h2020.maps.MapServiceImpl) ms).lobbyReady(w);
+        } catch (Throwable ignored) { }
+        return true;
+    }
+
+    /** The map service is authoritative: it knows whether the hub swap has happened. */
+    private boolean mainReady() {
+        try {
+            net.h2020.api.map.MapService ms = net.h2020.api.H2020.find(net.h2020.api.map.MapService.class);
+            if (ms instanceof net.h2020.maps.MapServiceImpl) return ((net.h2020.maps.MapServiceImpl) ms).mainLobbyReady();
+        } catch (Throwable ignored) { }
+        return true;
     }
 
     private List<World> lobbies() {

@@ -566,8 +566,13 @@ public final class AdminCommand implements TabExecutor {
                     s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.picktest-block-point","p1",b.getX(),"p2",b.getY(),"p3",b.getZ(),"p4",loc.getX(),"p5",loc.getY(),"p6",loc.getZ()));
                     return true;
                 }
-                if (a.length >= 3 && a[2].equalsIgnoreCase("selftest")) {
-                    s.sendMessage(g(ed.selftest(a[1])));
+                // Map names contain spaces ("Bedwars Lobby 2023"), so the sub-command is the LAST word and
+                // everything between is the name. Passing the name as a single token meant a spaced map could
+                // never be selftested, which is exactly the maps a hub check needs.
+                boolean wantsTest = a.length >= 3 && a[a.length - 1].equalsIgnoreCase("selftest");
+                if (wantsTest) {
+                    String mapName = joinArgs(a, 1, a.length - 1);
+                    s.sendMessage(g(ed.selftest(mapName)));
                     return true;
                 }
                 if (!(s instanceof Player)) { s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.only-a-player-can")); return true; }
@@ -1222,6 +1227,29 @@ public final class AdminCommand implements TabExecutor {
                 bt.teamChest(s, s instanceof Player ? (Player) s : null);
                 return true;
             }
+            case "maplist": {
+                // /lattice maplist <mode-id> - the maps the SELECTOR would show for a mode, which is the list a
+                // player picks from. Distinct from templatesFor(): that one feeds the random queue and already
+                // filtered hubs, while the selector read the raw family list and let lobbies through.
+                if (a.length < 2) { s.sendMessage(r("/lattice maplist <mode-id>")); return true; }
+                net.h2020.api.game.GameMode gm = net.h2020.api.game.GameModes.byId(a[1]);
+                if (gm == null) { s.sendMessage(r("unknown mode " + a[1])); return true; }
+                net.h2020.api.map.MapService msv = H2020.find(net.h2020.api.map.MapService.class);
+                if (msv == null) { s.sendMessage(r("no map service")); return true; }
+                java.util.List<String> names = new java.util.ArrayList<String>();
+                java.util.List<String> lob = new java.util.ArrayList<String>();
+                for (net.h2020.api.map.MapTemplate t : msv.templates(gm.family())) {
+                    if (t.name() == null || t.name().isEmpty()) continue;
+                    java.util.List<Integer> counts = t.supportedTeamCounts();
+                    if (counts != null && !counts.isEmpty() && !counts.contains(gm.teams())) continue;
+                    if (t.tags() != null && t.tags().contains("lobby")) { lob.add(t.name()); continue; }
+                    names.add(t.name());
+                }
+                s.sendMessage(g("maplist " + gm.id() + ": " + names.size() + " maps (selector view)"));
+                s.sendMessage(g("  lobbies excluded by the filter: " + lob.size()
+                        + (lob.isEmpty() ? "" : " -> " + String.join(", ", lob))));
+                return true;
+            }
             case "modes": {
                 // what the lobby menus are generated from: family, order, id and size
                 for (net.h2020.api.game.GameFamily f : net.h2020.api.game.GameFamily.values()) {
@@ -1727,5 +1755,15 @@ public final class AdminCommand implements TabExecutor {
             }
         }
         return out;
+    }
+
+    /** Join args[start..end) with spaces - map names contain them. */
+    private static String joinArgs(String[] a, int start, int end) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = start; i < end && i < a.length; i++) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(a[i]);
+        }
+        return sb.toString();
     }
 }

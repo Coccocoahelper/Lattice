@@ -240,6 +240,16 @@ public final class MapEditService implements Listener {
 
     // ===================================================================================== menu
 
+    /** True when the map being edited is a hub rather than an arena. */
+    private boolean isLobbyEditor(Session s) {
+        try {
+            net.h2020.api.map.MapTemplate t = template(s);
+            if (t != null && t.tags() != null && t.tags().contains("lobby")) return true;
+        } catch (Throwable ignored) { }
+        String n = s.map == null ? "" : s.map.toLowerCase(Locale.ROOT);
+        return n.contains(" lobby") || n.startsWith("lobby");
+    }
+
     /** page 0 = overview, 1..n = team pages, then generators, lobby, limits. */
     public Inventory menu(Player p, Session s, int page, String team) {
         // opening the book again is the escape hatch from the fast setup wizard
@@ -262,6 +272,19 @@ public final class MapEditService implements Listener {
         Map<Integer, String> act = new LinkedHashMap<Integer, String>();
         actions.put(owner, act);
 
+        if (page == 0 && isLobbyEditor(s)) {
+            // A hub offered team pages and build limits it has no use for. Its whole setup is spawn + NPC pads.
+            inv.setItem(11, item(Material.BEACON, ChatColor.GOLD + "" + ChatColor.BOLD + "Lobby setup",
+                    ChatColor.GRAY + "Spawn and every NPC pad in this hub.",
+                    ChatColor.GRAY + "Click, then left-click a block with the wand."));
+            act.put(11, "page:20");
+            inv.setItem(13, item(Material.BEACON, ChatColor.GOLD + "" + ChatColor.BOLD + "Arena setup",
+                    ChatColor.GRAY + "Walks every NPC pad, then the spawn."));
+            act.put(13, "fastlobby");
+            inv.setItem(26, item(Material.ARROW, ChatColor.GRAY + "Back"));
+            act.put(26, "page:0");
+            return inv;
+        }
         if (page == 0) {
             GameFamily fam = familyOf(s);
             // The overview is per family: what an arena needs differs, and a menu that offers beds on a
@@ -415,6 +438,31 @@ public final class MapEditService implements Listener {
                     ChatColor.GRAY + "Chests are read from the world on import."));
             inv.setItem(26, item(Material.ARROW, ChatColor.GRAY + "Back"));
             act.put(26, "page:0");
+        } else if (page == 20) {
+            // Lobby setup: the hub equivalent of an arena's team pages. A hub needs exactly two things - where a
+            // player lands - and where each NPC stands, which is what a click on "Bed Wars" out in the main
+            // lobby has to hit. Same wand, same arm-then-click flow as a map, so nothing new to learn.
+            point(inv, act, 10, Material.BEACON, "Lobby spawn", "spawn", t, false);
+            String[] npcKeys = {   // the NPCs every hub can carry
+                    "bedwars", "skywars", "duels",
+                    "bedwars_eight_one", "bedwars_eight_two", "bedwars_four_three", "bedwars_four_four",
+                    "solo_normal", "solo_insane", "teams_normal", "teams_insane",
+                    "duels_classic", "duels_sumo", "duels_boxing", "duels_nodebuff"
+            };
+            int slot = 11;
+            for (String k : npcKeys) {
+                if (slot > 25) break;
+                String key = "npc." + k;
+                boolean has = t != null && t.point(key) != null;
+                inv.setItem(slot, item(has ? Material.EMERALD : Material.STAINED_GLASS_PANE,
+                        (has ? ChatColor.GREEN : ChatColor.GRAY) + k,
+                        ChatColor.GRAY + "at " + ChatColor.WHITE + coord(t, key, 0),
+                        ChatColor.YELLOW + "Click to arm, then left-click a block"));
+                act.put(slot, "arm:" + key);
+                slot++;
+            }
+            inv.setItem(26, item(Material.ARROW, ChatColor.GRAY + "Back"));
+            act.put(26, "page:0");
         } else if (page == 10) {
             point(inv, act, 10, Material.BEACON, "Waiting lobby (pre-game spawn)", "waiting.lobby", t, false);
             point(inv, act, 12, Material.COMPASS, "Spectator spawn", "spectator", t, false);
@@ -542,7 +590,7 @@ public final class MapEditService implements Listener {
         StringBuilder sb = new StringBuilder("Map editor pages for " + st.name() + ": ");
         int[][] pages;
         try {
-            for (int page : new int[]{0, 1, 2, 9, 10, 11, 12, 13}) {
+            for (int page : new int[]{0, 1, 2, 9, 10, 11, 12, 13, 20}) {
                 if (page == 2) s.team = "red";
                 Inventory inv = menu(s.player, s, page, page == 2 ? "red" : null, "selftest");
                 int filled = 0;
@@ -664,6 +712,22 @@ public final class MapEditService implements Listener {
         if (a.equals("exit")) { p.closeInventory(); close(s, true); return; }
         if (a.equals("fastall")) {
             startArenaWizard(p, s);
+            return;
+        }
+        if (a.equals("fastlobby")) {
+            // the same arm-and-click flow, queued over a hub's points instead of a team's
+            s.queue.clear();
+            s.queue.add("spawn");
+            for (String k : new String[]{"bedwars", "skywars", "duels",
+                    "bedwars_eight_one", "bedwars_eight_two", "bedwars_four_three", "bedwars_four_four",
+                    "solo_normal", "solo_insane", "teams_normal", "teams_insane",
+                    "duels_classic", "duels_sumo", "duels_boxing", "duels_nodebuff"}) {
+                s.queue.add("npc." + k);
+            }
+            s.queueTeam = null;
+            p.closeInventory();
+            p.sendMessage(ChatColor.GOLD + "Lobby setup: " + ChatColor.WHITE + s.queue.size()
+                    + " points queued. Left-click a block for each; right-click the wand to skip one.");
             return;
         }
         if (a.equals("fastsetup")) {
@@ -967,9 +1031,15 @@ public final class MapEditService implements Listener {
                 advanceTeam(p, s, s.arenaTeams);
             } else if (!s.queue.isEmpty()) {
                 String next = s.queue.get(0);
-                int step = 6 - s.queue.size();
-                p.sendMessage(ChatColor.AQUA + "Fast setup for " + capitalise(s.queueTeam == null ? s.team : s.queueTeam)
-                        + ": left-click the " + stepName(next) + " block with the wand (" + step + "/5)");
+                if (isLobbyEditor(s)) {
+                    p.sendMessage(ChatColor.AQUA + "Lobby setup: left-click the block for "
+                            + ChatColor.WHITE + stepName(next) + ChatColor.AQUA + " ("
+                            + s.queue.size() + " left)");
+                } else {
+                    int step = 6 - s.queue.size();
+                    p.sendMessage(ChatColor.AQUA + "Fast setup for " + capitalise(s.queueTeam == null ? s.team : s.queueTeam)
+                            + ": left-click the " + stepName(next) + " block with the wand (" + step + "/5)");
+                }
             } else {
                 finishFastSetup(p, s);
             }
@@ -1138,6 +1208,17 @@ public final class MapEditService implements Listener {
 
     /** The wizard's five points are in: derive and write the team's base box, then announce the result. */
     private void finishFastSetup(Player p, Session s) {
+        if (isLobbyEditor(s)) {
+            MapTemplate lt = template(s);
+            int have = 0, want = 0;
+            for (String k : new String[]{"spawn", "npc.bedwars", "npc.skywars", "npc.duels"}) {
+                want++;
+                if (lt != null && lt.point(k) != null) have++;
+            }
+            p.sendMessage(ChatColor.GREEN + "Lobby setup done: " + have + "/" + want
+                    + " core points set. This hub now uses its own spawn and NPC pads instead of the built-in ones.");
+            return;
+        }
         String c = s.queueTeam == null ? s.team : s.queueTeam;
         MapTemplate t = template(s);
         List<Vector> pts = new ArrayList<Vector>();
@@ -1190,6 +1271,8 @@ public final class MapEditService implements Listener {
         if (key.endsWith(".shop")) return "SHOP";
         if (key.endsWith(".upgrades")) return "UPGRADES";
         if (key.endsWith(".generator")) return "GENERATOR";
+        if (key.equals("spawn")) return "LOBBY SPAWN";
+        if (key.startsWith("npc.")) return "NPC for " + key.substring(4);
         return key.toUpperCase(Locale.ROOT);
     }
 
