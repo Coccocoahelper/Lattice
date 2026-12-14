@@ -28,9 +28,25 @@ public final class StatsListener implements Listener {
         } else {
             d.swKills++;
             d.swCoins += e.game().type().insane() ? 25 : 10;
+            // tokens were only ever randomised at creation and never awarded, so that counter never moved
+            d.swTokens += e.finalKill() ? 12 : 5;
             addSkywarsProgress(d, 2);
         }
         d.addNetworkExp(e.finalKill() ? 50 : 15);
+        profiles.statsChanged(k);
+    }
+
+    /** A bed destroyed: the lifetime count lives on the profile, not just in the match summary. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBed(net.h2020.api.game.events.GameBedBreakEvent e) {
+        Player k = e.breaker();
+        if (k == null || e.game() == null) return;
+        if (e.game().type().family() != GameFamily.BEDWARS) return;
+        ProfileData d = profiles.data(k);
+        d.bwBedsBroken++;
+        d.bwCoins += 20;
+        d.addBedwarsExp(15);
+        profiles.statsChanged(k);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -57,9 +73,11 @@ public final class StatsListener implements Listener {
             } else {
                 d.swWins++;
                 d.swCoins += g.type().insane() ? 100 : 50;
+                d.swTokens += g.type().insane() ? 60 : 30;
                 addSkywarsProgress(d, 10);
             }
             d.addNetworkExp(250);
+            profiles.statsChanged(p);
         }
     }
 

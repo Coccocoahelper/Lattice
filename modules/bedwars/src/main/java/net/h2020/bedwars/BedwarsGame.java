@@ -1469,6 +1469,12 @@ public final class BedwarsGame implements BedwarsView {
         breakBedBlocks(t);
         BwPlayer b = data(breaker);
         if (b != null) { b.bedsBroken++; b.coins += 20; }
+        // carry it out of the match: the per-game count above is only used for the summary screen, so a
+        // player's lifetime beds-broken was never recorded anywhere that persists
+        try {
+            org.bukkit.Bukkit.getPluginManager().callEvent(
+                    new net.h2020.api.game.events.GameBedBreakEvent(this, breaker, t));
+        } catch (Throwable ignored) { }
         String by = ChatColor.GRAY + " was destroyed by " + feedName(breaker) + ChatColor.GRAY + "!";
         String head = ChatColor.WHITE + "" + ChatColor.BOLD + "BED DESTRUCTION > ";
         for (BwPlayer bp : players.values()) {

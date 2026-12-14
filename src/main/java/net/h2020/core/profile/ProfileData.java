@@ -127,6 +127,23 @@ public final class ProfileData {
         swTokens = r.nextInt(25000);
     }
 
+    /**
+     * Reset a player to a brand-new account: no stars, no coins, no tokens, nothing earned.
+     *
+     * <p>This is what a first join gives a real player. It exists as its own method because the alternative
+     * used to be randomizeStats(), which INVENTED a plausible history - so levels never moved from a value
+     * nobody had earned, and the scoreboard was decoration rather than a record.
+     */
+    public void resetProgress() {
+        bwStar = 0; bwExp = 0; bwCoins = 0; bwKills = 0; bwFinalKills = 0;
+        bwWins = 0; bwBedsBroken = 0; bwLootChests = 0;
+        swLevel = 0; swExpProgressPct = 0; swCoins = 0; swSouls = 0; swTokens = 0;
+        swKills = 0; swWins = 0;
+        achievementPoints = 0;
+        karma = 0;
+        levelProgress = 0;
+    }
+
     /** Add Bed Wars XP and roll over stars. */
     public void addBedwarsExp(int exp) {
         bwExp += exp;

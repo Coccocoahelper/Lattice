@@ -41,6 +41,7 @@ public final class ProfileServiceImpl implements ProfileService, Listener {
         this.config = config;
         this.file = new File(plugin.getDataFolder(), "profiles.yml");
         this.yml = file.exists() ? YamlConfiguration.loadConfiguration(file) : new YamlConfiguration();
+        wipeInventedStats();
     }
 
     public void setChangeListener(ChangeListener l) { this.changeListener = l; }
@@ -78,7 +79,10 @@ public final class ProfileServiceImpl implements ProfileService, Listener {
             d.rank = config.defaultRank;
             d.plusColor = config.defaultPlusColor;
             d.networkLevel = Math.max(1, config.defaultLevel);
-            d.randomizeStats(p.getUniqueId().getLeastSignificantBits());
+            // A real player starts with nothing earned. randomizeStats() used to invent a history here,
+            // which is why levels and tokens never moved: they began at a made-up number and the scoreboard
+            // was showing decoration rather than a record of play.
+            d.resetProgress();
             d.lobbyNumber = config.lobbyNumber;
         }
         d.name = p.getName();
@@ -156,6 +160,64 @@ public final class ProfileServiceImpl implements ProfileService, Listener {
             store(d);
             saveFile();
         }
+    }
+
+    /**
+     * A stat changed during play: write it and refresh what the player is looking at.
+     *
+     * <p>StatsListener increments totals on every kill and win, and used to do nothing else - no store, no
+     * refresh - so the lobby scoreboard kept its old numbers until the player relogged, and a crash lost
+     * the game entirely. Saving per event is cheap here (a few fields into a YamlConfiguration that is
+     * already in memory) and is what makes the numbers actually move.
+     */
+    public void statsChanged(Player p) {
+        if (p == null) return;
+        ProfileData d = profiles.get(p.getUniqueId());
+        if (d == null) return;
+        // Bots have invented stats by design and live only in memory: writing them out would fill
+        // profiles.yml with thousands of fake accounts, and their numbers would then read as real.
+        Boolean bot = botFlag.get(p.getUniqueId());
+        if (bot == null ? CoreUtil.isBot(p) : bot) return;
+        store(d);
+        saveFile();
+        fireChange(p);
+    }
+
+    /**
+     * One-shot: clear the stats that were invented rather than earned.
+     *
+     * <p>Every profile created before this change was seeded by randomizeStats() with a plausible history -
+     * stars, coins, kills, tokens - that the player never earned, and the scoreboard showed it as fact. Now
+     * that stats are recorded properly, those numbers are worse than zero: they are fiction that cannot be
+     * distinguished from real play. This zeroes every existing profile once, then records that it ran.
+     *
+     * <p>Guarded by a version key rather than a date, so it happens exactly once per data folder and a second
+     * boot does not wipe a week of genuine progress.
+     */
+    private void wipeInventedStats() {
+        final int target = 2;                       // 2 = stats are real; anything below is pre-fix
+        if (yml.getInt("stats-version", 0) >= target) return;
+        int n = 0;
+        for (String key : yml.getKeys(false)) {
+            if (key.equals("stats-version")) continue;
+            ConfigurationSection s = yml.getConfigurationSection(key);
+            if (s == null) continue;
+            for (String path : new String[]{
+                    "bedwars.star", "bedwars.exp", "bedwars.coins", "bedwars.kills", "bedwars.final-kills",
+                    "bedwars.wins", "bedwars.beds-broken", "bedwars.loot-chests",
+                    "skywars.level", "skywars.exp-progress", "skywars.coins", "skywars.souls",
+                    "skywars.tokens", "skywars.kills", "skywars.wins"}) {
+                s.set(path, 0);
+            }
+            s.set("achievement-points", 0);
+            s.set("karma", 0);
+            s.set("level-progress", 0);
+            n++;
+        }
+        yml.set("stats-version", target);
+        saveFile();
+        if (n > 0) plugin.getLogger().info("[profiles] cleared invented stats on " + n
+                + " profile(s): everyone starts from zero");
     }
 
     private void store(ProfileData d) {

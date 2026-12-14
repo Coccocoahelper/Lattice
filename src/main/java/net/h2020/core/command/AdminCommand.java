@@ -42,7 +42,7 @@ public final class AdminCommand implements TabExecutor {
     private static final Pattern DATE = Pattern.compile("\\d{2}/\\d{2}/\\d{2}");
     private static final String[] TEAMSHIFT_KEYS = {"spawn", "bed", "generator", "shop", "upgrades", "base"};
     private static final String TEAM_COLOURS = "red, blue, green, yellow, aqua, white, pink, gray";
-    private static final List<String> SUBS = Arrays.asList("quickbuy", "lobbychoose", "lobbypick", "forgespeed", "genspeed", "menuprobe", "waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
+    private static final List<String> SUBS = Arrays.asList("statsprobe", "quickbuy", "lobbychoose", "lobbypick", "forgespeed", "genspeed", "menuprobe", "waitingbox", "games", "create", "start", "fill", "bots", "watch", "end", "train", "replay", "reload", "date", "edit", "slimeimport", "messages", "lobbyprobe", "maptag", "teamshift", "tags", "mapimportdir",            "rank", "level", "build", "setspawn", "npc", "cheaters", "fillspeed", "background", "npcprobe", "ping", "pingselftest", "settingsprobe",            "sidebar");
     private final Core core;
 
     public AdminCommand(Core core) { this.core = core; }
@@ -223,6 +223,22 @@ public final class AdminCommand implements TabExecutor {
                 String world = wb.toString().equalsIgnoreCase("default") ? null : wb.toString();
                 if (core.profiles != null) core.profiles.setLobbyChoice(cp, fam.name(), world);
                 s.sendMessage(g("stored " + fam + " pick = " + (world == null ? "default" : world)));
+                return true;
+            }
+            case "statsprobe": {
+                // /lattice statsprobe <player> - read a player's persisted Bed Wars numbers, straight from
+                // profiles.yml, so "do stats actually move" is answerable without a client.
+                if (a.length < 2) { s.sendMessage(r("/lattice statsprobe <player>")); return true; }
+                Player sp = Bukkit.getPlayerExact(a[1]);
+                if (sp == null) { s.sendMessage(r("no player " + a[1])); return true; }
+                net.h2020.api.core.ProfileService psx = H2020.find(net.h2020.api.core.ProfileService.class);
+                if (!(psx instanceof net.h2020.core.profile.ProfileServiceImpl)) { s.sendMessage(r("no profile service")); return true; }
+                net.h2020.core.profile.ProfileData d = ((net.h2020.core.profile.ProfileServiceImpl) psx).data(sp);
+                s.sendMessage(g("stats " + sp.getName() + ": star=" + d.bwStar + " exp=" + d.bwExp
+                        + " coins=" + d.bwCoins + " kills=" + d.bwKills + " finals=" + d.bwFinalKills
+                        + " wins=" + d.bwWins + " beds=" + d.bwBedsBroken + " loot=" + d.bwLootChests));
+                s.sendMessage(g("  skywars: level=" + d.swLevel + " coins=" + d.swCoins + " souls=" + d.swSouls
+                        + " tokens=" + d.swTokens + " kills=" + d.swKills + " wins=" + d.swWins));
                 return true;
             }
             case "quickbuy": {
