@@ -282,6 +282,25 @@ public final class ProfileServiceImpl implements ProfileService, Listener {
         return data(p).mostRecentLobbyFamily();
     }
 
+    /**
+     * Clear a hub choice that can never be honoured, and persist it.
+     *
+     * <p>Called when a stored hub name matches nothing the server has and nothing is being cloned for it.
+     * Without the write-back the same dead name is re-read on every login and the player is parked again.
+     */
+    public void healLobbyChoice(Player p, String deadWorld) {
+        ProfileData d = data(p);
+        // Clear every family pointing at this dead name. Keying on the NAME rather than a family means a
+        // plain login - which knows only that the resolved world did not exist - clears the right entry.
+        for (String key : new java.util.ArrayList<String>(d.lobbyChoice.keySet())) {
+            String w = d.lobbyChoice.get(key);
+            if (w == null || w.equalsIgnoreCase(deadWorld)) d.forgetLobby(key);
+        }
+        store(d);
+        saveFile();
+        fireChange(p);
+    }
+
     @Override
     public void setLobbyChoice(Player p, String family, String world) {
         ProfileData d = data(p);

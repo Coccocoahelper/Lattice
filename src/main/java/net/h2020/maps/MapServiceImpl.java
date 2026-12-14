@@ -920,6 +920,11 @@ public final class MapServiceImpl implements MapService {
             if (pick != null) {
                 World picked = lobbyByWorldName(pick.world);
                 if (picked != null) return picked;
+                if (!canStillMaterialise(pick.world)) {
+                    // the same dead name, reached on a plain login - heal it and go to the main hub
+                    healLobbyChoice(player, null, pick.world);
+                    return mainLobby();
+                }
                 pendingLobby.put(player.getUniqueId(), pick.world);
                 return null;
             }
@@ -930,9 +935,64 @@ public final class MapServiceImpl implements MapService {
         if (want == null || want.isEmpty()) return familyLobby(family);
         World picked = lobbyByWorldName(want);
         if (picked != null) return picked;
-        // start (or continue) the clone and report "not ready" rather than the wrong hub
+        if (!canStillMaterialise(want)) {
+            // The stored name does not match any hub, and nothing is being cloned for it, so waiting is
+            // pointless - this is the "stuck forever" case: a pick made while a lobby was mid-clone, or a
+            // name saved under an older naming scheme. Drop it and use the default rather than leave the
+            // player hanging in limbo every single time they join.
+            healLobbyChoice(player, family, want);
+            return familyLobby(family);
+        }
+        // the clone is in flight: report "not ready" rather than the wrong hub
         pendingLobby.put(player.getUniqueId(), want);
         return null;
+    }
+
+    /**
+     * Whether a stored hub name could still become a world.
+     *
+     * <p>True when a clone for it is already being built, or when the name matches a hub the server actually
+     * has. A name that satisfies neither is dead - there is nothing to wait for - and the caller should fall
+     * back instead of parking the player. This is the distinction between "your seasonal lobby is still
+     * loading" and "the lobby you picked no longer exists".
+     */
+    private boolean canStillMaterialise(String name) {
+        if (name == null || name.isEmpty()) return false;
+        if (choiceSpawning.contains(Slime.id(name))) return true;
+        String key = name.toLowerCase(Locale.ROOT);
+        for (StoredMapTemplate t : templates.values()) {
+            if (!t.tags().contains("lobby")) continue;
+            if (t.name().toLowerCase(Locale.ROOT).equals(key)) return true;
+        }
+        // the configured hubs count, and a world for it may already be standing
+        for (World w : new World[]{mainLobby, bedwarsLobby, skywarsLobby, duelsLobby})
+            if (w != null && w.getName().equalsIgnoreCase(name)) return true;
+        String stable = CHOICE_PREFIX + Slime.id(name);
+        if (Bukkit.getWorld(stable) != null) return true;
+        for (World w : Bukkit.getWorlds())
+            if (w.getName().toLowerCase(Locale.ROOT).startsWith("instances/swm_" + key)) return true;
+        return false;
+    }
+
+    /** Public view of {@link #canStillMaterialise}, for the /lattice lobbyprobe check. */
+    public boolean canStillMaterialiseForProbe(String name) { return canStillMaterialise(name); }
+
+    /**
+     * Forget a hub choice that can never be honoured.
+     *
+     * <p>Written back to the profile so it stays fixed - a self-healing fallback that only corrected the
+     * teleport would leave the bad name in {@code profiles.yml} and re-trigger on every login.
+     */
+    private void healLobbyChoice(Player player, GameFamily family, String bad) {
+        log.warning("[lobby] " + player.getName() + " had " + family + " hub '" + bad
+                + "' which matches no hub - clearing it and using the default");
+        try {
+            net.h2020.api.core.ProfileService ps = H2020.find(net.h2020.api.core.ProfileService.class);
+            if (ps instanceof net.h2020.core.profile.ProfileServiceImpl) {
+                net.h2020.core.profile.ProfileServiceImpl impl = (net.h2020.core.profile.ProfileServiceImpl) ps;
+                impl.healLobbyChoice(player, bad);
+            }
+        } catch (Throwable ignored) { }
     }
 
     /** A lobby a player picked, and which family picked it. */

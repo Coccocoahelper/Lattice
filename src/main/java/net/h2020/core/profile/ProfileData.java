@@ -93,14 +93,25 @@ public final class ProfileData {
         }
     }
 
+    /** Drop a stored hub that no longer exists, so the player falls back instead of asking forever. */
+    public void forgetLobby(String family) {
+        if (family == null) return;
+        String key = family.toLowerCase(java.util.Locale.ROOT);
+        lobbyChoice.remove(key);
+        lobbyPickedAt.remove(key);
+    }
+
     /** The family whose hub was picked most recently, or null when nothing is picked. */
     public String mostRecentLobbyFamily() {
+        // Prefer a family that has a real timestamp. Older profiles, and any choice written before the
+        // timestamps existed, carry no stamp at all - those all scored 0 and the ">=" let hash order pick
+        // the winner, so a player with two hubs would land in a different one on different logins.
         String best = null;
         long at = Long.MIN_VALUE;
         for (java.util.Map.Entry<String, String> e : lobbyChoice.entrySet()) {
             Long when = lobbyPickedAt.get(e.getKey());
             long stamp = when == null ? 0L : when;
-            if (stamp >= at) { at = stamp; best = e.getKey(); }
+            if (best == null || stamp > at) { at = stamp; best = e.getKey(); }
         }
         return best;
     }
@@ -177,6 +188,11 @@ public final class ProfileData {
         s.set("players-hidden", playersHidden);
         s.set("simulated-ping", simulatedPing);
         s.set("simulated-jitter", simulatedJitter);
+        // Clear the section first, then rewrite it. s.set() only ADDS keys, so a family the player cleared
+        // kept its old entry in the file and was read straight back on the next login - "Back to the server
+        // default" appeared to do nothing, and a dead hub name could never be healed away.
+        s.set("lobbies", null);
+        s.set("lobbies-picked-at", null);
         for (java.util.Map.Entry<String, String> e : lobbyChoice.entrySet())
             s.set("lobbies." + e.getKey(), e.getValue());
         for (java.util.Map.Entry<String, Long> e : lobbyPickedAt.entrySet())

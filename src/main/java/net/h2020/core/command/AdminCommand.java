@@ -297,7 +297,8 @@ public final class AdminCommand implements TabExecutor {
                             net.h2020.api.game.GameFamily.DUELS}) {
                         String picked = core.profiles == null ? null : core.profiles.lobbyChoice(lp, f.name());
                         org.bukkit.World w = impl.lobbyFor(lp, f);
-                        s.sendMessage(g("  " + f + " picked=" + picked + " resolves=" + (w == null ? "null" : w.getName())));
+                        s.sendMessage(g("  " + f + " picked=" + picked + " resolves=" + (w == null ? "null" : w.getName())
+                                + " waitable=" + (picked == null || picked.isEmpty() ? "-" : impl.canStillMaterialiseForProbe(picked))));
                     }
                 }
                 return true;
