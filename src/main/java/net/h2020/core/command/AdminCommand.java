@@ -585,6 +585,39 @@ public final class AdminCommand implements TabExecutor {
                 if (err != null) s.sendMessage(r(err));
                 return true;
             }
+            case "setlobby": {
+                // /lattice setlobby <spawn|npc> [npc-id] - set the hub you are STANDING IN, by its stable id.
+                // The main lobby is a generated hub with no map folder, so setpoi cannot reach it; and keying
+                // on the live world name meant the value never applied again, since an instance name carries a
+                // pool slot that differs every boot.
+                Player who = s instanceof Player ? (Player) s : null;
+                if (who == null) { s.sendMessage(r("run this in game, standing where the point should be")); return true; }
+                if (a.length < 2) { s.sendMessage(r("/lattice setlobby <spawn|npc> [npc-id]")); return true; }
+                org.bukkit.World w = who.getWorld();
+                String key = core.lobby.configuredHubKey(w);
+                org.bukkit.Location at = who.getLocation();
+                if (a[1].equalsIgnoreCase("spawn")) {
+                    core.lobby.setSpawn(at);
+                    s.sendMessage(g("spawn for hub '" + key + "' set to " + at.getBlockX() + ","
+                            + at.getBlockY() + "," + at.getBlockZ() + " yaw " + Math.round(at.getYaw())));
+                    return true;
+                }
+                if (a[1].equalsIgnoreCase("npc")) {
+                    if (a.length < 3) {
+                        s.sendMessage(r("/lattice setlobby npc <npc-id> - ids: "
+                                + String.join(", ", net.h2020.core.lobby.npc.NpcManager.ids())));
+                        return true;
+                    }
+                    String id = a[2].toLowerCase(java.util.Locale.ROOT);
+                    boolean ok = core.npcs.move(id, at);
+                    s.sendMessage(ok ? g("npc '" + id + "' in hub '" + key + "' moved to "
+                            + at.getBlockX() + "," + at.getBlockY() + "," + at.getBlockZ())
+                            : r("no npc '" + id + "' - ids: " + String.join(", ", net.h2020.core.lobby.npc.NpcManager.ids())));
+                    return true;
+                }
+                s.sendMessage(r("/lattice setlobby <spawn|npc> [npc-id]"));
+                return true;
+            }
             case "setpoi": {
                 // /h2020 setpoi <map> <key> [head] -- write one point into that map's map.yml from where you stand
                 if (a.length < 3) { s.sendMessage(net.h2020.api.core.Messages.get("core.admincommand.h2020-setpoi-map-key")); return true; }

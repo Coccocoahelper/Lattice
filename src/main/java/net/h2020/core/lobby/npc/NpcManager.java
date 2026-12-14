@@ -144,8 +144,6 @@ public final class NpcManager implements Listener, PacketHub.Listener {
         despawnAll();
         List<String> names = new ArrayList<>();
         for (Spec s : SPECS) {
-            // family lobby missing (no maps module): only the main lobby NPCs make sense
-            if (s.lobby != null && core.lobby.lobbyWorld(s.lobby).equals(core.lobby.lobbyWorld(null))) continue;
             Location loc = position(s);
             if (loc == null) continue;
             String[] skin = skins.get(s.lobby != null ? s.lobby : s.target);
@@ -178,20 +176,36 @@ public final class NpcManager implements Listener, PacketHub.Listener {
     private Location position(Spec s) {
         World w = core.lobby.lobbyWorld(s.lobby);
         if (w == null) return null;
+        // the hub type is the authority on which NPCs may exist in it
+        if (!belongsToLobby(s, w)) return null;
         // A position belongs to the hub it was set in. The old single entry per NPC id meant moving
         // "bedwars" inside a seasonal lobby overwrote the main lobby's placement, so the two hubs
         // could never have their own NPC pads. The per-world entry wins; the global one stays as the
         // fallback so positions already configured keep working.
-        ConfigurationSection perWorld = core.plugin.getConfig()
-                .getConfigurationSection("core.npc-positions." + s.id + ".worlds." + w.getName());
+        // A saved pad only counts if this NPC is allowed in the hub it was saved for. Config written before the
+        // type rule existed has main-lobby portals parked inside a seasonal hub - the bedwars portal in the Duels
+        // lobby, for one - and honouring those put the NPC in the wrong hub (or at 0,0,0) instead of on its own
+        // pad. Ignoring a pad that fails the check lets the correct fallback below take over.
+        boolean allowedHere = belongsToLobby(s, w);
+        ConfigurationSection perWorld = allowedHere ? core.plugin.getConfig()
+                .getConfigurationSection("core.npc-positions." + s.id + ".worlds." + core.lobby.configuredHubKey(w)) : null;
+        if (perWorld == null && allowedHere) {
+            // legacy: written before the key was stabilised, under the instance name (which changes every boot)
+            perWorld = core.plugin.getConfig()
+                    .getConfigurationSection("core.npc-positions." + s.id + ".worlds." + w.getName());
+        }
         if (perWorld != null) {
             return new Location(w, perWorld.getDouble("x"), perWorld.getDouble("y"),
                     perWorld.getDouble("z"), (float) perWorld.getDouble("yaw"), 0f);
         }
-        ConfigurationSection c = core.plugin.getConfig().getConfigurationSection("core.npc-positions." + s.id);
-        if (c != null) {
+        ConfigurationSection c = allowedHere ? core.plugin.getConfig()
+                .getConfigurationSection("core.npc-positions." + s.id) : null;
+        // `c != null` is not enough: the section also exists when it holds only a `worlds:` child, and reading
+        // x/y/z from that yields 0,0,0 - which put the Bed Wars portal at the origin of the main lobby.
+        if (c != null && c.contains("x") && c.contains("z")) {
             World cw = Bukkit.getWorld(c.getString("world", w.getName()));
-            if (cw != null) return new Location(cw, c.getDouble("x"), c.getDouble("y"), c.getDouble("z"), (float) c.getDouble("yaw"), 0f);
+            if (cw != null && belongsToLobby(s, cw))
+                return new Location(cw, c.getDouble("x"), c.getDouble("y"), c.getDouble("z"), (float) c.getDouble("yaw"), 0f);
         }
         // generated hubs: stand on the pad the maps module built for this game / mode
         Location pad = core.lobby.pads().pad(w, s.mode != null ? s.mode.id() : s.id);
@@ -211,6 +225,22 @@ public final class NpcManager implements Listener, PacketHub.Listener {
         return loc;
     }
 
+    /**
+     * Does this NPC belong in this lobby?
+     *
+     * <p>The set of NPCs a hub may carry is decided by the hub's TYPE: the main lobby holds the family portals
+     * (Bed Wars, SkyWars, Duels) and nothing else, while a Bed Wars hub holds only Bed Wars mode pads. Enforced here
+     * rather than by where the pads happen to resolve, so adding a pad for the wrong hub type cannot make an NPC
+     * appear in the wrong place.
+     */
+    private boolean belongsToLobby(Spec s, World w) {
+        if (w == null || !core.lobby.isLobby(w)) return false;
+        // familyOf() returns null for the main lobby AND for a world it does not recognise, so the main case is
+        // tested explicitly - otherwise a family portal would be allowed anywhere unrecognised.
+        if (s.lobby == null) return core.lobby.isMainLobby(w);
+        return core.lobby.familyOf(w) == s.lobby;
+    }
+
     private static double ground(World w, double x, double y, double z) {
         int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
         int top = (int) Math.floor(y) + 4;
@@ -227,7 +257,7 @@ public final class NpcManager implements Listener, PacketHub.Listener {
         for (Spec s : SPECS) if (s.id.equalsIgnoreCase(id)) spec = s;
         if (spec == null) return false;
         // per-world, so each hub keeps its own pads - see position()
-        String path = "core.npc-positions." + spec.id + ".worlds." + to.getWorld().getName();
+        String path = "core.npc-positions." + spec.id + ".worlds." + core.lobby.configuredHubKey(to.getWorld());
         core.plugin.getConfig().set(path + ".x", Math.round(to.getX() * 100) / 100.0);
         core.plugin.getConfig().set(path + ".y", Math.round(to.getY() * 100) / 100.0);
         core.plugin.getConfig().set(path + ".z", Math.round(to.getZ() * 100) / 100.0);
@@ -398,6 +428,10 @@ public final class NpcManager implements Listener, PacketHub.Listener {
         }
         final Live l = byEntityId.get(id);
         if (l == null) return true;
+        // A click only counts inside a lobby of the NPC's own type. The NPC is already hidden outside its hub,
+        // so this is the backstop for a stale view or a client that clicks an entity it was told to forget:
+        // without it a Bed Wars mode pad could queue a game from inside the main lobby.
+        if (!belongsToLobby(l.spec, player.getWorld())) return false;
         long now = System.currentTimeMillis();
         Long last = lastClick.get(player.getUniqueId());
         if (last != null && now - last < 600) return false;

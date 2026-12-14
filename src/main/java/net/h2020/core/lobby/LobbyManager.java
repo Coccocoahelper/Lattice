@@ -163,7 +163,7 @@ public final class LobbyManager implements LobbyHooks, Listener {
 
     @Override
     public Location spawn(World lobby) {
-        ConfigurationSection c = core.plugin.getConfig().getConfigurationSection("core.lobby-spawns." + lobby.getName());
+        ConfigurationSection c = core.plugin.getConfig().getConfigurationSection("core.lobby-spawns." + configuredHubKey(lobby));
         if (c != null) return new Location(lobby, c.getDouble("x"), c.getDouble("y"), c.getDouble("z"), (float) c.getDouble("yaw"), (float) c.getDouble("pitch"));
         // generated hubs: the maps module publishes the spawn with its facing (world spawns have no yaw in 1.8)
         Location hub = pads.spawn(lobby);
@@ -172,9 +172,60 @@ public final class LobbyManager implements LobbyHooks, Listener {
         return new Location(lobby, s.getBlockX() + 0.5, s.getY(), s.getBlockZ() + 0.5, s.getYaw(), 0f);
     }
 
+    /**
+     * A stable name for a hub, used to key anything saved about it.
+     *
+     * <p>A live hub is an instance - {@code instances/swm_swofty_lobby_main_651} - and the trailing number is a
+     * pool slot that differs every boot. Saving a spawn under that name meant it applied once and never again, so
+     * the main lobby appeared to have no configurable spawn at all. The key is the hub's map id instead, which is
+     * the same string the config already uses for {@code main-lobby-world}.
+     */
+    public static String hubKey(World w) {
+        if (w == null) return "";
+        String n = w.getName().toLowerCase(java.util.Locale.ROOT);
+        int i = n.indexOf("swm_");
+        if (i >= 0) n = n.substring(i + 4);
+        else if (n.startsWith("h2020_lobby_choice/")) n = n.substring("h2020_lobby_choice/".length());
+        else if (n.startsWith("instances/")) n = n.substring("instances/".length());
+        return n;
+    }
+
+    /**
+     * The configured hub id for a live world, or the stripped name when nothing matches.
+     *
+     * <p>An instance name ends in the pool slot ({@code swofty_lobby_main_653}), and stripping it blindly would
+     * also eat a real id that ends in digits - {@code bedwars_lobby_2023} would become {@code bedwars_lobby}. So
+     * the known hub ids are tried first, longest match winning, and only if none match does the trailing number
+     * come off. The result is the key anything saved about this hub is stored under, so a value written once
+     * keeps applying across boots even though the world name keeps changing.
+     */
+    public String configuredHubKey(World w) {
+        String raw = hubKey(w);
+        if (raw.isEmpty()) return raw;
+        java.util.List<String> known = new java.util.ArrayList<String>();
+        org.bukkit.configuration.ConfigurationSection cfg = core.plugin.getConfig();
+        for (String k : new String[]{"main-lobby-world", "bedwars-lobby-world", "skywars-lobby-world", "duels-lobby-world"}) {
+            String v = cfg.getString("maps/" + k, cfg.getString(k, ""));
+            if (v != null && !v.isEmpty()) known.add(v.toLowerCase(java.util.Locale.ROOT));
+        }
+        // a hub the player picked is stored under its own id, so those ids are known hubs too
+        try {
+            net.h2020.api.map.MapService ms = net.h2020.api.H2020.find(net.h2020.api.map.MapService.class);
+            if (ms != null) for (net.h2020.api.map.MapTemplate t : ms.templates(null))
+                if (t.tags() != null && t.tags().contains("lobby") && t.name() != null)
+                    known.add(net.h2020.maps.Slime.id(t.name()));
+        } catch (Throwable ignored) { }
+        java.util.Collections.sort(known, new java.util.Comparator<String>() {
+            @Override public int compare(String a, String b) { return Integer.compare(b.length(), a.length()); }
+        });
+        for (String k : known) if (raw.equals(k) || raw.startsWith(k + "_")) return k;
+        // nothing matched: drop a trailing "_<number>", which is the pool slot and never part of a map id
+        return raw.replaceAll("_\\d+$", "");
+    }
+
     /** /h2020 setspawn */
     public void setSpawn(Location l) {
-        String path = "core.lobby-spawns." + l.getWorld().getName();
+        String path = "core.lobby-spawns." + configuredHubKey(l.getWorld());
         core.plugin.getConfig().set(path + ".x", Math.round(l.getX() * 100) / 100.0);
         core.plugin.getConfig().set(path + ".y", Math.round(l.getY() * 100) / 100.0);
         core.plugin.getConfig().set(path + ".z", Math.round(l.getZ() * 100) / 100.0);
