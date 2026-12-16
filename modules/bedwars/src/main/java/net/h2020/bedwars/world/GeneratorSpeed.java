@@ -17,22 +17,36 @@ package net.h2020.bedwars.world;
  */
 public enum GeneratorSpeed {
 
-    /** One iron per 20 ticks in Solo/Doubles, 16 in 3s/4s. The default when a map declares nothing. */
-    FAST(20, 16),
-    /** Between the two: the value the wiki uses for maps that are neither. */
-    MEDIUM(30, 24),
-    /** One iron per 40 ticks in Solo/Doubles, 32 in 3s/4s. */
-    SLOW(40, 32);
+    /**
+     * Fastest: an iron drop every 20 ticks in Solo/Doubles, 16 in 3s/4s, three ingots at a time.
+     */
+    FAST(20, 16, 3),
+    /** Between the two: the value the wiki uses for maps that are neither, two ingots at a time. */
+    MEDIUM(30, 24, 2),
+    /** Slowest: an iron drop every 40 ticks in Solo/Doubles, 32 in 3s/4s, one ingot at a time. */
+    SLOW(40, 32, 1);
 
-    /** Ticks per iron ingot at forge level 0, Solo/Doubles. */
+    /** Ticks between iron drops at forge level 0, Solo/Doubles. */
     public final int ironTicksSmall;
-    /** Ticks per iron ingot at forge level 0, 3s/3s/3s/3s and 4s. */
+    /** Ticks between iron drops at forge level 0, 3s/3s/3s/3s and 4s. */
     public final int ironTicksBig;
+    /**
+     * Ingots per drop.
+     *
+     * <p>The batch, not the cadence, is what separates one category from the next: a fast map hands over three at a
+     * time and a medium map two, so the iron a team can gather in a minute is proportional to the category rather
+     * than to a per-drop roll. Slow stays at one, which is the plain Hypixel forge.
+     */
+    public final int ironPerDrop;
 
-    GeneratorSpeed(int small, int big) {
+    GeneratorSpeed(int small, int big, int perDrop) {
         this.ironTicksSmall = small;
         this.ironTicksBig = big;
+        this.ironPerDrop = perDrop;
     }
+
+    /** Ingots handed over per drop for this category. */
+    public int ironPerDrop() { return ironPerDrop; }
 
     /** Ticks per iron ingot for this game's team count. */
     public int ironTicks(boolean bigMode) {

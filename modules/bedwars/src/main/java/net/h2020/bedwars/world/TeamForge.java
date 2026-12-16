@@ -9,7 +9,6 @@ import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 
-import java.util.Random;
 
 /**
  * A team's island forge: iron + gold, emeralds from Emerald Forge on. Forge levels speed up spawning
@@ -26,7 +25,6 @@ public final class TeamForge {
     private final boolean bigMode;
     /** The map's authored speed category; null falls back to the server default. */
     private final GeneratorSpeed speed;
-    private final Random random = new Random();
     private double ironProgress, goldProgress, emeraldProgress;
     private int level;
     /** Iron ingots this forge has produced, for a diagnostic that measures the cadence. */
@@ -41,10 +39,16 @@ public final class TeamForge {
         this.speed = speed;
     }
 
-    /** One iron ingot per this many ticks at forge level 0, from the map's own category. */
+    /** Ticks between iron drops at forge level 0, from the map's own category. */
     private int baseIronTicks() {
         GeneratorSpeed s = speed == null ? GeneratorSpeed.FAST : speed;
         return s.ironTicks(bigMode);
+    }
+
+    /** Ingots handed over per drop: 3 on a fast map, 2 on a medium one, 1 on a slow one. */
+    private int ironPerDrop() {
+        GeneratorSpeed s = speed == null ? GeneratorSpeed.FAST : speed;
+        return s.ironPerDrop();
     }
 
     public Location location() { return at.clone(); }
@@ -76,9 +80,11 @@ public final class TeamForge {
         if (level >= 3) emeraldProgress += 1.0 / (ironTicks * 60.0);
         if (ironProgress >= 1) {
             ironProgress -= 1;
-            // Hypixel's forge occasionally drops two at once.
-            drop(Material.IRON_INGOT, random.nextInt(8) == 0 ? 2 : 1, IRON_CAP);
-            ironProduced++;
+            // The batch comes from the map's category rather than a per-drop roll: fast hands over three, medium
+            // two, slow one. Counting ingots rather than drops keeps ironProduced meaning what its name says.
+            int batch = ironPerDrop();
+            drop(Material.IRON_INGOT, batch, IRON_CAP);
+            ironProduced += batch;
         }
         if (goldProgress >= 1) { goldProgress -= 1; drop(Material.GOLD_INGOT, 1, GOLD_CAP); }
         if (emeraldProgress >= 1) { emeraldProgress -= 1; drop(Material.EMERALD, 1, EMERALD_CAP); }
