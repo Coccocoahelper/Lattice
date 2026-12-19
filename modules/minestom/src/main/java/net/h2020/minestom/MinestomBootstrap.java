@@ -1,6 +1,7 @@
 package net.h2020.minestom;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.event.GlobalEventHandler;
@@ -82,6 +83,17 @@ public final class MinestomBootstrap {
             event.getPlayer().teleport(spawn);
             event.getPlayer().sendMessage(Component.text(
                     "Lattice (Minestom port). " + catalog.size() + " maps loaded. Try /lattice maps bedwars"));
+        });
+
+        // the hub's own NPCs (lobby-npcs.yml); a click says how to start a game for now
+        LobbyNpcs npcs = LobbyNpcs.spawn(lobby, Path.of(System.getProperty("lattice.npcs",
+                "run/plugins/Lattice/lobby-npcs.yml")));
+        System.out.println("[lattice] lobby NPCs: " + npcs.count());
+        events.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
+            String portal = npcs.portalOf(event.getTarget());
+            if (portal == null) return;
+            event.getPlayer().sendMessage(Component.text("Use /lattice play <map> to start a "
+                    + portal + " game (queue menu not ported yet).", NamedTextColor.YELLOW));
         });
 
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
