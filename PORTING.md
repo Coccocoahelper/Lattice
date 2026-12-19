@@ -154,6 +154,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   players in base once a second. Note the team spawn is ~14.5 blocks from the bed, outside the 12-block
   `island-radius` (the same in the Bukkit fallback), so the base circle is around the bed.
 - **Maniac Miner**: tier 2 -> haste amp 1 with infinite duration when `forceStart` hands out the kit; tier 0 -> none.
+- **Fireball jump**: far platform sandstone at (0,64,-13), rim stone_bricks at (3,65,-13), the landing point is
+  on the far side and the spawn is not, kit is fire_charge x16 (slot 0) and sandstone x16 (slot 8).
 - **Bridge crossing**: leaving the start at tick 110 and reaching the far platform at tick 160 after 11
   placed blocks gives ms=2500, blocks=11, gap=10, HUD "Gap 10 | Crossed 1 | Best 2500ms | Falls 0".
 - **Bridge practice session**: a `practice_bridge` session has `bridging=true`, sandstone at its far platform

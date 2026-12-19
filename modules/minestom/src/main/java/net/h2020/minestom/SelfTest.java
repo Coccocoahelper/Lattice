@@ -389,6 +389,16 @@ public final class SelfTest {
         System.out.println("[selftest] bridge crossing: ms=" + (bc == null ? "null" : bc.ms()) + " blocks="
                 + (bc == null ? "-" : bc.blocks()) + " gap=" + (bc == null ? "-" : bc.gap())
                 + " hud=" + bdRun.hud(brid) + " (expect 2500, 11, 10)");
+        PracticeGame fjg = new PracticeGame(GameModes.byId("practice_fireballjump"));
+        net.minestom.server.inventory.PlayerInventory fjkit =
+                new net.minestom.server.inventory.PlayerInventory();
+        fjg.fireballJump().applyKit(fjkit);
+        System.out.println("[selftest] fireball jump: farPlatform=" + fjg.instance().getBlock(0, 64, -13).name()
+                + " rim=" + fjg.instance().getBlock(3, 65, -13).name()
+                + " landingOnFar=" + fjg.fireballJump().onFarSide(fjg.fireballJump().landing())
+                + " spawnOnFar=" + fjg.fireballJump().onFarSide(fjg.fireballJump().spawn())
+                + " kit0=" + fjkit.getItemStack(0).material().name() + "x" + fjkit.getItemStack(0).amount()
+                + " kit8=" + fjkit.getItemStack(8).material().name() + "x" + fjkit.getItemStack(8).amount());
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bow"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()

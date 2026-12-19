@@ -34,6 +34,8 @@ public final class PracticeGame {
 
     /** The bridging drill when this session is one of the two bridging modes, else null. */
     private final BridgingDrill bridging;
+    /** The fireball-jump drill for practice_fireballjump, else null. */
+    private final FireballJumpDrill fireballJump;
 
     public PracticeGame(GameModes.Mode mode) {
         this.mode = mode;
@@ -41,8 +43,14 @@ public final class PracticeGame {
         if (mode.id().equals("practice_bridge") || mode.id().equals("practice_bridge_diagonal")) {
             bridging = new BridgingDrill(mode.id().endsWith("diagonal"));
             bridging.build(instance);
+            fireballJump = null;
+        } else if (mode.id().equals("practice_fireballjump")) {
+            bridging = null;
+            fireballJump = new FireballJumpDrill();
+            fireballJump.build(instance);
         } else {
             bridging = null;
+            fireballJump = null;
             // the drill's ground: a 9x9 stone platform in an empty world (the Bukkit PracticeArena's void world)
             for (int x = -4; x <= 4; x++)
                 for (int z = -4; z <= 4; z++)
@@ -50,8 +58,10 @@ public final class PracticeGame {
         }
     }
 
-    /** The bridging drill this session runs, or null for the placeholder platform. */
+    /** The bridging drill this session runs, or null. */
     public BridgingDrill bridging() { return bridging; }
+    /** The fireball-jump drill this session runs, or null. */
+    public FireballJumpDrill fireballJump() { return fireballJump; }
 
     /** Start ticking the session. */
     public void start() {
@@ -91,6 +101,7 @@ public final class PracticeGame {
         players.add(player.getUuid());
         player.setInstance(instance, spawn);
         if (bridging != null) bridging.applyKit(player.getInventory());
+        if (fireballJump != null) fireballJump.applyKit(player.getInventory());
         if (state == State.WAITING) state = State.PLAYING;
     }
 
