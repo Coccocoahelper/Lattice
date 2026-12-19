@@ -231,17 +231,11 @@ public final class MinestomBootstrap {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
             ShopMenu.Page page = ShopMenu.pageOf(inv);
             if (page == null) return;
-            int slot = event.getSlot();
-            ShopMenu.restore(page, slot);
-            ShopCategory cat = page.categories.get(slot);
-            if (cat != null) { event.getPlayer().openInventory(ShopMenu.category(cat)); return; }
-            ShopItem item = page.items.get(slot);
-            if (item == null) return;
-            if (item == ShopItem.PICKAXE || item == ShopItem.AXE) { buyToolStep(games, event.getPlayer(), item); return; }
-            boolean ok = Shop.buy(event.getPlayer().getInventory(), item);
-            event.getPlayer().sendMessage(Component.text(ok
-                    ? "Bought " + ShopMenu.pretty(item)
-                    : "Not enough " + item.currency.name().toLowerCase() + " for " + ShopMenu.pretty(item)));
+            net.minestom.server.entity.Player p = event.getPlayer();
+            net.minestom.server.inventory.Inventory next = ShopMenu.click(p.getInstance(), p.getUuid(),
+                    p.getInventory(), page, event.getSlot(),
+                    msg -> p.sendMessage(Component.text(msg)));
+            if (next != null) p.openInventory(next);
         });
 
         // bows: MinestomPvP's legacy combat fires the arrow
@@ -486,36 +480,6 @@ public final class MinestomBootstrap {
         }
         return out;
     }
-
-    // buying a pickaxe or axe walks the ToolTiers ladder for that player instead of handing over a flat item
-    private static void buyToolStep(Games games, net.minestom.server.entity.Player player, ShopItem item) {
-        boolean pick = item == ShopItem.PICKAXE;
-        Object g = games.gameAt(player.getInstance());
-        if (!(g instanceof BedwarsGame bw)) {
-            player.sendMessage(Component.text("Tools are bought in a Bed Wars game."));
-            return;
-        }
-        int max = pick ? ToolTiers.PICKAXES.length : ToolTiers.AXES.length;
-        if (bw.toolTier(player.getUuid(), pick) >= max) {
-            player.sendMessage(Component.text("Already at the top tier."));
-            return;
-        }
-        net.minestom.server.item.Material currency = item.currency.material;
-        if (Shop.count(player.getInventory(), currency) < item.cost) {
-            player.sendMessage(Component.text("Not enough " + item.currency.name().toLowerCase() + " for "
-                    + ShopMenu.pretty(item)));
-            return;
-        }
-        Shop.remove(player.getInventory(), currency, item.cost);
-        bw.buyTool(player.getUuid(), pick);
-        ToolTiers.Tier tier = bw.tool(player.getUuid(), pick);
-        String team = bw.teamOf(player.getUuid());
-        int sharp = team == null ? 0 : bw.upgradeLevel(team, Upgrades.SHARPNESS);
-        player.getInventory().addItemStack(ToolTiers.build(tier, sharp));
-        player.sendMessage(Component.text("Bought " + tier.name()));
-    }
-
-
 
     /** 1.8 melee damage for the item in hand: swords 4-7, axes 3-6, fist 1. */
     static float meleeDamage(net.minestom.server.item.ItemStack held) {

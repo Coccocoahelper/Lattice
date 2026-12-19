@@ -75,6 +75,7 @@ public final class BedwarsGame {
         this.arena = arena;
         this.speed = GeneratorSpeed.parse(arena.map().generatorSpeed());
         buildTeamsAndForges();
+        Games.register(arena.instance(), this);
     }
 
     /** One team per colour the map declares, and one forge per team. */

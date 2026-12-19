@@ -18,6 +18,20 @@ import java.util.Map;
  */
 public final class Games {
 
+    private static final Map<Instance, Object> LIVE = new java.util.WeakHashMap<Instance, Object>();
+
+    /** Bind a running game to its instance, for lookups that only have an Instance (container clicks, menus). */
+    public static void register(Instance instance, Object game) {
+        if (instance == null || game == null) return;
+        synchronized (LIVE) { LIVE.put(instance, game); }
+    }
+
+    /** The game running on an instance, whichever family, or null. */
+    public static Object gameAtInstance(Instance instance) {
+        if (instance == null) return null;
+        synchronized (LIVE) { return LIVE.get(instance); }
+    }
+
     private final Map<InstanceContainer, BedwarsGame> bedwars = new LinkedHashMap<InstanceContainer, BedwarsGame>();
     private final Map<InstanceContainer, SkywarsGame> skywars = new LinkedHashMap<InstanceContainer, SkywarsGame>();
     private final Map<InstanceContainer, DuelsGame> duels = new LinkedHashMap<InstanceContainer, DuelsGame>();

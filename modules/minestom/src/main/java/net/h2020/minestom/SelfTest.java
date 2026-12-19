@@ -134,6 +134,50 @@ public final class SelfTest {
         System.out.println("[selftest] team chest inventory: leftoverAir=" + tciLeft.isAir() + " iron="
                 + Shop.count(tci, net.minestom.server.item.Material.IRON_INGOT) + " teamAtBed="
                 + game.teamAtBlock((int) bedP2.x(), (int) bedP2.y(), (int) bedP2.z()));
+
+        // bot containers: open a team chest, shift-click a stack in and back out, then buy from the shop menu
+        Bot cbot = new Bot("ContainerTest");
+        cbot.spawn(arena.instance(), game.teamSpawn(upTeam));
+        String cteam = game.join(cbot.uuid());
+        net.minestom.server.coordinate.Pos cbed = game.bedPos(cteam);
+        int cx = (int) Math.floor(cbed.x()) + 2, cy = (int) Math.floor(cbed.y()) + 2, cz = (int) Math.floor(cbed.z());
+        net.minestom.server.instance.block.Block saved = arena.instance().getBlock(cx, cy, cz);
+        arena.instance().setBlock(cx, cy, cz, net.minestom.server.instance.block.Block.CHEST);
+        net.minestom.server.inventory.Inventory realChest = game.teamChest(cteam);
+        realChest.clear();
+        int goldBefore = Shop.count(realChest, net.minestom.server.item.Material.GOLD_INGOT);
+        cbot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.GOLD_INGOT, 12));
+        net.h2020.minestom.ai.compat.block.Block chestBlock = new net.h2020.minestom.ai.compat.block.Block(
+                net.h2020.minestom.ai.compat.World.of(arena.instance()), cx, cy, cz);
+        cbot.controller().openContainer(chestBlock);
+        boolean viewPersistent = cbot.player().getOpenInventory() == cbot.player().getOpenInventory();
+        cbot.controller().clickWindow(net.h2020.minestom.ai.inv.Inv.rawSlotInContainer(27, 0), 0, 1);
+        int goldIn = Shop.count(realChest, net.minestom.server.item.Material.GOLD_INGOT) - goldBefore;
+        int goldOut = Shop.count(cbot.entity().getInventory(), net.minestom.server.item.Material.GOLD_INGOT);
+        cbot.controller().clickWindow(0, 0, 1);
+        int goldBack = Shop.count(cbot.entity().getInventory(), net.minestom.server.item.Material.GOLD_INGOT);
+        int goldLeft = Shop.count(realChest, net.minestom.server.item.Material.GOLD_INGOT) - goldBefore;
+        cbot.controller().closeWindow();
+        System.out.println("[selftest] bot chest: open=" + viewPersistent + " shiftIn=" + goldIn
+                + " chest/left=" + goldOut + " shiftOut=" + goldBack + " chest=" + goldLeft
+                + " (expect true, 12, 0, 12, 0)");
+        cbot.entity().getInventory().clear();
+        cbot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.IRON_INGOT, 10));
+        cbot.controller().openShopMenu();
+        boolean menuHolder = cbot.player().getOpenInventory().getTopInventory().getHolder()
+                instanceof net.h2020.minestom.ai.api.gui.Menu;
+        cbot.controller().clickWindow(10, 0, 0);   // Blocks category
+        cbot.controller().clickWindow(0, 0, 0);    // WOOL: 4 iron -> 16 wool
+        int ironLeft = Shop.count(cbot.entity().getInventory(), net.minestom.server.item.Material.IRON_INGOT);
+        int wool = Shop.count(cbot.entity().getInventory(), net.minestom.server.item.Material.WHITE_WOOL);
+        cbot.controller().closeWindow();
+        System.out.println("[selftest] bot shop click: menu=" + menuHolder + " iron=" + ironLeft
+                + " wool=" + wool + " (expect true, 6, 16)");
+        arena.instance().setBlock(cx, cy, cz, saved);
+        game.leave(cbot.uuid());
+        cbot.remove();
         System.out.println("[selftest] popup tower: cells=" + towerCells.size() + " roofGapOpen=" + roofGap
                 + " (expect 35, true)");
         System.out.println("[selftest] sponge radius: run0=" + SpongeGadget.radiusFor(0) + " run3="

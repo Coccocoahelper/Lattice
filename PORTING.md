@@ -336,8 +336,9 @@ Stubs and limits:
 
 - Movement is a teleport step, not client physics: no collision boxes beyond full/solid block checks, no sprint
   multipliers beyond a fixed speed, basic jump/gravity only.
-- Containers are not simulated. openContainer/clickWindow/closeWindow record and close the flag, so shop purchases,
-  team chest deposits/withdrawals and looting through clicked windows have no inventory effect yet.
+- Containers: `openContainer` opens a persistent compat view backed by the real inventory (team chest,
+  ChestHandler/generic chests, ShopMenu page) and `clickWindow` writes shift-click, hotbar swap, pick/place
+  and shop purchase back to it; the selftest covers chest in/out and a shop WOOL buy.
 - WorldView drops the 1.8 NMS section cache and exact collision-box reader; block classification uses the material
   table and compat blocks. Block data returns 0 except the slab top bit.
 - BedwarsView.isPlaced returns true, so placement protection is not enforced; SkywarsView.chestLooted returns false;

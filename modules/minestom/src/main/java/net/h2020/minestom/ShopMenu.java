@@ -2,12 +2,15 @@ package net.h2020.minestom;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.Inventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * The item shop as a two-level chest menu: a home row of categories, then a page per category with its items.
@@ -76,6 +79,55 @@ public final class ShopMenu {
     public static void restore(Page page, int slot) {
         ItemStack s = page.display.get(slot);
         if (s != null) page.inventory.setItemStack(slot, s);
+    }
+
+    /**
+     * Handle a click on a shop page: a category click returns that category's page for the caller to open; an item
+     * click buys it (or walks the tool tier ladder) and reports the result. The display slot is restored first.
+     */
+    public static Inventory click(Instance instance, java.util.UUID playerId, AbstractInventory playerInventory,
+                                  Page page, int slot, Consumer<String> reply) {
+        restore(page, slot);
+        ShopCategory cat = page.categories.get(slot);
+        if (cat != null) return category(cat);
+        ShopItem item = page.items.get(slot);
+        if (item == null) return null;
+        if (item == ShopItem.PICKAXE || item == ShopItem.AXE) {
+            buyTool(instance, playerId, playerInventory, item, reply);
+            return null;
+        }
+        boolean ok = Shop.buy(playerInventory, item);
+        reply.accept(ok ? "Bought " + pretty(item)
+                : "Not enough " + item.currency.name().toLowerCase() + " for " + pretty(item));
+        return null;
+    }
+
+    // buying a pickaxe or axe walks the ToolTiers ladder for that player instead of handing over a flat item
+    private static void buyTool(Instance instance, java.util.UUID playerId, AbstractInventory inventory,
+                                ShopItem item, Consumer<String> reply) {
+        boolean pick = item == ShopItem.PICKAXE;
+        Object g = Games.gameAtInstance(instance);
+        if (!(g instanceof BedwarsGame bw)) {
+            reply.accept("Tools are bought in a Bed Wars game.");
+            return;
+        }
+        int max = pick ? ToolTiers.PICKAXES.length : ToolTiers.AXES.length;
+        if (bw.toolTier(playerId, pick) >= max) {
+            reply.accept("Already at the top tier.");
+            return;
+        }
+        net.minestom.server.item.Material currency = item.currency.material;
+        if (Shop.count(inventory, currency) < item.cost) {
+            reply.accept("Not enough " + item.currency.name().toLowerCase() + " for " + pretty(item));
+            return;
+        }
+        Shop.remove(inventory, currency, item.cost);
+        bw.buyTool(playerId, pick);
+        ToolTiers.Tier tier = bw.tool(playerId, pick);
+        String team = bw.teamOf(playerId);
+        int sharp = team == null ? 0 : bw.upgradeLevel(team, Upgrades.SHARPNESS);
+        inventory.addItemStack(ToolTiers.build(tier, sharp));
+        reply.accept("Bought " + tier.name());
     }
 
     /** WOOL -> "Wool", IRON_SWORD -> "Iron Sword". */

@@ -1,14 +1,21 @@
 package net.h2020.minestom.ai;
 
 import net.h2020.minestom.Bot;
+import net.h2020.minestom.BedwarsGame;
+import net.h2020.minestom.ContainerLookup;
+import net.h2020.minestom.Games;
+import net.h2020.minestom.ShopMenu;
 import net.h2020.minestom.ai.api.bot.AimIntent;
 import net.h2020.minestom.ai.api.bot.BotController;
+import net.h2020.minestom.ai.api.gui.Menu;
 import net.h2020.minestom.ai.compat.Location;
 import net.h2020.minestom.ai.compat.Material;
 import net.h2020.minestom.ai.compat.block.Block;
 import net.h2020.minestom.ai.compat.block.BlockFace;
 import net.h2020.minestom.ai.compat.entity.Entity;
 import net.h2020.minestom.ai.compat.entity.Player;
+import net.h2020.minestom.ai.compat.event.inventory.InventoryType;
+import net.h2020.minestom.ai.compat.inventory.InventoryView;
 import net.h2020.minestom.ai.compat.inventory.ItemStack;
 import net.h2020.minestom.ai.compat.util.Vector;
 import net.h2020.minestom.ai.inv.Items;
@@ -16,8 +23,13 @@ import net.h2020.minestom.ai.util.AIMath;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.instance.Instance;
+import net.minestom.server.inventory.AbstractInventory;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A Minestom implementation of the BotController surface: instead of sending 1.8 client packets, it moves/aims
@@ -48,6 +60,11 @@ public final class MinestomController implements BotController {
     private int swings;
     private boolean containerOpen;
     private Block containerBlock;
+    private AbstractInventory openInv;
+    private ShopMenu.Page shopPage;
+    private net.minestom.server.item.ItemStack cursor = net.minestom.server.item.ItemStack.AIR;
+    private final InventoryView ownView = new InventoryView(InventoryType.CRAFTING);
+    private InventoryView view = ownView;
     private boolean tookKnockback;
     private Block targetedBlock;
     private BlockFace targetedFace;
@@ -56,6 +73,7 @@ public final class MinestomController implements BotController {
     public MinestomController(Bot bot) {
         this.bot = bot;
         this.mp = bot.entity();
+        bot.player().setOpenInventoryView(ownView);
     }
 
     public Bot bot() { return bot; }
@@ -174,12 +192,312 @@ public final class MinestomController implements BotController {
     @Override public int heldSlot() { return mp.getHeldSlot() & 0xFF; }
 
     // ---- inventory GUI ----
-    @Override public void openContainer(Block block) { containerOpen = true; containerBlock = block; }
-    @Override public boolean containerOpen() { return containerOpen; }
-    @Override public void clickWindow(int rawSlot, int button, int mode) {
-        // Containers are not simulated yet: purchases/withdrawals wait for the chest adapter.
+    @Override public void openContainer(Block block) {
+        if (block == null || mp.getInstance() == null) return;
+        Instance inst = mp.getInstance();
+        Object game = Games.gameAtInstance(inst);
+        String team = game instanceof BedwarsGame bw ? bw.teamOf(mp.getUuid()) : null;
+        Material mt = block.getType();
+        boolean chest = mt == Material.CHEST || mt == Material.TRAPPED_CHEST || mt == Material.ENDER_CHEST;
+        if (chest) {
+            AbstractInventory real = ContainerLookup.containerAt(inst, block.getX(), block.getY(), block.getZ(), team);
+            if (real != null) openReal(real, block);
+            return;
+        }
+        if (game instanceof BedwarsGame bw && shopNear(bw, block, team)) openShopMenu();
     }
-    @Override public void closeWindow() { containerOpen = false; containerBlock = null; }
+
+    private boolean shopNear(BedwarsGame bw, Block block, String team) {
+        if (team == null) return false;
+        double[] p = bw.arena().map().point("team." + team + ".shop");
+        if (p == null) return false;
+        double dx = block.getX() + 0.5 - p[0], dy = block.getY() + 0.5 - p[1], dz = block.getZ() + 0.5 - p[2];
+        return dx * dx + dy * dy + dz * dz <= 16.0;
+    }
+
+    private void openReal(AbstractInventory inv, Block block) {
+        if (containerOpen && openInv == inv) { refreshTop(); return; }
+        returnCursor();
+        containerOpen = true; containerBlock = block; openInv = inv; shopPage = null;
+        InventoryType type = block != null && block.getType() == Material.ENDER_CHEST
+                ? InventoryType.ENDER_CHEST : InventoryType.CHEST;
+        view = new InventoryView(type, makeTop(inv.getSize(), false));
+        refreshTop();
+        bot.player().setOpenInventoryView(view);
+    }
+
+    /** Open a real Minestom inventory as this bot's container window (used by the shop menu and tests). */
+    public void openInventory(net.minestom.server.inventory.Inventory inv) {
+        if (inv == null) return;
+        if (containerOpen && openInv == inv) { refreshTop(); return; }
+        returnCursor();
+        containerOpen = true; containerBlock = null; openInv = inv;
+        shopPage = ShopMenu.pageOf(inv);
+        view = new InventoryView(InventoryType.CHEST, makeTop(inv.getSize(), shopPage != null));
+        refreshTop();
+        bot.player().setOpenInventoryView(view);
+    }
+
+    public void openShopMenu() { openInventory(ShopMenu.home()); }
+
+    private static net.h2020.minestom.ai.compat.inventory.Inventory makeTop(int size, boolean menu) {
+        net.h2020.minestom.ai.compat.inventory.Inventory top =
+                new net.h2020.minestom.ai.compat.inventory.Inventory(size);
+        if (menu) top.setHolder(new Menu());
+        return top;
+    }
+
+    private void refreshTop() {
+        if (view == null || openInv == null) return;
+        net.h2020.minestom.ai.compat.inventory.Inventory top = view.getTopInventory();
+        int n = Math.min(top.getSize(), openInv.getSize());
+        for (int i = 0; i < top.getSize(); i++)
+            top.setItem(i, i < n ? ItemStack.fromMinestom(openInv.getItemStack(i)) : null);
+    }
+
+    @Override public boolean containerOpen() { return containerOpen; }
+
+    @Override public void clickWindow(int rawSlot, int button, int mode) {
+        if (!containerOpen) {
+            containerOpen = true; containerBlock = null; openInv = null; shopPage = null;
+            view = ownView;
+            bot.player().setOpenInventoryView(ownView);
+        }
+        if (shopPage != null) {
+            if (rawSlot < 0 || rawSlot >= openInv.getSize()) return;
+            net.minestom.server.inventory.Inventory next = ShopMenu.click(mp.getInstance(), mp.getUuid(),
+                    mp.getInventory(), shopPage, rawSlot,
+                    msg -> mp.sendMessage(net.kyori.adventure.text.Component.text(msg)));
+            if (next != null) openInventory(next);
+            else refreshTop();
+            return;
+        }
+        SlotRef target = resolveSlot(rawSlot);
+        if (target == null) return;
+        if (mode == 2) {
+            if (button >= 0 && button < 9) swapSlots(target, new SlotRef(Kind.INV, button));
+        } else if (mode == 1) {
+            shiftClick(target);
+        } else if (mode == 0) {
+            if (button == 0) leftClickSlot(target);
+            else if (button == 1) rightClickSlot(target);
+        }
+        if (openInv != null) refreshTop();
+    }
+
+    @Override public void closeWindow() {
+        if (!containerOpen) return;
+        returnCursor();
+        containerOpen = false; containerBlock = null; openInv = null; shopPage = null;
+        view = ownView;
+        bot.player().setOpenInventoryView(ownView);
+    }
+
+    private void returnCursor() {
+        net.minestom.server.item.ItemStack c = norm(cursor);
+        cursor = net.minestom.server.item.ItemStack.AIR;
+        if (!c.isAir()) mp.getInventory().addItemStack(c);
+    }
+
+    private enum Kind { TOP, INV, ARMOR }
+
+    private static final class SlotRef {
+        final Kind kind;
+        final int index;
+        SlotRef(Kind kind, int index) { this.kind = kind; this.index = index; }
+        @Override public boolean equals(Object o) {
+            return o instanceof SlotRef && ((SlotRef) o).kind == kind && ((SlotRef) o).index == index;
+        }
+        @Override public int hashCode() { return kind.ordinal() * 64 + index; }
+    }
+
+    private SlotRef resolveSlot(int raw) {
+        if (raw < 0) return null;
+        if (openInv != null) {
+            int topSize = openInv.getSize();
+            if (raw < topSize) return new SlotRef(Kind.TOP, raw);
+            int rel = raw - topSize;
+            if (rel < 0 || rel >= 36) return null;
+            int invIndex = rel < 27 ? 9 + rel : rel - 27;
+            return new SlotRef(Kind.INV, invIndex);
+        }
+        if (raw >= 5 && raw <= 8) return new SlotRef(Kind.ARMOR, raw - 5);
+        if (raw >= 9 && raw <= 35) return new SlotRef(Kind.INV, raw);
+        if (raw >= 36 && raw <= 44) return new SlotRef(Kind.INV, raw - 36);
+        return null;
+    }
+
+    private static net.minestom.server.item.ItemStack norm(net.minestom.server.item.ItemStack s) {
+        return s == null || s.isAir() || s.amount() <= 0
+                ? net.minestom.server.item.ItemStack.AIR : s;
+    }
+
+    private net.minestom.server.item.ItemStack slotGet(SlotRef s) {
+        net.minestom.server.item.ItemStack it;
+        if (s.kind == Kind.TOP) it = openInv.getItemStack(s.index);
+        else if (s.kind == Kind.INV) it = mp.getInventory().getItemStack(s.index);
+        else it = mp.getEquipment(armorEquip(s.index));
+        return norm(it);
+    }
+
+    private void slotSet(SlotRef s, net.minestom.server.item.ItemStack it) {
+        it = norm(it);
+        if (s.kind == Kind.TOP) openInv.setItemStack(s.index, it);
+        else if (s.kind == Kind.INV) mp.getInventory().setItemStack(s.index, it);
+        else mp.setEquipment(armorEquip(s.index), it);
+    }
+
+    private static EquipmentSlot armorEquip(int index) {
+        switch (index) {
+            case 0: return EquipmentSlot.HELMET;
+            case 1: return EquipmentSlot.CHESTPLATE;
+            case 2: return EquipmentSlot.LEGGINGS;
+            default: return EquipmentSlot.BOOTS;
+        }
+    }
+
+    private static SlotRef armorSlotFor(net.minestom.server.item.ItemStack it) {
+        if (it == null || it.isAir()) return null;
+        String key = it.material().key().value();
+        if (key.endsWith("_helmet")) return new SlotRef(Kind.ARMOR, 0);
+        if (key.endsWith("_chestplate")) return new SlotRef(Kind.ARMOR, 1);
+        if (key.endsWith("_leggings")) return new SlotRef(Kind.ARMOR, 2);
+        if (key.endsWith("_boots")) return new SlotRef(Kind.ARMOR, 3);
+        return null;
+    }
+
+    private List<SlotRef> topSlots() {
+        List<SlotRef> out = new ArrayList<SlotRef>();
+        int n = openInv == null ? 0 : openInv.getSize();
+        for (int i = 0; i < n; i++) out.add(new SlotRef(Kind.TOP, i));
+        return out;
+    }
+
+    private static List<SlotRef> invRange(int from, int to) {
+        List<SlotRef> out = new ArrayList<SlotRef>();
+        for (int i = from; i < to; i++) out.add(new SlotRef(Kind.INV, i));
+        return out;
+    }
+
+    private static List<SlotRef> playerOrder() {
+        List<SlotRef> out = invRange(9, 36);
+        out.addAll(invRange(0, 9));
+        return out;
+    }
+
+    private void shiftClick(SlotRef target) {
+        net.minestom.server.item.ItemStack item = slotGet(target);
+        if (item.isAir()) return;
+        if (openInv == null) {
+            if (target.kind == Kind.ARMOR) { moveStack(target, playerOrder()); return; }
+            SlotRef armor = armorSlotFor(item);
+            if (armor != null) {
+                net.minestom.server.item.ItemStack worn = slotGet(armor);
+                slotSet(armor, item);
+                slotSet(target, worn);
+                return;
+            }
+            if (target.index < 9) moveStack(target, invRange(9, 36));
+            else moveStack(target, invRange(0, 9));
+            return;
+        }
+        if (target.kind == Kind.TOP) moveStack(target, playerOrder());
+        else if (target.kind == Kind.INV) moveStack(target, topSlots());
+    }
+
+    private void moveStack(SlotRef from, List<SlotRef> dest) {
+        net.minestom.server.item.ItemStack left = slotGet(from);
+        if (left.isAir()) return;
+        slotSet(from, net.minestom.server.item.ItemStack.AIR);
+        for (SlotRef d : dest) {
+            if (left.isAir()) break;
+            if (d.equals(from)) continue;
+            net.minestom.server.item.ItemStack cur = slotGet(d);
+            if (!cur.isAir() && cur.isSimilar(left)) {
+                int max = Math.max(1, cur.maxStackSize());
+                int room = max - cur.amount();
+                if (room > 0) {
+                    int take = Math.min(room, left.amount());
+                    slotSet(d, cur.withAmount(cur.amount() + take));
+                    left = left.amount() > take ? left.withAmount(left.amount() - take)
+                            : net.minestom.server.item.ItemStack.AIR;
+                }
+            }
+        }
+        for (SlotRef d : dest) {
+            if (left.isAir()) break;
+            if (d.equals(from)) continue;
+            if (slotGet(d).isAir()) {
+                int max = Math.max(1, left.maxStackSize());
+                if (left.amount() <= max) {
+                    slotSet(d, left);
+                    left = net.minestom.server.item.ItemStack.AIR;
+                } else {
+                    slotSet(d, left.withAmount(max));
+                    left = left.withAmount(left.amount() - max);
+                }
+            }
+        }
+        slotSet(from, left);
+    }
+
+    private void swapSlots(SlotRef a, SlotRef b) {
+        if (a.equals(b)) return;
+        net.minestom.server.item.ItemStack x = slotGet(a), y = slotGet(b);
+        slotSet(a, y);
+        slotSet(b, x);
+    }
+
+    private void leftClickSlot(SlotRef target) {
+        net.minestom.server.item.ItemStack slot = slotGet(target);
+        net.minestom.server.item.ItemStack cur = norm(cursor);
+        if (cur.isAir()) {
+            if (!slot.isAir()) { cursor = slot; slotSet(target, net.minestom.server.item.ItemStack.AIR); }
+            return;
+        }
+        if (slot.isAir()) { slotSet(target, cur); cursor = net.minestom.server.item.ItemStack.AIR; return; }
+        if (cur.isSimilar(slot)) {
+            int max = Math.max(1, slot.maxStackSize());
+            int room = max - slot.amount();
+            if (room > 0) {
+                int move = Math.min(room, cur.amount());
+                slotSet(target, slot.withAmount(slot.amount() + move));
+                cursor = cur.amount() > move ? cur.withAmount(cur.amount() - move)
+                        : net.minestom.server.item.ItemStack.AIR;
+                return;
+            }
+        }
+        slotSet(target, cur);
+        cursor = slot;
+    }
+
+    private void rightClickSlot(SlotRef target) {
+        net.minestom.server.item.ItemStack slot = slotGet(target);
+        net.minestom.server.item.ItemStack cur = norm(cursor);
+        if (cur.isAir()) {
+            if (!slot.isAir()) {
+                int take = (slot.amount() + 1) / 2;
+                cursor = slot.withAmount(take);
+                slotSet(target, slot.amount() > take ? slot.withAmount(slot.amount() - take)
+                        : net.minestom.server.item.ItemStack.AIR);
+            }
+            return;
+        }
+        if (slot.isAir()) {
+            slotSet(target, cur.withAmount(1));
+            cursor = cur.amount() > 1 ? cur.withAmount(cur.amount() - 1)
+                    : net.minestom.server.item.ItemStack.AIR;
+            return;
+        }
+        if (cur.isSimilar(slot)) {
+            int max = Math.max(1, slot.maxStackSize());
+            if (slot.amount() < max) {
+                slotSet(target, slot.withAmount(slot.amount() + 1));
+                cursor = cur.amount() > 1 ? cur.withAmount(cur.amount() - 1)
+                        : net.minestom.server.item.ItemStack.AIR;
+            }
+        }
+    }
     @Override public void dropHeld(boolean wholeStack) {
         ItemStack hand = bot.player().getItemInHand();
         if (hand == null) return;

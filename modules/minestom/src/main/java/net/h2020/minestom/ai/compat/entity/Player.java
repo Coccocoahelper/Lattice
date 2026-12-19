@@ -29,6 +29,11 @@ public class Player extends LivingEntity implements CommandSender {
     private final PlayerInventory inv;
     private final Map<PotionEffectType, PotionEffect> effects = new HashMap<>();
     private Object botRef;
+    private net.h2020.minestom.ai.compat.inventory.InventoryView openView =
+            new net.h2020.minestom.ai.compat.inventory.InventoryView(
+                    net.h2020.minestom.ai.compat.event.inventory.InventoryType.CRAFTING);
+    private net.minestom.server.inventory.Inventory mirroredInv;
+    private net.h2020.minestom.ai.compat.inventory.InventoryView mirroredView;
 
     private Player(net.minestom.server.entity.Player mp) {
         super(mp, "player");
@@ -144,8 +149,32 @@ public class Player extends LivingEntity implements CommandSender {
     }
 
     public net.h2020.minestom.ai.compat.inventory.InventoryView getOpenInventory() {
-        return new net.h2020.minestom.ai.compat.inventory.InventoryView(
-                net.h2020.minestom.ai.compat.event.inventory.InventoryType.CRAFTING);
+        if (botRef == null) {
+            net.minestom.server.inventory.AbstractInventory raw = mp.getOpenInventory();
+            if (raw instanceof net.minestom.server.inventory.Inventory inv
+                    && net.h2020.minestom.ShopMenu.pageOf(inv) != null) {
+                if (mirroredInv != inv) {
+                    net.h2020.minestom.ai.compat.inventory.Inventory top =
+                            new net.h2020.minestom.ai.compat.inventory.Inventory(inv.getSize());
+                    top.setHolder(new net.h2020.minestom.ai.api.gui.Menu());
+                    mirroredInv = inv;
+                    mirroredView = new net.h2020.minestom.ai.compat.inventory.InventoryView(
+                            net.h2020.minestom.ai.compat.event.inventory.InventoryType.CHEST, top);
+                }
+                for (int i = 0; i < inv.getSize(); i++)
+                    mirroredView.getTopInventory().setItem(i,
+                            net.h2020.minestom.ai.compat.inventory.ItemStack.fromMinestom(inv.getItemStack(i)));
+                return mirroredView;
+            }
+        }
+        return openView;
+    }
+
+    public void setOpenInventoryView(net.h2020.minestom.ai.compat.inventory.InventoryView view) {
+        this.openView = view == null
+                ? new net.h2020.minestom.ai.compat.inventory.InventoryView(
+                        net.h2020.minestom.ai.compat.event.inventory.InventoryType.CRAFTING)
+                : view;
     }
     public net.h2020.minestom.ai.compat.event.entity.EntityDamageEvent getLastDamageCause() { return null; }
 

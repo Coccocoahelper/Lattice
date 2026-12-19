@@ -62,6 +62,7 @@ public final class SkywarsGame {
         this.arena = arena;
         this.insane = insane;
         buildSpawns();
+        Games.register(arena.instance(), this);
     }
 
     private void buildSpawns() {
@@ -228,6 +229,11 @@ public final class SkywarsGame {
 
     /** How many chests this game filled, for a diagnostic. */
     public int chestCount() { return chests == null ? 0 : chests.count(); }
+
+    /** The chest inventory at a block position, or null. */
+    public net.minestom.server.inventory.Inventory chestAt(int x, int y, int z) {
+        return chests == null ? null : chests.getAt(x, y, z);
+    }
 
     public int cageCount() { return cages.size(); }
 
