@@ -103,8 +103,10 @@ public final class MinestomBootstrap {
                     int amount = st.amount();
                     if (p.getInventory().addItemStack(st)) {
                         item.remove();
-                        if (forgeTeam != null && games.gameAt(p.getInstance()) instanceof LatticeGame ruleGame)
-                            ruleGame.onForgeItemPicked(p, st.withAmount(amount), forgeTeam);
+                        if (runningGame instanceof LatticeGame ruleGame) {
+                            if (forgeTeam != null) ruleGame.onForgeItemPicked(p, st.withAmount(amount), forgeTeam);
+                            ItemPickupHook.fire(p, st.material(), ruleGame);
+                        }
                     }
                 }
             }

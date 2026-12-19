@@ -514,10 +514,7 @@ public final class BedwarsModule implements LatticeModule {
                     p.sendMessage(Component.text("\u00a7cYou can't destroy your own bed!"));
                     return;
                 }
-                String broken = game.breakBed(team, p);
-                if (broken != null) {
-                    game.creditBed(p.getUuid());
-                }
+                game.breakBed(team, p);
                 return;
             }
             if (!game.canBreak(p, pos, event.getBlock())) {

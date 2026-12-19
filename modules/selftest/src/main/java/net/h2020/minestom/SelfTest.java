@@ -14,6 +14,16 @@ import net.minestom.server.inventory.click.ClickType;
 public final class SelfTest {
 
     public static void run(MapCatalog catalog) {
+        final java.util.List<String> gameEventLog = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        final java.util.concurrent.atomic.AtomicInteger killEvents = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger bedEvents = new java.util.concurrent.atomic.AtomicInteger();
+        net.h2020.api.game.events.GameEvents.register(
+                net.h2020.api.game.events.GameStateChangeEvent.class,
+                e -> gameEventLog.add(String.valueOf(e.from()) + "->" + e.to()));
+        net.h2020.api.game.events.GameEvents.register(
+                net.h2020.api.game.events.GameKillEvent.class, e -> killEvents.incrementAndGet());
+        net.h2020.api.game.events.GameEvents.register(
+                net.h2020.api.game.events.GameBedBreakEvent.class, e -> bedEvents.incrementAndGet());
         java.nio.file.Path selftestSlime = java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds"));
         int noCapture = 0;
         for (MapInfo m : catalog.all())
@@ -614,16 +624,28 @@ public final class SelfTest {
             victimBot.spawn(ta.instance(), ta.defaultSpawn());
             gt.join(victimBot.uuid());
             gt.recordDamage(victimBot.entity(), killerBot.entity());
+            int killBeforeDeath = killEvents.get();
             boolean victimRespawn = gt.handleDeath(victimBot.entity());
+            int killDelta = killEvents.get() - killBeforeDeath;
+            int bedBeforeCredit = bedEvents.get();
             gt.creditBed(killerBot.uuid());
+            int bedDelta = bedEvents.get() - bedBeforeCredit;
             int[] ks = gt.stats(killerBot.uuid());
             int[] vs = gt.stats(victimBot.uuid());
             System.out.println("[selftest] bedwars death stats: respawn=" + victimRespawn
                     + " killerFinalKills=" + ks[BedwarsGame.FINAL_KILLS] + " killerKills=" + ks[BedwarsGame.KILLS]
                     + " beds=" + ks[BedwarsGame.BEDS_BROKEN] + " victimDeaths=" + vs[BedwarsGame.DEATHS]
                     + " victimOut=" + gt.isOut(victimBot.uuid())
-                    + " (expect false, 1, 0, 1, 1, true)");
+                    + " events(killDelta=" + killDelta + " bedDelta=" + bedDelta + ")"
+                    + " (expect false, 1, 0, 1, 1, true, 1, 1)");
             Profiles.Profile kprof = Profiles.get(killerBot.uuid());
+            boolean sawWait = gameEventLog.contains("null->WAITING");
+            boolean sawStart = gameEventLog.contains("WAITING->STARTING");
+            boolean sawPlay = gameEventLog.contains("STARTING->PLAYING");
+            System.out.println("[selftest] game events: states=" + gameEventLog.size()
+                    + " sawWait=" + sawWait + " sawStart=" + sawStart + " sawPlay=" + sawPlay
+                    + " kills=" + killEvents.get() + " beds=" + bedEvents.get()
+                    + " (expect true,true,true, >0, >0)");
             System.out.println("[selftest] profile stats: bwFinalKills=" + kprof.bwFinalKills
                     + " bwBeds=" + kprof.bwBedsBroken + " bwCoins=" + kprof.bwCoins
                     + " bwExp=" + kprof.bwExp + " networkXp=" + Math.round(kprof.levelProgress * 1000)

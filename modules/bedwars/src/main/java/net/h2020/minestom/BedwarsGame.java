@@ -1,5 +1,10 @@
 package net.h2020.minestom;
 
+import net.h2020.api.game.GameState;
+import net.h2020.api.game.events.GameBedBreakEvent;
+import net.h2020.api.game.events.GameEvents;
+import net.h2020.api.game.events.GameKillEvent;
+import net.h2020.api.game.events.GameStateChangeEvent;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
@@ -118,6 +123,7 @@ public final class BedwarsGame implements LatticeGame {
     private final java.util.Set<String> participated = new java.util.LinkedHashSet<String>();
 
     private State state = State.WAITING;
+    private final BedwarsEventGame eventView = new BedwarsEventGame(this);
     /** Optional hook run once a second, for the sidebar. */
     private Runnable secondHook;
     private int countdown;
@@ -142,6 +148,26 @@ public final class BedwarsGame implements LatticeGame {
         ensureWaitingBox();
         LIVE.add(this);
         Games.register(arena.instance(), this);
+        GameEvents.fire(new GameStateChangeEvent(eventView, null, GameState.WAITING));
+    }
+
+    @Override public String family() { return "BEDWARS"; }
+
+    private static GameState apiState(State s) {
+        return switch (s) {
+            case COUNTDOWN -> GameState.STARTING;
+            case PLAYING -> GameState.PLAYING;
+            case ENDING -> GameState.ENDING;
+            default -> GameState.WAITING;
+        };
+    }
+
+    /** Move to a new phase and tell the API event listeners (main's setState). */
+    private void setState(State to) {
+        State from = state;
+        if (from == to) return;
+        state = to;
+        GameEvents.fire(new GameStateChangeEvent(eventView, apiState(from), apiState(to)));
     }
 
     public static BedwarsGame liveFor(Player p) {
@@ -288,12 +314,24 @@ public final class BedwarsGame implements LatticeGame {
     }
 
     public void creditBed(UUID player) {
+        creditBed(player, null);
+    }
+
+    /** Credit a bed break to a player and emit the shared {@link GameBedBreakEvent}. */
+    public void creditBed(UUID player, String team) {
         stats(player)[BEDS_BROKEN]++;
-        Profiles.Profile pr = Profiles.get(player);
-        pr.bwBedsBroken++;
-        pr.bwCoins += 20;
-        pr.addBedwarsExp(15);
-        Profiles.save();
+        Player breaker = playerById(player);
+        GameEvents.fire(new GameBedBreakEvent(eventView, breaker, team));
+    }
+
+    /** Resolve an online player by UUID, including fake-connection bots present in the arena instance. */
+    private Player playerById(UUID id) {
+        if (id == null) return null;
+        Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+        if (p != null) return p;
+        for (Player q : arena.instance().getPlayers())
+            if (q.getUuid().equals(id)) return q;
+        return null;
     }
 
     /** Record damage kind/cause and the last enemy player attacker for kill credit (10 s combat tag). */
@@ -378,8 +416,7 @@ public final class BedwarsGame implements LatticeGame {
         if (team == null) return false;
         boolean finalKill = !bedsAlive.contains(team);
         UUID killerId = recentAttacker(id);
-        Player killer = killerId == null ? null
-                : MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(killerId);
+        Player killer = playerById(killerId);
         String killerName = killerId == null ? null : (killer == null ? "unknown" : killer.getUsername());
         Integer kindTick = lastDamageTick.get(id);
         String kind = kindTick != null && ticks - kindTick <= 10 * 20 ? lastDamageKind.get(id) : null;
@@ -420,12 +457,9 @@ public final class BedwarsGame implements LatticeGame {
             if (finalKill) ks[FINAL_KILLS]++; else ks[KILLS]++;
             if (killer != null && !killer.getUuid().equals(id)) transferResources(victim, killer);
             if (killer != null) BedwarsSounds.play(killer, BedwarsSounds.ORB_PICKUP);
-            Profiles.Profile kp = Profiles.get(killerId);
-            if (finalKill) { kp.bwFinalKills++; kp.bwCoins += 20; kp.addBedwarsExp(10); }
-            else { kp.bwKills++; kp.bwCoins += 10; kp.addBedwarsExp(5); }
-            kp.addNetworkExp(finalKill ? 50 : 15);
             Cosmetics.killEffect(killerId, arena.instance(), victim.getPosition(), finalKill);
         }
+        GameEvents.fire(new GameKillEvent(eventView, victim, killer, finalKill));
         // permanent tools go down a tier on death (never below the first tier once bought), like Bukkit
         int[] tiers = toolTiers.get(id);
         if (tiers != null) {
@@ -462,7 +496,6 @@ public final class BedwarsGame implements LatticeGame {
             checkTeamElimination(team);
             checkWin();
         }
-        Profiles.save();
         return respawn;
     }
 
@@ -828,6 +861,8 @@ public final class BedwarsGame implements LatticeGame {
     public String breakBed(String team, Player breaker) {
         if (team == null || !bedsAlive.remove(team)) return null;
         clearBedBlocks(team);
+        if (breaker != null) creditBed(breaker.getUuid(), team);
+        else GameEvents.fire(new GameBedBreakEvent(eventView, null, team));
         String by = "\u00a77 was destroyed by " + (breaker == null ? "\u00a77Mystery" : feedName(breaker.getUuid()))
                 + "\u00a77!";
         String head = "\u00a7f\u00a7lBED DESTRUCTION > ";
@@ -1501,7 +1536,7 @@ public final class BedwarsGame implements LatticeGame {
 
     private void beginCountdown() {
         BedwarsSettings s = BedwarsSettings.get();
-        state = State.COUNTDOWN;
+        setState(State.COUNTDOWN);
         int seconds = totalPlayers() >= maxPlayers() ? s.efFullCountdown() : s.efCountdown();
         countdown = Math.max(1, seconds) * 20;
         announceCountdown();
@@ -1525,7 +1560,7 @@ public final class BedwarsGame implements LatticeGame {
     public void forceStart() {
         if (state == State.ENDING) return;
         if (state == State.PLAYING) return;
-        state = State.PLAYING;
+        setState(State.PLAYING);
         countdown = 0;
         playStartTick = ticks;
         hideWaitingBox();
@@ -1653,7 +1688,7 @@ public final class BedwarsGame implements LatticeGame {
             if (--countdown <= 0) forceStart();
             else if (countdown % 20 == 0) {
                 if (totalPlayers() < minPlayers()) {
-                    state = State.WAITING;
+                    setState(State.WAITING);
                     countdown = 0;
                     broadcast("\u00a7cWe don't have enough players! Start cancelled.");
                     for (Player p : gamePlayers()) {
@@ -1837,7 +1872,7 @@ public final class BedwarsGame implements LatticeGame {
     private void endGame(String winnerTeam) {
         if (state == State.ENDING) return;
         champion = winnerTeam;
-        state = State.ENDING;
+        setState(State.ENDING);
         endAt = ticks + BedwarsSettings.get().efEndSeconds() * 20L;
         dragons.clear();
         GameModes.Mode mode = GameModes.byId(teams.size() <= 4 ? "bedwars_four_four" : "bedwars_eight_one");
@@ -1853,12 +1888,6 @@ public final class BedwarsGame implements LatticeGame {
                             "\u00a77Click to queue for another game")));
             if (won) {
                 Titles.show(p, "\u00a76\u00a7lVICTORY!", "", 5, 80, 20);
-                Profiles.Profile pr = Profiles.get(p);
-                pr.bwWins++;
-                pr.bwCoins += 100;
-                pr.addBedwarsExp(Profiles.bedwarsWinExp(soloMode()));
-                pr.addNetworkExp(250);
-                if (Math.random() < 0.15) pr.bwLootChests++;
                 Cosmetics.victoryDance(p);
             } else {
                 Titles.show(p, "\u00a7c\u00a7lGAME OVER!", "", 5, 80, 20);
@@ -1867,7 +1896,6 @@ public final class BedwarsGame implements LatticeGame {
             p.sendMessage(net.kyori.adventure.text.Component.text((won ? "\u00a7aYou won!" : "\u00a7cYou lost!")
                     + " \u00a7eWant to play again? \u00a7b\u00a7lClick here!"));
         }
-        Profiles.save();
     }
 
     private String nameOf(UUID id) {

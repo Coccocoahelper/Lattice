@@ -8,6 +8,9 @@ public interface LatticeGame {
     /** One line describing the running game, for /lattice games. */
     String report();
 
+    /** Family tag ("BEDWARS", "SKYWARS", ...), for listeners that only see a LatticeGame. */
+    default String family() { return ""; }
+
     /** Take a player out of the game. */
     void leave(UUID player);
 

@@ -438,6 +438,13 @@ public final class Profiles {
         return soloOrDoubles ? 100 : 50;
     }
 
+    /** Bed Wars XP for a win by players per team: <=2 100, <=4 50, otherwise 25. */
+    public static int bedwarsWinExp(int playersPerTeam) {
+        if (playersPerTeam <= 2) return 100;
+        if (playersPerTeam <= 4) return 50;
+        return 25;
+    }
+
     public static String commas(long n) {
         StringBuilder s = new StringBuilder(Long.toString(Math.max(0, n)));
         for (int i = s.length() - 3; i > 0; i -= 3) s.insert(i, ',');
