@@ -126,6 +126,15 @@ public final class MinestomBootstrap {
             }
         });
 
+        // fireball-deflect drill: hitting one of the lane's fireballs sends it back and scores the deflect
+        events.addListener(net.minestom.server.event.entity.EntityAttackEvent.class, event -> {
+            if (!(event.getEntity() instanceof net.minestom.server.entity.Player attacker)) return;
+            if (games.gameAt(attacker.getInstance()) instanceof PracticeGame pg && pg.fireballDrill() != null
+                    && pg.fireballDrill().deflect(attacker, event.getTarget())) {
+                attacker.sendMessage(Component.text("Deflected! " + pg.fireballDrill().hud(attacker.getUuid())));
+            }
+        });
+
         // melee damage: Minestom fires the attack event but applies no damage itself, so a hit on the opponent in a
         // running game takes health here, scaled by the weapon held (1.8 values). Boxing is hits, not health.
         events.addListener(net.minestom.server.event.entity.EntityAttackEvent.class, event -> {

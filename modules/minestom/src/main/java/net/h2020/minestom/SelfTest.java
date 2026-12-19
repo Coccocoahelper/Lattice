@@ -495,6 +495,11 @@ public final class SelfTest {
                 + " nextLevel=" + bdg.bedDefence().level()
                 + " modelCell=" + bdg.instance().getBlock(-13, 65, 0).name()
                 + " (expect true, 2, minecraft:red_wool)");
+        FireballDrill frd = new FireballDrill();
+        frd.start();
+        for (int i = 0; i < 60; i++) frd.tick(bdi, new java.util.ArrayList<>(), new java.util.Random(1));
+        System.out.println("[selftest] fireball drill loop: launchedWithNoPlayers=" + frd.launched()
+                + " hud=" + frd.hud(java.util.UUID.randomUUID()) + " (expect 0, Deflected 0 | Hit 0 | Streak 0 (best 0))");
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()

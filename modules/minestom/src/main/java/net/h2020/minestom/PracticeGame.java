@@ -28,6 +28,7 @@ public final class PracticeGame {
     private final Set<UUID> players = new LinkedHashSet<UUID>();
     private State state = State.WAITING;
     private int ticks;
+    private final java.util.Random rnd = new java.util.Random();
     /** Ticks since the first player arrived - the drill's clock. */
     private int playingTicks;
     private net.minestom.server.timer.Task task;
@@ -184,6 +185,16 @@ public final class PracticeGame {
     public void tick() {
         ticks++;
         if (state == State.PLAYING) playingTicks++;
+        if (fireballDrill != null && state == State.PLAYING) {
+            java.util.List<net.minestom.server.entity.Player> alive =
+                    new java.util.ArrayList<net.minestom.server.entity.Player>();
+            for (UUID id : players) {
+                net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
+                        .getOnlinePlayerByUuid(id);
+                if (p != null) alive.add(p);
+            }
+            fireballDrill.tick(instance, alive, rnd);
+        }
         if (fireballJump != null && state == State.PLAYING) {
             for (UUID id : new java.util.ArrayList<UUID>(players)) {
                 net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
