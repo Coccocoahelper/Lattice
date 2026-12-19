@@ -362,6 +362,15 @@ public final class SelfTest {
         int pmMapped = 0;
         for (int i = 0; i < pm.getSize(); i++) if (ModeMenu.modeAt(pm, i) != null) pmMapped++;
         System.out.println("[selftest] practice menu: mapped=" + pmMapped + " (expect 9)");
+        BridgingDrill bd = new BridgingDrill(false);
+        net.minestom.server.instance.InstanceContainer bdi =
+                net.minestom.server.MinecraftServer.getInstanceManager().createInstanceContainer();
+        bd.build(bdi);
+        System.out.println("[selftest] bridging drill: endX=" + bd.endX() + " gapBlocks=" + bd.gapBlocks()
+                + " nearFinish=" + bd.nearFinish(new net.minestom.server.coordinate.Pos(11, 64, 0)) + ","
+                + bd.nearFinish(new net.minestom.server.coordinate.Pos(0, 64, 0))
+                + " farBlock=" + bdi.getBlock(11, 64, 0).name()
+                + " marker=" + bdi.getBlock(11, 65, 0).name() + " grow=" + bd.grow());
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bow"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()
