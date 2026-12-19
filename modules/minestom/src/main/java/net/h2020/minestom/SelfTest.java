@@ -548,6 +548,16 @@ public final class SelfTest {
                 + rosterAfterSpawn + " afterClear=" + BotRegistry.count() + " (expect >0, 1, 0)");
         System.out.println("[selftest] bot name gen: " + new NameGenerator(new java.util.Random(7)).next()
                 + " / " + Bot.random(new java.util.Random(11)).name());
+        Bot lb = BotRegistry.spawn(game.arena().instance(), game.teamSpawn(upTeam));
+        net.minestom.server.coordinate.Pos beforeL = lb.entity().getPosition();
+        for (int i = 0; i < 40; i++) {
+            net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
+            lb.tickBrain();
+        }
+        System.out.println("[selftest] lobby brain: moved=" + (lb.entity().getPosition().distance(beforeL) > 0.01)
+                + " brain=" + (lb.brain() == null ? "null" : lb.brain().getClass().getSimpleName())
+                + " entity=" + (lb.brain() != null && lb.brain() instanceof net.h2020.minestom.ai.brain.LobbyBrain));
+        BotRegistry.clear();
         Bot sbot = new Bot("Selftest");
         sbot.spawn(game.arena().instance(), game.teamSpawn(upTeam));
         System.out.println("[selftest] bot: name=" + sbot.name() + " uuid=" + sbot.uuid()
