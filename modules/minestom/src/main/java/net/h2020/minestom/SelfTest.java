@@ -152,6 +152,12 @@ public final class SelfTest {
                 + " far point inBase=" + game.inBase(upTeam, new net.minestom.server.coordinate.Pos(
                         bedP.x() + 40, bedP.y(), bedP.z())) + " (expect true, false)");
 
+        java.util.UUID milkUser = java.util.UUID.randomUUID();
+        game.giveTrapImmunity(milkUser, 600);
+        boolean immuneNow = game.trapImmune(milkUser);
+        for (int i = 0; i < 601; i++) game.tick();
+        System.out.println("[selftest] trap immunity: now=" + immuneNow + " expiredAfter601="
+                + !game.trapImmune(milkUser) + " (expect true, true)");
         System.out.println("[selftest] trap gate: enter=" + BedwarsGame.trapFires(false, 1, 1000)
                 + " alreadyInside=" + BedwarsGame.trapFires(true, 1, 1000)
                 + " empty=" + BedwarsGame.trapFires(false, 0, 1000)

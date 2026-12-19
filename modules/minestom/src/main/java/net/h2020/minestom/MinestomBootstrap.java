@@ -226,9 +226,23 @@ public final class MinestomBootstrap {
         events.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event ->
                 FallDamage.onMove(event.getPlayer(), event.isOnGround(), event.getNewPosition()));
 
-        // consumables: potions and the golden apple apply their effect when used
-        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event ->
-                ItemEffects.use(event.getPlayer(), event.getItemStack()));
+        // consumables: potions and the golden apple apply their effect when used; Magic Milk gives trap immunity
+        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
+            if (event.getItemStack().material() == net.minestom.server.item.Material.MILK_BUCKET) {
+                Object g = games.gameAt(event.getPlayer().getInstance());
+                if (g instanceof BedwarsGame bw) {
+                    net.minestom.server.entity.Player p = event.getPlayer();
+                    bw.giveTrapImmunity(p.getUuid(), 20 * 30);
+                    int slot = p.getHeldSlot();
+                    net.minestom.server.item.ItemStack st = p.getInventory().getItemStack(slot);
+                    p.getInventory().setItemStack(slot, st.amount() > 1
+                            ? st.withAmount(st.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
+                    p.sendMessage(Component.text("Magic Milk: traps ignore you for 30 seconds."));
+                }
+                return;
+            }
+            ItemEffects.use(event.getPlayer(), event.getItemStack());
+        });
 
         // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled
         events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {

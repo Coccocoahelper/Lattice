@@ -52,6 +52,8 @@ public final class BedwarsGame {
 
     /** Per-team enemies currently inside that team's base, for the "fires on entry" rule. */
     private final Map<String, java.util.Set<UUID>> intruders = new LinkedHashMap<String, java.util.Set<UUID>>();
+    /** Per-player tick until which traps ignore them (Magic Milk, 30 s). */
+    private final Map<UUID, Integer> trapImmuneUntil = new LinkedHashMap<UUID, Integer>();
     /** Per-team tick of the last trap that fired (5 s cooldown). */
     private final Map<String, Integer> lastTrapTick = new LinkedHashMap<String, Integer>();
 
@@ -230,6 +232,7 @@ public final class BedwarsGame {
                     if (p == null) continue;
                     if (!inBase(team, p.getPosition())) continue;
                     inside.add(id);
+                    if (trapImmune(id)) continue;
                     if (!trapFires(was.contains(id), queuedTraps(team),
                             ticks - lastTrapTick.getOrDefault(team, -1000))) continue;
                     Traps trap = popTrap(team);
@@ -239,6 +242,16 @@ public final class BedwarsGame {
             }
             intruders.put(team, inside);
         }
+    }
+
+    /** Magic Milk: traps ignore this player for the given number of ticks. */
+    public void giveTrapImmunity(UUID player, int ticks) {
+        trapImmuneUntil.put(player, ticks + ticks());
+    }
+
+    public boolean trapImmune(UUID player) {
+        Integer until = trapImmuneUntil.get(player);
+        return until != null && ticks < until;
     }
 
     /** The entry rule: the enemy was not already inside, a trap is queued, and the 5 s cooldown has passed. */

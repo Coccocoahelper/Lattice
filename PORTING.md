@@ -122,6 +122,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   `winner=true state=ENDING`.
 - **Sidebars**: SkyWars lines `[Map: Mountain Top, State: PLAYING, , Alive: 3/14, Refills: 1]`, Duels
   `[Map: Abstract, Mode: Sumo, State: ENDING]`; both shown on start and refreshed each second.
+- **Magic Milk**: using a milk bucket in a Bed Wars game gives 30 s (600 ticks) of trap immunity and consumes one;
+  immunity is `true` immediately and `false` after 601 ticks.
 - **Traps fire**: the entry gate (not already inside, queue non-empty, 5 s cooldown) is checked headless
   (enter=true, already-inside/empty/cooldown=false); the effects need a live player.
 - **Heal Pool**: `inBase` is true at the team's bed and false 40 blocks away; the tick gives Regeneration to
