@@ -169,6 +169,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Game sense**: sandstone pad, stone-brick rim at height 2, book in slot 4.
 - **Fireball drill loop**: ticking with no players launches nothing and the HUD starts at zeros.
 - **Fireball drill**: sandstone pad, obsidian launcher pad at z -26, stone-brick rim, iron sword Unbreaking 10.
+- **Bot command**: `/lattice bot spawn` puts a randomly named bot at your feet and `/lattice bot clear` removes
+  the roster (selftest: count 1 after spawn, 0 after clear).
 - **Bot names**: the Bukkit NameGenerator is ported as-is; seed 7 gives JoshReaper, Bot.random(11) gives
   xMegaSamuraix.
 - **NPC skin**: the cached Mojang fetch returns a 408-char texture and is applied to the NPC bots.

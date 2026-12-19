@@ -104,6 +104,18 @@ public final class LatticeCommand extends Command {
             }
         }, ArgumentType.Literal("answer"), ArgumentType.Integer("n"));
 
+        // /lattice bot spawn - spawn a randomly named bot where you stand; /lattice bot clear removes them
+        addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            Bot b = BotRegistry.spawn(player.getInstance(), player.getPosition());
+            sender.sendMessage("Spawned bot " + b.name() + " (" + BotRegistry.count() + " on the roster)");
+        }, ArgumentType.Literal("bot"), ArgumentType.Literal("spawn"));
+        addSyntax((sender, context) -> {
+            int n = BotRegistry.count();
+            BotRegistry.clear();
+            sender.sendMessage("Cleared " + n + " bot(s)");
+        }, ArgumentType.Literal("bot"), ArgumentType.Literal("clear"));
+
         // /lattice leave - leave the game you are in and go back to the main lobby
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }

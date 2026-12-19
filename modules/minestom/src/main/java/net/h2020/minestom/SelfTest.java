@@ -534,6 +534,11 @@ public final class SelfTest {
                 + " hud=" + gsd.hud(java.util.UUID.randomUUID()));
         BlockClutchDrill bcd = new BlockClutchDrill();
         System.out.println("[selftest] block clutch scoring: hud=" + bcd.hud(java.util.UUID.randomUUID()));
+        Bot rb = BotRegistry.spawn(game.arena().instance(), game.teamSpawn(upTeam));
+        int rosterAfterSpawn = BotRegistry.count();
+        BotRegistry.clear();
+        System.out.println("[selftest] bot roster: spawned=" + rb.name().length() + "-char name, count="
+                + rosterAfterSpawn + " afterClear=" + BotRegistry.count() + " (expect >0, 1, 0)");
         System.out.println("[selftest] bot name gen: " + new NameGenerator(new java.util.Random(7)).next()
                 + " / " + Bot.random(new java.util.Random(11)).name());
         Bot sbot = new Bot("Selftest");
