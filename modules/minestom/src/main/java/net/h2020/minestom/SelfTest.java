@@ -112,6 +112,15 @@ public final class SelfTest {
         java.util.List<int[]> towerCells = PopUpTowerGadget.cells(0, 0, 0, 1, 0);
         boolean roofGap = true;
         for (int[] c : towerCells) if (c[0] == 1 && c[1] == 3 && c[2] == 0) roofGap = false;
+        net.minestom.server.inventory.Inventory tc = new net.minestom.server.inventory.Inventory(
+                net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "team chest");
+        net.minestom.server.item.ItemStack tcLeft = TeamChest.deposit(tc,
+                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.WHITE_WOOL, 64));
+        System.out.println("[selftest] team chest: leftoverAir=" + tcLeft.isAir() + " woolInChest="
+                + Shop.count(tc, net.minestom.server.item.Material.WHITE_WOOL)
+                + " swordKept=" + TeamChest.keep(net.minestom.server.item.Material.IRON_SWORD)
+                + " woolKept=" + TeamChest.keep(net.minestom.server.item.Material.WHITE_WOOL)
+                + " line=" + TeamChest.line(net.minestom.server.item.Material.IRON_INGOT, 16, 64, false));
         System.out.println("[selftest] popup tower: cells=" + towerCells.size() + " roofGapOpen=" + roofGap
                 + " (expect 35, true)");
         System.out.println("[selftest] sponge radius: run0=" + SpongeGadget.radiusFor(0) + " run3="

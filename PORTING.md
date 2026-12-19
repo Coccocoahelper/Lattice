@@ -69,6 +69,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     stops; using the golem spawn egg spawns a Dream Defender at the player. No chase AI (Minestom has none built
     in). The shop's Dream Defender was a snowball and is now an iron golem spawn egg, like the Bukkit catalogue's
     spawn egg.
+  - `TeamChest` — the deposit rules: swords/tools/shears/compass/armour are kept, everything else deposits into the
+    chest, and Hypixel's deposit line is reproduced exactly. The punch-to-deposit interaction is not wired yet.
   - `PopUpTowerGadget` — the Compact Pop-up Tower: a 3x3 wool box (team colour) with a ladder shaft and the roof
     left open on the player's side, built two blocks per tick from where they stand; a chest item in a game
     triggers it.
@@ -157,6 +159,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0.
 - **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
+- **Team chest**: a 64 wool stack deposits fully (leftover air, 64 in the chest), an iron sword is kept, and the
+  line reads "Deposited x16 Iron Ingots into Team Chest! (64 Total)".
 - **Pop-up tower**: 35 cells, the roof cell on the player's side is left open.
 - **Mobs**: a spawned Bedbug is a `minecraft:silverfish` named "Bedbug" with 300 ticks of life.
 - **Sponge**: soak radius 1 on the first run, capped at 4 by the fourth.
