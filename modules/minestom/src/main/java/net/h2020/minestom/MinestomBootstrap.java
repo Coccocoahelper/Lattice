@@ -136,6 +136,17 @@ public final class MinestomBootstrap {
                 attacker.sendMessage(Component.text("You won the duel on hits."));
         });
 
+        // trap menu: a click queues the trap for the team and re-opens the refreshed menu
+        events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
+            if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
+            TrapMenu.Entry entry = TrapMenu.entryAt(inv, event.getSlot());
+            if (entry == null) return;
+            boolean queued = entry.game().queueTrap(entry.team(), entry.trap());
+            event.getPlayer().closeInventory();
+            if (!queued) event.getPlayer().sendMessage(Component.text("Trap queue is full."));
+            else event.getPlayer().openInventory(TrapMenu.build(entry.game(), entry.team()));
+        });
+
         // team-upgrade menu: a click buys the next tier and shows the refreshed menu
         events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;

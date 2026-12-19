@@ -95,6 +95,11 @@ public final class SelfTest {
         System.out.println("[selftest] traps: cost " + trapCost0 + "," + trapCost1 + " queued=" + game.queuedTraps(upTeam)
                 + " fourthAccepted=" + trapFourth + " first=" + trapFirst);
 
+        net.minestom.server.inventory.Inventory tm = TrapMenu.build(game, upTeam);
+        int tmMapped = 0;
+        for (int i = 0; i < tm.getSize(); i++) if (TrapMenu.entryAt(tm, i) != null) tmMapped++;
+        System.out.println("[selftest] trap menu: size=" + tm.getSize() + " mapped=" + tmMapped + " (expect 27, 4)");
+
         net.minestom.server.inventory.Inventory um = UpgradeMenu.build(game, upTeam);
         int umMapped = 0;
         for (int i = 0; i < um.getSize(); i++) if (UpgradeMenu.entryAt(um, i) != null) umMapped++;
