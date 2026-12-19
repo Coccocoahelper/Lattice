@@ -36,7 +36,10 @@ public final class LegacyBlocks {
             case 3: return "dirt";
             case 4: return "cobblestone";
             case 5: return planks(d);
+            case 15: return "iron_ore";
+            case 16: return "coal_ore";
             case 17: return log(d);
+            case 20: return "glass";
             case 18: return leaves(d, "oak_leaves");
             case 24: return sandstone(d);
             case 26: return "white_bed";                            // colour follows the team, not the capture
@@ -52,6 +55,7 @@ public final class LegacyBlocks {
             case 50: return "torch";
             case 53: return "oak_stairs";
             case 54: return "chest";
+            case 56: return "diamond_ore";
             case 57: return "diamond_block";
             case 58: return "crafting_table";
             case 61: return "furnace";
@@ -69,6 +73,7 @@ public final class LegacyBlocks {
             case 106: return "vine";
             case 109: return "stone_brick_stairs";
             case 112: return "nether_bricks";
+            case 116: return "enchanting_table";
             case 118: return "cauldron";
             case 120: return "end_portal_frame";
             case 121: return "end_stone";
@@ -80,6 +85,7 @@ public final class LegacyBlocks {
             case 134: return "spruce_stairs";
             case 136: return "jungle_stairs";
             case 139: return "cobblestone_wall";
+            case 145: return d == 1 ? "chipped_anvil" : d == 2 ? "damaged_anvil" : "anvil";
             case 152: return "redstone_block";
             case 153: return "quartz_ore";
             case 155: return quartz(d);

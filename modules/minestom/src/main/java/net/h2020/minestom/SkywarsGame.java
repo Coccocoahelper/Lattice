@@ -37,6 +37,7 @@ public final class SkywarsGame {
             new ArrayList<net.minestom.server.inventory.Inventory>();
     private final List<Pos> spawns = new ArrayList<Pos>();
     private final List<UUID> players = new ArrayList<UUID>();
+    private final List<Cage> cages = new ArrayList<Cage>();
     private final Set<UUID> alive = new LinkedHashSet<UUID>();
 
     /** Hypixel 2020 SkyWars event times, in seconds from the start of play. */
@@ -109,6 +110,9 @@ public final class SkywarsGame {
         if (index >= spawns.size()) return -1;
         players.add(player);
         alive.add(player);
+        Cage cage = new Cage(spawns.get(index), 1);              // solo cage; team cages are 2x2
+        cage.build(arena.instance(), net.minestom.server.instance.block.Block.GLASS);
+        cages.add(cage);
         if (state == State.WAITING && alive.size() >= MIN_PLAYERS) { state = State.COUNTDOWN; countdown = COUNTDOWN_TICKS; }
         return index;
     }
@@ -129,7 +133,12 @@ public final class SkywarsGame {
         return alive.size() == 1 ? alive.iterator().next() : null;
     }
 
-    public void forceStart() { state = State.PLAYING; countdown = 0; }
+    public void forceStart() {
+        state = State.PLAYING;
+        countdown = 0;
+        for (Cage cage : cages) cage.remove(arena.instance());   // the cages open when play begins
+        cages.clear();
+    }
 
     public void start() {
         if (task != null) return;
@@ -206,6 +215,8 @@ public final class SkywarsGame {
 
     /** How many chests this game filled, for a diagnostic. */
     public int chestCount() { return chests == null ? 0 : chests.count(); }
+
+    public int cageCount() { return cages.size(); }
 
     public void stop() { if (task != null) { task.cancel(); task = null; } }
 

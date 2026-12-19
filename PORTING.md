@@ -30,6 +30,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     Bukkit filler. Wired into `SkywarsGame.start()`: island chests are filled from the map's `island.N.chests`
     and `mid.chests` points and made openable by a `ChestHandler` block handler. Potions carry their base type only
     (amplifier not applied).
+  - `Cage` — the glass spawn cage built around each island on join and removed when play starts.
   - `SkywarsGame` — SkyWars: timed events (refill at 180 s and 360 s, end at 1200 s), island spawns (cage point, or island bounds centre when the cage data is out
     of range), join → countdown → playing, death → out, last alive wins.
   - `DuelsGame` — Duels skeleton: two slots on `duel.spawn.a` / `duel.spawn.b`, countdown, a death decides it.

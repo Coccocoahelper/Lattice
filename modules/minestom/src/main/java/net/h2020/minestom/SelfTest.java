@@ -75,7 +75,8 @@ public final class SelfTest {
         // death + respawn rules on a second, light game (Lighthouse has no slime capture, so no big load)
         MapInfo light = catalog.resolve("bedwars/Lighthouse");
         if (light != null) {
-            Arena a2 = new Arena(light, MinecraftServer.getInstanceManager().createInstanceContainer());
+            Arena a2 = new Arena(light, MinecraftServer.getInstanceManager().createInstanceContainer(),
+                    java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
             BedwarsGame g2 = new BedwarsGame(a2);
             java.util.UUID pa = java.util.UUID.randomUUID(), pb = java.util.UUID.randomUUID();
             String ta = g2.join(pa), tb = g2.join(pb);
@@ -140,11 +141,18 @@ public final class SelfTest {
         // skywars skeleton on a map whose cage data is out of range: spawns must come from the island bounds
         MapInfo sw = catalog.resolve("skywars/Mountain Top");
         if (sw != null) {
-            Arena a3 = new Arena(sw, MinecraftServer.getInstanceManager().createInstanceContainer());
+            Arena a3 = new Arena(sw, MinecraftServer.getInstanceManager().createInstanceContainer(),
+                    java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+            System.out.println("[selftest] skywars arena world: " + a3.loadReport());
             SkywarsGame g3 = new SkywarsGame(a3);
             java.util.UUID p1 = java.util.UUID.randomUUID(), p2 = java.util.UUID.randomUUID(), p3 = java.util.UUID.randomUUID();
             int i1 = g3.join(p1), i2 = g3.join(p2), i3 = g3.join(p3);
+            net.minestom.server.coordinate.Pos cageSpawn = g3.spawnFor(p1);
+            System.out.println("[selftest] skywars cages after 3 joins: " + g3.cageCount() + ", floor block=" +
+                    a3.instance().getBlock((int) Math.floor(cageSpawn.x()), (int) Math.floor(cageSpawn.y()) - 1,
+                            (int) Math.floor(cageSpawn.z())).name());
             g3.forceStart();
+            System.out.println("[selftest] skywars cages after start: " + g3.cageCount());
             g3.start();   // fills the chests and schedules
             g3.stop();    // drop the scheduled ticker so the loop below is exact
             System.out.println("[selftest] skywars chests filled: " + g3.chestCount());
@@ -159,7 +167,8 @@ public final class SelfTest {
         // duels: two slots, a death decides it
         MapInfo dl = catalog.resolve("duels/Abstract");
         if (dl != null) {
-            Arena a4 = new Arena(dl, MinecraftServer.getInstanceManager().createInstanceContainer());
+            Arena a4 = new Arena(dl, MinecraftServer.getInstanceManager().createInstanceContainer(),
+                    java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
             DuelsGame g4 = new DuelsGame(a4);
             java.util.UUID d1 = java.util.UUID.randomUUID(), d2 = java.util.UUID.randomUUID();
             int s1 = g4.join(d1), s2 = g4.join(d2);
