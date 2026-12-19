@@ -85,6 +85,11 @@ public final class SelfTest {
         double afterForge = upForge == null ? -1 : upForge.ironIntervalTicks();
         System.out.println("[selftest] upgrades: protection=" + protLevel + " nextCost=" + nextCost
                 + " forgeInterval " + beforeForge + " -> " + afterForge);
+        net.minestom.server.coordinate.Vec kb = MinestomBootstrap.knockback(
+                new net.minestom.server.coordinate.Pos(0, 64, 0), new net.minestom.server.coordinate.Pos(3, 64, 4));
+        System.out.println("[selftest] knockback 3-4 away: x=" + Math.round(kb.x() * 1000) / 1000.0
+                + " z=" + Math.round(kb.z() * 1000) / 1000.0 + " y=" + Math.round(kb.y() * 100) / 100.0
+                + " (expect 0.24, 0.32, 0.36)");
         System.out.println("[selftest] melee damage: diamond_sword="
                 + MinestomBootstrap.meleeDamage(net.minestom.server.item.ItemStack.of(
                         net.minestom.server.item.Material.DIAMOND_SWORD))
