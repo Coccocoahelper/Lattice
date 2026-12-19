@@ -109,6 +109,8 @@ public final class BotAI {
 
     public static JavaPlugin plugin() { return plugin; }
 
+    static AIListener listener() { return listener; }
+
     private static void tickAll() {
         ticks++;
         Raycast.resetBudget();

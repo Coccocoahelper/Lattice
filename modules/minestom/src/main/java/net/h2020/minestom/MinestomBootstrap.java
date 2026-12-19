@@ -81,6 +81,7 @@ public final class MinestomBootstrap {
         // bot AI: install the ported brain stack and tick the roster plus its scheduler every server tick
         BotRegistry.installService();
         net.h2020.minestom.ai.BotAI.install(new net.h2020.minestom.ai.compat.plugin.java.JavaPlugin());
+        net.h2020.minestom.ai.BotEvents.install(events);
         MinecraftServer.getSchedulerManager().buildTask(() -> {
             net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
             BotRegistry.tickAll();
@@ -111,6 +112,7 @@ public final class MinestomBootstrap {
         });
 
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+        AiGames.install(games);
         MinecraftServer.getCommandManager().register(new LatticeCommand(catalog, games, lobby, spawn));
 
         // death: with a bed you respawn on your team spawn, without one you are out

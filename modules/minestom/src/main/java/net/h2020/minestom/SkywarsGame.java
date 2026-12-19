@@ -170,6 +170,7 @@ public final class SkywarsGame {
     }
 
     public int refills() { return refills; }
+    public int playingTicks() { return playingTicks; }
 
     /** Refill every chest from the tables - the SkyWars refill event. */
     public void refillAll() {
