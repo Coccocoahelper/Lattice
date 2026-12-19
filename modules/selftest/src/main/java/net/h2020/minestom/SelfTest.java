@@ -935,6 +935,104 @@ public final class SelfTest {
                 + rosterAfterSpawn + " afterClear=" + BotRegistry.count() + " (expect >0, 1, 0)");
         System.out.println("[selftest] bot name gen: " + new NameGenerator(new java.util.Random(7)).next()
                 + " / " + Bot.random(new java.util.Random(11)).name());
+
+        // bot settings: load/save, switches applied, the GUI toggles, average skill roll and preview commands
+        java.nio.file.Path tmpBotCfg = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"),
+                "lattice-bots-" + java.util.UUID.randomUUID() + ".yml");
+        BotSettings bs = new BotSettings(tmpBotCfg);
+        boolean bsDefaults = bs.averageSkill == BotSettings.DEFAULT_SKILL && bs.perceivedLatency && bs.blockPlay
+                && bs.fireballPlay && bs.bedRaid && !bs.diagonalStance;
+        bs.averageSkill = 0.72;
+        bs.blockPlay = false;
+        bs.diagonalStance = true;
+        bs.save();
+        BotSettings bs2 = new BotSettings(tmpBotCfg);
+        boolean bsPersist = Math.abs(bs2.averageSkill - 0.72) < 1e-9 && !bs2.blockPlay && bs2.diagonalStance
+                && bs2.perceivedLatency && bs2.fireballPlay && bs2.bedRaid;
+        bs2.apply();
+        boolean bsApplied = !net.h2020.minestom.ai.combat.CombatTuning.blockPlay
+                && net.h2020.minestom.ai.perception.LagView.enabled
+                && net.h2020.minestom.ai.motor.BridgeTuning.diagonalStance
+                && net.h2020.minestom.ai.combat.CombatTuning.fireballPlay
+                && net.h2020.minestom.ai.combat.CombatTuning.bedRaid;
+        bs2.reset();
+        boolean bsReset = bs2.averageSkill == BotSettings.DEFAULT_SKILL
+                && net.h2020.minestom.ai.combat.CombatTuning.blockPlay
+                && !net.h2020.minestom.ai.motor.BridgeTuning.diagonalStance
+                && net.h2020.minestom.ai.combat.CombatTuning.fireballPlay
+                && net.h2020.minestom.ai.combat.CombatTuning.bedRaid;
+        BotSettingsMenu bsMenu = new BotSettingsMenu(bs2);
+        Bot menuBot = new Bot("MenuBot");
+        menuBot.spawn(Lobby.instance(), Lobby.spawn());
+        bsMenu.open(menuBot.entity());
+        net.minestom.server.inventory.AbstractInventory openedMenu = menuBot.entity().getOpenInventory();
+        boolean menuOpen = openedMenu instanceof net.minestom.server.inventory.Inventory mi && bsMenu.isMenu(mi);
+        net.minestom.server.inventory.Inventory menuInv = openedMenu instanceof net.minestom.server.inventory.Inventory mi ? mi : null;
+        boolean menuClick = menuInv != null && BotSettingsMenu.handleClick(menuBot.entity(), menuInv, 21,
+                net.minestom.server.inventory.click.ClickType.LEFT_CLICK) && !bs2.blockPlay;
+        if (menuInv != null) BotSettingsMenu.handleClick(menuBot.entity(), menuInv, 40,
+                net.minestom.server.inventory.click.ClickType.LEFT_CLICK);
+        boolean menuReset = bs2.blockPlay;
+        menuBot.entity().closeInventory();
+        menuBot.remove();
+        net.h2020.minestom.ai.api.bot.BotSkill rolledHigh =
+                net.h2020.minestom.ai.api.bot.BotSkill.roll(0.86, new java.util.Random(3));
+        net.h2020.minestom.ai.api.bot.BotSkill rolledMix =
+                net.h2020.minestom.ai.api.bot.BotSkill.roll(-1, new java.util.Random(3));
+        BotRegistry.setAverageSkill(0.86);
+        Bot skillBot = BotRegistry.spawn(game.arena().instance(), game.teamSpawn(upTeam));
+        boolean skillSpawn = skillBot.profile().skill.overall > rolledMix.overall - 0.01
+                && skillBot.profile().skill.overall >= 0.03 && skillBot.profile().skill.overall <= 0.98;
+        BotRegistry.remove(skillBot);
+        BotRegistry.setAverageSkill(-1);
+        BotRegistry.setAverageSkill(BotSettings.DEFAULT_SKILL);
+
+        Bot prevBot = BotRegistry.spawnNamed(game.arena().instance(), game.teamSpawn(upTeam), "PreviewBot", "REACH");
+        boolean namedOk = prevBot != null && "PreviewBot".equals(prevBot.name()) && "REACH".equals(prevBot.cheat());
+        net.minestom.server.command.CommandManager cm = MinecraftServer.getCommandManager();
+        net.minestom.server.command.ConsoleSender console = cm.getConsoleSender();
+        java.nio.file.Path realBotCfg = BotsModule.settings() == null ? null : BotsModule.settings().file();
+        if (BotsModule.settings() != null && tmpBotCfg.getParent() != null) {
+            try {
+                BotsModule.settings().setFile(tmpBotCfg);
+            } catch (Throwable ignored) { }
+        }
+        boolean cmdLook = cm.execute(console, "lattice bot look PreviewBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean cmdPreview = cm.execute(console, "lattice bot preview PreviewBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean cmdHelp = cm.execute(console, "lattice bot help").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean cmdWhy = cm.execute(console, "lattice bot why").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean cmdSkill = cm.execute(console, "lattice bot skill 0.66").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && Math.abs(BotRegistry.averageSkill() - 0.66) < 1e-9;
+        boolean cmdSelf = prevBot != null && cm.execute(prevBot.entity(), "lattice bot self").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean cmdSettings = prevBot != null && cm.execute(prevBot.entity(), "lattice bot settings").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean cmdCheat = prevBot != null && cm.execute(console, "lattice bot cheat PreviewBot KILLAURA").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && "KILLAURA".equals(prevBot.cheat());
+        if (prevBot != null) prevBot.entity().closeInventory();
+        if (BotsModule.settings() != null && realBotCfg != null) {
+            try {
+                BotsModule.settings().setFile(tmpBotCfg);
+                cm.execute(console, "lattice bot skill default");
+                BotsModule.settings().setFile(realBotCfg);
+            } catch (Throwable ignored) { }
+        }
+        BotRegistry.setAverageSkill(-1);
+        try { java.nio.file.Files.deleteIfExists(tmpBotCfg); } catch (java.io.IOException ignored) { }
+        if (prevBot != null) BotRegistry.remove(prevBot);
+        System.out.println("[selftest] bot settings: defaults=" + bsDefaults + " persist=" + bsPersist
+                + " applied=" + bsApplied + " reset=" + bsReset + " menuOpen=" + menuOpen + " click=" + menuClick
+                + " menuReset=" + menuReset + " rollHigh=" + (rolledHigh.overall > 0.5) + " spawn=" + skillSpawn
+                + " named=" + namedOk
+                + " cmds look=" + cmdLook + " preview=" + cmdPreview + " help=" + cmdHelp + " why=" + cmdWhy
+                + " skill=" + cmdSkill + " self=" + cmdSelf + " settings=" + cmdSettings + " cheat=" + cmdCheat
+                + " (expect all true)");
         Bot lb = BotRegistry.spawn(game.arena().instance(), game.teamSpawn(upTeam));
         net.minestom.server.coordinate.Pos beforeL = lb.entity().getPosition();
         for (int i = 0; i < 40; i++) {

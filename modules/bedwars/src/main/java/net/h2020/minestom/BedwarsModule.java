@@ -371,11 +371,60 @@ public final class BedwarsModule implements LatticeModule {
             player.openInventory(TrapMenu.build(bw, team));
         }, ArgumentType.Literal("traps"));
 
+        // /shout <message> - team-mode shout with the same 60 s cooldown as the ! chat prefix
+        net.minestom.server.command.builder.Command shoutCmd = new net.minestom.server.command.builder.Command("shout");
+        shoutCmd.setDefaultExecutor((sender, context) -> {
+            if (!(sender instanceof Player p)) { sender.sendMessage("Run this in game."); return; }
+            String input = context.getInput() == null ? "" : context.getInput().trim();
+            String msg = input.length() > 5 ? input.substring(5).trim() : "";
+            shout(games, p, msg, shoutCooldown);
+        });
+        shoutCmd.addSyntax((sender, context) -> {
+            if (!(sender instanceof Player p)) { sender.sendMessage("Run this in game."); return; }
+            String[] parts = context.get("msg");
+            shout(games, p, String.join(" ", parts), shoutCooldown);
+        }, ArgumentType.StringArray("msg"));
+        MinecraftServer.getCommandManager().register(shoutCmd);
+
         // /lattice shop - open the shop menu
         ctx.command().addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
             player.openInventory(ShopMenu.home(player));
         }, ArgumentType.Literal("shop"));
+    }
+
+    private static void shout(Games games, Player p, String msg, java.util.Map<UUID, Long> cooldown) {
+        Object g = games.gameAt(p.getInstance());
+        if (!(g instanceof BedwarsGame bw)) { p.sendMessage(Component.text("\u00a7cYou can only use /shout in a game.")); return; }
+        if (bw.state() != BedwarsGame.State.PLAYING) {
+            p.sendMessage(Component.text("\u00a7cYou can only use /shout during a game."));
+            return;
+        }
+        if (bw.soloMode()) {
+            p.sendMessage(Component.text("\u00a7cYou can't use /shout in this mode."));
+            return;
+        }
+        String team = bw.teamOf(p.getUuid());
+        if (team == null || bw.isOut(p.getUuid())) {
+            p.sendMessage(Component.text("\u00a7cSpectators can't use /shout."));
+            return;
+        }
+        if (msg == null || msg.isBlank()) {
+            p.sendMessage(Component.text("\u00a7cUsage: /shout <message>"));
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Long last = cooldown.get(p.getUuid());
+        long left = last == null ? 0 : 60000L - (now - last);
+        if (left > 0) {
+            p.sendMessage(Component.text("\u00a7cYou must wait " + ((left + 999) / 1000) + " seconds."));
+            return;
+        }
+        cooldown.put(p.getUuid(), now);
+        String line = "\u00a76[SHOUT] \u00a7" + teamTag(team) + p.getUsername() + "\u00a77: " + msg.trim();
+        for (Player o : MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (o.getInstance() == bw.arena().instance() && !Lobby.isBot(o))
+                o.sendMessage(Component.text(line));
     }
 
     /** Use one of the held item stack. */

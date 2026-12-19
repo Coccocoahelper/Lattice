@@ -199,6 +199,13 @@ public final class SkywarsGame implements LatticeGame {
             state = State.ENDING;
             endAt = ticks + 10 * 20L;
             awardWinner();
+            UUID win = alive.isEmpty() ? null : alive.iterator().next();
+            for (UUID id : players) {
+                net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+                if (p == null) continue;
+                boolean won = id.equals(win);
+                Titles.show(p, won ? "\u00a7a\u00a7lVICTORY!" : "\u00a7c\u00a7lGAME OVER!", "", 5, 80, 20);
+            }
             return true;
         }
         return false;

@@ -258,12 +258,23 @@ public final class BedwarsGame implements LatticeGame {
         if (killerId != null) {
             int[] ks = stats(killerId);
             if (finalKill) ks[FINAL_KILLS]++; else ks[KILLS]++;
+            Player killer = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(killerId);
+            if (killer != null && !killer.getUuid().equals(id)) transferResources(victim, killer);
             Profiles.Profile kp = Profiles.get(killerId);
             if (finalKill) { kp.bwFinalKills++; kp.bwCoins += 20; kp.addBedwarsExp(10); }
             else { kp.bwKills++; kp.bwCoins += 10; kp.addBedwarsExp(5); }
             kp.addNetworkExp(finalKill ? 50 : 15);
             Cosmetics.killEffect(killerId, arena.instance(), victim.getPosition(), finalKill);
         }
+        // permanent tools go down a tier on death (never below the first tier once bought), like Bukkit
+        int[] tiers = toolTiers.get(id);
+        if (tiers != null) {
+            if (tiers[0] > 1) tiers[0]--;
+            if (tiers[1] > 1) tiers[1]--;
+        }
+        victim.closeInventory();
+        victim.getInventory().clear();
+        victim.clearEffects();
         lastAttacker.remove(id);
         lastAttackerTick.remove(id);
         boolean respawn = playerDied(id);
@@ -271,6 +282,27 @@ public final class BedwarsGame implements LatticeGame {
         else { respawnAt.remove(id); lastRespawnSecond.remove(id); respawnBodies.remove(id); }
         Profiles.save();
         return respawn;
+    }
+
+    /** Move the victim's iron/gold/diamond/emerald to the killer, with the Bukkit resource-returned line. */
+    private void transferResources(Player from, Player to) {
+        net.minestom.server.item.Material[] mats = {net.minestom.server.item.Material.IRON_INGOT,
+                net.minestom.server.item.Material.GOLD_INGOT, net.minestom.server.item.Material.DIAMOND,
+                net.minestom.server.item.Material.EMERALD};
+        String[] names = {"Iron", "Gold", "Diamond", "Emerald"};
+        String[] cols = {"\u00a7f", "\u00a76", "\u00a7b", "\u00a72"};
+        int[] amounts = new int[4];
+        for (net.minestom.server.item.ItemStack s : from.getInventory().getItemStacks()) {
+            if (s == null || s.isAir()) continue;
+            for (int i = 0; i < 4; i++) if (s.material() == mats[i]) amounts[i] += s.amount();
+        }
+        for (int i = 0; i < 4; i++) {
+            if (amounts[i] <= 0) continue;
+            to.getInventory().addItemStack(net.minestom.server.item.ItemStack.of(mats[i], amounts[i]));
+            String n = names[i] + (i >= 2 && amounts[i] > 1 ? "s" : "");
+            to.sendMessage(net.kyori.adventure.text.Component.text("\u00a77Returned " + cols[i] + "x"
+                    + amounts[i] + " " + n + "\u00a77."));
+        }
     }
 
     private void beginRespawn(UUID id) {
@@ -1000,6 +1032,7 @@ public final class BedwarsGame implements LatticeGame {
             boolean won = winnerTeam != null && winnerTeam.equals(teamOf(p.getUuid()));
             p.sendMessage(net.kyori.adventure.text.Component.text(won
                     ? "\u00a7a\u00a7lVICTORY!" : "\u00a7c\u00a7lGAME OVER!"));
+            Titles.show(p, won ? "\u00a7a\u00a7lVICTORY!" : "\u00a7c\u00a7lGAME OVER!", "", 5, 80, 20);
             if (mode != null) LastMode.record(p, mode);
             if (won) {
                 Profiles.Profile pr = Profiles.get(p);

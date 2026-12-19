@@ -144,6 +144,14 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     `Name: msg`, and the `/lobby` (`/l`, `/hub`), `/play <id>` (Bukkit aliases), `/spectate [player]`,
     `/playagain` commands. `Lobby.enterGame` clears the hotbar and lobby board when a game starts; `/lattice
     leave` uses the same return path. Disconnects leave the running Bed Wars/SkyWars/Duels/Practice game.
+  - **Bots** (`modules/bots`) — the `BotSettings` (`config.yml` `bots` section), the `/lattice bot settings` chest
+    GUI (skill, perceived latency, combat block play, fireball play, bed raid, diagonal stance, learn-from-bots,
+    classical checks, reset), and the `BotCommand` surface on `/lattice bot`: `spawn [name|#count|random] [cheat]`,
+    `remove`, `clear`, `list`, `skill`, `look`/`preview`, `self`, `why`, `counters`, `ml`, `diag`, `resist`,
+    `defspeed`, `cheat`, `tp`, `goto`, `say`, `walk`, `stop`, `jump`, `sneak`, `aim`, `attack`, `aimpos`, `left`,
+    `right`, `slot`, `click`, `open`, `close`, `navstats`, `swstats`, `deaths`, `sprintjump`, `instantclick`,
+    `bridgetech`, `help`. `BotRegistry` rolls new bots around the chosen average skill (`BotSkill.roll`); the
+    profile menu opens the settings GUI through `LobbyMenus.setBotSettingsOpener`.
   - **Cosmetics** (`Cosmetics`): collectibles and lobby-shop cosmetics with real effects, persisted under profile
     data `cosmetics.<slot>` and `cosmetics.unlocked`. Collectibles: hats/clothing/banners worn in the lobby, pets
     and mounts that follow the player, particle packs, a usable hotbar gadget, emote titles/particles, morph scale
@@ -332,6 +340,12 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   pack sends, tiny morph scale 0.5, gadget/emote/spray hotbar items usable, mystery box unlocks, zombie shopkeeper
   selected, custom kill message, kill effect, bow trail, bed-destroy line, victory dance, SkyWars arrow perk adds
   `ARROW`, Knight kit selection, golden cage block; 21 menu categories with 4 hats / 3 pets / 5 kits.
+- **Bot settings + preview commands**: settings defaults/load/save/apply/reset all pass; the GUI opens, toggling
+  Combat block play and Reset work; `BotSkill.roll` and average-skill spawn work; named spawn + cheat profile
+  work; command dispatch succeeds for `look`, `preview`, `help`, `why`, `skill 0.66`, `self`, `settings`, `cheat`.
+- **Other parity**: `/shout` command (team modes, 60 s cooldown), Bed Wars death clears inventory/effects, moves
+  resources to the killer and downgrades bought tools, and game-end VICTORY/GAME OVER titles show in Bed Wars and
+  SkyWars.
 - **Shop menu**: 6-row Bukkit layout: 54 slots, 8 tabs (Quick Buy first), 20 default Quick Buy items mapped,
   Blocks page 7 items, display slot restored. Quick Buy shift-click opens the add picker, setting slot 43 persists
   `WOOL` under `bedwars.quickbuy`, shift-click clears it, unknown names rejected and `fromStored` round-trips.
@@ -368,7 +382,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 3. **Remaining families** — SkyWars and Duels both have loop skeletons, but no loot, cages, chest refill or the
    per-mode Duels rules yet. 144 of 240 skywars maps have out-of-range `island.N.cage` data (z ≈ 7.7e10, y = 260) from the earlier
    import, so `SkywarsGame` falls back to the centre of each island's bounds (sane on all 238 maps that have them).
-5. **Delete the Bukkit modules** as each is replaced.
+4. **Delete the Bukkit modules** as each is replaced.
 
 ## How the port is being approached
 

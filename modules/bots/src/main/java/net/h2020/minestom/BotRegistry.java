@@ -17,6 +17,11 @@ public final class BotRegistry {
     private static final List<Bot> ALL = new java.util.concurrent.CopyOnWriteArrayList<Bot>();
     private static final Random RND = new Random();
     private static boolean serviceInstalled;
+    /** -1 keeps the 2020 lobby mix; 0..1 centres the skill curve (/lattice bot skill and settings menu). */
+    private static volatile double averageSkill = -1;
+
+    public static void setAverageSkill(double v) { averageSkill = v; }
+    public static double averageSkill() { return averageSkill; }
 
     private BotRegistry() { }
 
@@ -39,11 +44,34 @@ public final class BotRegistry {
     /** Spawn a bot with a chosen skill personality (training harness skill bands). */
     public static Bot spawn(Instance instance, Pos at, net.h2020.minestom.ai.api.bot.BotSkill skill) {
         installService();
-        Bot b = Bot.random(RND, skill);
+        net.h2020.minestom.ai.api.bot.BotSkill rolled = skill != null ? skill
+                : net.h2020.minestom.ai.api.bot.BotSkill.roll(averageSkill, RND);
+        Bot b = Bot.random(RND, rolled);
         b.spawn(instance, at);
         b.setBrain(new net.h2020.minestom.ai.brain.LobbyBrain());
         ALL.add(b);
         return b;
+    }
+
+    /** Spawn a bot with an explicit username (3-16 letters/digits/underscore) and optional cheat profile. */
+    public static Bot spawnNamed(Instance instance, Pos at, String name, String cheat) {
+        installService();
+        if (name == null || !name.matches("^[A-Za-z0-9_]{3,16}$")) return null;
+        for (Bot b : ALL) if (b.name().equalsIgnoreCase(name)) return null;
+        for (net.minestom.server.entity.Player p : net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (p.getUsername().equalsIgnoreCase(name)) return null;
+        Bot b = new Bot(name, net.h2020.minestom.ai.api.bot.BotSkill.roll(averageSkill, RND));
+        b.setCheat(cheat == null ? "NONE" : cheat.toUpperCase(java.util.Locale.ROOT));
+        b.spawn(instance, at);
+        b.setBrain(new net.h2020.minestom.ai.brain.LobbyBrain());
+        ALL.add(b);
+        return b;
+    }
+
+    public static Bot byName(String name) {
+        if (name == null) return null;
+        for (Bot b : ALL) if (b.name().equalsIgnoreCase(name)) return b;
+        return null;
     }
 
     public static List<Bot> all() { return new ArrayList<Bot>(ALL); }

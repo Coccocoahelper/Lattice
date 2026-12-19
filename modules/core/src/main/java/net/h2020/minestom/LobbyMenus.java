@@ -22,6 +22,12 @@ public final class LobbyMenus {
 
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
     private static final Map<Inventory, Map<Integer, Action>> MENUS = new LinkedHashMap<Inventory, Map<Integer, Action>>();
+    private static java.util.function.Consumer<Player> BOT_SETTINGS_OPENER;
+
+    /** The bots module installs its settings screen here so the profile menu can open it. */
+    public static void setBotSettingsOpener(java.util.function.Consumer<Player> opener) {
+        BOT_SETTINGS_OPENER = opener;
+    }
 
     private interface Action { void run(Player p); }
 
@@ -160,6 +166,17 @@ public final class LobbyMenus {
                 "\u00a77Coins: \u00a7e" + Profiles.commas(pr.swCoins),
                 "\u00a77Souls: \u00a7b" + Profiles.commas(pr.swSouls)
                         + " \u00a77Tokens: \u00a72" + Profiles.commas(pr.swTokens)), pl -> { });
+        put(inv, 22, item(Material.ZOMBIE_SPAWN_EGG, "\u00a7aBot Settings",
+                "\u00a78Configuration", "",
+                "\u00a77Skill level, perceived latency,",
+                "\u00a77combat block play, fireballs, bed raids",
+                "\u00a77and whether the AI may learn from bots.",
+                "",
+                "\u00a7a\u25b8 Click to configure"), pl -> {
+                    pl.closeInventory();
+                    if (BOT_SETTINGS_OPENER != null) BOT_SETTINGS_OPENER.accept(pl);
+                    else pl.sendMessage(Component.text("\u00a7cThe bots module is not loaded."));
+                });
         put(inv, 49, item(Material.ARROW, "\u00a77Back"), pl -> {
             pl.closeInventory();
             openGameMenu(pl);

@@ -68,8 +68,11 @@ public final class Bot {
     public void spawn(Instance instance, Pos at) { entity.setInstance(instance, at).join(); }
 
     private BotBrain brain;
+    private String cheat = "NONE";
 
     public BotBrain brain() { return brain; }
+    public String cheat() { return cheat; }
+    public void setCheat(String cheat) { this.cheat = cheat == null ? "NONE" : cheat.toUpperCase(java.util.Locale.ROOT); }
 
     /** Set the bot's brain (stops the old one); null makes it stand still. */
     public void setBrain(BotBrain b) {

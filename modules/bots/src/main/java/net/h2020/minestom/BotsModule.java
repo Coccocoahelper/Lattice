@@ -1,12 +1,37 @@
 package net.h2020.minestom;
 
+import net.h2020.minestom.ai.api.H2020;
+import net.h2020.minestom.ai.api.bot.AimIntent;
+import net.h2020.minestom.ai.api.bot.BotProfile;
+import net.h2020.minestom.ai.api.bot.BotSkill;
+import net.h2020.minestom.ai.api.game.Game;
+import net.h2020.minestom.ai.api.game.GameManager;
+import net.h2020.minestom.ai.compat.Location;
+import net.h2020.minestom.ai.compat.World;
+import net.h2020.minestom.ai.compat.entity.Player;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.arguments.ArgumentType;
-import net.minestom.server.entity.Player;
+import net.minestom.server.event.inventory.InventoryClickEvent;
+import net.minestom.server.inventory.Inventory;
 import net.minestom.server.timer.TaskSchedule;
 
-/** Bots: installs the ported AI stack, its tick task and the /lattice bot commands. */
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/** Bots: installs the ported AI stack, its settings screen and the /lattice bot commands. */
 public final class BotsModule implements LatticeModule {
+
+    private static final String P = "\u00a76[Bots] \u00a7r";
+    private static BotSettings SETTINGS;
+    private static BotSettingsMenu MENU;
+    private static final java.util.WeakHashMap<Bot, Boolean> JUMP = new java.util.WeakHashMap<Bot, Boolean>();
+
+    public static BotSettings settings() { return SETTINGS; }
+    public static BotSettingsMenu menu() { return MENU; }
 
     @Override
     public void install(LatticeContext ctx) {
@@ -19,42 +44,613 @@ public final class BotsModule implements LatticeModule {
         }).repeat(TaskSchedule.tick(1)).schedule();
         AiGames.install(ctx.games());
 
-        // /lattice bot spawn [count] - spawn randomly named bot(s) where you stand
-        ctx.command().addSyntax((sender, context) -> {
-            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+        SETTINGS = new BotSettings();
+        BotRegistry.setAverageSkill(SETTINGS.averageSkill);
+        SETTINGS.apply();
+        MENU = new BotSettingsMenu(SETTINGS);
+        LobbyMenus.setBotSettingsOpener(p -> MENU.open(p));
+        ctx.events().addListener(InventoryClickEvent.class, event -> {
+            if (!(event.getInventory() instanceof Inventory inv)) return;
+            if (MENU != null && MENU.isMenu(inv))
+                BotSettingsMenu.handleClick(event.getPlayer(), inv, event.getSlot(), event.getClickType());
+        });
+
+        // /lattice bot spawn [count|name|random] [cheat] - spawn bot(s) where you stand
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            net.minestom.server.entity.Player player = requirePlayer(sender);
             Bot b = BotRegistry.spawn(player.getInstance(), player.getPosition());
             sender.sendMessage("Spawned bot " + b.name() + " (" + BotRegistry.count() + " on the roster)");
-        }, ArgumentType.Literal("bot"), ArgumentType.Literal("spawn"));
-        ctx.command().addSyntax((sender, context) -> {
-            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("spawn"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            net.minestom.server.entity.Player player = requirePlayer(sender);
             int n = Math.max(1, Math.min(20, context.get("count")));
             for (int i = 0; i < n; i++) BotRegistry.spawn(player.getInstance(), player.getPosition());
             sender.sendMessage("Spawned " + n + " bot(s) (" + BotRegistry.count() + " on the roster)");
-        }, ArgumentType.Literal("bot"), ArgumentType.Literal("spawn"), ArgumentType.Integer("count"));
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("spawn"), ArgumentType.Integer("count"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            net.minestom.server.entity.Player player = requirePlayer(sender);
+            String arg = context.get("arg");
+            String input = context.getInput() == null ? "" : context.getInput();
+            List<String> tokens = new ArrayList<String>(Arrays.asList(input.trim().split("\\s+")));
+            String cheat = tokens.size() >= 5 ? tokens.get(tokens.size() - 1) : "NONE";
+            if (!isCheat(cheat)) cheat = "NONE";
+            int count = -1;
+            if (arg.startsWith("#")) {
+                try { count = Math.max(1, Math.min(200, Integer.parseInt(arg.substring(1)))); }
+                catch (NumberFormatException e) { throw new IllegalArgumentException("Bad count " + arg); }
+            }
+            if (count > 0) {
+                for (int i = 0; i < count; i++) {
+                    Bot b = BotRegistry.spawn(player.getInstance(), player.getPosition());
+                    if (!cheat.equals("NONE")) b.setCheat(cheat);
+                }
+                sender.sendMessage("Spawned " + count + " bot(s) (" + BotRegistry.count() + " on the roster)");
+                return;
+            }
+            String name = arg.equalsIgnoreCase("random") || arg.equals("-") ? null : arg;
+            Bot b = name == null ? BotRegistry.spawn(player.getInstance(), player.getPosition())
+                    : BotRegistry.spawnNamed(player.getInstance(), player.getPosition(), name, cheat);
+            if (b == null) throw new IllegalArgumentException("Invalid or already-online username " + arg);
+            BotProfile pr = b.profile();
+            sender.sendMessage(String.format(Locale.ROOT,
+                    "Spawned %s skill=%.2f aim=%.2f cps=%.1f ping=%d cheat=%s",
+                    pr.name, pr.skill.overall, pr.skill.aim, pr.skill.cps, pr.pingMs, b.cheat()));
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("spawn"), ArgumentType.Word("arg"));
 
-        // /lattice bot remove <name> - remove one bot by name
-        ctx.command().addSyntax((sender, context) -> {
+        // /lattice bot remove <name|all>
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
             String name = context.get("name");
-            Bot target = null;
-            for (Bot b : BotRegistry.all()) if (b.name().equalsIgnoreCase(name)) { target = b; break; }
-            if (target == null) { sender.sendMessage("No bot named " + name + "."); return; }
-            BotRegistry.remove(target);
-            sender.sendMessage("Removed bot " + target.name() + " (" + BotRegistry.count() + " left)");
-        }, ArgumentType.Literal("bot"), ArgumentType.Literal("remove"), ArgumentType.Word("name"));
+            List<Bot> list = targets(name);
+            for (Bot b : list) BotRegistry.remove(b);
+            sender.sendMessage(P + "Removed " + list.size() + " bot(s)");
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("remove"), ArgumentType.Word("name"));
 
-        // /lattice bot list - names on the roster
-        ctx.command().addSyntax((sender, context) -> {
-            if (BotRegistry.count() == 0) { sender.sendMessage("No bots on the roster."); return; }
-            StringBuilder sb = new StringBuilder("Bots (" + BotRegistry.count() + "):");
-            for (Bot b : BotRegistry.all()) sb.append(' ').append(b.name());
-            sender.sendMessage(sb.toString());
-        }, ArgumentType.Literal("bot"), ArgumentType.Literal("list"));
-
-        // /lattice bot clear - remove every bot on the roster
-        ctx.command().addSyntax((sender, context) -> {
+        // /lattice bot clear
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
             int n = BotRegistry.count();
             BotRegistry.clear();
             sender.sendMessage("Cleared " + n + " bot(s)");
-        }, ArgumentType.Literal("bot"), ArgumentType.Literal("clear"));
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("clear"));
+
+        // /lattice bot list
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            if (BotRegistry.count() == 0) { sender.sendMessage("No bots on the roster."); return; }
+            StringBuilder sb = new StringBuilder("Bots (" + BotRegistry.count() + "):");
+            for (Bot b : BotRegistry.all()) {
+                sb.append(' ').append(b.name());
+                if (!b.cheat().equals("NONE")) sb.append("[\u00a7c").append(b.cheat()).append("\u00a77]");
+                sb.append('/').append(b.brain() == null ? "idle" : b.brain().getClass().getSimpleName());
+            }
+            sender.sendMessage(sb.toString());
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("list"));
+
+        // /lattice bot settings - the in-game settings screen
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            net.minestom.server.entity.Player p = requirePlayer(sender);
+            MENU.open(p);
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("settings"));
+
+        // /lattice bot skill <0-1|default>
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            String raw = context.get("value");
+            double v;
+            if (raw.equalsIgnoreCase("default") || raw.equalsIgnoreCase("mix")) v = BotSettings.DEFAULT_SKILL;
+            else {
+                try { v = Double.parseDouble(raw); }
+                catch (NumberFormatException e) { throw new IllegalArgumentException("A number between 0 and 1, or \"default\""); }
+                if (v < 0 || v > 1) throw new IllegalArgumentException("Skill must be between 0 and 1");
+            }
+            SETTINGS.averageSkill = v;
+            BotRegistry.setAverageSkill(v);
+            SETTINGS.save();
+            sender.sendMessage(String.format(Locale.ROOT, "%saverage skill: %.2f (%s)",
+                    P, v, SETTINGS.skillLabel()));
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("skill"), ArgumentType.Word("value"));
+
+        // /lattice bot look|preview <name> - profile and live-state preview
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> look(sender, context.get("name"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("look"), ArgumentType.Word("name"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> look(sender, context.get("name"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("preview"), ArgumentType.Word("name"));
+
+        // /lattice bot self
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            net.minestom.server.entity.Player hp = requirePlayer(sender);
+            Player w = Player.of(hp);
+            net.minestom.server.inventory.AbstractInventory open = hp.getOpenInventory();
+            String holder = open == null ? "none" : open.getClass().getSimpleName();
+            GameManager gm = H2020.find(GameManager.class);
+            Game g = gm == null ? null : gm.gameOf(w);
+            sender.sendMessage("\u00a76[you] \u00a7f" + hp.getUsername()
+                    + " \u00a77isBot=" + net.h2020.minestom.ai.BotAI.isBotPlayer(w)
+                    + " game=" + (g == null ? "-" : g.id())
+                    + " topHolder=" + holder
+                    + " hits=" + net.h2020.minestom.ai.perception.PlayerStats.recentHits(w)
+                    + " placed=" + net.h2020.minestom.ai.perception.PlayerStats.recentPlacements(w));
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("self"));
+
+        // /lattice bot why [name]
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> why(sender, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("why"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> why(sender, context.get("name"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("why"), ArgumentType.Word("name"));
+
+        // /lattice bot counters [reset]
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> counters(sender, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("counters"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> counters(sender, context.get("arg"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("counters"), ArgumentType.Word("arg"));
+
+        // /lattice bot ml [reset|bots on/off|classical on/off]
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> ml(sender, null, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("ml"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> ml(sender, context.get("arg"), null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("ml"), ArgumentType.Word("arg"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> ml(sender, context.get("arg"), context.get("state"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("ml"), ArgumentType.Word("arg"), ArgumentType.Word("state"));
+
+        // /lattice bot diag [on|off]
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> diag(sender, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("diag"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> diag(sender, context.get("state"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("diag"), ArgumentType.Word("state"));
+
+        // /lattice bot resist [on|off] [amp]
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> resist(sender, null, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("resist"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> resist(sender, context.get("state"), null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("resist"), ArgumentType.Word("state"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> resist(sender, context.get("state"), context.get("amp"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("resist"), ArgumentType.Word("state"),
+                ArgumentType.Integer("amp"));
+
+        // /lattice bot defspeed [on|off]
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> defspeed(sender, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("defspeed"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> defspeed(sender, context.get("state"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("defspeed"), ArgumentType.Word("state"));
+
+        // /lattice bot cheat <name|all> <profile>
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            String cheat = context.get("profile");
+            if (!isCheat(cheat)) throw new IllegalArgumentException("Unknown cheat profile '" + cheat + "'");
+            List<Bot> list = targets(context.get("name"));
+            for (Bot b : list) b.setCheat(cheat);
+            sender.sendMessage(P + "Cheat profile set to " + cheat.toUpperCase(Locale.ROOT) + " on " + list.size() + " bot(s)");
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("cheat"), ArgumentType.Word("name"),
+                ArgumentType.Word("profile"));
+
+        // /lattice bot tp <name|all> [player]
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> teleportBots(sender, context.get("name"), null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("tp"), ArgumentType.Word("name"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> teleportBots(sender, context.get("name"), context.get("player"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("tp"), ArgumentType.Word("name"), ArgumentType.Word("player"));
+
+        // /lattice bot goto <name>
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            net.minestom.server.entity.Player me = requirePlayer(sender);
+            Bot b = need(context.get("name"));
+            me.teleport(b.entity().getPosition());
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("goto"), ArgumentType.Word("name"));
+
+        // /lattice bot say <name|all> <message...>
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            String name = context.get("name");
+            String[] parts = context.get("msg");
+            String msg = String.join(" ", parts);
+            for (Bot b : targets(name)) {
+                if (msg.startsWith("/")) b.controller().command(msg);
+                else b.controller().chat(msg);
+            }
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("say"), ArgumentType.Word("name"),
+                ArgumentType.StringArray("msg"));
+
+        // /lattice bot walk <name> <forward> <strafe> [sprint]
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            walk(targets(context.get("name")), context.get("forward"), context.get("strafe"), false);
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("walk"), ArgumentType.Word("name"),
+                ArgumentType.Float("forward"), ArgumentType.Float("strafe"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            walk(targets(context.get("name")), context.get("forward"), context.get("strafe"),
+                    Boolean.parseBoolean(context.get("sprint")));
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("walk"), ArgumentType.Word("name"),
+                ArgumentType.Float("forward"), ArgumentType.Float("strafe"), ArgumentType.Boolean("sprint"));
+
+        // /lattice bot stop <name|all>
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            for (Bot b : targets(context.get("name"))) {
+                b.setBrain(null);
+                b.controller().setMovement(0, 0);
+                b.controller().setJumping(false);
+                b.controller().setSneaking(false);
+                b.controller().setSprinting(false);
+                b.controller().setLeftHeld(false, 0);
+                b.controller().setRightHeld(false);
+                b.controller().clearAim();
+                JUMP.put(b, false);
+            }
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("stop"), ArgumentType.Word("name"));
+
+        // /lattice bot jump <name> and /lattice bot sneak <name>
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            Bot b = need(context.get("name"));
+            boolean on = !Boolean.TRUE.equals(JUMP.get(b));
+            b.controller().setJumping(on);
+            JUMP.put(b, on);
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("jump"), ArgumentType.Word("name"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            Bot b = need(context.get("name"));
+            b.controller().setSneaking(!b.entity().isSneaking());
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("sneak"), ArgumentType.Word("name"));
+
+        // /lattice bot aim|attack <name> <player>
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> aim(context.get("name"), context.get("player"), false)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("aim"), ArgumentType.Word("name"), ArgumentType.Word("player"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> aim(context.get("name"), context.get("player"), true)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("attack"), ArgumentType.Word("name"), ArgumentType.Word("player"));
+
+        // /lattice bot aimpos <name> <x> <y> <z>
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            Bot b = need(context.get("name"));
+            double x = context.get("x"), y = context.get("y"), z = context.get("z");
+            b.setBrain(null);
+            b.controller().aimAt(new Location(World.of(b.entity().getInstance()), x, y, z), AimIntent.PRECISE);
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("aimpos"), ArgumentType.Word("name"),
+                ArgumentType.Double("x"), ArgumentType.Double("y"), ArgumentType.Double("z"));
+
+        // /lattice bot left|right <name> [mode]
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> left(context.get("name"), null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("left"), ArgumentType.Word("name"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> left(context.get("name"), context.get("mode"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("left"), ArgumentType.Word("name"), ArgumentType.Word("mode"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> right(context.get("name"), null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("right"), ArgumentType.Word("name"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> right(context.get("name"), context.get("mode"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("right"), ArgumentType.Word("name"), ArgumentType.Word("mode"));
+
+        // /lattice bot slot <name> <0-8>
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            Bot b = need(context.get("name"));
+            int slot = context.get("slot");
+            if (slot < 0 || slot > 8) throw new IllegalArgumentException("Slot 0-8");
+            b.controller().selectHotbar(slot);
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("slot"), ArgumentType.Word("name"),
+                ArgumentType.Integer("slot"));
+
+        // /lattice bot close|open|click
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> need(context.get("name")).controller().closeWindow()),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("close"), ArgumentType.Word("name"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            Bot b = need(context.get("name"));
+            int x = context.get("x"), y = context.get("y"), z = context.get("z");
+            b.controller().openContainer(new net.h2020.minestom.ai.compat.block.Block(
+                    World.of(b.entity().getInstance()), x, y, z));
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("open"), ArgumentType.Word("name"),
+                ArgumentType.Integer("x"), ArgumentType.Integer("y"), ArgumentType.Integer("z"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            Bot b = need(context.get("name"));
+            b.controller().clickWindow(context.get("slot"), context.get("button"), context.get("mode"));
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("click"), ArgumentType.Word("name"),
+                ArgumentType.Integer("slot"), ArgumentType.Integer("button"), ArgumentType.Integer("mode"));
+
+        // stats: navstats / swstats / deaths
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> stats(sender, "navstats", null, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("navstats"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> stats(sender, "navstats", context.get("arg"), null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("navstats"), ArgumentType.Word("arg"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> stats(sender, "swstats", null, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("swstats"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> stats(sender, "swstats", context.get("arg"), null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("swstats"), ArgumentType.Word("arg"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> stats(sender, "swstats", context.get("arg"), context.get("state"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("swstats"), ArgumentType.Word("arg"), ArgumentType.Word("state"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> stats(sender, "deaths", null, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("deaths"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> stats(sender, "deaths", context.get("arg"), null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("deaths"), ArgumentType.Word("arg"));
+
+        // bridge switches: sprintjump / instantclick / bridgetech
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, null, null, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("sprintjump"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, null, null, context.get("state"))),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("sprintjump"), ArgumentType.Word("state"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, "instant", null, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("instantclick"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, "tech", null, null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("bridgetech"));
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, "tech", context.get("tech"), null)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("bridgetech"), ArgumentType.Word("tech"));
+
+        // /lattice bot help
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> help(sender)),
+                ArgumentType.Literal("bot"), ArgumentType.Literal("help"));
+    }
+
+    private static void run(CommandSender sender, Runnable body) {
+        try { body.run(); }
+        catch (IllegalArgumentException e) { sender.sendMessage(P + "\u00a7c" + e.getMessage()); }
+    }
+
+    private static net.minestom.server.entity.Player requirePlayer(CommandSender sender) {
+        if (!(sender instanceof net.minestom.server.entity.Player p)) throw new IllegalArgumentException("Run this in game.");
+        return p;
+    }
+
+    private static Bot need(String name) {
+        Bot b = BotRegistry.byName(name);
+        if (b == null) throw new IllegalArgumentException("No bot named " + name);
+        return b;
+    }
+
+    private static List<Bot> targets(String name) {
+        if (name != null && name.equalsIgnoreCase("all")) return BotRegistry.all();
+        return Collections.singletonList(need(name));
+    }
+
+    private static boolean isCheat(String s) {
+        if (s == null) return false;
+        switch (s.toUpperCase(Locale.ROOT)) {
+            case "NONE": case "REACH": case "KILLAURA": case "AUTOCLICKER": case "FLY": case "SPEED":
+            case "NOFALL": case "SCAFFOLD": case "FASTPLACE": case "VELOCITY": return true;
+            default: return false;
+        }
+    }
+
+    private static void look(CommandSender sender, String name) {
+        Bot b = need(name);
+        BotProfile pro = b.profile();
+        BotSkill s = pro.skill;
+        sender.sendMessage(String.format(Locale.ROOT,
+                "%s\u00a7f%s \u00a77ping=%dms skill=%.2f aim=%.2f react=%dms cps=%.1f sens=%.2f bridge=%s cheat=%s",
+                P, pro.name, pro.pingMs, s.overall, s.aim, s.reactionMs, s.cps, s.sensitivity,
+                s.bridgeStyle, b.cheat()));
+        Location at = b.controller().position();
+        net.minestom.server.item.ItemStack held = b.entity().getInventory().getItemStack(b.entity().getHeldSlot());
+        sender.sendMessage(String.format(Locale.ROOT,
+                "\u00a77  pos=%.1f,%.1f,%.1f hp=%.1f held=%s brain=%s container=%s targetE=%s targetB=%s",
+                at.getX(), at.getY(), at.getZ(), b.entity().getHealth(),
+                held == null || held.isAir() ? "-" : held.material().name(),
+                b.brain() == null ? "idle" : b.brain().getClass().getSimpleName(),
+                b.controller().containerOpen(),
+                b.controller().targetedEntity() == null ? "-" : String.valueOf(b.controller().targetedEntity().getUniqueId()),
+                b.controller().targetedBlock() == null ? "-" : b.controller().targetedBlock().getX() + ","
+                        + b.controller().targetedBlock().getY() + "," + b.controller().targetedBlock().getZ()));
+    }
+
+    private static void why(CommandSender sender, String name) {
+        int shown = 0;
+        for (net.h2020.minestom.ai.brain.BaseBrain b : net.h2020.minestom.ai.BotAI.brains()) {
+            if (!(b instanceof net.h2020.minestom.ai.brain.BedwarsBrain bw)) continue;
+            if (bw.context() == null || bw.context().player == null) continue;
+            if (name != null && !bw.context().player.getName().equalsIgnoreCase(name)) continue;
+            for (String t : net.h2020.minestom.ai.ml.Attribution.trail(bw.context().player, 6))
+                sender.sendMessage(P + t);
+            sender.sendMessage("\u00a76[why] \u00a7f" + bw.context().player.getName() + " \u00a77" + bw.whyString());
+            shown++;
+        }
+        if (shown == 0) sender.sendMessage(P + "No Bed Wars brain matched" + (name == null ? "." : " " + name + "."));
+    }
+
+    private static void counters(CommandSender sender, String arg) {
+        if (arg != null && arg.equalsIgnoreCase("reset")) {
+            net.h2020.minestom.ai.api.stats.CombatStats.reset();
+            sender.sendMessage("counters reset");
+            return;
+        }
+        for (String l : net.h2020.minestom.ai.api.stats.CombatStats.dump()) sender.sendMessage(l);
+    }
+
+    private static void ml(CommandSender sender, String arg, String state) {
+        if (arg == null) {
+            safe(sender, net.h2020.minestom.ai.ml.Attribution.report());
+            safe(sender, net.h2020.minestom.ai.ml.MlSettings.report());
+            safe(sender, net.h2020.minestom.ai.ml.FightModel.report());
+            safe(sender, net.h2020.minestom.ai.ml.PlacementPolicy.report());
+            safe(sender, net.h2020.minestom.ai.ml.AimPolicy.report());
+            safe(sender, net.h2020.minestom.ai.ml.BehaviourModel.report());
+            safe(sender, net.h2020.minestom.ai.ml.ShopModel.report());
+            safe(sender, net.h2020.minestom.ai.ml.BotLabeler.report());
+            safe(sender, net.h2020.minestom.ai.ml.HumanPlacements.report());
+            safe(sender, net.h2020.minestom.ai.brain.SwStats.report());
+            return;
+        }
+        if (arg.equalsIgnoreCase("reset")) {
+            net.h2020.minestom.ai.ml.Attribution.reset();
+            net.h2020.minestom.ai.ml.PlacementPolicy.reset();
+            net.h2020.minestom.ai.ml.AimPolicy.reset();
+            net.h2020.minestom.ai.ml.FightFlow.reset();
+            net.h2020.minestom.ai.ml.DuelPolicy.reset();
+            net.h2020.minestom.ai.ml.NextOpponent.reset();
+            net.h2020.minestom.ai.ml.MacroPolicy.reset();
+            net.h2020.minestom.ai.ml.BehaviourModel.reset();
+            net.h2020.minestom.ai.ml.QuestionBook.reset();
+            net.h2020.minestom.ai.ml.IntentModel.reset();
+            net.h2020.minestom.ai.ml.ClassicalChecks.reset();
+            net.h2020.minestom.ai.ml.ShopWatch.reset();
+            net.h2020.minestom.ai.ml.BotLabeler.reset();
+            net.h2020.minestom.ai.ml.CombatArbiter.reset();
+            net.h2020.minestom.ai.ml.HumanPlacements.reset();
+            net.h2020.minestom.ai.ml.ShopModel.reset();
+            net.h2020.minestom.ai.ml.RoleModel.reset();
+            sender.sendMessage(P + "Fight models reset (all).");
+            return;
+        }
+        boolean on = state == null || state.equalsIgnoreCase("on") || state.equalsIgnoreCase("true");
+        if (arg.equalsIgnoreCase("bots")) {
+            net.h2020.minestom.ai.ml.MlSettings.setTrainFromBots(on);
+            sender.sendMessage(P + "training from bots: " + (net.h2020.minestom.ai.ml.MlSettings.trainFromBots() ? "on" : "off"));
+        } else if (arg.equalsIgnoreCase("classical")) {
+            net.h2020.minestom.ai.ml.MlSettings.setClassicalOnly(on);
+            sender.sendMessage(P + "classical checks only: " + (net.h2020.minestom.ai.ml.MlSettings.classicalOnly() ? "on" : "off"));
+        } else {
+            safe(sender, net.h2020.minestom.ai.ml.MlSettings.report());
+        }
+    }
+
+    private static void safe(CommandSender sender, List<String> lines) {
+        try { for (String l : lines) sender.sendMessage(l); }
+        catch (Throwable t) { sender.sendMessage(P + "report failed: " + t); }
+    }
+
+    private static void diag(CommandSender sender, String state) {
+        if (state != null) {
+            SETTINGS.diagonalStance = state.equalsIgnoreCase("on") || state.equalsIgnoreCase("true");
+            SETTINGS.save();
+            SETTINGS.apply();
+            if (SETTINGS.diagonalStance) net.h2020.minestom.ai.motor.BridgeTuning.resetParked();
+        }
+        sender.sendMessage(P + "diagonal stance: " + (net.h2020.minestom.ai.motor.BridgeTuning.diagonalStance ? "on" : "off"));
+    }
+
+    private static void resist(CommandSender sender, String state, Integer amp) {
+        boolean on = state == null ? !net.h2020.minestom.ai.api.core.DemoFlags.resistanceOn
+                : (state.equalsIgnoreCase("on") || state.equalsIgnoreCase("true"));
+        net.h2020.minestom.ai.api.core.DemoFlags.resistanceOn = on;
+        if (amp != null) net.h2020.minestom.ai.api.core.DemoFlags.resistanceAmp = Math.max(0, Math.min(4, amp));
+        sender.sendMessage(P + "resistance: " + (on ? "on (" + net.h2020.minestom.ai.api.core.DemoFlags.resistanceAmp + ")" : "off"));
+    }
+
+    private static void defspeed(CommandSender sender, String state) {
+        if (state != null)
+            net.h2020.minestom.ai.combat.CombatTuning.fastDefence =
+                    state.equalsIgnoreCase("on") || state.equalsIgnoreCase("true");
+        sender.sendMessage(P + "fast defence: " + (net.h2020.minestom.ai.combat.CombatTuning.fastDefence ? "ON" : "OFF"));
+    }
+
+    private static void teleportBots(CommandSender sender, String name, String playerName) {
+        Location to;
+        if (playerName != null) {
+            net.minestom.server.entity.Player t = findPlayer(playerName);
+            if (t == null) throw new IllegalArgumentException("Player " + playerName + " not online");
+            to = Player.of(t).getLocation();
+        } else {
+            net.minestom.server.entity.Player me = requirePlayer(sender);
+            to = Player.of(me).getLocation();
+        }
+        List<Bot> list = targets(name);
+        for (Bot b : list) b.player().teleport(to);
+        sender.sendMessage(P + "Teleported " + list.size() + " bot(s)");
+    }
+
+    private static void walk(List<Bot> list, float forward, float strafe, boolean sprint) {
+        for (Bot b : list) {
+            b.setBrain(null);
+            b.controller().setMovement(forward, strafe);
+            b.controller().setSprinting(sprint);
+        }
+    }
+
+    private static void aim(String botName, String playerName, boolean attack) {
+        Bot b = need(botName);
+        net.minestom.server.entity.Player t = findPlayer(playerName);
+        if (t == null) throw new IllegalArgumentException("Player " + playerName + " not online");
+        b.setBrain(null);
+        b.controller().aimAt(Player.of(t), attack ? AimIntent.COMBAT : AimIntent.PRECISE);
+        if (attack) b.controller().setLeftHeld(true, b.profile().skill.cps);
+    }
+
+    private static void left(String name, String mode) {
+        Bot b = need(name);
+        String m = mode == null ? "hold" : mode;
+        if (m.equalsIgnoreCase("off")) b.controller().setLeftHeld(false, 0);
+        else if (m.equalsIgnoreCase("click")) b.controller().leftClick();
+        else if (m.equalsIgnoreCase("hold")) b.controller().setLeftHeld(true, 0);
+        else {
+            try { b.controller().setLeftHeld(true, Double.parseDouble(m)); }
+            catch (NumberFormatException e) { throw new IllegalArgumentException("cps number, off, click or hold"); }
+        }
+    }
+
+    private static void right(String name, String mode) {
+        Bot b = need(name);
+        String m = mode == null ? "click" : mode;
+        if (m.equalsIgnoreCase("hold")) b.controller().setRightHeld(true);
+        else if (m.equalsIgnoreCase("off")) b.controller().setRightHeld(false);
+        else b.controller().rightClick();
+    }
+
+    private static void stats(CommandSender sender, String kind, String arg, String state) {
+        if (kind.equals("navstats")) {
+            if (arg != null && arg.equalsIgnoreCase("reset")) {
+                net.h2020.minestom.ai.nav.NavStats.reset();
+                sender.sendMessage(P + "navstats reset");
+            }
+            safe(sender, net.h2020.minestom.ai.nav.NavStats.report());
+        } else if (kind.equals("swstats")) {
+            if (arg != null && arg.equalsIgnoreCase("reset")) {
+                net.h2020.minestom.ai.brain.SwStats.reset();
+                sender.sendMessage(P + "swstats reset");
+            }
+            if (arg != null && arg.equalsIgnoreCase("debug")) {
+                net.h2020.minestom.ai.brain.SwStats.debug = state == null
+                        ? !net.h2020.minestom.ai.brain.SwStats.debug
+                        : state.equalsIgnoreCase("on");
+                sender.sendMessage(P + "swstats debug: " + (net.h2020.minestom.ai.brain.SwStats.debug ? "enabled" : "disabled"));
+            }
+            safe(sender, net.h2020.minestom.ai.brain.SwStats.report());
+        } else if (kind.equals("deaths")) {
+            safe(sender, net.h2020.minestom.ai.stats.DeathStats.report());
+            if (arg != null && arg.equalsIgnoreCase("reset")) net.h2020.minestom.ai.stats.DeathStats.reset();
+        }
+    }
+
+    private static void bridgetech(CommandSender sender, String what, String tech, String state) {
+        if ("instant".equals(what)) {
+            net.h2020.minestom.ai.motor.BridgeTuning.instantClick =
+                    !net.h2020.minestom.ai.motor.BridgeTuning.instantClick;
+            sender.sendMessage(P + "instant bridge click: " + net.h2020.minestom.ai.motor.BridgeTuning.instantClick);
+            return;
+        }
+        if (what == null) {
+            if (state != null)
+                net.h2020.minestom.ai.motor.BridgeTuning.sprintJump =
+                        state.equalsIgnoreCase("on") || state.equalsIgnoreCase("true");
+            sender.sendMessage("\u00a76[bridge] \u00a7esprint-jump on bridges: \u00a7f"
+                    + (net.h2020.minestom.ai.motor.BridgeTuning.sprintJump ? "on" : "off")
+                    + " \u00a77(/lattice bot sprintjump on|off)");
+            return;
+        }
+        if (tech != null) {
+            if (tech.equalsIgnoreCase("auto")) {
+                net.h2020.minestom.ai.motor.BridgeTuning.forceTech = null;
+            } else {
+                try {
+                    net.h2020.minestom.ai.motor.BridgeTuning.forceTech =
+                            net.h2020.minestom.ai.motor.Bridger.Tech.valueOf(tech.toUpperCase(Locale.ROOT));
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException("Unknown bridging technique " + tech);
+                }
+            }
+        }
+        sender.sendMessage(P + "bridging technique: " + (net.h2020.minestom.ai.motor.BridgeTuning.forceTech == null
+                ? "auto" : net.h2020.minestom.ai.motor.BridgeTuning.forceTech.name()));
+    }
+
+    private static net.minestom.server.entity.Player findPlayer(String name) {
+        if (name == null) return null;
+        for (net.minestom.server.entity.Player p : MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (p.getUsername().equalsIgnoreCase(name)) return p;
+        return null;
+    }
+
+    private static void help(CommandSender s) {
+        s.sendMessage(P + "/lattice bot spawn [name|#count|random] [cheat] - spawn bot(s)");
+        s.sendMessage(P + "/lattice bot remove <name|all> - remove bots");
+        s.sendMessage(P + "/lattice bot list - online bots and their brain");
+        s.sendMessage(P + "/lattice bot settings - the Bot settings GUI");
+        s.sendMessage(P + "/lattice bot skill <0-1|default> - average skill of new bots");
+        s.sendMessage(P + "/lattice bot look|preview <name> - profile and live state preview");
+        s.sendMessage(P + "/lattice bot self - your own game/inventory preview");
+        s.sendMessage(P + "/lattice bot why [name] - Bed Wars decision trail");
+        s.sendMessage(P + "/lattice bot counters [reset] - combat counter dump");
+        s.sendMessage(P + "/lattice bot ml [reset|bots on|off|classical on|off] - model reports");
+        s.sendMessage(P + "/lattice bot diag [on|off] - diagonal stance");
+        s.sendMessage(P + "/lattice bot resist [on|off] [amp] - demo resistance");
+        s.sendMessage(P + "/lattice bot cheat <name|all> <profile> - set cheat profile");
+        s.sendMessage(P + "/lattice bot tp <name|all> [player] | goto <name> | say <name> <msg>");
+        s.sendMessage(P + "/lattice bot walk <name> <forward> <strafe> [sprint] | stop | jump | sneak");
+        s.sendMessage(P + "/lattice bot aim|attack <name> <player> | aimpos <name> <x> <y> <z>");
+        s.sendMessage(P + "/lattice bot left|right <name> [mode] | slot <name> <0-8> | click | open | close");
+        s.sendMessage(P + "/lattice bot navstats | swstats | deaths | sprintjump | instantclick | bridgetech");
     }
 }
