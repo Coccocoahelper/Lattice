@@ -1,0 +1,31 @@
+package net.h2020.minestom;
+
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.instance.InstanceContainer;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** The games running on this process, keyed by the instance each one owns. */
+public final class Games {
+
+    private final Map<InstanceContainer, BedwarsGame> byInstance = new LinkedHashMap<InstanceContainer, BedwarsGame>();
+
+    /** Create a game on a fresh instance for this map. */
+    public BedwarsGame play(MapInfo map) {
+        InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        Arena arena = new Arena(map, instance);
+        BedwarsGame game = new BedwarsGame(arena);
+        byInstance.put(instance, game);
+        game.start();
+        return game;
+    }
+
+    public BedwarsGame byInstance(InstanceContainer instance) { return byInstance.get(instance); }
+
+    public List<BedwarsGame> all() { return new ArrayList<BedwarsGame>(byInstance.values()); }
+
+    public int size() { return byInstance.size(); }
+}

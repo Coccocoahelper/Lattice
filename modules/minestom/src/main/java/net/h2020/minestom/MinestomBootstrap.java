@@ -53,11 +53,15 @@ public final class MinestomBootstrap {
                     "Lattice (Minestom port). " + catalog.size() + " maps loaded. Try /lattice maps bedwars"));
         });
 
-        MinecraftServer.getCommandManager().register(new LatticeCommand(catalog));
+        Games games = new Games();
+        MinecraftServer.getCommandManager().register(new LatticeCommand(catalog, games));
 
         int port = port();
         server.start("0.0.0.0", port);
         System.out.println("[lattice] Minestom server listening on " + port);
+
+        // headless check of the ported loop: tick a game a fixed number of times and print what the forges made
+        SelfTest.run(catalog);
     }
 
     /** Port from -Dlattice.port, or 25565. */

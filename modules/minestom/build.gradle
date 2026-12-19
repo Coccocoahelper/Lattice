@@ -31,7 +31,11 @@ tasks.register('runServer', JavaExec) {
     jvmArgs '-Xmx256m', '-XX:MaxMetaspaceSize=128m'
     workingDir = rootProject.projectDir
     systemProperty 'lattice.port', project.findProperty('latticePort') ?: '25565'
-    systemProperty 'lattice.maps', project.findProperty('latticeMaps') ?: 'maps' 
+    systemProperty 'lattice.maps', project.findProperty('latticeMaps') ?: 'maps'
+    if (project.findProperty('latticeSelftest')) {
+        systemProperty 'lattice.selftest', project.findProperty('latticeSelftest')
+        systemProperty 'lattice.selftest.ticks', project.findProperty('latticeSelftestTicks') ?: '800'
+    }
 }
 
 jar {

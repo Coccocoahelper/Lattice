@@ -20,7 +20,15 @@ import java.util.stream.Stream;
  */
 public final class MapCatalog {
 
-    private final Map<String, MapInfo> byName = new LinkedHashMap<>();
+    /**
+     * Keyed by {@code family/name}, not by name alone.
+     *
+     * <p>A map name is not unique across families - seven are shared today (Lighthouse, Mirage, Rooftop, Grave,
+     * Horizon, Frost, Agni Temple each exist in two families). Keying on the name let the second file silently
+     * replace the first, so asking for Lighthouse returned the Duels one and Bed Wars Lighthouse became unreachable.
+     * The Bukkit server keys on family/name for exactly this reason and the port follows it.
+     */
+    private final Map<String, MapInfo> byKey = new LinkedHashMap<>();
 
     public MapCatalog(Path mapsDir) {
         load(mapsDir);
@@ -65,7 +73,7 @@ public final class MapCatalog {
             String speed = root.get("generator-speed") == null ? null : String.valueOf(root.get("generator-speed"));
             int limit = intOf(root.get("build-limit"), 0);
             int floor = intOf(root.get("build-floor"), 0);
-            byName.put(name.toLowerCase(java.util.Locale.ROOT),
+            byKey.put(key(family, name),
                     new MapInfo(name, family, teams, speed, limit, floor, points));
         } catch (Exception ignored) {
             // a malformed file is skipped rather than taking the server down
@@ -87,18 +95,49 @@ public final class MapCatalog {
     private static double dbl(Object o) { return o instanceof Number n ? n.doubleValue() : 0; }
     private static int intOf(Object o, int fallback) { return o instanceof Number n ? n.intValue() : fallback; }
 
-    public MapInfo byName(String name) {
-        return name == null ? null : byName.get(name.toLowerCase(java.util.Locale.ROOT));
+    /** family + "/" + lowercased name, the identity a map actually has. */
+    private static String key(String family, String name) {
+        return (family == null ? "" : family.toLowerCase(java.util.Locale.ROOT)) + "/"
+                + (name == null ? "" : name.toLowerCase(java.util.Locale.ROOT));
     }
 
-    public List<MapInfo> all() { return new ArrayList<>(byName.values()); }
+    /** A map by family and name, the unambiguous lookup. */
+    public MapInfo byName(String family, String name) { return byKey.get(key(family, name)); }
 
-    public int size() { return byName.size(); }
+    /**
+     * A map by name alone.
+     *
+     * <p>Convenient when the name is unique. When it is not, the first family in iteration order wins, so callers
+     * that care which one they mean should use {@link #byName(String, String)} - the command prints the family of
+     * what it resolved so a surprise is visible.
+     */
+    public MapInfo byName(String name) {
+        if (name == null) return null;
+        String want = name.toLowerCase(java.util.Locale.ROOT);
+        for (MapInfo m : byKey.values())
+            if (m.name().toLowerCase(java.util.Locale.ROOT).equals(want)) return m;
+        return null;
+    }
+
+    /**
+     * Resolve a lookup string: {@code "bedwars/Lighthouse"} is unambiguous, {@code "Lighthouse"} resolves by name
+     * alone (first family in iteration order when the name is shared).
+     */
+    public MapInfo resolve(String spec) {
+        if (spec == null) return null;
+        int slash = spec.indexOf('/');
+        if (slash > 0) return byName(spec.substring(0, slash), spec.substring(slash + 1));
+        return byName(spec);
+    }
+
+    public List<MapInfo> all() { return new ArrayList<>(byKey.values()); }
+
+    public int size() { return byKey.size(); }
 
     /** Maps of one family, excluding lobbies - the same rule the Bukkit selector applies. */
     public List<MapInfo> arenas(String family) {
         List<MapInfo> out = new ArrayList<>();
-        for (MapInfo m : byName.values())
+        for (MapInfo m : byKey.values())
             if (m.family().equalsIgnoreCase(family) && !m.isLobby()) out.add(m);
         return out;
     }

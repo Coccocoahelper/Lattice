@@ -1,26 +1,27 @@
 package net.h2020.minestom;
 
+import net.kyori.adventure.text.Component;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.arguments.ArgumentType;
+import net.minestom.server.entity.Player;
 
 import java.util.List;
 
 /**
- * {@code /lattice} - the first server command on the Minestom side.
+ * {@code /lattice} - the server command on the Minestom side.
  *
- * <p>It reports what the port currently knows: the maps it read off disk and the forge rule each one resolves to.
- * That is deliberately narrow. The command is not a stand-in for the Bukkit one, which also creates and starts
- * games; it exists so a running server can be asked a question and answer with real data, which is what makes the
- * port testable before any gameplay is wired.
+ * <p>Reports what the port currently knows (the maps read off disk, the forge rule each resolves to) and can start a
+ * game: {@code /lattice play <map>} builds an arena from that map's metadata and puts the caller on a team spawn
+ * while its forges run.
  */
 public final class LatticeCommand extends Command {
 
-    public LatticeCommand(final MapCatalog catalog) {
+    public LatticeCommand(final MapCatalog catalog, final Games games) {
         super("lattice");
 
         setDefaultExecutor((sender, context) -> sender.sendMessage(
-                "Lattice (Minestom). " + catalog.size() + " maps loaded. "
-                        + "Try /lattice maps <family> or /lattice genspeed <family>."));
+                "Lattice (Minestom). " + catalog.size() + " maps loaded, " + games.size() + " game(s) running. "
+                        + "Try /lattice maps <family>, /lattice genspeed <family>, /lattice play <map>."));
 
         // /lattice maps <family> - the arenas of one family, the same set the Bukkit selector shows
         addSyntax((sender, context) -> {
@@ -54,5 +55,24 @@ public final class LatticeCommand extends Command {
                     + GeneratorSpeed.MEDIUM.ironPerDrop + " per " + GeneratorSpeed.MEDIUM.ironTicksSmall
                     + "t, slow " + GeneratorSpeed.SLOW.ironPerDrop + " per " + GeneratorSpeed.SLOW.ironTicksSmall + "t.");
         }, ArgumentType.Literal("genspeed"), ArgumentType.Word("family"));
+
+        // /lattice play <map> - build an arena from the map's metadata and stand the caller on a team spawn
+        addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            MapInfo map = catalog.resolve(context.get("map"));
+            if (map == null) { sender.sendMessage("No map named " + context.get("map") + "."); return; }
+            if (map.isLobby()) { sender.sendMessage(map.name() + " is a lobby, not an arena."); return; }
+            BedwarsGame game = games.play(map);
+            player.setInstance(game.arena().instance(), game.arena().defaultSpawn());
+            player.sendMessage(Component.text("Playing " + map.family() + "/" + map.name() + " ("
+                    + (game.speed() == null ? "default" : game.speed().label()) + "). "
+                    + game.forges().size() + " forge(s) running."));
+        }, ArgumentType.Literal("play"), ArgumentType.Word("map"));
+
+        // /lattice games - what is running and how much iron each forge has produced
+        addSyntax((sender, context) -> {
+            if (games.size() == 0) { sender.sendMessage("No games running."); return; }
+            for (BedwarsGame g : games.all()) sender.sendMessage(g.report());
+        }, ArgumentType.Literal("games"));
     }
 }

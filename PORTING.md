@@ -8,15 +8,43 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **`modules/minestom`** — a Minestom server library build, independent of everything Spigot:
   - `MinestomBootstrap` — boots a Minestom server: creates a lobby instance, wires the join/spawn events, registers
     `/lattice`, listens on a port (`-PlatticePort`, default 25565).
-  - `MapCatalog` / `MapInfo` — reads the *existing* `maps/<family>/<map>/map.yml` files (SnakeYAML). Same metadata
-    the Bukkit server reads; no new format invented.
+  - `MapCatalog` / `MapInfo` — reads the *existing* `maps/<family>/<map>/map.yml` files (SnakeYAML), keyed by
+    `family/name` (7 names are shared across families — Lighthouse, Mirage, Rooftop, Grave, Horizon, Frost,
+    Agni Temple — so name alone is not an identity).
   - `GeneratorSpeed` — the Fast/Medium/Slow Iron rule ported to pure Java (3 / 2 / 1 ingots per drop, 20 / 30 / 40
     ticks at forge 0).
-  - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`: query what was loaded.
+  - `Arena` — an arena built from a map's metadata: a platform at every team spawn it declares, at the map's own
+    coordinates and yaw.
+  - `TeamForge` / `BedwarsGame` — the forge loop: one forge per team, ticked every server tick, dropping iron (and
+    gold at 6× the interval) at the map's authored speed. `Games` owns the running games; `/lattice play <map>`
+    starts one and puts you on a team spawn.
+  - `SelfTest` — headless check: ticks a game a fixed number of times and prints what the forges made
+    (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
+  - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`, `/lattice play <map>`,
+    `/lattice games`.
 - **Build**: `./gradlew :minestom:runServer -PlatticePort=25580`. Compiles and boots; verified loading 641 maps and
   listening on the port. Runs with `-Xmx256m` on purpose — this is meant to sit beside other processes.
 - **Toolchain**: Minestom 2026.12 (targets Minecraft 26.4.1) needs **Java 25**; the Bukkit modules still target
   Java 8. `JAVA_HOME` for a Minestom build must be a JDK 25.
+
+### Verified so far
+
+- **Forge loop, all three categories**, ticked deterministically over 800 ticks: Slow (Airshow) 20 ingots a forge,
+  Medium (bedwars/Lighthouse) 52, Fast (Hollow) 120 — i.e. 800/40×1, 800/30×2, 800/20×3 exactly.
+- **Scheduler**: the task ticked 20 times in one second on the server clock.
+- **Arena spawns**: Airshow's 8 team spawns come straight from its map.yml and produce 8 forges.
+- **Map keying**: Lighthouse resolves to `BEDWARS/Lighthouse` (Medium Iron, 8 teams) rather than being shadowed by
+  the Duels map of the same name.
+
+### Not yet (the next steps, in order)
+
+1. **World loading** — the real blocks. The original worlds live in the slime store in a format Minestom cannot read
+   without a converter, and the Anvil copies under `run/import` have had their block sections stripped (`Sections`
+   is empty), so the arena is synthetic terrain at the right coordinates until a loader lands.
+2. **Game phases** — countdown, shop, bed destruction, win detection; the players-with-teams side of the loop.
+3. **Players** — client-side bits: scoreboard, chat formatting, the lobby, NPCs.
+4. **Remaining families** — SkyWars and Duels loops (same shape as `BedwarsGame`).
+5. **Delete the Bukkit modules** as each is replaced.
 
 ## How the port is being approached
 
