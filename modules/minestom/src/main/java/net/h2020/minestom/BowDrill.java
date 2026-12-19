@@ -84,7 +84,7 @@ public final class BowDrill {
     public int targetIndexNear(double x, double y, double z) {
         for (int i = 0; i < targets.length; i++) {
             if (targets[i] == null) continue;
-            Pos p = targets[i].player().getPosition();
+            Pos p = targets[i].entity().getPosition();
             double dx = p.x() - x, dy = p.y() - y, dz = p.z() - z;
             if (dx * dx + dy * dy + dz * dz <= 1.3 * 1.3) return i;
         }

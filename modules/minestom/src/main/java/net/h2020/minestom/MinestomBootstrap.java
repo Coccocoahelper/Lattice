@@ -78,9 +78,13 @@ public final class MinestomBootstrap {
 
         GlobalEventHandler events = MinecraftServer.getGlobalEventHandler();
 
-        // bot brains: one tick of every rosted bot's brain each server tick
-        MinecraftServer.getSchedulerManager().buildTask(BotRegistry::tickAll)
-                .repeat(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
+        // bot AI: install the ported brain stack and tick the roster plus its scheduler every server tick
+        BotRegistry.installService();
+        net.h2020.minestom.ai.BotAI.install(new net.h2020.minestom.ai.compat.plugin.java.JavaPlugin());
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
+            BotRegistry.tickAll();
+        }).repeat(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
 
         // MinestomPvP: legacy (1.8) combat - weapons, armour, bows, projectiles, knockback, fall damage
         io.github.togar2.pvp.MinestomPvP.init();

@@ -20,17 +20,17 @@ public final class FollowBrain implements BotBrain {
     public void tick(Bot bot) {
         Player near = null;
         double best = range * range;
-        for (Player p : bot.player().getInstance().getPlayers()) {
-            if (p == bot.player()) continue;
-            double d = p.getPosition().distanceSquared(bot.player().getPosition());
+        for (Player p : bot.entity().getInstance().getPlayers()) {
+            if (p == bot.entity()) continue;
+            double d = p.getPosition().distanceSquared(bot.entity().getPosition());
             if (d < best) { best = d; near = p; }
         }
         if (near == null) return;
-        Pos from = bot.player().getPosition(), to = near.getPosition();
+        Pos from = bot.entity().getPosition(), to = near.getPosition();
         double dx = to.x() - from.x(), dz = to.z() - from.z();
         double len = Math.sqrt(dx * dx + dz * dz);
         if (len < 0.2) return;
         Vec stepV = new Vec(dx / len * step, 0, dz / len * step);
-        bot.player().teleport(new Pos(from.x() + stepV.x(), from.y(), from.z() + stepV.z(), from.yaw(), from.pitch()));
+        bot.entity().teleport(new Pos(from.x() + stepV.x(), from.y(), from.z() + stepV.z(), from.yaw(), from.pitch()));
     }
 }

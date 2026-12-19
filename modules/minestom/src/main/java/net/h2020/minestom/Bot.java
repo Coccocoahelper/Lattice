@@ -1,11 +1,15 @@
 package net.h2020.minestom;
 
+import net.h2020.minestom.ai.MinestomController;
+import net.h2020.minestom.ai.api.bot.BotProfile;
+import net.h2020.minestom.ai.api.bot.BotSkill;
+import net.h2020.minestom.ai.compat.entity.Player;
 import net.minestom.server.coordinate.Pos;
-import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.network.player.GameProfile;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Random;
 import java.util.UUID;
 
 /**
@@ -17,25 +21,51 @@ public final class Bot {
 
     private final UUID uuid;
     private final String name;
+    private final net.minestom.server.entity.Player entity;
     private final Player player;
+    private final BotProfile profile;
+    private final BotSkill skill;
+    private final MinestomController controller;
 
     public Bot(String name) {
+        this(name, BotSkill.average());
+    }
+
+    public Bot(String name, BotSkill skill) {
         this.name = name;
         this.uuid = UUID.nameUUIDFromBytes(("lattice-bot:" + name).getBytes(StandardCharsets.UTF_8));
-        this.player = new Player(new FakeConnection(), new GameProfile(uuid, name));
+        this.skill = skill == null ? BotSkill.average() : skill;
+        long seed = uuid.getMostSignificantBits() ^ uuid.getLeastSignificantBits();
+        int ping = 20 + new Random(seed ^ 0x5a5aL).nextInt(90);
+        this.profile = new BotProfile(name, uuid, ping, this.skill);
+        this.entity = new net.minestom.server.entity.Player(new FakeConnection(), new GameProfile(uuid, name));
+        this.player = Player.of(entity).bindBot(this);
+        this.controller = new MinestomController(this);
     }
 
     /** A bot with a randomly generated 2020-style username (the Bukkit NameGenerator's roster). */
     public static Bot random(java.util.Random rnd) {
-        return new Bot(new NameGenerator(rnd).next());
+        return random(rnd, null);
+    }
+
+    public static Bot random(java.util.Random rnd, BotSkill skill) {
+        return new Bot(new NameGenerator(rnd).next(), skill);
     }
 
     public UUID uuid() { return uuid; }
     public String name() { return name; }
+
+    /** The compat view of the player (what the AI code sees). */
     public Player player() { return player; }
 
+    /** The raw Minestom player entity. */
+    public net.minestom.server.entity.Player entity() { return entity; }
+
+    public BotProfile profile() { return profile; }
+    public MinestomController controller() { return controller; }
+
     /** Put the bot in a world at a position (waits for the instance switch to complete). */
-    public void spawn(Instance instance, Pos at) { player.setInstance(instance, at).join(); }
+    public void spawn(Instance instance, Pos at) { entity.setInstance(instance, at).join(); }
 
     private BotBrain brain;
 
@@ -49,9 +79,13 @@ public final class Bot {
     }
 
     /** One tick of the bot's brain, if it has one. */
-    public void tickBrain() { if (brain != null) brain.tick(this); }
+    public void tickBrain() {
+        if (brain != null) brain.tick(this);
+        controller.tickBody();
+    }
 
-    public boolean removed() { return player.isRemoved(); }
+    public boolean removed() { return entity.isRemoved(); }
+    public boolean isRemoved() { return entity.isRemoved(); }
 
-    public void remove() { player.remove(); }
+    public void remove() { entity.remove(); }
 }

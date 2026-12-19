@@ -30,7 +30,7 @@ public final class WanderBrain implements BotBrain {
             double a = rnd.nextDouble() * Math.PI * 2;
             heading = new Vec(Math.cos(a) * step, 0, Math.sin(a) * step);
         }
-        Pos p = bot.player().getPosition();
-        bot.player().teleport(new Pos(p.x() + heading.x(), p.y(), p.z() + heading.z(), p.yaw(), p.pitch()));
+        Pos p = bot.entity().getPosition();
+        bot.entity().teleport(new Pos(p.x() + heading.x(), p.y(), p.z() + heading.z(), p.yaw(), p.pitch()));
     }
 }

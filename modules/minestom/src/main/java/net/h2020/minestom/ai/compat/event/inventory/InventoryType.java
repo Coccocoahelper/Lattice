@@ -1,0 +1,3 @@
+package net.h2020.minestom.ai.compat.event.inventory;
+
+public enum InventoryType { CHEST, CRAFTING, PLAYER, WORKBENCH, FURNACE, DISPENSER, ENCHANTING, BREWING, MERCHANT, ENDER_CHEST, ANVIL, BEACON, HOPPER, DROPPER, SHULKER_BOX }

@@ -538,9 +538,9 @@ public final class SelfTest {
         System.out.println("[selftest] block clutch scoring: hud=" + bcd.hud(java.util.UUID.randomUUID()));
         Bot rb = BotRegistry.spawn(game.arena().instance(), game.teamSpawn(upTeam));
         rb.setBrain(new WanderBrain(new java.util.Random(3), 0.25, 20));
-        net.minestom.server.coordinate.Pos beforeW = rb.player().getPosition();
+        net.minestom.server.coordinate.Pos beforeW = rb.entity().getPosition();
         for (int i = 0; i < 20; i++) rb.tickBrain();
-        System.out.println("[selftest] wander brain: moved=" + (rb.player().getPosition().distance(beforeW) > 0.1)
+        System.out.println("[selftest] wander brain: moved=" + (rb.entity().getPosition().distance(beforeW) > 0.1)
                 + " brain=" + (rb.brain() != null));
         int rosterAfterSpawn = BotRegistry.count();
         BotRegistry.clear();
@@ -551,7 +551,7 @@ public final class SelfTest {
         Bot sbot = new Bot("Selftest");
         sbot.spawn(game.arena().instance(), game.teamSpawn(upTeam));
         System.out.println("[selftest] bot: name=" + sbot.name() + " uuid=" + sbot.uuid()
-                + " inInstance=" + game.arena().instance().getPlayers().contains(sbot.player())
+                + " inInstance=" + game.arena().instance().getPlayers().contains(sbot.entity())
                 + " alive=" + !sbot.removed());
         sbot.remove();
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));

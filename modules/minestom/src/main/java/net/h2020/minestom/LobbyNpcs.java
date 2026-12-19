@@ -59,13 +59,13 @@ public final class LobbyNpcs {
                 Bot npc = new Bot(display);
                 String skinUser = skinNames == null ? null : skinNames.get(e.getKey().toLowerCase(java.util.Locale.ROOT));
                 net.minestom.server.entity.PlayerSkin skin = NpcSkins.skinFor(skinUser);
-                if (skin != null) npc.player().setSkin(skin);
-                npc.player().setCustomName(Component.text(
+                if (skin != null) npc.entity().setSkin(skin);
+                npc.entity().setCustomName(Component.text(
                         e.getKey().toUpperCase(java.util.Locale.ROOT), NamedTextColor.GREEN));
-                npc.player().setCustomNameVisible(true);
+                npc.entity().setCustomNameVisible(true);
                 npc.spawn(lobby, new net.minestom.server.coordinate.Pos(x, y, z, yaw, 0f));
-                out.spawned.add(npc.player());
-                out.byEntity.put(npc.player(), e.getKey());
+                out.spawned.add(npc.entity());
+                out.byEntity.put(npc.entity(), e.getKey());
             }
         } catch (IOException ignored) { }
         return out;
