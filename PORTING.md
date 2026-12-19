@@ -66,9 +66,10 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     `PlayerUseItemEvent`.
   - `MobGadgets` — Bedbug (silverfish, 15 s) and Dream Defender (iron golem, 240 s), with their labels and a
     lifetime task. Using a snowball in a game throws a SNOWBALL projectile that hatches into a Bedbug where it
-    stops; using the golem spawn egg spawns a Dream Defender at the player. No chase AI (Minestom has none built
-    in). The shop's Dream Defender was a snowball and is now an iron golem spawn egg, like the Bukkit catalogue's
-    spawn egg.
+    stops; using the golem spawn egg spawns a Dream Defender at the player. Both chase: every 10 ticks they step
+    0.25 blocks toward the nearest enemy player in range (12 Bedbug, 20 Dream Defender) - a simple walk step,
+    not the Bukkit pathfinding. The shop's Dream Defender was a snowball and is now an iron golem spawn egg,
+    like the Bukkit catalogue's spawn egg.
   - `TeamChest` — the deposit rules: swords/tools/shears/compass/armour are kept, everything else deposits into the
     chest, and Hypixel's deposit line is reproduced exactly. Wired to a right-click on a chest block in a game
     (Bukkit punches it): empty hand opens the team's shared 27-slot chest, a held stack deposits, a chest on
@@ -166,6 +167,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Team chest**: a 64 wool stack deposits fully (leftover air, 64 in the chest), an iron sword is kept, and the
   line reads "Deposited x16 Iron Ingots into Team Chest! (64 Total)".
 - **Pop-up tower**: 35 cells, the roof cell on the player's side is left open.
+- **Mob chase**: a 3-4 offset gives a 0.25 step of 0.15 in x and 0.2 in z.
 - **Mobs**: a spawned Bedbug is a `minecraft:silverfish` named "Bedbug" with 300 ticks of life.
 - **Sponge**: soak radius 1 on the first run, capped at 4 by the fourth.
 - **Bridge egg**: aqua -> light_blue_wool; the trail gate is false at 2.0 blocks, true at 2.5, false after 40 ticks.

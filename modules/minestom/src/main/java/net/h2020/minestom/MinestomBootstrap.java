@@ -273,7 +273,8 @@ public final class MinestomBootstrap {
                     net.minestom.server.coordinate.Pos spp = sp2.getPosition();
                     net.minestom.server.coordinate.Pos seye = new net.minestom.server.coordinate.Pos(
                             spp.x(), spp.y() + sp2.getEyeHeight(), spp.z(), spp.yaw(), spp.pitch());
-                    MobGadgets.throwBedbug(sp2.getInstance(), seye, spp.direction(), sp2);
+                    MobGadgets.throwBedbug(sp2.getInstance(), seye, spp.direction(), sp2, sbw,
+                            sbw.teamOf(sp2.getUuid()));
                     int sslot = sp2.getHeldSlot();
                     net.minestom.server.item.ItemStack sst = sp2.getInventory().getItemStack(sslot);
                     sp2.getInventory().setItemStack(sslot, sst.amount() > 1
@@ -285,7 +286,8 @@ public final class MinestomBootstrap {
                 net.minestom.server.entity.Player gp = event.getPlayer();
                 Object gg = games.gameAt(gp.getInstance());
                 if (gg instanceof BedwarsGame gbw && gbw.teamOf(gp.getUuid()) != null) {
-                    MobGadgets.spawnDreamDefender(gp.getInstance(), gp.getPosition());
+                    MobGadgets.spawnDreamDefender(gp.getInstance(), gp.getPosition(), gbw,
+                            gbw.teamOf(gp.getUuid()));
                     int gslot = gp.getHeldSlot();
                     net.minestom.server.item.ItemStack gst = gp.getInventory().getItemStack(gslot);
                     gp.getInventory().setItemStack(gslot, gst.amount() > 1

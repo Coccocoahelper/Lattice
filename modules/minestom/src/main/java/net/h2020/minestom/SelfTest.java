@@ -103,6 +103,12 @@ public final class SelfTest {
         net.minestom.server.coordinate.Vec explAt = ExplosionKnockback.velocity(
                 new net.minestom.server.coordinate.Vec(0, 0, 0),
                 new net.minestom.server.coordinate.Vec(0, 0.6, 0), 4.5);
+        net.minestom.server.coordinate.Vec chaseStep = MobGadgets.stepToward(
+                new net.minestom.server.coordinate.Pos(0, 64, 0),
+                new net.minestom.server.coordinate.Pos(3, 64, 4), 0.25);
+        System.out.println("[selftest] mob chase step: x=" + Math.round(chaseStep.x() * 1000) / 1000.0 + " z="
+                + Math.round(chaseStep.z() * 1000) / 1000.0 + " y=" + chaseStep.y()
+                + " (expect 0.15, 0.2, 0.0)");
         net.minestom.server.entity.Entity bug = MobGadgets.spawnBedbug(game.arena().instance(),
                 game.teamSpawn(upTeam));
         System.out.println("[selftest] bedbug: type=" + bug.getEntityType().name() + " name="
