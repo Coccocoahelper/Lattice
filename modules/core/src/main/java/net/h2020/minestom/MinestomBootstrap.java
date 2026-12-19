@@ -66,15 +66,16 @@ public final class MinestomBootstrap {
                     lobby.setBlock(x, 63, z, Block.STONE);
         }
 
+        Pos savedSpawn = Lobby.savedSpawn();
         double[] sp = spawnPoint(lobbyWorld);
-        if (lobbyWorld) {
+        if (savedSpawn == null && lobbyWorld) {
             // the hub's authored spawn floats a few blocks above the floor it was written for; stand on the floor
             int bx = (int) Math.floor(sp[0]), bz = (int) Math.floor(sp[2]);
             for (int yy = (int) Math.floor(sp[1]); yy > (int) Math.floor(sp[1]) - 12; yy--) {
                 if (!lobby.getBlock(bx, yy - 1, bz).air()) { sp[1] = yy; break; }
             }
         }
-        Pos spawn = new Pos(sp[0], sp[1], sp[2], (float) sp[3], 0f);
+        Pos spawn = savedSpawn != null ? savedSpawn : new Pos(sp[0], sp[1], sp[2], (float) sp[3], 0f);
         if (lobbyWorld)
             System.out.println("[lattice] lobby spawn " + spawn.blockX() + "," + spawn.blockY() + "," + spawn.blockZ()
                     + " standing on " + lobby.getBlock(spawn.blockX(), spawn.blockY() - 1, spawn.blockZ()).name());

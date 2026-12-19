@@ -1445,6 +1445,33 @@ public final class SelfTest {
         boolean adminAddmode = cm.execute(console, "h2020 addmode testmode BEDWARS 2 2").getType()
                 == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
                 && GameModes.byId("testmode") != null;
+        String oldConfigProp = System.getProperty("lattice.config");
+        net.minestom.server.coordinate.Pos oldLobbySpawn = Lobby.spawn();
+        java.nio.file.Path tmpSpawnConfig = java.nio.file.Path.of("run", "selftest-spawn.yml");
+        boolean spawnPersisted = false;
+        try {
+            java.nio.file.Files.writeString(tmpSpawnConfig,
+                    "maps:\n  main-lobby-world: swofty_lobby_main\ncore:\n  date: 07/14/20\n");
+            System.setProperty("lattice.config", tmpSpawnConfig.toString());
+            boolean spawnCmd = cm.execute(console, "h2020 setspawn 12.5 70.25 34.5 90").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            net.minestom.server.coordinate.Pos loaded = Lobby.savedSpawn();
+            spawnPersisted = spawnCmd && loaded != null
+                    && Math.abs(loaded.x() - 12.5) < 1e-6 && Math.abs(loaded.y() - 70.25) < 1e-6
+                    && Math.abs(loaded.z() - 34.5) < 1e-6 && Math.round(loaded.yaw()) == 90
+                    && Math.abs(Lobby.spawn().x() - 12.5) < 1e-6;
+            System.out.println("[selftest] setspawn persisted: " + spawnPersisted
+                    + " saved=" + (loaded == null ? "null" : loaded.x() + "," + loaded.y() + "," + loaded.z()
+                    + " yaw=" + loaded.yaw())
+                    + " key=" + Lobby.spawnKey() + " (expect true, 12.5,70.25,34.5 yaw=90)");
+        } catch (Throwable t) {
+            System.out.println("[selftest] setspawn persisted: false (" + t + ")");
+        } finally {
+            if (oldConfigProp == null) System.clearProperty("lattice.config");
+            else System.setProperty("lattice.config", oldConfigProp);
+            Lobby.setSpawn(oldLobbySpawn);
+            try { java.nio.file.Files.deleteIfExists(tmpSpawnConfig); } catch (Throwable ignored) { }
+        }
         System.out.println("[selftest] h2020 admin: help=" + adminHelp + " modes=" + adminModes
                 + " genspeed=" + adminGens + " messages=" + adminMessages + " sidebar=" + adminSidebar
                 + " create=" + adminCreate + " start=" + adminStart + " playing=" + createdPlaying

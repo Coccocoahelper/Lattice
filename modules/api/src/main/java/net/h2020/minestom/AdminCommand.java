@@ -551,9 +551,11 @@ public final class AdminCommand extends Command {
             s.sendMessage("\u00a7c/h2020 setspawn <x> <y> <z> [yaw] (or run it in-game)");
             return;
         }
-        Lobby.setSpawn(pos);
+        boolean saved = Lobby.persistSpawn(pos);
         s.sendMessage("\u00a7aLobby spawn set to " + pos.blockX() + "," + pos.blockY() + "," + pos.blockZ()
-                + " (" + pos.x() + "," + pos.y() + "," + pos.z() + ")");
+                + " (" + pos.x() + "," + pos.y() + "," + pos.z() + ")"
+                + (saved ? " \u00a77saved to core.lobby-spawns." + Lobby.spawnKey()
+                : " \u00a7c(config write failed; live only)"));
     }
 
     // ------------------------------------------------------------------ ping / config knobs
