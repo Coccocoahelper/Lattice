@@ -25,6 +25,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     block fires the bed logic.
   - `SelfTest` — headless check: ticks a game a fixed number of times and prints what the forges made
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
+  - `ToolTiers` — the Bed Wars tiered pickaxes and axes (tiers, prices, efficiency/sharpness), built as items.
   - `BedwarsKits` — the Bed Wars spawn kit (wooden sword, leather armour) with the team's Sharpness and Protection
     tiers applied; handed out on `forceStart`.
   - `UpgradeMenu` — the team-upgrades chest menu (`/lattice upgrades`): one item per upgrade with its tier and next
@@ -90,6 +91,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Traps**: costs 1 then 2 by queue depth, a fourth rejected at the 3-queue cap, popping returns the first bought.
 - **Upgrade menu**: 27 slots with all 6 upgrades mapped; the upgrade and trap menus charge diamonds through
   `Shop.count`/`Shop.remove` (10 diamonds -> 6 after a 4-diamond purchase).
+- **Tool tiers**: Golden Pickaxe carries Efficiency 3 and Sharpness 2 (its own + the team's).
 - **Bed Wars spawn kit**: wooden sword, leather chestplate with Protection 2 from the team's Reinforced Armor tier.
 - **Bed Wars upgrades**: two Reinforced Armor tiers → level 2, next cost 8 (small pricing); Forge tier 1 cuts the
   forge interval 30.0 → 20.0 ticks.

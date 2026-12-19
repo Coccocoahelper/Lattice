@@ -85,6 +85,15 @@ public final class SelfTest {
         double afterForge = upForge == null ? -1 : upForge.ironIntervalTicks();
         System.out.println("[selftest] upgrades: protection=" + protLevel + " nextCost=" + nextCost
                 + " forgeInterval " + beforeForge + " -> " + afterForge);
+        net.minestom.server.item.ItemStack tp =
+                ToolTiers.build(ToolTiers.PICKAXES[2], 0);   // Golden Pickaxe
+        net.minestom.server.item.component.EnchantmentList tpEn =
+                tp.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        System.out.println("[selftest] tool tier: " + tp.material().name()
+                + " eff=" + (tpEn == null ? 0 : tpEn.level(net.minestom.server.item.enchant.Enchantment.EFFICIENCY))
+                + " sharp=" + (tpEn == null ? 0 : tpEn.level(net.minestom.server.item.enchant.Enchantment.SHARPNESS))
+                + " (expect golden_pickaxe, 3, 2)");
+
         net.minestom.server.inventory.PlayerInventory bwInv = new net.minestom.server.inventory.PlayerInventory();
         BedwarsKits.apply(game, upTeam, bwInv);
         net.minestom.server.item.ItemStack bwChest =
