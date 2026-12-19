@@ -118,6 +118,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.
+- **Maniac Miner**: tier 2 -> haste amp 1 with infinite duration when `forceStart` hands out the kit; tier 0 -> none.
 - **Practice session**: a started `practice_bow` session has a stone platform at 0,64,0, state WAITING, and the
   tick counter runs.
 - **Practice modes**: 26 modes in total (bedwars 5, skywars 4, duels 8, practice 9); the practice menu maps all

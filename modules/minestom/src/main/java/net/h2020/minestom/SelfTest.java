@@ -142,6 +142,12 @@ public final class SelfTest {
         System.out.println("[selftest] bedwars kit: sword=" + bwInvOld.getItemStack(0).material().name()
                 + " chest=" + bwChest.material().name() + " protection=" + bwProt + " (expect 2, from the team upgrade)");
 
+        net.minestom.server.potion.Potion h2 = BedwarsGame.hastePotion(2);
+        System.out.println("[selftest] maniac miner: tier 2 -> "
+                + (h2 == null ? "null" : h2.effect().key().asString() + " amp=" + h2.amplifier()
+                + " infinite=" + (h2.duration() == net.minestom.server.potion.Potion.INFINITE_DURATION))
+                + " tier 0 -> " + BedwarsGame.hastePotion(0));
+
         int trapCost0 = game.trapCost(upTeam);
         game.queueTrap(upTeam, Traps.ALARM);
         int trapCost1 = game.trapCost(upTeam);

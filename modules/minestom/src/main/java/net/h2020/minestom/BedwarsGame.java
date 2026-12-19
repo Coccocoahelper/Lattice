@@ -203,6 +203,13 @@ public final class BedwarsGame {
         return level;
     }
 
+    /** Maniac Miner's Haste: tier 1 = Haste I, tier 2 = Haste II, permanent. Null at level 0. */
+    static net.minestom.server.potion.Potion hastePotion(int level) {
+        if (level <= 0) return null;
+        return new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.HASTE,
+                Math.min(level, 2) - 1, net.minestom.server.potion.Potion.INFINITE_DURATION);
+    }
+
     public int queuedTraps(String team) {
         List<Traps> q = trapQueues.get(team);
         return q == null ? 0 : q.size();
@@ -327,7 +334,12 @@ public final class BedwarsGame {
             for (UUID id : e.getValue()) {
                 net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
                         .getOnlinePlayerByUuid(id);
-                if (p != null) BedwarsKits.apply(this, e.getKey(), id, p.getInventory());
+                if (p != null) {
+                    BedwarsKits.apply(this, e.getKey(), id, p.getInventory());
+                    // Maniac Miner: permanent Haste, one level per tier
+                    net.minestom.server.potion.Potion haste = hastePotion(upgradeLevel(e.getKey(), Upgrades.HASTE));
+                    if (haste != null) p.addEffect(haste);
+                }
             }
         }
     }
