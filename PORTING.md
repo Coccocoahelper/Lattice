@@ -64,6 +64,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   - `ItemEffects` — consumables: potions map their type to an effect/amplifier/duration (Swiftness -> Speed 3:00,
     Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption; wired to
     `PlayerUseItemEvent`.
+  - `SpongeGadget` — a placed sponge soaks water in a cube of radius min(4, run+1) for six runs every 10 ticks,
+    then pops.
   - `BridgeEggGadget` / `TeamColors` — the bridge egg: a thrown egg lays the team's wool (team name -> wool colour)
     two blocks under its path, only between 2.2 and 32 blocks from the throw and for at most 40 ticks.
   - `FireballGadget` — using a fire charge in a game launches a FIREBALL projectile along the look direction at
@@ -147,6 +149,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0.
 - **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
+- **Sponge**: soak radius 1 on the first run, capped at 4 by the fourth.
 - **Bridge egg**: aqua -> light_blue_wool; the trail gate is false at 2.0 blocks, true at 2.5, false after 40 ticks.
 - **Fireball deflect**: front and diag points in the cone true, behind and 5 blocks false.
 - **Fireball speed**: direction (3,4,0) -> 0.806, 1.075, speed 1.344 blocks/tick.

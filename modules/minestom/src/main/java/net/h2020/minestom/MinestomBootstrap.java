@@ -305,6 +305,9 @@ public final class MinestomBootstrap {
             }
             event.getInstance().setBlock(event.getBlockPosition(), block);
             event.setDoBlockUpdates(true);
+            // a placed sponge soaks up nearby water, then pops
+            if ("minecraft:sponge".equals(block.name()))
+                SpongeGadget.start(event.getInstance(), event.getBlockPosition());
         });
 
         // breaking a team's bed takes that team's bed out of the game; the game decides whether that eliminates them
