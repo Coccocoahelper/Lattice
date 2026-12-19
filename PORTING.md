@@ -35,7 +35,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     of range), join → countdown → playing, death → out, last alive wins.
   - `DuelsGame` / `DuelsModes` — Duels: two slots on `duel.spawn.a` / `duel.spawn.b`, countdown, a death decides
     it; the eight modes' rules as data (win type, Boxing hit targets, border time, round length, UHC, ranged-only,
-    sumo) and the round timer (a round that runs out is a draw).
+    sumo), the round timer (a round that runs out is a draw) and Boxing hit counting (target, mercy lead).
   - `LobbyNpcs` — the hub's game portals from `lobby-npcs.yml` (bedwars, skywars), spawned as named entities.
   - `ModeMenu` + `GameStart` — a click on a portal opens that family's mode picker (one item per mode); picking
     one starts a game on a random arena that fits the mode. `/lattice play <map>` goes through `GameStart` too.
@@ -73,6 +73,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
 - **Scoreboard**: `lines(game)` gives 14 lines (`Map: Lighthouse`, state, teams with bed status, `Beds left: n/8`)
   and the Minestom Sidebar builds the same 14 lines from them.
+- **Duels Boxing**: 50 hits without reply ends it (mercy); 99-99 then one more ends it at the 100-hit target.
 - **Duels rules**: 8 modes with Boxing 100 hits / 50 mercy, Sumo KNOCKBACK, UHC true; a Sumo round ticked to 120 s
   ends ENDING with no winner (draw).
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.

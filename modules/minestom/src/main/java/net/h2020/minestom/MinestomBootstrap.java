@@ -126,6 +126,16 @@ public final class MinestomBootstrap {
             }
         });
 
+        // melee hit: Boxing counts hits, and the hit that reaches the target or the mercy lead ends the duel
+        events.addListener(net.minestom.server.event.entity.EntityAttackEvent.class, event -> {
+            if (!(event.getEntity() instanceof net.minestom.server.entity.Player attacker)) return;
+            if (!(event.getTarget() instanceof net.minestom.server.entity.Player victim)) return;
+            Object game = games.gameAt(attacker.getInstance());
+            if (!(game instanceof DuelsGame dg)) return;
+            if (dg.onHit(attacker.getUuid(), victim.getUuid()))
+                attacker.sendMessage(Component.text("You won the duel on hits."));
+        });
+
         // a mode picked from a hub NPC's menu starts a game on a fitting arena
         events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;

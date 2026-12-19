@@ -27,6 +27,8 @@ public final class DuelsGame {
 
     private State state = State.WAITING;
     private UUID winner;
+    /** Boxing: hits landed per player. */
+    private final java.util.Map<UUID, Integer> hits = new java.util.HashMap<UUID, Integer>();
     private int countdown;
     private int ticks;
     private Task task;
@@ -74,6 +76,30 @@ public final class DuelsGame {
         int s = slotOf(player);
         return s == 0 ? spawnA : s == 1 ? spawnB : null;
     }
+
+    /**
+     * A melee hit landed on the opponent (Boxing).
+     *
+     * <p>Boxing is won by hits, not by health: the first to {@code hitTarget} wins, and a lead of {@code mercy}
+     * also ends it. Any other mode ignores this - its win is a death.
+     *
+     * @return true when that hit ended the duel
+     */
+    public boolean onHit(UUID attacker, UUID victim) {
+        if (state != State.PLAYING || mode.win() != DuelsModes.Win.HITS) return false;
+        if (slotOf(attacker) < 0 || !victim.equals(opponentOf(attacker))) return false;
+        int mine = hits.getOrDefault(attacker, 0) + 1;
+        hits.put(attacker, mine);
+        int theirs = hits.getOrDefault(victim, 0);
+        if (mine >= mode.hitTarget() || mine - theirs >= mode.mercy()) {
+            winner = attacker;
+            state = State.ENDING;
+            return true;
+        }
+        return false;
+    }
+
+    public int hits(UUID player) { return hits.getOrDefault(player, 0); }
 
     /** One player died; the other takes the duel. */
     public boolean playerDied(UUID player) {

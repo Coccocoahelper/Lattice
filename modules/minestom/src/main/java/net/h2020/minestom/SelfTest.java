@@ -187,6 +187,24 @@ public final class SelfTest {
             g4b.forceStart();
             for (int i = 0; i < 120 * 20; i++) g4b.tick();
             System.out.println("[selftest] duels round timer: state=" + g4b.state() + " winner=" + g4b.winner());
+
+            // boxing: 50 hits without reply is a mercy win; trading hits to 99-99 then one more is the 100-hit target
+            java.util.UUID bx1 = java.util.UUID.randomUUID(), bx2 = java.util.UUID.randomUUID();
+            DuelsGame gMercy = new DuelsGame(a4, DuelsModes.BOXING);
+            gMercy.join(bx1); gMercy.join(bx2); gMercy.forceStart();
+            int mercyAt = 0;
+            for (int i = 1; i <= 60; i++) if (gMercy.onHit(bx1, bx2)) { mercyAt = i; break; }
+            System.out.println("[selftest] duels boxing mercy: ended at hit " + mercyAt + " winnerFirst="
+                    + bx1.equals(gMercy.winner()) + " (expect 50, true)");
+
+            java.util.UUID bt1 = java.util.UUID.randomUUID(), bt2 = java.util.UUID.randomUUID();
+            DuelsGame gTarget = new DuelsGame(a4, DuelsModes.BOXING);
+            gTarget.join(bt1); gTarget.join(bt2); gTarget.forceStart();
+            boolean endedAtTarget = false;
+            for (int i = 0; i < 99; i++) { gTarget.onHit(bt1, bt2); gTarget.onHit(bt2, bt1); }
+            endedAtTarget = gTarget.onHit(bt1, bt2);
+            System.out.println("[selftest] duels boxing target: ended=" + endedAtTarget + " hits=" + gTarget.hits(bt1)
+                    + "-" + gTarget.hits(bt2) + " winnerFirst=" + bt1.equals(gTarget.winner()) + " (expect true, 100-99, true)");
         }
 
         // and once more on the real server clock: start the task and let the server tick it for a second
