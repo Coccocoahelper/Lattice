@@ -20,9 +20,21 @@ public final class BridgingDrill {
     public static final int GROWTH = 2;
     public static final int START_X = 0;
 
+    public static final class Run {
+        public int startTick;       // 0 = not running
+        public int blocks;
+        public long bestMs;
+        public int crossings, falls;
+    }
+
+    /** What one crossing measured, for the message the session prints. */
+    public record Crossing(long ms, int blocks, int gap) { }
+
     private final boolean diagonal;
     private int length = START_LENGTH;
     private int endX;
+    private final java.util.Map<java.util.UUID, Run> runs =
+            new java.util.LinkedHashMap<java.util.UUID, Run>();
 
     public BridgingDrill(boolean diagonal) { this.diagonal = diagonal; }
 
@@ -36,6 +48,7 @@ public final class BridgingDrill {
 
     /** Lay the arena for the current length: start pad, lip behind it, far platform and its marker. */
     public void build(Instance instance) {
+        clear(instance);
         for (int x = START_X - 3; x <= START_X; x++)
             for (int z = -1; z <= 1; z++)
                 for (int y = 63; y <= 64; y++)
@@ -74,5 +87,59 @@ public final class BridgingDrill {
                 net.minestom.server.item.Material.SANDSTONE, 128));
         inv.setItemStack(1, net.minestom.server.item.ItemStack.of(
                 net.minestom.server.item.Material.WOODEN_PICKAXE));
+    }
+
+    /** Blank the old layout so a longer gap is not laid over the old far platform (the Bukkit clear()). */
+    public void clear(Instance instance) {
+        Block air = Block.AIR;
+        for (int x = START_X - 4; x <= START_X + 40; x++)
+            for (int z = -3; z <= 40; z++)
+                for (int y = 62; y <= 67; y++)
+                    instance.setBlock(x, y, z, air);
+    }
+
+    public Run run(java.util.UUID id) {
+        return runs.computeIfAbsent(id, k -> new Run());
+    }
+
+    /**
+     * One server tick for a player: the clock starts when they leave the start platform and stops when they reach
+     * the far platform. Returns the crossing when this tick finished a run, else null.
+     */
+    public Crossing observe(java.util.UUID id, Pos pos, int nowTick) {
+        Run r = run(id);
+        boolean onStart = pos.blockX() <= START_X + 2;
+        if (r.startTick == 0 && !onStart) r.startTick = nowTick;
+        if (r.startTick > 0 && nearFinish(pos)) {
+            long ms = (long) (nowTick - r.startTick) * 50L;
+            r.startTick = 0;
+            r.crossings++;
+            if (r.bestMs == 0 || ms < r.bestMs) r.bestMs = ms;
+            int used = r.blocks;
+            r.blocks = 0;
+            return new Crossing(ms, used, length);
+        }
+        return null;
+    }
+
+    /** A block placed during a run counts toward the crossing (the Bukkit onPlace). */
+    public void blocksPlaced(java.util.UUID id) {
+        Run r = run(id);
+        if (r.startTick > 0) r.blocks++;
+    }
+
+    /** A fall ends the run: the clock resets and the fall is counted. */
+    public void fell(java.util.UUID id) {
+        Run r = run(id);
+        if (r.startTick > 0) r.falls++;
+        r.startTick = 0;
+        r.blocks = 0;
+    }
+
+    /** The action-bar line: gap, crossings, best time, falls. */
+    public String hud(java.util.UUID id) {
+        Run r = run(id);
+        return "Gap " + length + " | Crossed " + r.crossings + " | Best "
+                + (r.bestMs == 0 ? "-" : r.bestMs + "ms") + " | Falls " + r.falls;
     }
 }

@@ -387,6 +387,9 @@ public final class MinestomBootstrap {
             // a placed sponge soaks up nearby water, then pops
             if ("minecraft:sponge".equals(block.name()))
                 SpongeGadget.start(event.getInstance(), event.getBlockPosition());
+            // a block placed in a bridging drill counts toward that player's crossing
+            if (games.gameAt(event.getInstance()) instanceof PracticeGame prg && prg.bridging() != null)
+                prg.bridging().blocksPlaced(event.getPlayer().getUuid());
         });
 
         // breaking a team's bed takes that team's bed out of the game; the game decides whether that eliminates them

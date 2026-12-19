@@ -379,6 +379,16 @@ public final class SelfTest {
                 + " endBlock=" + bpg.instance().getBlock(11, 64, 0).name()
                 + " kit0=" + bkit.getItemStack(0).material().name() + "x" + bkit.getItemStack(0).amount()
                 + " kit1=" + bkit.getItemStack(1).material().name());
+        BridgingDrill bdRun = new BridgingDrill(false);
+        bdRun.build(bdi);
+        java.util.UUID brid = java.util.UUID.randomUUID();
+        bdRun.observe(brid, new net.minestom.server.coordinate.Pos(0, 65, 0), 100);
+        bdRun.observe(brid, new net.minestom.server.coordinate.Pos(5, 65, 0), 110);
+        for (int i = 0; i < 11; i++) bdRun.blocksPlaced(brid);
+        BridgingDrill.Crossing bc = bdRun.observe(brid, new net.minestom.server.coordinate.Pos(11, 65, 0), 160);
+        System.out.println("[selftest] bridge crossing: ms=" + (bc == null ? "null" : bc.ms()) + " blocks="
+                + (bc == null ? "-" : bc.blocks()) + " gap=" + (bc == null ? "-" : bc.gap())
+                + " hud=" + bdRun.hud(brid) + " (expect 2500, 11, 10)");
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bow"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()

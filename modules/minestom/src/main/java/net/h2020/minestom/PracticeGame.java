@@ -66,6 +66,24 @@ public final class PracticeGame {
     public void tick() {
         ticks++;
         if (state == State.PLAYING) playingTicks++;
+        if (bridging == null || state != State.PLAYING) return;
+        for (UUID id : new java.util.ArrayList<UUID>(players)) {
+            net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
+                    .getOnlinePlayerByUuid(id);
+            if (p == null) continue;
+            if (p.getPosition().y() < 0) {         // fell out of the arena
+                bridging.fell(id);
+                p.teleport(spawn);
+                continue;
+            }
+            BridgingDrill.Crossing c = bridging.observe(id, p.getPosition(), ticks);
+            if (c != null) {
+                p.sendMessage(net.kyori.adventure.text.Component.text("Crossed in " + c.ms() + " ms with "
+                        + c.blocks() + " blocks (gap " + c.gap() + ")"));
+                bridging.grow();
+                bridging.build(instance);          // the longer gap replaces the old layout
+            }
+        }
     }
 
     /** Put a player on the platform and start the drill clock. */
