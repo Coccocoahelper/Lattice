@@ -186,6 +186,10 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   16 shopkeeper NPCs (shop + upgrades per team) that open the shop/upgrade menus on right-click; players out get
   the spectator compass (Teleporter head menu), Play Again paper and Return to Lobby bed; respawn re-applies the
   team kit and Haste.
+- **Bed Wars combat/chat**: damage attribution (10 s tag) -> kill/final-kill credit, death/final-kill broadcasts,
+  per-player kill/final-kill/bed/death stats (`bedwars death stats: respawn=false killerFinalKills=1 ...`); team
+  chat in Doubles/3s/4s, `!` shout with 60 s cooldown, spectator chat channel; mode id now reaches the game from
+  the mode menu (`GameStart.Launcher.startWithMode`).
 - **Trap menu**: 27 slots with all 4 traps mapped.
 - **Traps**: costs 1 then 2 by queue depth, a fourth rejected at the 3-queue cap, popping returns the first bought.
 - **Upgrade menu**: 27 slots with all 6 upgrades mapped; the upgrade and trap menus charge diamonds through

@@ -427,6 +427,26 @@ public final class SelfTest {
                     + " npcs=" + gt.npcCount() + " (expect true,true,true,true,true,false,16)");
             gt.removeNpcs();
             placeBot.remove();
+
+            // kill credit + stats: an enemy hit then a bedless death is a final kill; bed breaks credit the breaker
+            Bot killerBot = new Bot("KillerBot");
+            killerBot.spawn(ta.instance(), ta.defaultSpawn());
+            gt.join(killerBot.uuid());
+            Bot victimBot = new Bot("VictimBot");
+            victimBot.spawn(ta.instance(), ta.defaultSpawn());
+            gt.join(victimBot.uuid());
+            gt.recordDamage(victimBot.entity(), killerBot.entity());
+            boolean victimRespawn = gt.handleDeath(victimBot.entity());
+            gt.creditBed(killerBot.uuid());
+            int[] ks = gt.stats(killerBot.uuid());
+            int[] vs = gt.stats(victimBot.uuid());
+            System.out.println("[selftest] bedwars death stats: respawn=" + victimRespawn
+                    + " killerFinalKills=" + ks[BedwarsGame.FINAL_KILLS] + " killerKills=" + ks[BedwarsGame.KILLS]
+                    + " beds=" + ks[BedwarsGame.BEDS_BROKEN] + " victimDeaths=" + vs[BedwarsGame.DEATHS]
+                    + " victimOut=" + gt.isOut(victimBot.uuid())
+                    + " (expect false, 1, 0, 1, 1, true)");
+            killerBot.remove();
+            victimBot.remove();
         }
 
         // show: pay in iron, get wool; a purchase you cannot afford changes nothing

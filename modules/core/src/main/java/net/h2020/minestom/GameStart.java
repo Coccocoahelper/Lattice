@@ -20,6 +20,9 @@ public final class GameStart {
     /** A family's game starter, supplied by the module that owns the game. */
     public interface Launcher {
         String start(Games games, Player player, MapInfo map, boolean insane);
+        default String startWithMode(Games games, Player player, MapInfo map, boolean insane, GameModes.Mode mode) {
+            return start(games, player, map, insane);
+        }
         default String startMode(Games games, Player player, GameModes.Mode mode) {
             return "No game for family " + mode.family() + ".";
         }
@@ -38,9 +41,9 @@ public final class GameStart {
     /** Start the game for a mode on a random arena of its family that seats that team count. */
     public static String byMode(Games games, MapCatalog catalog, Player player, GameModes.Mode mode) {
         Lobby.enterGame(player);
+        Launcher l = LAUNCHERS.get(mode.family().toUpperCase(Locale.ROOT));
+        if (l == null) return "No game for family " + mode.family() + ".";
         if (mode.family().equalsIgnoreCase("PRACTICE")) {
-            Launcher l = LAUNCHERS.get("PRACTICE");
-            if (l == null) return "No game for family " + mode.family() + ".";
             LastMode.record(player, mode);
             return l.startMode(games, player, mode);
         }
@@ -51,7 +54,7 @@ public final class GameStart {
         MapInfo map = fitting.get(ThreadLocalRandom.current().nextInt(fitting.size()));
         boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");
         LastMode.record(player, mode);
-        return byMap(games, player, map, insane);
+        return l.startWithMode(games, player, map, insane, mode);
     }
 
     public static String byMap(Games games, Player player, MapInfo map) { return byMap(games, player, map, false); }

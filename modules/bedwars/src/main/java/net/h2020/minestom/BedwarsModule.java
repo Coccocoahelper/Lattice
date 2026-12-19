@@ -19,6 +19,8 @@ import net.minestom.server.inventory.Inventory;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
+import java.util.UUID;
+
 /** Bed Wars: game launcher, events, menus and commands. */
 public final class BedwarsModule implements LatticeModule {
 
@@ -28,8 +30,16 @@ public final class BedwarsModule implements LatticeModule {
 
         GameStart.register("BEDWARS", new GameStart.Launcher() {
             @Override public String start(Games g, Player player, MapInfo map, boolean insane) {
+                return launch(g, player, map, null);
+            }
+            @Override public String startWithMode(Games g, Player player, MapInfo map, boolean insane,
+                                                  GameModes.Mode mode) {
+                return launch(g, player, map, mode);
+            }
+            private String launch(Games g, Player player, MapInfo map, GameModes.Mode mode) {
                 InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
                 BedwarsGame game = new BedwarsGame(new Arena(map, instance, g.slimeRoot()));
+                if (mode != null) game.setModeId(mode.id());
                 g.add(instance, game);
                 game.start();
                 String team = game.join(player);
@@ -43,10 +53,57 @@ public final class BedwarsModule implements LatticeModule {
             }
         });
 
-        // death: with a bed you respawn on your team spawn, without one you are out
+        // death: record the kill/death, then with a bed respawn on the team spawn, without one you are out
         ctx.events().addListener(PlayerDeathEvent.class, event -> {
             Object game = games.gameAt(event.getPlayer().getInstance());
-            if (game instanceof BedwarsGame bw) bw.playerDied(event.getPlayer().getUuid());
+            if (game instanceof BedwarsGame bw) {
+                event.setChatMessage(Component.empty());
+                bw.handleDeath(event.getPlayer());
+            }
+        });
+        // damage tracking: remember the last enemy player to hit each victim for kill credit
+        ctx.events().addListener(net.minestom.server.event.entity.EntityDamageEvent.class, event -> {
+            if (!(event.getEntity() instanceof net.minestom.server.entity.LivingEntity le)) return;
+            if (!(le instanceof Player victim)) return;
+            Object game = games.gameAt(victim.getInstance());
+            if (!(game instanceof BedwarsGame bw)) return;
+            bw.recordDamage(victim, event.getDamage().getAttacker());
+        });
+
+        // in-game chat: spectator channel, team chat, "!" shout with a 60 s cooldown (Bukkit BedwarsGame.chat)
+        final java.util.Map<UUID, Long> shoutCooldown = new java.util.concurrent.ConcurrentHashMap<UUID, Long>();
+        ctx.events().addListener(net.minestom.server.event.player.PlayerChatEvent.class, event -> {
+            Player p = event.getPlayer();
+            Object og = games.gameAt(p.getInstance());
+            if (!(og instanceof BedwarsGame bw)) return;
+            String msg = event.getRawMessage();
+            if (bw.state() == BedwarsGame.State.PLAYING && bw.isOut(p.getUuid())) {
+                event.setFormattedMessage(Component.text("\u00a77[SPECTATOR] " + p.getUsername() + ": " + msg));
+                event.getRecipients().removeIf(r -> games.gameAt(r.getInstance()) != bw || !bw.isOut(r.getUuid()));
+                return;
+            }
+            if (bw.state() == BedwarsGame.State.PLAYING && !bw.soloMode()) {
+                if (msg.startsWith("!") && msg.length() > 1) {
+                    long now = System.currentTimeMillis();
+                    Long last = shoutCooldown.get(p.getUuid());
+                    if (last != null && now - last < 60000L) {
+                        event.setCancelled(true);
+                        p.sendMessage(Component.text("\u00a7cYou can shout again in "
+                                + ((60000L - (now - last) + 999L) / 1000L) + " seconds."));
+                        return;
+                    }
+                    shoutCooldown.put(p.getUuid(), now);
+                    String team = bw.teamOf(p.getUuid());
+                    event.setFormattedMessage(Component.text("\u00a76[SHOUT] \u00a7" + teamTag(team)
+                            + p.getUsername() + "\u00a77: " + msg.substring(1).trim()));
+                    event.getRecipients().removeIf(r -> r.getInstance() != p.getInstance());
+                    return;
+                }
+                String team = bw.teamOf(p.getUuid());
+                event.setFormattedMessage(Component.text("\u00a79[TEAM] " + p.getUsername() + "\u00a77: " + msg));
+                event.getRecipients().removeIf(r -> r.getInstance() != p.getInstance()
+                        || team == null || !team.equals(bw.teamOf(r.getUuid())));
+            }
         });
         ctx.events().addListener(PlayerRespawnEvent.class, event -> {
             Object any = games.gameAt(event.getPlayer().getInstance());
@@ -261,6 +318,7 @@ public final class BedwarsModule implements LatticeModule {
                     return;
                 }
                 if (game.breakBed(team) != null) {
+                    game.creditBed(p.getUuid());
                     p.sendMessage(Component.text("\u00a7f\u00a7lBED DESTRUCTION > \u00a7f"
                             + team + " Team \u00a77bed was destroyed by " + p.getUsername() + "\u00a77!"));
                 }
@@ -307,6 +365,22 @@ public final class BedwarsModule implements LatticeModule {
         ItemStack st = p.getInventory().getItemStack(slot);
         p.getInventory().setItemStack(slot, st.amount() > 1
                 ? st.withAmount(st.amount() - 1) : ItemStack.AIR);
+    }
+
+    /** The chat tag for a team colour, matching Bukkit's coloured [BLUE] prefix. */
+    private static String teamTag(String team) {
+        if (team == null) return "";
+        return switch (team.toLowerCase(java.util.Locale.ROOT)) {
+            case "red" -> "\u00a7c[RED] ";
+            case "blue" -> "\u00a79[BLUE] ";
+            case "green" -> "\u00a7a[GREEN] ";
+            case "yellow" -> "\u00a7e[YELLOW] ";
+            case "aqua" -> "\u00a7b[AQUA] ";
+            case "white" -> "\u00a7f[WHITE] ";
+            case "pink" -> "\u00a7d[PINK] ";
+            case "gray", "grey" -> "\u00a77[GRAY] ";
+            default -> "\u00a7f[" + team.toUpperCase(java.util.Locale.ROOT) + "] ";
+        };
     }
 
     /** The spectator hotbar: Teleporter compass, Play Again paper and Return to Lobby bed. */

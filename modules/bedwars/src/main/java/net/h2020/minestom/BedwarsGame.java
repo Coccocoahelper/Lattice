@@ -54,6 +54,12 @@ public final class BedwarsGame implements LatticeGame {
     public enum NpcKind { ITEM_SHOP, UPGRADES }
     public record NpcInfo(NpcKind kind, String team) { }
     private final Map<Entity, NpcInfo> npcs = new LinkedHashMap<Entity, NpcInfo>();
+    /** Per-player match stats: kills, final kills, beds broken, deaths. */
+    public static final int KILLS = 0, FINAL_KILLS = 1, BEDS_BROKEN = 2, DEATHS = 3;
+    private final Map<UUID, int[]> stats = new LinkedHashMap<UUID, int[]>();
+    private final Map<UUID, UUID> lastAttacker = new LinkedHashMap<UUID, UUID>();
+    private final Map<UUID, Integer> lastAttackerTick = new LinkedHashMap<UUID, Integer>();
+    private String modeId;
     private final java.util.Set<String> bedsAlive = new java.util.LinkedHashSet<String>();
     private final java.util.Set<String> eliminated = new java.util.LinkedHashSet<String>();
     /** Players who are out: dead with no bed to come back to. */
@@ -114,6 +120,69 @@ public final class BedwarsGame implements LatticeGame {
     public List<MidGenerator> midGenerators() { return midGenerators; }
     public int dragonCount() { return dragons.count(); }
     public void clearDragons() { dragons.clear(); }
+
+    public void setModeId(String id) { this.modeId = id; }
+    public String modeId() { return modeId; }
+    /** True for Solo and Duel (global chat); false for Doubles/3s/4s (team chat). */
+    public boolean soloMode() {
+        return modeId == null || modeId.contains("eight_one") || modeId.contains("duel");
+    }
+
+    public int[] stats(UUID player) {
+        return stats.computeIfAbsent(player, k -> new int[4]);
+    }
+
+    public void creditBed(UUID player) { stats(player)[BEDS_BROKEN]++; }
+
+    /** Remember who last hit a victim (10 s combat tag). */
+    public void recordDamage(Player victim, Entity attacker) {
+        if (victim == null || !(attacker instanceof Player a)) return;
+        if (state != State.PLAYING) return;
+        String vt = teamOf(victim.getUuid()), at = teamOf(a.getUuid());
+        if (vt == null || at == null || vt.equals(at)) return;
+        lastAttacker.put(victim.getUuid(), a.getUuid());
+        lastAttackerTick.put(victim.getUuid(), ticks);
+    }
+
+    public UUID recentAttacker(UUID victim) {
+        Integer at = lastAttackerTick.get(victim);
+        if (at == null || ticks - at > 10 * 20) return null;
+        UUID id = lastAttacker.get(victim);
+        if (id == null) return null;
+        String vt = teamOf(victim), kt = teamOf(id);
+        if (vt != null && vt.equals(kt)) return null;
+        return id;
+    }
+
+    /** A player died: credit the killer, count the death, broadcast the line, then apply respawn/out. */
+    public boolean handleDeath(Player victim) {
+        UUID id = victim.getUuid();
+        String team = teamOf(id);
+        if (team == null) return false;
+        boolean finalKill = !bedsAlive.contains(team);
+        UUID killerId = recentAttacker(id);
+        String line = victim.getUsername() + "\u00a77 ";
+        if (killerId != null) {
+            Player killer = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(killerId);
+            String kn = killer == null ? "unknown" : killer.getUsername();
+            line += victim.getPosition().y() < 0 ? "was knocked into the void by " + kn + "\u00a77."
+                    : "was killed by " + kn + "\u00a77.";
+        } else if (victim.getPosition().y() < 0) {
+            line += "fell into the void.";
+        } else {
+            line += "died.";
+        }
+        if (finalKill) line += " \u00a7b\u00a7lFINAL KILL!";
+        broadcast(line);
+        stats(id)[DEATHS]++;
+        if (killerId != null) {
+            int[] ks = stats(killerId);
+            if (finalKill) ks[FINAL_KILLS]++; else ks[KILLS]++;
+        }
+        lastAttacker.remove(id);
+        lastAttackerTick.remove(id);
+        return playerDied(id);
+    }
 
     /** Spawn the shopkeeper villagers at each team's shop and upgrades points. */
     private void spawnNpcs() {
