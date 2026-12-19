@@ -61,6 +61,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     Bukkit enum), the purchase rule (pay the currency, get the item; an unaffordable buy changes nothing) and a
     two-level chest menu (`/lattice shop`): home page of 7 categories, a page per category with its items; a click
     buys an item and the slot is restored after every click.
+  - PvP damage — Minestom's attack listener applies no damage, so a `EntityAttackEvent` listener damages the
+    victim in a running game by the held weapon's 1.8 value (swords 4-7, axes 3-6, fist 1); Boxing is exempt.
   - Block placing — `PlayerBlockPlaceEvent` listener: in a game instance the block is placed (`setBlock` on the
     event's position, since Minestom does not place it for us); in the lobby the event is cancelled.
   - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`, `/lattice play <map>`,
@@ -112,6 +114,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.
+- **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
 - **Block placing**: listener added (needs a live client to exercise; compile + full selftest pass).
 - **Shop menu**: home page 7 categories, Blocks page 7 items, a taken display slot restored.
 - **Shop**: an inventory with 10 iron buying WOOL ends with 6 iron and 16 wool; a DIAMOND_SWORD with no emeralds is

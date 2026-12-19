@@ -85,6 +85,14 @@ public final class SelfTest {
         double afterForge = upForge == null ? -1 : upForge.ironIntervalTicks();
         System.out.println("[selftest] upgrades: protection=" + protLevel + " nextCost=" + nextCost
                 + " forgeInterval " + beforeForge + " -> " + afterForge);
+        System.out.println("[selftest] melee damage: diamond_sword="
+                + MinestomBootstrap.meleeDamage(net.minestom.server.item.ItemStack.of(
+                        net.minestom.server.item.Material.DIAMOND_SWORD))
+                + " iron_axe=" + MinestomBootstrap.meleeDamage(net.minestom.server.item.ItemStack.of(
+                        net.minestom.server.item.Material.IRON_AXE))
+                + " fist=" + MinestomBootstrap.meleeDamage(net.minestom.server.item.ItemStack.AIR)
+                + " (expect 7.0, 5.0, 1.0)");
+
         net.minestom.server.item.ItemStack tp =
                 ToolTiers.build(ToolTiers.PICKAXES[2], 0);   // Golden Pickaxe
         net.minestom.server.item.component.EnchantmentList tpEn =

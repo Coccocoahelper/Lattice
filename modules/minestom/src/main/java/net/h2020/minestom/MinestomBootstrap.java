@@ -126,6 +126,22 @@ public final class MinestomBootstrap {
             }
         });
 
+        // melee damage: Minestom fires the attack event but applies no damage itself, so a hit on the opponent in a
+        // running game takes health here, scaled by the weapon held (1.8 values). Boxing is hits, not health.
+        events.addListener(net.minestom.server.event.entity.EntityAttackEvent.class, event -> {
+            if (!(event.getEntity() instanceof net.minestom.server.entity.Player attacker)) return;
+            if (!(event.getTarget() instanceof net.minestom.server.entity.Player victim)) return;
+            if (attacker.getInstance() != victim.getInstance()) return;
+            Object g = games.gameAt(attacker.getInstance());
+            boolean playing = (g instanceof BedwarsGame bw && bw.state() == BedwarsGame.State.PLAYING)
+                    || (g instanceof SkywarsGame sw && sw.state() == SkywarsGame.State.PLAYING)
+                    || (g instanceof DuelsGame dg && dg.state() == DuelsGame.State.PLAYING
+                        && dg.mode().win() != DuelsModes.Win.HITS);
+            if (!playing) return;
+            float dmg = meleeDamage(attacker.getInventory().getItemStack(attacker.getHeldSlot()));
+            if (dmg > 0) victim.damage(net.minestom.server.entity.damage.Damage.fromPlayer(attacker, dmg));
+        });
+
         // melee hit: Boxing counts hits, and the hit that reaches the target or the mercy lead ends the duel
         events.addListener(net.minestom.server.event.entity.EntityAttackEvent.class, event -> {
             if (!(event.getEntity() instanceof net.minestom.server.entity.Player attacker)) return;
@@ -278,4 +294,21 @@ public final class MinestomBootstrap {
     }
 
 
+
+    /** 1.8 melee damage for the item in hand: swords 4-7, axes 3-6, fist 1. */
+    static float meleeDamage(net.minestom.server.item.ItemStack held) {
+        if (held == null) return 1f;
+        net.minestom.server.item.Material m = held.material();
+        if (m == net.minestom.server.item.Material.WOODEN_SWORD
+                || m == net.minestom.server.item.Material.GOLDEN_SWORD) return 4f;
+        if (m == net.minestom.server.item.Material.STONE_SWORD) return 5f;
+        if (m == net.minestom.server.item.Material.IRON_SWORD) return 6f;
+        if (m == net.minestom.server.item.Material.DIAMOND_SWORD) return 7f;
+        if (m == net.minestom.server.item.Material.WOODEN_AXE
+                || m == net.minestom.server.item.Material.GOLDEN_AXE) return 3f;
+        if (m == net.minestom.server.item.Material.STONE_AXE) return 4f;
+        if (m == net.minestom.server.item.Material.IRON_AXE) return 5f;
+        if (m == net.minestom.server.item.Material.DIAMOND_AXE) return 6f;
+        return 1f;
+    }
 }
