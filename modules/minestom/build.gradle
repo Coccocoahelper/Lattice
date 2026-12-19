@@ -14,6 +14,8 @@ dependencies {
     runtimeOnly 'org.slf4j:slf4j-simple:2.0.20'
     // YAML for the existing maps/<family>/<map>/map.yml metadata, which the port reuses as-is
     implementation 'org.yaml:snakeyaml:2.3'
+    // zstd: slime world files compress their chunks with it
+    implementation 'com.github.luben:zstd-jni:1.5.7-29'
 }
 
 tasks.withType(JavaCompile).configureEach {

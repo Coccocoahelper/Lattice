@@ -20,7 +20,8 @@ public final class SelfTest {
         MapInfo map = catalog.resolve(mapName);
         if (map == null) { System.out.println("[selftest] no map " + mapName); return; }
 
-        Arena arena = new Arena(map, MinecraftServer.getInstanceManager().createInstanceContainer());
+        Arena arena = new Arena(map, MinecraftServer.getInstanceManager().createInstanceContainer(),
+                java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
         BedwarsGame game = new BedwarsGame(arena);
 
         // phase + team checks, all headless: join enough players to trigger the countdown, then run it out
@@ -37,11 +38,17 @@ public final class SelfTest {
 
         System.out.println("[selftest] map=" + map.family() + "/" + map.name()
                 + " category=" + (game.speed() == null ? "default" : game.speed().label())
-                + " ticks=" + ticks + " teams=" + arena.teamSpawns().size()
+                + " ticks=" + ticks + " teams=" + arena.teamSpawns().size() + " world=" + arena.loadReport()
                 + " forges=" + game.forges().size());
         int total = 0;
         for (TeamForge f : game.forges()) total += f.ironProduced();
         System.out.println("[selftest] report: " + game.report());
+        // geometry probe: what is under and at the first team spawn
+        net.minestom.server.coordinate.Pos sp = arena.defaultSpawn();
+        int bx = (int) Math.floor(sp.x()), by = (int) Math.floor(sp.y()), bz = (int) Math.floor(sp.z());
+        System.out.println("[selftest] spawn block: " + arena.instance().getBlock(bx, by, bz).name()
+                + "  below: " + arena.instance().getBlock(bx, by - 1, bz).name()
+                + "  two below: " + arena.instance().getBlock(bx, by - 2, bz).name());
         System.out.println("[selftest] ingots in " + ticks + " ticks = " + total
                 + (arena.teamSpawns().isEmpty() ? "" : " over " + arena.teamSpawns().size() + " team(s)"));
 

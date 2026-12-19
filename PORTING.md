@@ -13,8 +13,11 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     Agni Temple — so name alone is not an identity).
   - `GeneratorSpeed` — the Fast/Medium/Slow Iron rule ported to pure Java (3 / 2 / 1 ingots per drop, 20 / 30 / 40
     ticks at forge 0).
-  - `Arena` — an arena built from a map's metadata: a platform at every team spawn it declares, at the map's own
-    coordinates and yaw.
+  - `SlimeReader` / `SlimeWorldBuilder` / `LegacyBlocks` — reads the slime store (`slime_worlds/<family>/<id>.swofty`,
+    Slime World Manager format 10: zstd chunk blob, then per-section 1.8 block ids), translates the 1.8 ids to modern
+    block names and places them into a Minestom instance.
+  - `Arena` — an arena: the map's real blocks when a slime capture exists, otherwise a platform at every team spawn
+    it declares, at the map's own coordinates and yaw.
   - `TeamForge` / `BedwarsGame` — the forge loop and the phases: one forge per team, ticked every server tick,
     dropping iron (and gold at 6× the interval) at the map's authored speed; waiting → countdown (300 ticks) →
     playing; balanced team assignment onto the emptiest team. `Games` owns the running games; `/lattice play <map>`
@@ -39,14 +42,17 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Phases**: three test joins landed on aqua, blue and gray (emptiest team each time), the countdown of 300 ticks
   ran down to PLAYING exactly on tick 300, and the following 300 playing ticks produced 20 ingots a forge
   (300/30×2) — the forges only tick while a game is playing.
+- **World loading**: Acropolis loads from its slime capture — 328 sections, 140,238 blocks, no unmapped legacy ids
+  and no unknown modern names. The first team spawn sits on sandstone with stone below it, i.e. the blocks line up
+  with the map's own spawn coordinates. 641 of 648 maps have a capture (the 7 missing are the duplicate names).
 
 ### Not yet (the next steps, in order)
 
-1. **World loading** — the real blocks. The original worlds live in the slime store in a format Minestom cannot read
-   without a converter, and the Anvil copies under `run/import` have had their block sections stripped (`Sections`
-   is empty), so the arena is synthetic terrain at the right coordinates until a loader lands.
-2. **Game phases** — countdown, shop, bed destruction, win detection; the players-with-teams side of the loop.
-3. **Players** — client-side bits: scoreboard, chat formatting, the lobby, NPCs.
+1. **The 7 maps with no capture** — the cross-family duplicate names (Lighthouse, Mirage, Rooftop, Grave, Horizon,
+   Frost, Agni Temple) have a slime file only in one family's folder, so the other family's copy falls back to
+   synthetic platforms. 641 of 648 maps load their real world.
+2. **Game phases** — shop, bed destruction, respawn, win detection (the countdown and team assignment are in).
+3. **Players** — scoreboard, chat formatting, the lobby, NPCs.
 4. **Remaining families** — SkyWars and Duels loops (same shape as `BedwarsGame`).
 5. **Delete the Bukkit modules** as each is replaced.
 

@@ -53,7 +53,7 @@ public final class MinestomBootstrap {
                     "Lattice (Minestom port). " + catalog.size() + " maps loaded. Try /lattice maps bedwars"));
         });
 
-        Games games = new Games();
+        Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
         MinecraftServer.getCommandManager().register(new LatticeCommand(catalog, games));
 
         int port = port();

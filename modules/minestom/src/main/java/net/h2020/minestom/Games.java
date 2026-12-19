@@ -12,11 +12,14 @@ import java.util.Map;
 public final class Games {
 
     private final Map<InstanceContainer, BedwarsGame> byInstance = new LinkedHashMap<InstanceContainer, BedwarsGame>();
+    private final java.nio.file.Path slimeRoot;
+
+    public Games(java.nio.file.Path slimeRoot) { this.slimeRoot = slimeRoot; }
 
     /** Create a game on a fresh instance for this map. */
     public BedwarsGame play(MapInfo map) {
         InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
-        Arena arena = new Arena(map, instance);
+        Arena arena = new Arena(map, instance, slimeRoot);
         BedwarsGame game = new BedwarsGame(arena);
         byInstance.put(instance, game);
         game.start();
