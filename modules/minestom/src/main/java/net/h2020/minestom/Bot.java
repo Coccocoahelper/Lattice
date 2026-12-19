@@ -25,6 +25,11 @@ public final class Bot {
         this.player = new Player(new FakeConnection(), new GameProfile(uuid, name));
     }
 
+    /** A bot with a randomly generated 2020-style username (the Bukkit NameGenerator's roster). */
+    public static Bot random(java.util.Random rnd) {
+        return new Bot(new NameGenerator(rnd).next());
+    }
+
     public UUID uuid() { return uuid; }
     public String name() { return name; }
     public Player player() { return player; }
