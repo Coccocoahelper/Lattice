@@ -36,8 +36,11 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     the slot is restored after every click.
   - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`, `/lattice play <map>`,
     `/lattice games`.
-- **Build**: `./gradlew :minestom:runServer -PlatticePort=25580`. Compiles and boots; verified loading 641 maps and
-  listening on the port. Runs with `-Xmx256m` on purpose — this is meant to sit beside other processes.
+- **Build**: `./gradlew :minestom:runServer -PlatticePort=25580`. Compiles and boots; loads 648 maps. The main
+  lobby is the real hub world from `slime_worlds/swofty_lobby_main.swofty`, loaded around the spawn only (3-chunk
+  radius: 425 of 5883 sections, 1.19M blocks) because the whole hub is 38×38 chunks / 61 MB and does not fit a
+  small heap; the spawn snaps to the floor (y=95, on a smooth stone slab). Falls back to a flat platform when the
+  capture is missing. Heap for the run task is 512m (256m OOMs once the lobby plus an arena are both loaded).
 - **Toolchain**: Minestom 2026.12 (targets Minecraft 26.4.1) needs **Java 25**; the Bukkit modules still target
   Java 8. `JAVA_HOME` for a Minestom build must be a JDK 25.
 
@@ -52,6 +55,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Phases**: three test joins landed on aqua, blue and gray (emptiest team each time), the countdown of 300 ticks
   ran down to PLAYING exactly on tick 300, and the following 300 playing ticks produced 20 ingots a forge
   (300/30×2) — the forges only tick while a game is playing.
+- **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.

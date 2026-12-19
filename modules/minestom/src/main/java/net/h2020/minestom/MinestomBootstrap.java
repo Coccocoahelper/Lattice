@@ -10,6 +10,7 @@ import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
 
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Entry point for the Minestom server.
@@ -26,6 +27,8 @@ public final class MinestomBootstrap {
 
     private static final int DEFAULT_PORT = 25565;
     private static final double[] DEFAULT_SPAWN = {0.5, 64, 0.5, 0};
+    /** The main hub's spawn, from the hub the server shipped with (swofty_lobby_main). */
+    private static final double[] HUB_SPAWN = {-52.5, 97, 0.5, -90};
 
     public static void main(String[] args) {
         MinecraftServer server = MinecraftServer.init();
@@ -35,14 +38,42 @@ public final class MinestomBootstrap {
         System.out.println("[lattice] maps loaded: " + catalog.size() + " from " + mapsDir.toAbsolutePath());
 
         InstanceContainer lobby = MinecraftServer.getInstanceManager().createInstanceContainer();
-        // a small floor so a joining player has something under them; the real hub world arrives with the world
-        // loader (Anvil -> Minestom), which is the next milestone
-        for (int x = -8; x <= 8; x++)
-            for (int z = -8; z <= 8; z++)
-                lobby.setBlock(x, 63, z, Block.STONE);
+        java.nio.file.Path slimeRoot = java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds"));
 
-        double[] sp = spawnPoint();
+        // The main lobby is the real hub world when its slime capture is present; a flat floor is the fallback.
+        boolean lobbyWorld = false;
+        java.nio.file.Path lobbyFile = slimeRoot.resolve("swofty_lobby_main.swofty");
+        if (java.nio.file.Files.isRegularFile(lobbyFile)) {
+            try {
+                List<SlimeReader.Section> sections = SlimeReader.read(lobbyFile);
+                // the whole hub is 38x38 chunks (61 MB); the join view is what matters, so load around the spawn
+                SlimeWorldBuilder.Stats st = SlimeWorldBuilder.placeWithin(lobby, sections,
+                        Math.floorDiv(-53, 16), Math.floorDiv(1, 16), 3);
+                System.out.println("[lattice] main lobby: " + st.sections() + " of " + sections.size()
+                        + " sections around spawn, " + st.blocks() + " blocks");
+                lobbyWorld = true;
+            } catch (Exception e) {
+                System.out.println("[lattice] main lobby load failed: " + e);
+            }
+        }
+        if (!lobbyWorld) {
+            for (int x = -8; x <= 8; x++)
+                for (int z = -8; z <= 8; z++)
+                    lobby.setBlock(x, 63, z, Block.STONE);
+        }
+
+        double[] sp = spawnPoint(lobbyWorld);
+        if (lobbyWorld) {
+            // the hub's authored spawn floats a few blocks above the floor it was written for; stand on the floor
+            int bx = (int) Math.floor(sp[0]), bz = (int) Math.floor(sp[2]);
+            for (int yy = (int) Math.floor(sp[1]); yy > (int) Math.floor(sp[1]) - 12; yy--) {
+                if (!lobby.getBlock(bx, yy - 1, bz).air()) { sp[1] = yy; break; }
+            }
+        }
         Pos spawn = new Pos(sp[0], sp[1], sp[2], (float) sp[3], 0f);
+        if (lobbyWorld)
+            System.out.println("[lattice] lobby spawn " + spawn.blockX() + "," + spawn.blockY() + "," + spawn.blockZ()
+                    + " standing on " + lobby.getBlock(spawn.blockX(), spawn.blockY() - 1, spawn.blockZ()).name());
 
         GlobalEventHandler events = MinecraftServer.getGlobalEventHandler();
         events.addListener(AsyncPlayerConfigurationEvent.class, event -> event.setSpawningInstance(lobby));
@@ -122,10 +153,10 @@ public final class MinestomBootstrap {
         catch (NumberFormatException e) { return DEFAULT_PORT; }
     }
 
-    /** Spawn from -Dlattice.spawn="x,y,z,yaw", or the default. */
-    private static double[] spawnPoint() {
+    /** Spawn from -Dlattice.spawn="x,y,z,yaw", the hub's own spawn when its world is loaded, or the default. */
+    private static double[] spawnPoint(boolean lobbyWorld) {
         String raw = System.getProperty("lattice.spawn");
-        if (raw == null || raw.isBlank()) return DEFAULT_SPAWN;
+        if (raw == null || raw.isBlank()) return lobbyWorld ? HUB_SPAWN : DEFAULT_SPAWN;
         String[] parts = raw.split(",");
         double[] out = DEFAULT_SPAWN.clone();
         for (int i = 0; i < Math.min(parts.length, 4); i++) {

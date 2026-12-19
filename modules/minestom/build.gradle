@@ -30,7 +30,7 @@ tasks.register('runServer', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'net.h2020.minestom.MinestomBootstrap'
     // keep the footprint modest: this is meant to run beside other processes
-    jvmArgs '-Xmx256m', '-XX:MaxMetaspaceSize=128m'
+    jvmArgs '-Xmx512m', '-XX:MaxMetaspaceSize=160m'
     workingDir = rootProject.projectDir
     systemProperty 'lattice.port', project.findProperty('latticePort') ?: '25565'
     systemProperty 'lattice.maps', project.findProperty('latticeMaps') ?: 'maps'

@@ -47,6 +47,21 @@ public final class SlimeWorldBuilder {
         return new Stats(placed, unknown, sections.size());
     }
 
+    /**
+     * Place only the chunks within {@code radius} of a chunk coord.
+     *
+     * <p>The main hub is 38x38 chunks (61 MB of section data), far more than a modest heap wants at boot. The part
+     * anyone sees on join is the spawn, so the hub loads the chunks around it and leaves the rest of the world alone.
+     */
+    public static Stats placeWithin(InstanceContainer instance, List<SlimeReader.Section> sections,
+                                    int centreChunkX, int centreChunkZ, int radius) {
+        List<SlimeReader.Section> keep = new java.util.ArrayList<SlimeReader.Section>();
+        for (SlimeReader.Section s : sections)
+            if (Math.abs(s.worldChunkX - centreChunkX) <= radius && Math.abs(s.worldChunkZ - centreChunkZ) <= radius)
+                keep.add(s);
+        return place(instance, keep);
+    }
+
     /** The slime file for a map, or null when this map has no captured world. */
     public static Path slimeFile(Path root, String family, String mapName) {
         String id = mapName.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_");
