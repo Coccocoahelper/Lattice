@@ -142,6 +142,11 @@ public final class SelfTest {
         System.out.println("[selftest] bedwars kit: sword=" + bwInvOld.getItemStack(0).material().name()
                 + " chest=" + bwChest.material().name() + " protection=" + bwProt + " (expect 2, from the team upgrade)");
 
+        net.minestom.server.coordinate.Pos bedP = game.bedPos(upTeam);
+        System.out.println("[selftest] heal pool base: bed inBase=" + game.inBase(upTeam, bedP)
+                + " far point inBase=" + game.inBase(upTeam, new net.minestom.server.coordinate.Pos(
+                        bedP.x() + 40, bedP.y(), bedP.z())) + " (expect true, false)");
+
         net.minestom.server.potion.Potion h2 = BedwarsGame.hastePotion(2);
         System.out.println("[selftest] maniac miner: tier 2 -> "
                 + (h2 == null ? "null" : h2.effect().key().asString() + " amp=" + h2.amplifier()

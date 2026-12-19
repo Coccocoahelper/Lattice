@@ -294,6 +294,31 @@ public final class BedwarsGame {
     }
 
     /** The map's spawn for a team, or the arena default. */
+    /** The team's bed position, or null. */
+    public Pos bedPos(String team) { return beds.get(team); }
+
+    /** True when a point is inside a team's base: within the 12-block island radius of its bed (or spawn), 10 up/down. */
+    public boolean inBase(String team, Pos l) {
+        Pos c = beds.get(team);
+        if (c == null) c = teamSpawn(team);
+        if (c == null) return false;
+        double dx = l.x() - c.x(), dz = l.z() - c.z();
+        return dx * dx + dz * dz <= 12 * 12 && Math.abs(l.y() - c.y()) <= 10;
+    }
+
+    /** Heal Pool: a team with the upgrade regenerates while inside its base. Called once a second. */
+    private void healPools() {
+        for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
+            if (upgradeLevel(e.getKey(), Upgrades.HEAL_POOL) <= 0) continue;
+            for (UUID id : e.getValue()) {
+                Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+                if (p != null && inBase(e.getKey(), p.getPosition()))
+                    p.addEffect(new net.minestom.server.potion.Potion(
+                            net.minestom.server.potion.PotionEffect.REGENERATION, 0, 60));
+            }
+        }
+    }
+
     public Pos teamSpawn(String team) {
         double[] p = arena.map().point("team." + team + ".spawn");
         if (p == null) return arena.defaultSpawn();
@@ -362,6 +387,7 @@ public final class BedwarsGame {
             if (--countdown <= 0) forceStart();
         }
         if (state == State.PLAYING) for (TeamForge f : forges) f.tick();
+        if (state == State.PLAYING && ticks % 20 == 0) healPools();
     }
 
     public void stop() {

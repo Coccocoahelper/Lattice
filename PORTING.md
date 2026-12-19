@@ -118,6 +118,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.
+- **Heal Pool**: `inBase` is true at the team's bed and false 40 blocks away; the tick gives Regeneration to
+  players in base once a second. Note the team spawn is ~14.5 blocks from the bed, outside the 12-block
+  `island-radius` (the same in the Bukkit fallback), so the base circle is around the bed.
 - **Maniac Miner**: tier 2 -> haste amp 1 with infinite duration when `forceStart` hands out the kit; tier 0 -> none.
 - **Practice session**: a started `practice_bow` session has a stone platform at 0,64,0, state WAITING, and the
   tick counter runs.
