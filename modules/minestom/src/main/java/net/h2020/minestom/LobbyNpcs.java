@@ -18,9 +18,9 @@ import java.util.Map;
 /**
  * The hub's game NPCs, from the same {@code lobby-npcs.yml} the Bukkit server reads.
  *
- * <p>A top-level key with x/y/z (bedwars, skywars) is a game portal in the main lobby. They are spawned as named
- * villagers for now - the Bukkit server's packet NPCs carried player skins; the position and the click are what this
- * ports. A click tells the player how to start a game, since the queue menu is not here yet.
+ * <p>A top-level key with x/y/z (bedwars, skywars) is a game portal in the main lobby. They are spawned as
+ * player-type NPCs (a Bot: a Player with a dead connection), the modern equivalent of the Bukkit packet NPCs,
+ * so they look like players rather than villagers. A click opens the mode picker.
  */
 public final class LobbyNpcs {
 
@@ -50,12 +50,16 @@ public final class LobbyNpcs {
                 double z = ((Number) pos.get("z")).doubleValue();
                 float yaw = pos.get("yaw") instanceof Number n ? n.floatValue() : 0f;
 
-                Entity npc = new Entity(EntityType.VILLAGER);
-                npc.setCustomName(Component.text(e.getKey().toUpperCase(java.util.Locale.ROOT), NamedTextColor.GREEN));
-                npc.setCustomNameVisible(true);
-                npc.setInstance(lobby, new net.minestom.server.coordinate.Pos(x, y, z, yaw, 0f));
-                out.spawned.add(npc);
-                out.byEntity.put(npc, e.getKey());
+                // a player-type NPC: the display name (capitalised portal) is its username, so the name tag reads it
+                String display = Character.toUpperCase(e.getKey().charAt(0))
+                        + e.getKey().substring(1).toLowerCase(java.util.Locale.ROOT);
+                Bot npc = new Bot(display);
+                npc.player().setCustomName(Component.text(
+                        e.getKey().toUpperCase(java.util.Locale.ROOT), NamedTextColor.GREEN));
+                npc.player().setCustomNameVisible(true);
+                npc.spawn(lobby, new net.minestom.server.coordinate.Pos(x, y, z, yaw, 0f));
+                out.spawned.add(npc.player());
+                out.byEntity.put(npc.player(), e.getKey());
             }
         } catch (IOException ignored) { }
         return out;
