@@ -92,6 +92,18 @@ public final class LatticeCommand extends Command {
             player.openInventory(TrapMenu.build(bw, team));
         }, ArgumentType.Literal("traps"));
 
+        // /lattice answer <1-3> - answer the game-sense question you were served
+        addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            int n = context.get("n");
+            Object g = games.gameAt(player.getInstance());
+            if (g instanceof PracticeGame pg && pg.gameSense() != null) {
+                if (!pg.gameSense().answer(player, n, pg.ticks())) sender.sendMessage("No question pending.");
+            } else {
+                sender.sendMessage("Game sense is not running here.");
+            }
+        }, ArgumentType.Literal("answer"), ArgumentType.Integer("n"));
+
         // /lattice leave - leave the game you are in and go back to the main lobby
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }

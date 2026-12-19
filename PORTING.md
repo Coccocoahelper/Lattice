@@ -164,6 +164,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   advancing to level 2 redraws the model (cell at -13,65,0 red wool).
 - **Bed defence**: red bed (foot and head), glass shelf at x -14, red wool model at (-12,65,0), kit red wool x64 /
   end stone / oak planks / wooden pickaxe.
+- **Game sense quiz**: 10 scenarios; a fresh score reads right 0 / wrong 0 / streak 0.
 - **Game sense**: sandstone pad, stone-brick rim at height 2, book in slot 4.
 - **Fireball drill loop**: ticking with no players launches nothing and the HUD starts at zeros.
 - **Fireball drill**: sandstone pad, obsidian launcher pad at z -26, stone-brick rim, iron sword Unbreaking 10.

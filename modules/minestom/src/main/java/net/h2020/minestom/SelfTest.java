@@ -516,6 +516,9 @@ public final class SelfTest {
         long bddMs = bdd.finish(du, 160);
         System.out.println("[selftest] bed defence clock: ms=" + bddMs + " done=" + bdd.done(du)
                 + " best=" + bdd.bestMs(du) + " (expect 3000, 1, 3000)");
+        GameSenseDrill gsd = new GameSenseDrill();
+        System.out.println("[selftest] game sense quiz: scenarios=" + gsd.questionCount()
+                + " hud=" + gsd.hud(java.util.UUID.randomUUID()));
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()

@@ -185,6 +185,13 @@ public final class PracticeGame {
     public void tick() {
         ticks++;
         if (state == State.PLAYING) playingTicks++;
+        if (gameSense != null && state == State.PLAYING) {
+            for (UUID id : new java.util.ArrayList<UUID>(players)) {
+                net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
+                        .getOnlinePlayerByUuid(id);
+                if (p != null) gameSense.tick(p, ticks);
+            }
+        }
         if (fireballDrill != null && state == State.PLAYING) {
             java.util.List<net.minestom.server.entity.Player> alive =
                     new java.util.ArrayList<net.minestom.server.entity.Player>();
