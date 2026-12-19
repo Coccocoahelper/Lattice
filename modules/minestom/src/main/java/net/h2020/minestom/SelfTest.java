@@ -85,6 +85,10 @@ public final class SelfTest {
         double afterForge = upForge == null ? -1 : upForge.ironIntervalTicks();
         System.out.println("[selftest] upgrades: protection=" + protLevel + " nextCost=" + nextCost
                 + " forgeInterval " + beforeForge + " -> " + afterForge);
+        net.minestom.server.inventory.Inventory um = UpgradeMenu.build(game, upTeam);
+        int umMapped = 0;
+        for (int i = 0; i < um.getSize(); i++) if (UpgradeMenu.entryAt(um, i) != null) umMapped++;
+        System.out.println("[selftest] upgrade menu: size=" + um.getSize() + " mapped=" + umMapped + " (expect 27, 6)");
 
         // death + respawn rules on a second, light game (Lighthouse has no slime capture, so no big load)
         MapInfo light = catalog.resolve("bedwars/Lighthouse");

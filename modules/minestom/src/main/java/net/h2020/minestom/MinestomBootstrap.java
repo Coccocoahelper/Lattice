@@ -136,6 +136,17 @@ public final class MinestomBootstrap {
                 attacker.sendMessage(Component.text("You won the duel on hits."));
         });
 
+        // team-upgrade menu: a click buys the next tier and shows the refreshed menu
+        events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
+            if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
+            UpgradeMenu.Entry entry = UpgradeMenu.entryAt(inv, event.getSlot());
+            if (entry == null) return;
+            int level = entry.game().buyUpgrade(entry.team(), entry.upgrade());
+            event.getPlayer().closeInventory();
+            if (level < 0) event.getPlayer().sendMessage(Component.text("Already maxed."));
+            else event.getPlayer().openInventory(UpgradeMenu.build(entry.game(), entry.team()));
+        });
+
         // a mode picked from a hub NPC's menu starts a game on a fitting arena
         events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;

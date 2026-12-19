@@ -25,6 +25,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     block fires the bed logic.
   - `SelfTest` — headless check: ticks a game a fixed number of times and prints what the forges made
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
+  - `UpgradeMenu` — the team-upgrades chest menu (`/lattice upgrades`): one item per upgrade with its tier and next
+    price, a click buys the next tier and re-opens.
   - `Upgrades` — the six Bed Wars team upgrades (Sharpened Swords, Reinforced Armor, Maniac Miner, Forge, Heal
     Pool, Dragon Buff) with their tiers and small/big diamond costs; `BedwarsGame` tracks per-team levels and a
     Forge tier raises that team's forge.
@@ -78,6 +80,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
 - **Scoreboard**: `lines(game)` gives 14 lines (`Map: Lighthouse`, state, teams with bed status, `Beds left: n/8`)
   and the Minestom Sidebar builds the same 14 lines from them.
+- **Upgrade menu**: 27 slots with all 6 upgrades mapped.
 - **Bed Wars upgrades**: two Reinforced Armor tiers → level 2, next cost 8 (small pricing); Forge tier 1 cuts the
   forge interval 30.0 → 20.0 ticks.
 - **Duels kit**: classic gives an iron sword in slot 0, rod in 1, iron helmet worn; all 8 kits apply

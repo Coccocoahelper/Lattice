@@ -65,6 +65,16 @@ public final class LatticeCommand extends Command {
             sender.sendMessage(GameStart.byMap(games, player, map));
         }, ArgumentType.Literal("play"), ArgumentType.Word("map"));
 
+        // /lattice upgrades - the team-upgrade menu for the Bed Wars game you are in
+        addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            Object g = games.gameAt(player.getInstance());
+            if (!(g instanceof BedwarsGame bw)) { sender.sendMessage("Not in a Bed Wars game."); return; }
+            String team = bw.teamOf(player.getUuid());
+            if (team == null) { sender.sendMessage("You are not on a team."); return; }
+            player.openInventory(UpgradeMenu.build(bw, team));
+        }, ArgumentType.Literal("upgrades"));
+
         // /lattice shop - open the shop menu
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
