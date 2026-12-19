@@ -109,6 +109,24 @@ public final class SelfTest {
         System.out.println("[selftest] shop menu: size=" + menu.getSize() + " mapped=" + mapped + "/" + ShopItem.values().length
                 + " slot0=" + (ShopMenu.itemAt(0)) + " restored=" + (menu.getItemStack(0).material() != net.minestom.server.item.Material.AIR));
 
+        // skywars loot: fill three island chests + a mid chest and count what landed
+        java.util.Random lootRnd = new java.util.Random(1234);
+        java.util.List<net.minestom.server.inventory.Inventory> chests = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) chests.add(new net.minestom.server.inventory.Inventory(
+                net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "island " + i));
+        ChestFiller.fillIsland(chests, SkywarsLoot.NORMAL_ISLAND, lootRnd);
+        int islandItems = 0;
+        for (net.minestom.server.inventory.Inventory c : chests)
+            for (int i = 0; i < c.getSize(); i++) if (!c.getItemStack(i).isAir()) islandItems++;
+        net.minestom.server.inventory.Inventory mid = new net.minestom.server.inventory.Inventory(
+                net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "mid");
+        ChestFiller.fillMid(mid, SkywarsLoot.NORMAL_MID, lootRnd);
+        int midItems = 0;
+        for (int i = 0; i < mid.getSize(); i++) if (!mid.getItemStack(i).isAir()) midItems++;
+        System.out.println("[selftest] skywars loot: island chests=" + chests.size() + " items=" + islandItems
+                + " mid items=" + midItems + " tables=" + SkywarsLoot.NORMAL_ISLAND.entries().size()
+                + "/" + SkywarsLoot.NORMAL_MID.entries().size());
+
         net.minestom.server.inventory.Inventory mm = ModeMenu.build("BEDWARS");
         int mmMapped = 0;
         for (int i = 0; i < mm.getSize(); i++) if (ModeMenu.modeAt(mm, i) != null) mmMapped++;
