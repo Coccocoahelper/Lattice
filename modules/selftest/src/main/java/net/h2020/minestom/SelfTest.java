@@ -351,7 +351,50 @@ public final class SelfTest {
                     + " out=" + g2.isOut(pa) + " teamEliminated=" + g2.eliminated(ta));
         }
 
-        // shop: pay in iron, get wool; a purchase you cannot afford changes nothing
+        // event timeline + mid generators on the light Lighthouse game: 6 min upgrades diamond to II,
+        // 30 min destroys every bed, 40 min releases the sudden-death dragons
+        if (light != null) {
+            Arena ta = new Arena(light, MinecraftServer.getInstanceManager().createInstanceContainer(),
+                    java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+            BedwarsGame gt = new BedwarsGame(ta);
+            java.util.UUID timelinePlayer = java.util.UUID.randomUUID();
+            gt.join(timelinePlayer);
+            gt.forceStart();
+            int diamondBefore = 0, emeraldBefore = 0;
+            for (MidGenerator mg : gt.midGenerators()) {
+                if (mg.kind() == MidGenerator.Kind.DIAMOND) diamondBefore++;
+                else emeraldBefore++;
+            }
+            for (int i = 0; i < 6 * 60 * 20; i++) gt.tick();
+            MidGenerator sampleDiamond = null, sampleEmerald = null;
+            for (MidGenerator mg : gt.midGenerators()) {
+                if (mg.kind() == MidGenerator.Kind.DIAMOND && sampleDiamond == null) sampleDiamond = mg;
+                if (mg.kind() == MidGenerator.Kind.EMERALD && sampleEmerald == null) sampleEmerald = mg;
+            }
+            int dTier = sampleDiamond == null ? -1 : sampleDiamond.tier();
+            int eTier = sampleEmerald == null ? -1 : sampleEmerald.tier();
+            System.out.println("[selftest] mid gens: diamond=" + diamondBefore + " emerald=" + emeraldBefore
+                    + " after6m tiers=" + dTier + "," + eTier + " next=" + gt.nextEventName()
+                    + " nextSec=" + gt.nextEventSeconds()
+                    + " (expect 4,4; 2,1; Emerald II; 360)");
+            for (int i = 0; i < (40 - 6) * 60 * 20; i++) gt.tick();
+            System.out.println("[selftest] timeline: after40m beds=" + gt.bedsAlive()
+                    + " dragons=" + gt.dragonCount() + " next=" + gt.nextEventName() + " (expect 0, 8, Game End)");
+            gt.clearDragons();
+
+            // a single generator on a solid pad: cap 4 after repeated drops, tier III clamps its countdown
+            net.minestom.server.instance.InstanceContainer gi =
+                    MinecraftServer.getInstanceManager().createInstanceContainer();
+            gi.setBlock(0, 63, 0, net.minestom.server.instance.block.Block.STONE);
+            MidGenerator solo = new MidGenerator(MidGenerator.Kind.DIAMOND, new net.minestom.server.coordinate.Pos(0, 64, 0), false);
+            for (int i = 0; i < 30 * 5; i++) solo.second(gi);
+            int capItems = solo.present(gi);
+            solo.setTier(3);
+            System.out.println("[selftest] generator cap: items=" + capItems + " tier=" + solo.tier()
+                    + " secondsLeft=" + solo.secondsLeft() + " (expect 4, 3, <=12)");
+        }
+
+        // show: pay in iron, get wool; a purchase you cannot afford changes nothing
         net.minestom.server.inventory.Inventory inv = new net.minestom.server.inventory.Inventory(
                 net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "shop test");
         inv.addItemStack(net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 10));

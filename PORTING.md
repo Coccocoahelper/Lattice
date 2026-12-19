@@ -41,9 +41,13 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     it declares, at the map's own coordinates and yaw.
   - `TeamForge` / `BedwarsGame` — the forge loop and the phases: one forge per team, ticked every server tick,
     dropping iron (and gold at 6× the interval) at the map's authored speed; waiting → countdown (300 ticks) →
-    playing; balanced team assignment onto the emptiest team; beds from map.yml with break → elimination → winner.
-    `Games` owns the running games; `/lattice play <map>` starts one and puts you on a team spawn; breaking a bed
-    block fires the bed logic.
+    playing; balanced team assignment onto the emptiest team; beds from map.yml (both halves tracked and cleared
+    on break) with break → elimination → winner; game end sets ENDING for 10 s then returns players to the lobby;
+    the 2020 event timeline (Diamond II 6m, Emerald II 12m, Diamond III 18m, Emerald III 24m, Bed gone 30m,
+    Sudden Death 40m, Game End 50m) with tiered mid diamond/emerald generators (30/23/12 s and 65/50/30 s,
+    caps 4/8 and 2/5, real dropped items), all-beds-gone, ender dragons one per alive team (two with Dragon
+    Buff) steered toward enemies/orbiting mid, and void deaths below y=0. `Games` owns the running games;
+    `/lattice play <map>` starts one and puts you on a team spawn; breaking a bed block fires the bed logic.
   - `SelfTest` — headless check: ticks a game a fixed number of times and prints what the forges made
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
   - `ToolTiers` — the Bed Wars tiered pickaxes and axes (tiers, prices, efficiency/sharpness), built as items.
@@ -172,8 +176,11 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
   Lobby hotbar kinds resolve (visibility/compass/star), the main board renders 11 lines with the live player
   line (`Players: §a5`), the Game Menu routes through the family mode pickers, and chat/join is per world.
-- **Scoreboard**: `lines(game)` gives 14 lines (`Map: Lighthouse`, state, teams with bed status, `Beds left: n/8`)
-  and the Minestom Sidebar builds the same 14 lines from them.
+- **Scoreboard**: `lines(game)` gives 15 lines (`Map: Lighthouse`, state, `Next: ... in m:ss`, teams with bed status,
+  `Beds left: n/8`) and the Minestom sidebar builds the same 15 lines from them.
+- **Mid generators + timeline**: Lighthouse has 4 diamond and 4 emerald generators; after 6 min diamond is tier II,
+  next event Emerald II with 360 s left; at 40 min all 8 beds are gone and 8 dragons are alive, next event Game End.
+  A standalone diamond generator on a pad caps at 4 items and tier III clamps its countdown to 12 s.
 - **Trap menu**: 27 slots with all 4 traps mapped.
 - **Traps**: costs 1 then 2 by queue depth, a fourth rejected at the 3-queue cap, popping returns the first bought.
 - **Upgrade menu**: 27 slots with all 6 upgrades mapped; the upgrade and trap menus charge diamonds through

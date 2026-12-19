@@ -32,6 +32,7 @@ public final class BedwarsScoreboard {
         List<String> out = new ArrayList<String>();
         out.add("Map: " + game.arena().map().name());
         out.add("State: " + game.state());
+        out.add("Next: " + game.nextEventName() + " in " + clock(game.nextEventSeconds()));
         out.add("");
         out.add("Teams:");
         for (String team : game.teams().keySet()) {
@@ -58,6 +59,11 @@ public final class BedwarsScoreboard {
     }
 
     private void render() { update(); }
+
+    private static String clock(int seconds) {
+        int s = Math.max(0, seconds);
+        return (s / 60) + ":" + String.format("%02d", s % 60);
+    }
 
     public void show(Player player) { sidebar.addViewer(player); }
 

@@ -30,14 +30,24 @@ public final class BedwarsGame implements LatticeGame {
     /** Countdown length, in ticks. */
     public static final int COUNTDOWN_TICKS = 15 * 20;
 
+    /** 2020 event sequence, seconds after the game started (Bukkit BedwarsGame). */
+    private static final int[] EVENT_TIMES = {6 * 60, 12 * 60, 18 * 60, 24 * 60, 30 * 60, 40 * 60, 50 * 60};
+    private static final String[] EVENT_NAMES = {"Diamond II", "Emerald II", "Diamond III", "Emerald III",
+            "Bed gone", "Sudden Death", "Game End"};
+
     private final Arena arena;
     private final GeneratorSpeed speed;
     private final List<TeamForge> forges = new ArrayList<TeamForge>();
+    private final List<MidGenerator> midGenerators = new ArrayList<MidGenerator>();
+    private final Dragons dragons;
     /** Team name -> the players on it. Insertion ordered so the map's own team order is kept. */
     private final Map<String, List<UUID>> teams = new LinkedHashMap<String, List<UUID>>();
 
     /** Team -> the block its bed sits on (map.yml's first team.X.bed point). */
     private final Map<String, Pos> beds = new LinkedHashMap<String, Pos>();
+    /** Every bed block (foot and head) -> owning team. */
+    private final Map<String, String> bedBlocks = new LinkedHashMap<String, String>();
+    private final Map<String, List<Pos>> bedPositions = new LinkedHashMap<String, List<Pos>>();
     private final java.util.Set<String> bedsAlive = new java.util.LinkedHashSet<String>();
     private final java.util.Set<String> eliminated = new java.util.LinkedHashSet<String>();
     /** Players who are out: dead with no bed to come back to. */
@@ -70,12 +80,36 @@ public final class BedwarsGame implements LatticeGame {
     private int countdown;
     private Task task;
     private int ticks;
+    /** Playing tick when forceStart ran, for the event timeline. */
+    private long playStartTick = -1;
+    private int nextEvent;
+    private long endAt = -1;
+    private boolean finished;
+    private String champion;
 
     public BedwarsGame(Arena arena) {
         this.arena = arena;
         this.speed = GeneratorSpeed.parse(arena.map().generatorSpeed());
         buildTeamsAndForges();
+        buildMidGenerators();
+        this.dragons = new Dragons(this);
         Games.register(arena.instance(), this);
+    }
+
+    private void buildMidGenerators() {
+        boolean big = teams.size() <= 4;
+        for (double[] p : arena.map().pointsOf("gen.diamond"))
+            midGenerators.add(new MidGenerator(MidGenerator.Kind.DIAMOND, new Pos(p[0], p[1], p[2]), big));
+        for (double[] p : arena.map().pointsOf("gen.emerald"))
+            midGenerators.add(new MidGenerator(MidGenerator.Kind.EMERALD, new Pos(p[0], p[1], p[2]), big));
+    }
+
+    public List<MidGenerator> midGenerators() { return midGenerators; }
+    public int dragonCount() { return dragons.count(); }
+    public void clearDragons() { dragons.clear(); }
+    public Pos midPoint() {
+        double[] m = arena.map().point("mid");
+        return m == null ? arena.defaultSpawn() : new Pos(m[0], m[1], m[2]);
     }
 
     /** One team per colour the map declares, and one forge per team. */
@@ -86,9 +120,21 @@ public final class BedwarsGame implements LatticeGame {
         }
         for (String team : colours) {
             teams.put(team, new ArrayList<UUID>());
-            double[] bed = arena.map().point("team." + team + ".bed");
-            if (bed != null) {
+            java.util.List<double[]> bedPts = arena.map().pointsOf("team." + team + ".bed");
+            if (bedPts.isEmpty()) {
+                double[] bed = arena.map().point("team." + team + ".bed");
+                if (bed != null) bedPts = java.util.List.<double[]>of(bed);
+            }
+            if (!bedPts.isEmpty()) {
+                double[] bed = bedPts.get(0);
                 beds.put(team, new Pos(bed[0], bed[1], bed[2]));
+                java.util.List<Pos> positions = new ArrayList<Pos>();
+                for (double[] b : bedPts) {
+                    Pos bp = new Pos(b[0], b[1], b[2]);
+                    positions.add(bp);
+                    bedBlocks.put(key((int) Math.floor(bp.x()), (int) Math.floor(bp.y()), (int) Math.floor(bp.z())), team);
+                }
+                bedPositions.put(team, positions);
                 bedsAlive.add(team);
             }
             double[] g = arena.map().point("team." + team + ".generator");
@@ -109,14 +155,11 @@ public final class BedwarsGame implements LatticeGame {
     public int countdown() { return countdown; }
     public int ticks() { return ticks; }
 
-    /** The team whose bed is at this block, or null. */
+    private static String key(int x, int y, int z) { return x + "," + y + "," + z; }
+
+    /** The team whose bed is at this block (foot or head), or null. */
     public String bedOwnerAt(int x, int y, int z) {
-        for (Map.Entry<String, Pos> e : beds.entrySet()) {
-            Pos p = e.getValue();
-            if ((int) Math.floor(p.x()) == x && (int) Math.floor(p.y()) == y && (int) Math.floor(p.z()) == z)
-                return e.getKey();
-        }
-        return null;
+        return bedBlocks.get(key(x, y, z));
     }
 
     /**
@@ -126,8 +169,19 @@ public final class BedwarsGame implements LatticeGame {
      */
     public String breakBed(String team) {
         if (team == null || !bedsAlive.remove(team)) return null;
+        clearBedBlocks(team);
         if (teams.getOrDefault(team, java.util.Collections.emptyList()).isEmpty()) eliminated.add(team);
+        checkWin();
         return team;
+    }
+
+    /** Remove both halves of a team's bed from the world. */
+    private void clearBedBlocks(String team) {
+        List<Pos> positions = bedPositions.get(team);
+        if (positions == null) return;
+        for (Pos p : positions)
+            arena.instance().setBlock((int) Math.floor(p.x()), (int) Math.floor(p.y()), (int) Math.floor(p.z()),
+                    net.minestom.server.instance.block.Block.AIR);
     }
 
     /** Teams still in the game. */
@@ -345,6 +399,7 @@ public final class BedwarsGame implements LatticeGame {
         out.add(player);
         teams.get(team).remove(player);
         if (teams.get(team).isEmpty()) eliminated.add(team);
+        checkWin();
         return false;
     }
 
@@ -352,6 +407,8 @@ public final class BedwarsGame implements LatticeGame {
 
     /** The winning team when exactly one is left, or null while the game is still on. */
     public String winner() {
+        if (champion != null) return champion;
+        if (state == State.ENDING) return null;
         java.util.Set<String> alive = aliveTeams();
         return alive.size() == 1 ? alive.iterator().next() : null;
     }
@@ -430,6 +487,7 @@ public final class BedwarsGame implements LatticeGame {
             if (!e.getValue().remove(player)) continue;
             if (e.getValue().isEmpty() && !bedsAlive.contains(e.getKey())) eliminated.add(e.getKey());
         }
+        checkWin();
     }
 
     public int totalPlayers() {
@@ -445,8 +503,10 @@ public final class BedwarsGame implements LatticeGame {
 
     /** Skip the countdown (used by /lattice start and by the headless test). */
     public void forceStart() {
+        if (state == State.ENDING) return;
         state = State.PLAYING;
         countdown = 0;
+        playStartTick = ticks;
         // the spawn kit goes in when the game begins
         for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
             for (UUID id : e.getValue()) {
@@ -472,16 +532,148 @@ public final class BedwarsGame implements LatticeGame {
 
     public void onSecond(Runnable r) { this.secondHook = r; }
 
-    /** One server tick: advance the phase, then the forges. */
+    /** One server tick: advance the phase, then the forges and generators. */
     public void tick() {
         ticks++;
         if (secondHook != null && ticks % 20 == 0) secondHook.run();
         if (state == State.COUNTDOWN) {
             if (--countdown <= 0) forceStart();
         }
-        if (state == State.PLAYING) for (TeamForge f : forges) f.tick();
-        if (state == State.PLAYING && ticks % 20 == 0) healPools();
-        if (state == State.PLAYING) checkTraps();
+        if (state == State.PLAYING) {
+            for (TeamForge f : forges) f.tick();
+            checkTraps();
+            dragons.tick();
+            if (ticks % 10 == 0) checkVoid();
+            if (ticks % 20 == 0) {
+                healPools();
+                for (MidGenerator g : midGenerators) g.second(arena.instance());
+                timeline();
+            }
+        } else if (state == State.ENDING) {
+            dragons.tick();
+            if (!finished && endAt > 0 && ticks >= endAt) finishOnce();
+        }
+    }
+
+    private void checkVoid() {
+        for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
+            for (UUID id : new ArrayList<UUID>(e.getValue())) {
+                Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+                if (p == null || p.getInstance() != arena.instance()) continue;
+                if (p.getPosition().y() < 0) playerDied(id);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- event timeline
+
+    /** Seconds since play started (0 until forceStart). */
+    public long elapsedSeconds() {
+        return playStartTick < 0 ? 0 : Math.max(0, (ticks - playStartTick) / 20);
+    }
+
+    public String nextEventName() {
+        return nextEvent < EVENT_NAMES.length ? EVENT_NAMES[nextEvent] : "Game End";
+    }
+
+    public int nextEventSeconds() {
+        if (state != State.PLAYING || nextEvent >= EVENT_TIMES.length) return 0;
+        return (int) Math.max(0, EVENT_TIMES[nextEvent] - elapsedSeconds());
+    }
+
+    public int nextEventIndex() { return nextEvent; }
+    public boolean championIs(String team) { return champion != null && champion.equals(team); }
+
+    private void timeline() {
+        while (nextEvent < EVENT_TIMES.length && elapsedSeconds() >= EVENT_TIMES[nextEvent]) {
+            int ev = nextEvent++;
+            switch (ev) {
+                case 0 -> upgradeGenerators(MidGenerator.Kind.DIAMOND, 2);
+                case 1 -> upgradeGenerators(MidGenerator.Kind.EMERALD, 2);
+                case 2 -> upgradeGenerators(MidGenerator.Kind.DIAMOND, 3);
+                case 3 -> upgradeGenerators(MidGenerator.Kind.EMERALD, 3);
+                case 4 -> allBedsGone();
+                case 5 -> suddenDeath();
+                case 6 -> endGame(null);
+                default -> { }
+            }
+        }
+    }
+
+    private static String roman(int n) {
+        return n <= 1 ? "I" : n == 2 ? "II" : n == 3 ? "III" : String.valueOf(n);
+    }
+
+    private void upgradeGenerators(MidGenerator.Kind kind, int tier) {
+        for (MidGenerator g : midGenerators) if (g.kind() == kind) g.setTier(tier);
+        broadcast((kind == MidGenerator.Kind.DIAMOND ? "\u00a7bDiamond Generators" : "\u00a72Emerald Generators")
+                + "\u00a7e have been upgraded to Tier \u00a7c" + roman(tier));
+    }
+
+    private void allBedsGone() {
+        for (String team : teams.keySet()) {
+            if (!bedsAlive.remove(team)) continue;
+            clearBedBlocks(team);
+        }
+        broadcast("");
+        broadcast("\u00a7c\u00a7lAll beds have been destroyed!");
+        broadcast("");
+    }
+
+    private void suddenDeath() {
+        broadcast("");
+        broadcast("\u00a7c\u00a7lSUDDEN DEATH \u00a77- \u00a7fThe Ender Dragons have been unleashed!");
+        for (String team : aliveTeams()) {
+            int n = upgradeLevel(team, Upgrades.DRAGON_BUFF) > 0 ? 2 : 1;
+            broadcast("\u00a7e" + team + " \u00a77- \u00a76+" + n + (n == 1 ? " Dragon" : " Dragons"));
+        }
+        broadcast("");
+        dragons.spawnAll();
+        for (Player p : gamePlayers()) p.sendMessage(net.kyori.adventure.text.Component.text(
+                "\u00a7cSudden Death! The Ender Dragons have been unleashed!"));
+    }
+
+    private List<Player> gamePlayers() {
+        List<Player> out = new ArrayList<Player>();
+        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (p.getInstance() == arena.instance()) out.add(p);
+        return out;
+    }
+
+    private void broadcast(String line) {
+        for (Player p : gamePlayers())
+            if (!Lobby.isBot(p)) p.sendMessage(net.kyori.adventure.text.Component.text(line));
+    }
+
+    private void checkWin() {
+        if (state != State.PLAYING) return;
+        java.util.Set<String> alive = aliveTeams();
+        if (alive.size() <= 1) endGame(alive.isEmpty() ? null : alive.iterator().next());
+    }
+
+    private void endGame(String winnerTeam) {
+        if (state == State.ENDING) return;
+        champion = winnerTeam;
+        state = State.ENDING;
+        endAt = ticks + 10 * 20L;
+        dragons.clear();
+        GameModes.Mode mode = GameModes.byId(teams.size() <= 4 ? "bedwars_four_four" : "bedwars_eight_one");
+        for (Player p : gamePlayers()) {
+            if (Lobby.isBot(p)) continue;
+            boolean won = winnerTeam != null && winnerTeam.equals(teamOf(p.getUuid()));
+            p.sendMessage(net.kyori.adventure.text.Component.text(won
+                    ? "\u00a7a\u00a7lVICTORY!" : "\u00a7c\u00a7lGAME OVER!"));
+            if (mode != null) LastMode.record(p, mode);
+        }
+    }
+
+    /** Ten seconds after the end screen, send everyone back to the lobby. */
+    private void finishOnce() {
+        finished = true;
+        for (Player p : gamePlayers()) {
+            if (Lobby.isBot(p)) continue;
+            Lobby.send(p);
+        }
     }
 
     public void stop() {
@@ -494,7 +686,8 @@ public final class BedwarsGame implements LatticeGame {
         sb.append(arena.map().name()).append(" [").append(speed == null ? "default" : speed.label())
           .append("] ").append(state).append(" ticks=").append(ticks)
           .append(" players=").append(totalPlayers()).append(" forges=").append(forges.size())
-          .append(" beds=").append(bedsAlive.size()).append("/").append(beds.size());
+          .append(" beds=").append(bedsAlive.size()).append("/").append(beds.size())
+          .append(" gens=").append(midGenerators.size()).append(" next=").append(nextEventName());
         for (TeamForge f : forges) sb.append("  ").append(f.team()).append("=").append(f.ironProduced());
         return sb.toString();
     }
