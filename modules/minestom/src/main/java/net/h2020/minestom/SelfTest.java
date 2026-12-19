@@ -105,6 +105,20 @@ public final class SelfTest {
         System.out.println("[selftest] modes: " + GameModes.all().size() + " (bedwars "
                 + GameModes.of("BEDWARS").size() + ", skywars " + GameModes.of("SKYWARS").size() + ")");
 
+        // skywars skeleton on a map whose cage data is out of range: spawns must come from the island bounds
+        MapInfo sw = catalog.resolve("skywars/Mountain Top");
+        if (sw != null) {
+            Arena a3 = new Arena(sw, MinecraftServer.getInstanceManager().createInstanceContainer());
+            SkywarsGame g3 = new SkywarsGame(a3);
+            java.util.UUID p1 = java.util.UUID.randomUUID(), p2 = java.util.UUID.randomUUID(), p3 = java.util.UUID.randomUUID();
+            int i1 = g3.join(p1), i2 = g3.join(p2), i3 = g3.join(p3);
+            g3.forceStart();
+            boolean e1 = g3.playerDied(p1), e2 = g3.playerDied(p2);
+            System.out.println("[selftest] skywars: spawns=" + g3.spawnCount() + " fromBounds=" + g3.spawnsFromBounds()
+                    + " joined=" + i1 + "," + i2 + "," + i3 + " ended=" + (e1 || e2)
+                    + " winner=" + (p3.equals(g3.winner())) + " state=" + g3.state());
+        }
+
         // and once more on the real server clock: start the task and let the server tick it for a second
         int before = game.ticks();
         game.start();

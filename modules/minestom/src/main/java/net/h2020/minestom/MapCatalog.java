@@ -62,11 +62,15 @@ public final class MapCatalog {
                 if (o instanceof Number n) teams.add(n.intValue());
 
             Map<String, double[]> points = new LinkedHashMap<>();
+            Map<String, List<double[]>> allPoints = new LinkedHashMap<>();
             Object pts = root.get("points");
             if (pts instanceof Map) {
                 for (Map.Entry<String, Object> e : ((Map<String, Object>) pts).entrySet()) {
-                    double[] p = firstPoint(e.getValue());
-                    if (p != null) points.put(e.getKey(), p);
+                    List<double[]> every = everyPoint(e.getValue());
+                    if (!every.isEmpty()) {
+                        points.put(e.getKey(), every.get(0));
+                        allPoints.put(e.getKey(), every);
+                    }
                 }
             }
 
@@ -74,22 +78,23 @@ public final class MapCatalog {
             int limit = intOf(root.get("build-limit"), 0);
             int floor = intOf(root.get("build-floor"), 0);
             byKey.put(key(family, name),
-                    new MapInfo(name, family, teams, speed, limit, floor, points));
+                    new MapInfo(name, family, teams, speed, limit, floor, points, allPoints));
         } catch (Exception ignored) {
             // a malformed file is skipped rather than taking the server down
         }
     }
 
-    /** A point value is a list of {x,y,z,yaw} maps; take the first. */
+    /** A point value is a list of {x,y,z,yaw} maps; keep every entry. */
     @SuppressWarnings("unchecked")
-    private static double[] firstPoint(Object value) {
-        if (!(value instanceof List)) return null;
-        List<Object> list = (List<Object>) value;
-        if (list.isEmpty()) return null;
-        Object first = list.get(0);
-        if (!(first instanceof Map)) return null;
-        Map<String, Object> m = (Map<String, Object>) first;
-        return new double[]{dbl(m.get("x")), dbl(m.get("y")), dbl(m.get("z")), dbl(m.get("yaw"))};
+    private static List<double[]> everyPoint(Object value) {
+        List<double[]> out = new ArrayList<double[]>();
+        if (!(value instanceof List)) return out;
+        for (Object o : (List<Object>) value) {
+            if (!(o instanceof Map)) continue;
+            Map<String, Object> m = (Map<String, Object>) o;
+            out.add(new double[]{dbl(m.get("x")), dbl(m.get("y")), dbl(m.get("z")), dbl(m.get("yaw"))});
+        }
+        return out;
     }
 
     private static double dbl(Object o) { return o instanceof Number n ? n.doubleValue() : 0; }
