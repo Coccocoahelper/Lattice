@@ -205,6 +205,24 @@ public final class SelfTest {
                 + " stairs=" + bsRead.name() + bsRead.properties()
                 + " (expect true true true true; loaded stairs facing east)");
 
+        // reverse: block -> legacy id:data must carry the same orientation for replays and recordings
+        boolean bsEncode = bsPacked(LegacyBlocks.block(53, 1), 53, 1)
+                && bsPacked(LegacyBlocks.block(53, 4), 53, 4)
+                && bsPacked(LegacyBlocks.block(44, 8), 44, 8)
+                && bsPacked(LegacyBlocks.block(17, 4), 17, 4)
+                && bsPacked(LegacyBlocks.block(50, 4), 50, 4)
+                && bsPacked(LegacyBlocks.block(26, 10), 26, 10)
+                && bsPacked(LegacyBlocks.block(64, 0), 64, 0)
+                && bsPacked(LegacyBlocks.block(64, 8), 64, 8)
+                && bsPacked(LegacyBlocks.block(65, 4), 65, 4)
+                && bsPacked(LegacyBlocks.block(35, 14), 35, 14);
+        System.out.println("[selftest] block state encode: " + bsEncode
+                + " stairs=" + java.util.Arrays.toString(net.h2020.api.core.LegacyIds.blockPacked(
+                        LegacyBlocks.block(53, 1)))
+                + " slabTop=" + java.util.Arrays.toString(net.h2020.api.core.LegacyIds.blockPacked(
+                        LegacyBlocks.block(44, 8)))
+                + " (expect true; stairs=[53, 1]; slabTop=[44, 8])");
+
         // team upgrades: protection tiers and their next cost, and forge level changing that forge's cadence
         String upTeam = game.teams().keySet().iterator().next();
         TeamForge upForge = null;
@@ -1669,5 +1687,11 @@ public final class SelfTest {
         s.blocks[i] = id;
         int idx = i >> 1, shift = (i & 1) * 4;
         s.data[idx] = (byte) ((s.data[idx] & ~(0xF << shift)) | ((data & 0xF) << shift));
+    }
+
+    /** True when a Minestom block encodes back to the expected legacy id + data. */
+    private static boolean bsPacked(net.minestom.server.instance.block.Block block, int id, int data) {
+        int[] got = net.h2020.api.core.LegacyIds.blockPacked(block);
+        return got[0] == id && got[1] == data;
     }
 }

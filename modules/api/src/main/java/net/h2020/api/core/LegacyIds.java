@@ -94,7 +94,9 @@ public final class LegacyIds {
         if (name.startsWith("minecraft:")) name = name.substring("minecraft:".length());
         Integer packed = BLOCK_PACKED.get(name);
         if (packed == null) return new int[]{1, 0};
-        return new int[]{packed / 100, packed % 100};
+        int id = packed / 100;
+        int data = legacyData(block, id, packed % 100);
+        return new int[]{id, data};
     }
 
     /** The Minestom block for a recorded legacy id + data, including its orientation properties; air for 0/unknown. */
@@ -155,5 +157,116 @@ public final class LegacyIds {
     public static Material materialFromLegacy(int id, int data) {
         Block b = blockFromLegacy(id, data);
         return b.air() ? null : b.registry().material();
+    }
+
+    private static int legacyData(Block block, int id, int base) {
+        String n = block.name();
+        if (n.startsWith("minecraft:")) n = n.substring("minecraft:".length());
+        switch (id) {
+            case 53: case 67: case 108: case 109: case 114: case 128:
+            case 134: case 135: case 136: case 156: case 163: case 164: case 180: {
+                int d = facingIndex(block, new String[]{"east", "west", "south", "north"});
+                if ("top".equals(block.getProperty("half"))) d |= 4;
+                return d;
+            }
+            case 44: case 126: case 182:
+                return (base & 7) | ("top".equals(block.getProperty("type")) ? 8 : 0);
+            case 17: case 162: {
+                if ((base & 12) == 12) return base;
+                String axis = block.getProperty("axis");
+                if ("x".equals(axis)) return (base & 3) | 4;
+                if ("z".equals(axis)) return (base & 3) | 8;
+                return base & 3;
+            }
+            case 18: case 161:
+                return base | ("true".equals(block.getProperty("persistent")) ? 4 : 0);
+            case 50: case 75: case 76:
+                if (n.endsWith("wall_torch")) return facingIndex(block, new String[]{"east", "west", "south", "north"}) + 1;
+                return 5;
+            case 63: case 176:
+                return parseInt(block.getProperty("rotation"), 0) & 15;
+            case 68: case 177:
+                return wallFacing(block);
+            case 26: {
+                int d = facingIndex(block, new String[]{"south", "west", "north", "east"});
+                if ("head".equals(block.getProperty("part"))) {
+                    d |= 8;
+                    if ("true".equals(block.getProperty("occupied"))) d |= 4;
+                }
+                return d;
+            }
+            case 54: case 61: case 62: case 130: case 146:
+                return chestFacing(block);
+            case 65:
+                return facingIndex(block, new String[]{"north", "south", "west", "east"}) + 2;
+            case 86: case 91: case 145:
+                return facingIndex(block, new String[]{"south", "west", "north", "east"});
+            case 96: case 167: {
+                int d = facingIndex(block, new String[]{"north", "south", "west", "east"});
+                if ("true".equals(block.getProperty("open"))) d |= 4;
+                if ("top".equals(block.getProperty("half"))) d |= 8;
+                return d;
+            }
+            case 107: case 183: case 184: case 185: case 186: case 187: {
+                int d = facingIndex(block, new String[]{"south", "west", "north", "east"});
+                if ("true".equals(block.getProperty("open"))) d |= 4;
+                if ("true".equals(block.getProperty("powered"))) d |= 8;
+                return d;
+            }
+            case 64: case 71: case 193: case 194: case 195: case 196: case 197: {
+                if ("upper".equals(block.getProperty("half"))) {
+                    int d = 8;
+                    if ("right".equals(block.getProperty("hinge"))) d |= 1;
+                    if ("true".equals(block.getProperty("powered"))) d |= 2;
+                    return d;
+                }
+                int d = facingIndex(block, new String[]{"east", "south", "west", "north"});
+                if ("true".equals(block.getProperty("open"))) d |= 4;
+                return d;
+            }
+            case 106: {
+                int d = 0;
+                if ("true".equals(block.getProperty("south"))) d |= 1;
+                if ("true".equals(block.getProperty("west"))) d |= 2;
+                if ("true".equals(block.getProperty("north"))) d |= 4;
+                if ("true".equals(block.getProperty("east"))) d |= 8;
+                return d;
+            }
+            default:
+                return base;
+        }
+    }
+
+    private static int chestFacing(Block block) {
+        String f = block.getProperty("facing");
+        if (f == null) return 2;
+        switch (f) {
+            case "south": return 3;
+            case "west": return 4;
+            case "east": return 5;
+            default: return 2;
+        }
+    }
+
+    private static int wallFacing(Block block) {
+        String f = block.getProperty("facing");
+        if (f == null) return 2;
+        switch (f) {
+            case "south": return 3;
+            case "west": return 4;
+            case "east": return 5;
+            default: return 2;
+        }
+    }
+
+    private static int facingIndex(Block block, String[] order) {
+        String f = block.getProperty("facing");
+        for (int i = 0; i < order.length; i++) if (order[i].equals(f)) return i;
+        return 0;
+    }
+
+    private static int parseInt(String s, int fallback) {
+        try { return s == null ? fallback : Integer.parseInt(s); }
+        catch (NumberFormatException e) { return fallback; }
     }
 }
