@@ -291,6 +291,14 @@ public final class BedwarsGame {
     public void forceStart() {
         state = State.PLAYING;
         countdown = 0;
+        // the spawn kit goes in when the game begins
+        for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
+            for (UUID id : e.getValue()) {
+                net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
+                        .getOnlinePlayerByUuid(id);
+                if (p != null) BedwarsKits.apply(this, e.getKey(), p.getInventory());
+            }
+        }
     }
 
     public void start() {

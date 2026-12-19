@@ -85,6 +85,16 @@ public final class SelfTest {
         double afterForge = upForge == null ? -1 : upForge.ironIntervalTicks();
         System.out.println("[selftest] upgrades: protection=" + protLevel + " nextCost=" + nextCost
                 + " forgeInterval " + beforeForge + " -> " + afterForge);
+        net.minestom.server.inventory.PlayerInventory bwInv = new net.minestom.server.inventory.PlayerInventory();
+        BedwarsKits.apply(game, upTeam, bwInv);
+        net.minestom.server.item.ItemStack bwChest =
+                bwInv.getEquipment(net.minestom.server.entity.EquipmentSlot.CHESTPLATE, (byte) 0);
+        net.minestom.server.item.component.EnchantmentList bwEnch =
+                bwChest.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        int bwProt = bwEnch == null ? 0 : bwEnch.level(net.minestom.server.item.enchant.Enchantment.PROTECTION);
+        System.out.println("[selftest] bedwars kit: sword=" + bwInv.getItemStack(0).material().name()
+                + " chest=" + bwChest.material().name() + " protection=" + bwProt + " (expect 2, from the team upgrade)");
+
         int trapCost0 = game.trapCost(upTeam);
         game.queueTrap(upTeam, Traps.ALARM);
         int trapCost1 = game.trapCost(upTeam);
