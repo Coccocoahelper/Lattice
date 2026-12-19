@@ -65,6 +65,22 @@ public final class SelfTest {
         System.out.println("[selftest] ingots in " + ticks + " ticks = " + total
                 + (arena.teamSpawns().isEmpty() ? "" : " over " + arena.teamSpawns().size() + " team(s)"));
 
+        // death + respawn rules on a second, light game (Lighthouse has no slime capture, so no big load)
+        MapInfo light = catalog.resolve("bedwars/Lighthouse");
+        if (light != null) {
+            Arena a2 = new Arena(light, MinecraftServer.getInstanceManager().createInstanceContainer());
+            BedwarsGame g2 = new BedwarsGame(a2);
+            java.util.UUID pa = java.util.UUID.randomUUID(), pb = java.util.UUID.randomUUID();
+            String ta = g2.join(pa), tb = g2.join(pb);
+            boolean respawnWithBed = g2.canRespawn(pa);
+            g2.breakBed(ta);
+            boolean respawnAfterBreak = g2.canRespawn(pa);
+            boolean respawn = g2.playerDied(pa);
+            System.out.println("[selftest] death: team=" + ta + " canRespawn(with bed)=" + respawnWithBed
+                    + " afterBedBreak=" + respawnAfterBreak + " playerDied->respawn=" + respawn
+                    + " out=" + g2.isOut(pa) + " teamEliminated=" + g2.eliminated(ta));
+        }
+
         // and once more on the real server clock: start the task and let the server tick it for a second
         int before = game.ticks();
         game.start();

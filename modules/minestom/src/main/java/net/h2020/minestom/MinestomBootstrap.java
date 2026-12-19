@@ -56,6 +56,23 @@ public final class MinestomBootstrap {
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
         MinecraftServer.getCommandManager().register(new LatticeCommand(catalog, games));
 
+        // death: with a bed you respawn on your team spawn, without one you are out
+        events.addListener(net.minestom.server.event.player.PlayerDeathEvent.class, event -> {
+            BedwarsGame game = games.byInstance(event.getPlayer().getInstance());
+            if (game != null) game.playerDied(event.getPlayer().getUuid());
+        });
+        events.addListener(net.minestom.server.event.player.PlayerRespawnEvent.class, event -> {
+            BedwarsGame game = games.byInstance(event.getPlayer().getInstance());
+            if (game == null) return;
+            String team = game.teamOf(event.getPlayer().getUuid());
+            if (team == null) return;
+            if (game.isOut(event.getPlayer().getUuid())) {
+                event.getPlayer().setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+            } else {
+                event.setRespawnPosition(game.teamSpawn(team));
+            }
+        });
+
         // breaking a team's bed takes that team's bed out of the game; the game decides whether that eliminates them
         events.addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
             BedwarsGame game = games.byInstance(event.getPlayer().getInstance());

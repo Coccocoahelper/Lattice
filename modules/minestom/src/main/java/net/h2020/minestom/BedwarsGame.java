@@ -40,6 +40,8 @@ public final class BedwarsGame {
     private final Map<String, Pos> beds = new LinkedHashMap<String, Pos>();
     private final java.util.Set<String> bedsAlive = new java.util.LinkedHashSet<String>();
     private final java.util.Set<String> eliminated = new java.util.LinkedHashSet<String>();
+    /** Players who are out: dead with no bed to come back to. */
+    private final java.util.Set<UUID> out = new java.util.LinkedHashSet<UUID>();
 
     private State state = State.WAITING;
     private int countdown;
@@ -114,6 +116,39 @@ public final class BedwarsGame {
     public boolean hasBed(String team) { return bedsAlive.contains(team); }
     public int bedsAlive() { return bedsAlive.size(); }
     public boolean eliminated(String team) { return eliminated.contains(team); }
+
+    /** The team a player is on, or null. */
+    public String teamOf(UUID player) {
+        for (Map.Entry<String, List<UUID>> e : teams.entrySet())
+            if (e.getValue().contains(player)) return e.getKey();
+        return null;
+    }
+
+    /** Can this player come back after dying? Only while their team still has its bed. */
+    public boolean canRespawn(UUID player) {
+        String team = teamOf(player);
+        return team != null && bedsAlive.contains(team);
+    }
+
+    /**
+     * A player died.
+     *
+     * <p>With a bed they respawn and nothing changes here. Without one they are out for good: taken off the team, and
+     * the team is eliminated when its last player is gone - the same rule {@link #leave(UUID)} applies.
+     *
+     * @return true when the player can respawn, false when they are out
+     */
+    public boolean playerDied(UUID player) {
+        String team = teamOf(player);
+        if (team == null) return false;
+        if (bedsAlive.contains(team)) return true;
+        out.add(player);
+        teams.get(team).remove(player);
+        if (teams.get(team).isEmpty()) eliminated.add(team);
+        return false;
+    }
+
+    public boolean isOut(UUID player) { return out.contains(player); }
 
     /** The winning team when exactly one is left, or null while the game is still on. */
     public String winner() {
