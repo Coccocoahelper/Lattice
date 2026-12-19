@@ -47,6 +47,9 @@ public final class BedwarsGame {
     private final Map<String, java.util.EnumMap<Upgrades, Integer>> upgradeLevels =
             new LinkedHashMap<String, java.util.EnumMap<Upgrades, Integer>>();
 
+    /** Per-player tool tiers: index 0 = pickaxe tier, 1 = axe tier (0 = none, 1..4 = the ToolTiers entry). */
+    private final Map<UUID, int[]> toolTiers = new LinkedHashMap<UUID, int[]>();
+
     /** Per-team trap queues, in the order they were bought. */
     private final Map<String, List<Traps>> trapQueues = new LinkedHashMap<String, List<Traps>>();
 
@@ -138,6 +141,34 @@ public final class BedwarsGame {
     public boolean canRespawn(UUID player) {
         String team = teamOf(player);
         return team != null && bedsAlive.contains(team);
+    }
+
+    /** A player's tool tier (0 = none, 1..4 the ToolTiers entry) for pickaxe (true) or axe. */
+    public int toolTier(UUID player, boolean pickaxe) {
+        int[] t = toolTiers.get(player);
+        return t == null ? 0 : t[pickaxe ? 0 : 1];
+    }
+
+    /**
+     * Buy the next tier of a tool for a player (the in-game pickaxe/axe upgrades).
+     *
+     * @return the new tier (1-based), or -1 when that tool is already at its top tier
+     */
+    public int buyTool(UUID player, boolean pickaxe) {
+        int[] t = toolTiers.computeIfAbsent(player, k -> new int[2]);
+        int i = pickaxe ? 0 : 1;
+        int max = pickaxe ? ToolTiers.PICKAXES.length : ToolTiers.AXES.length;
+        if (t[i] >= max) return -1;
+        t[i]++;
+        return t[i];
+    }
+
+    /** The tool a player's tier gives them, or null when they have none. */
+    public ToolTiers.Tier tool(UUID player, boolean pickaxe) {
+        int tier = toolTier(player, pickaxe);
+        if (tier <= 0) return null;
+        return (pickaxe ? ToolTiers.PICKAXES : ToolTiers.AXES)[Math.min(tier, pickaxe
+                ? ToolTiers.PICKAXES.length : ToolTiers.AXES.length) - 1];
     }
 
     /** How many tiers of an upgrade a team has, 0 when none. */
@@ -296,7 +327,7 @@ public final class BedwarsGame {
             for (UUID id : e.getValue()) {
                 net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
                         .getOnlinePlayerByUuid(id);
-                if (p != null) BedwarsKits.apply(this, e.getKey(), p.getInventory());
+                if (p != null) BedwarsKits.apply(this, e.getKey(), id, p.getInventory());
             }
         }
     }

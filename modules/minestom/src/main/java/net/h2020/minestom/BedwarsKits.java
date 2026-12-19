@@ -22,6 +22,11 @@ public final class BedwarsKits {
 
     /** Clear the inventory and put the team's spawn kit in it. */
     public static void apply(BedwarsGame game, String team, PlayerInventory inv) {
+        apply(game, team, null, inv);
+    }
+
+    /** The same, with the player's bought tool tiers in slots 1 and 2 (pickaxe, axe). */
+    public static void apply(BedwarsGame game, String team, java.util.UUID player, PlayerInventory inv) {
         inv.clear();
         int sharpness = game.upgradeLevel(team, Upgrades.SHARPNESS);
         int protection = game.upgradeLevel(team, Upgrades.PROTECTION);
@@ -36,6 +41,14 @@ public final class BedwarsKits {
                 ench(ItemStack.of(Material.LEATHER_CHESTPLATE), Enchantment.PROTECTION, protection));
         inv.setEquipment(EquipmentSlot.HELMET, (byte) 0,
                 ench(ItemStack.of(Material.LEATHER_HELMET), Enchantment.PROTECTION, protection));
+
+        if (player != null) {
+            int sharp = game.upgradeLevel(team, Upgrades.SHARPNESS);
+            ToolTiers.Tier pick = game.tool(player, true);
+            if (pick != null) inv.setItemStack(1, ToolTiers.build(pick, sharp));
+            ToolTiers.Tier axe = game.tool(player, false);
+            if (axe != null) inv.setItemStack(2, ToolTiers.build(axe, sharp));
+        }
     }
 
     private static ItemStack ench(ItemStack s, RegistryKey<Enchantment> e, int level) {

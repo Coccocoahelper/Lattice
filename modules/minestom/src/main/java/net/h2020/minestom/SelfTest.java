@@ -94,14 +94,22 @@ public final class SelfTest {
                 + " sharp=" + (tpEn == null ? 0 : tpEn.level(net.minestom.server.item.enchant.Enchantment.SHARPNESS))
                 + " (expect golden_pickaxe, 3, 2)");
 
+        java.util.UUID tierPlayer = java.util.UUID.randomUUID();
+        game.buyTool(tierPlayer, true);
+        game.buyTool(tierPlayer, true);        // Iron Pickaxe (tier 2)
         net.minestom.server.inventory.PlayerInventory bwInv = new net.minestom.server.inventory.PlayerInventory();
-        BedwarsKits.apply(game, upTeam, bwInv);
+        BedwarsKits.apply(game, upTeam, tierPlayer, bwInv);
+        System.out.println("[selftest] bedwars tool kit: slot1=" + bwInv.getItemStack(1).material().name()
+                + " slot2=" + bwInv.getItemStack(2).material().name() + " (expect iron_pickaxe, air)");
+
+        net.minestom.server.inventory.PlayerInventory bwInvOld = new net.minestom.server.inventory.PlayerInventory();
+        BedwarsKits.apply(game, upTeam, bwInvOld);
         net.minestom.server.item.ItemStack bwChest =
-                bwInv.getEquipment(net.minestom.server.entity.EquipmentSlot.CHESTPLATE, (byte) 0);
+                bwInvOld.getEquipment(net.minestom.server.entity.EquipmentSlot.CHESTPLATE, (byte) 0);
         net.minestom.server.item.component.EnchantmentList bwEnch =
                 bwChest.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
         int bwProt = bwEnch == null ? 0 : bwEnch.level(net.minestom.server.item.enchant.Enchantment.PROTECTION);
-        System.out.println("[selftest] bedwars kit: sword=" + bwInv.getItemStack(0).material().name()
+        System.out.println("[selftest] bedwars kit: sword=" + bwInvOld.getItemStack(0).material().name()
                 + " chest=" + bwChest.material().name() + " protection=" + bwProt + " (expect 2, from the team upgrade)");
 
         int trapCost0 = game.trapCost(upTeam);

@@ -91,6 +91,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Traps**: costs 1 then 2 by queue depth, a fourth rejected at the 3-queue cap, popping returns the first bought.
 - **Upgrade menu**: 27 slots with all 6 upgrades mapped; the upgrade and trap menus charge diamonds through
   `Shop.count`/`Shop.remove` (10 diamonds -> 6 after a 4-diamond purchase).
+- **Bed Wars tool tiers**: buying two pickaxe tiers puts an Iron Pickaxe in kit slot 1 (axe slot empty).
 - **Tool tiers**: Golden Pickaxe carries Efficiency 3 and Sharpness 2 (its own + the team's).
 - **Bed Wars spawn kit**: wooden sword, leather chestplate with Protection 2 from the team's Reinforced Armor tier.
 - **Bed Wars upgrades**: two Reinforced Armor tiers → level 2, next cost 8 (small pricing); Forge tier 1 cuts the
