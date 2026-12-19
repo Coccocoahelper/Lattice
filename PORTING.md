@@ -67,7 +67,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   - `FireballGadget` — using a fire charge in a game launches a FIREBALL projectile along the look direction at
     the Bukkit constant 26.872/20 blocks per tick, held every tick (vanilla would accelerate). A sword swing
     (`PlayerHandAnimationEvent`) deflects the closest fireball within 3.4 blocks and inside the 0.55 dot cone,
-    sending it along the hitter's look and nudging it 0.6 blocks out. Impact explosion is not wired yet.
+    sending it along the hitter's look and nudging it 0.6 blocks out. When the ball stops moving (it hits
+    something) it goes off with the fireball's 3.5-block knockback; that path needs a live client to exercise.
   - `ExplosionKnockback` — the TNT/fireball knockback: radius 4.5 (TNT) or 3.5 (fireball), falls off with
     distance; TNT placed in a game is primed instead of placed and goes off after the 52-tick fuse.
   - `FallDamage` — Minestom keeps no fall distance, so a move listener tracks the peak y while airborne and

@@ -50,8 +50,21 @@ public final class FireballGadget {
         f.setVelocity(v);
         LIVE.put(f.getUuid(), f);
         Task[] hold = new Task[1];
+        Pos[] last = { eye };
+        int[] still = { 0 };
         hold[0] = MinecraftServer.getSchedulerManager().buildTask(() -> {
             if (f.isRemoved()) { LIVE.remove(f.getUuid()); hold[0].cancel(); return; }
+            Pos at = f.getPosition();
+            if (at.distance(last[0]) < 0.05) {
+                // the ball has stopped: it hit something, so it goes off (radius 3.5, the fireball's)
+                if (++still[0] >= 2) {
+                    ExplosionKnockback.apply(instance, new Vec(at.x(), at.y(), at.z()), 3.5);
+                    LIVE.remove(f.getUuid());
+                    f.remove();
+                    hold[0].cancel();
+                    return;
+                }
+            } else { still[0] = 0; last[0] = at; }
             Vec held = flightVelocity(f.getVelocity());
             if (held != null) f.setVelocity(held);
         }).repeat(TaskSchedule.tick(1)).schedule();
