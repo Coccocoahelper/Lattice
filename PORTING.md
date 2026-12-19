@@ -25,6 +25,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     block fires the bed logic.
   - `SelfTest` — headless check: ticks a game a fixed number of times and prints what the forges made
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
+  - `DuelsKits` — the eight Duels kit inventories (hotbar order and armour slots), on Minestom equipment/inventory.
   - `SkywarsKits` — the 2020 starter kits (11 of them) with their normal/insane contents, on Minestom items.
   - `LootTable` / `ChestFiller` / `SkywarsLoot` — the SkyWars 2020 chest loot, ported table for table (44 normal
     island / 27 normal mid entries; insane tables too), with the island guarantees and distinct-roll logic of the
@@ -74,6 +75,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
 - **Scoreboard**: `lines(game)` gives 14 lines (`Map: Lighthouse`, state, teams with bed status, `Beds left: n/8`)
   and the Minestom Sidebar builds the same 14 lines from them.
+- **Duels kit**: classic gives an iron sword in slot 0, rod in 1, iron helmet worn.
 - **Duels border**: NoDebuff's border is 12.0 when it starts closing at 120 s and 9.5 halfway through.
 - **Duels Sumo**: a fall ends the duel with the opponent as winner (`fell()`; the tick checks real players below
   y=0).
