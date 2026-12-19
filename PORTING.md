@@ -64,6 +64,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   - `ItemEffects` — consumables: potions map their type to an effect/amplifier/duration (Swiftness -> Speed 3:00,
     Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption; wired to
     `PlayerUseItemEvent`.
+  - `FallDamage` — Minestom keeps no fall distance, so a move listener tracks the peak y while airborne and
+    damages on landing: no damage to 3 blocks, then one point per block.
   - PvP knockback — 0.4 horizontal directly away from the attacker, 0.36 up, applied with the damage.
   - PvP damage — Minestom's attack listener applies no damage, so a `EntityAttackEvent` listener damages the
     victim in a running game by the held weapon's 1.8 value (swords 4-7, axes 3-6, fist 1); Boxing is exempt.
@@ -131,6 +133,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Practice modes**: 26 modes in total (bedwars 5, skywars 4, duels 8, practice 9); the practice menu maps all
   9. Starting one says the drills are not ported yet.
 - **Item effects**: Swiftness -> speed amp 0 3600 ticks; Strong Swiftness -> speed amp 1 1800 ticks.
+- **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0.
 - **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
 - **Block placing**: listener added (needs a live client to exercise; compile + full selftest pass).

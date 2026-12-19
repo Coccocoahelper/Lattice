@@ -222,6 +222,10 @@ public final class MinestomBootstrap {
                     : "Not enough " + item.currency.name().toLowerCase() + " for " + ShopMenu.pretty(item)));
         });
 
+        // fall damage: Minestom keeps no fall distance, so the move listener tracks the peak and damages on landing
+        events.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event ->
+                FallDamage.onMove(event.getPlayer(), event.isOnGround(), event.getNewPosition()));
+
         // consumables: potions and the golden apple apply their effect when used
         events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event ->
                 ItemEffects.use(event.getPlayer(), event.getItemStack()));

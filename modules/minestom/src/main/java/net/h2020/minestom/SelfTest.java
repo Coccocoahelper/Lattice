@@ -95,6 +95,9 @@ public final class SelfTest {
                 + " forgeInterval " + beforeForge + " -> " + afterForge);
         net.minestom.server.coordinate.Vec kb = MinestomBootstrap.knockback(
                 new net.minestom.server.coordinate.Pos(0, 64, 0), new net.minestom.server.coordinate.Pos(3, 64, 4));
+        System.out.println("[selftest] fall damage: 3 blocks=" + FallDamage.damageFor(3.0)
+                + " 4 blocks=" + FallDamage.damageFor(4.0) + " 10 blocks=" + FallDamage.damageFor(10.0)
+                + " (expect 0.0, 1.0, 7.0)");
         System.out.println("[selftest] knockback 3-4 away: x=" + Math.round(kb.x() * 1000) / 1000.0
                 + " z=" + Math.round(kb.z() * 1000) / 1000.0 + " y=" + Math.round(kb.y() * 100) / 100.0
                 + " (expect 0.24, 0.32, 0.36)");
