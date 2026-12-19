@@ -91,6 +91,8 @@ public final class MinestomBootstrap {
         MinecraftServer.getSchedulerManager().buildTask(() -> {
             for (net.minestom.server.entity.Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
                 if (p.getInstance() == null) continue;
+                Object runningGame = games.gameAt(p.getInstance());
+                if (runningGame instanceof LatticeGame pickupRule && !pickupRule.canPickupItem(p)) continue;
                 for (net.minestom.server.entity.Entity e
                         : p.getInstance().getNearbyEntities(p.getPosition(), 1.5)) {
                     if (!(e instanceof net.minestom.server.entity.ItemEntity item) || item.isRemoved()) continue;
@@ -222,14 +224,27 @@ public final class MinestomBootstrap {
             if (m == net.minestom.server.item.Material.WATER_BUCKET) fluid = "minecraft:water";
             else if (m == net.minestom.server.item.Material.LAVA_BUCKET) fluid = "minecraft:lava";
             else return;
-            if (games.gameAt(event.getPlayer().getInstance()) == null) return;
+            Object runningBucket = games.gameAt(event.getPlayer().getInstance());
+            if (runningBucket == null) return;
             net.minestom.server.utils.Direction d = event.getBlockFace().toDirection();
             net.minestom.server.coordinate.Point pos = event.getPosition()
                     .add(d.normalX(), d.normalY(), d.normalZ());
-            event.getPlayer().getInstance().setBlock((int) Math.floor(pos.x()), (int) Math.floor(pos.y()),
-                    (int) Math.floor(pos.z()), net.minestom.server.instance.block.Block.fromKey(fluid));
+            net.minestom.server.coordinate.BlockVec bpos = new net.minestom.server.coordinate.BlockVec(
+                    (int) Math.floor(pos.x()), (int) Math.floor(pos.y()), (int) Math.floor(pos.z()));
+            net.minestom.server.instance.block.Block fblock =
+                    net.minestom.server.instance.block.Block.fromKey(fluid);
+            if (runningBucket instanceof LatticeGame rule) {
+                String deny = rule.placeDenial(event.getPlayer(), bpos, fblock);
+                if (deny != null) {
+                    event.getPlayer().sendMessage(net.kyori.adventure.text.Component.text(deny));
+                    return;
+                }
+            }
+            event.getPlayer().getInstance().setBlock(bpos, fblock);
+            if (runningBucket instanceof LatticeGame rule) rule.onBlockPlaced(event.getPlayer(), bpos, fblock);
+            // Hypixel uses the bucket up: no empty bucket is given back
             event.getPlayer().getInventory().setItemStack(event.getPlayer().getHeldSlot(),
-                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.BUCKET));
+                    net.minestom.server.item.ItemStack.AIR);
         });
 
         // block placing: Minestom does not place the block for us, so a game instance gets it set here; the lobby
@@ -254,8 +269,25 @@ public final class MinestomBootstrap {
                 net.minestom.server.coordinate.Vec center = new net.minestom.server.coordinate.Vec(
                         pos.blockX() + 0.5, pos.blockY(), pos.blockZ() + 0.5);
                 net.minestom.server.instance.Instance inst = event.getInstance();
-                MinecraftServer.getSchedulerManager().buildTask(() -> ExplosionKnockback.apply(inst, center, 4.5))
-                        .delay(net.minestom.server.timer.TaskSchedule.tick(52)).schedule();
+                try {
+                    net.kyori.adventure.sound.Sound fuse = net.kyori.adventure.sound.Sound.sound(
+                            net.kyori.adventure.key.Key.key("minecraft:entity.tnt.primed"),
+                            net.kyori.adventure.sound.Sound.Source.MASTER, 1f, 1f);
+                    for (Player viewer : inst.getPlayers())
+                        viewer.playSound(fuse, center.x(), center.y(), center.z());
+                } catch (Throwable ignored) { }
+                MinecraftServer.getSchedulerManager().buildTask(() -> {
+                    ExplosionKnockback.apply(inst, center, 4.5);
+                    Object live = games.gameAt(inst);
+                    if (live instanceof LatticeGame exp) exp.onExplosion(inst, center, 4.5, false);
+                    try {
+                        net.kyori.adventure.sound.Sound boom = net.kyori.adventure.sound.Sound.sound(
+                                net.kyori.adventure.key.Key.key("minecraft:entity.generic.explode"),
+                                net.kyori.adventure.sound.Sound.Source.MASTER, 1f, 1f);
+                        for (Player viewer : inst.getPlayers())
+                            viewer.playSound(boom, center.x(), center.y(), center.z());
+                    } catch (Throwable ignored) { }
+                }).delay(net.minestom.server.timer.TaskSchedule.tick(52)).schedule();
                 return;
             }
             event.getInstance().setBlock(event.getBlockPosition(), block);

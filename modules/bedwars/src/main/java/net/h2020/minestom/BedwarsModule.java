@@ -324,6 +324,11 @@ public final class BedwarsModule implements LatticeModule {
             Player p = event.getPlayer();
             Material material = event.getItemStack().material();
             Object g = games.gameAt(p.getInstance());
+            if (material == Material.RED_BED && g instanceof BedwarsGame wbw
+                    && (wbw.state() == BedwarsGame.State.WAITING || wbw.state() == BedwarsGame.State.COUNTDOWN)) {
+                Lobby.send(p);
+                return;
+            }
             if (g instanceof BedwarsGame sp && sp.isOut(p.getUuid())) {
                 if (material == Material.COMPASS) {
                     p.openInventory(SpectatorMenu.build(sp));

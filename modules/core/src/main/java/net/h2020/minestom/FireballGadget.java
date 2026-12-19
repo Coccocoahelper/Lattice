@@ -64,9 +64,19 @@ public final class FireballGadget {
             if (f.isRemoved()) { LIVE.remove(f.getUuid()); hold[0].cancel(); return; }
             Pos at = f.getPosition();
             if (at.distance(last[0]) < 0.05) {
-                // the ball has stopped: it hit something, so it goes off (radius 3.5, the fireball's)
+                // the ball has stopped: it hits something, so it goes off (radius 3.5, the fireball's)
                 if (++still[0] >= 2) {
                     ExplosionKnockback.apply(instance, new Vec(at.x(), at.y(), at.z()), 3.5);
+                    try {
+                        Object running = Games.gameAtInstance(instance);
+                        if (running instanceof LatticeGame rule)
+                            rule.onExplosion(instance, new Vec(at.x(), at.y(), at.z()), 3.5, true);
+                        net.kyori.adventure.sound.Sound boom = net.kyori.adventure.sound.Sound.sound(
+                                net.kyori.adventure.key.Key.key("minecraft:entity.generic.explode"),
+                                net.kyori.adventure.sound.Sound.Source.MASTER, 1f, 1f);
+                        for (Player viewer : instance.getPlayers())
+                            viewer.playSound(boom, at.x(), at.y(), at.z());
+                    } catch (Throwable ignored) { }
                     LIVE.remove(f.getUuid());
                     f.remove();
                     hold[0].cancel();

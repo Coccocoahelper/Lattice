@@ -66,7 +66,7 @@ public final class BedwarsGame implements LatticeGame {
     private final Map<UUID, Integer> lastDamageTick = new LinkedHashMap<UUID, Integer>();
     private final String id;
     private final String date;
-    private final String gameDate = BedwarsSettings.get().dateText();
+    private final BelowNameHealth health = new BelowNameHealth();
     /** All games constructed in this process, for the admin tools service. */
     private static final java.util.Set<BedwarsGame> LIVE =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -1092,6 +1092,38 @@ public final class BedwarsGame implements LatticeGame {
         }
     }
 
+    /** True when this player may pick up dropped items: only playing players on the field. */
+    @Override
+    public boolean canPickupItem(Player p) {
+        return p != null && state == State.PLAYING && teamOf(p.getUuid()) != null
+                && !isOut(p.getUuid()) && !respawning(p.getUuid());
+    }
+
+    /** TNT / fireball explosion: break player-placed blocks except beds and blast-proof blocks. */
+    @Override
+    public void onExplosion(net.minestom.server.instance.Instance instance,
+                            net.minestom.server.coordinate.Vec center, double radius, boolean fireball) {
+        if (state != State.PLAYING || instance != arena.instance()) return;
+        int r = (int) Math.ceil(radius);
+        int cx = (int) Math.floor(center.x()), cy = (int) Math.floor(center.y()), cz = (int) Math.floor(center.z());
+        for (int x = cx - r; x <= cx + r; x++)
+            for (int y = cy - r; y <= cy + r; y++)
+                for (int z = cz - r; z <= cz + r; z++) {
+                    if (!placedBlocks.contains(key(x, y, z))) continue;
+                    if (bedOwnerAt(x, y, z) != null) continue;
+                    net.minestom.server.instance.block.Block b = instance.getBlock(x, y, z);
+                    if (blastProof(b.name())) continue;
+                    instance.setBlock(x, y, z, net.minestom.server.instance.block.Block.AIR);
+                    placedBlocks.remove(key(x, y, z));
+                }
+    }
+
+    private static boolean blastProof(String name) {
+        if (name == null) return false;
+        return name.contains("stained_glass") || name.equals("minecraft:glass")
+                || name.equals("glass") || name.contains("obsidian") || name.contains("end_stone");
+    }
+
     /** Iron splitting: teammates standing on the team's forge receive a copy of an ingot picked up there. */
     @Override
     public void onForgeItemPicked(Player picker, net.minestom.server.item.ItemStack stack, String forgeTeam) {
@@ -1293,6 +1325,17 @@ public final class BedwarsGame implements LatticeGame {
 
     /** The team with the fewest players, first in map order on a tie. */
     public String nextTeam() {
+        if (modeId != null && modeId.contains("duel")) {
+            String best = null;
+            int fewest = Integer.MAX_VALUE;
+            for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
+                String k = e.getKey().toLowerCase(java.util.Locale.ROOT);
+                if (!k.equals("red") && !k.equals("aqua")) continue;
+                int n = e.getValue().size();
+                if (n < fewest) { fewest = n; best = e.getKey(); }
+            }
+            if (best != null) return best;
+        }
         String best = null;
         int fewest = Integer.MAX_VALUE;
         for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
@@ -1395,6 +1438,8 @@ public final class BedwarsGame implements LatticeGame {
      * still count as alive, so a game could never reach a winner.
      */
     public void leave(UUID player) {
+        Player left = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player);
+        if (left != null) health.removeViewer(left);
         String wasTeam = teamOf(player);
         boolean wasOut = out.contains(player) || isOut(player);
         boolean playing = state == State.PLAYING;
@@ -1475,6 +1520,8 @@ public final class BedwarsGame implements LatticeGame {
         hideWaitingBox();
         enderChests.clear();
         refreshNpcs();
+        java.util.List<Player> all = new ArrayList<Player>(gamePlayers());
+        for (Player p : all) if (!Lobby.isBot(p)) health.addViewer(p, all);
         // the spawn kit goes in when the game begins, on the team spawn
         for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
             for (UUID id : e.getValue()) {
@@ -1573,7 +1620,20 @@ public final class BedwarsGame implements LatticeGame {
         }
         if (state == State.COUNTDOWN) {
             if (--countdown <= 0) forceStart();
-            else if (countdown % 20 == 0) announceCountdown();
+            else if (countdown % 20 == 0) {
+                if (totalPlayers() < minPlayers()) {
+                    state = State.WAITING;
+                    countdown = 0;
+                    broadcast("\u00a7cWe don't have enough players! Start cancelled.");
+                    for (Player p : gamePlayers()) {
+                        if (Lobby.isBot(p)) continue;
+                        Titles.show(p, "\u00a7cWaiting for more players...", "", 0, 40, 10);
+                        BedwarsSounds.play(p, BedwarsSounds.NOTE_STICKS);
+                    }
+                } else {
+                    announceCountdown();
+                }
+            }
         }
         if (state == State.PLAYING) {
             for (TeamForge f : forges) f.tick();
@@ -1587,6 +1647,10 @@ public final class BedwarsGame implements LatticeGame {
             dragons.tick();
             if (ticks % 10 == 0) {
                 for (Player p : gamePlayers()) normalizeInventory(p);
+                java.util.List<Player> visible = new ArrayList<Player>();
+                for (Player p : gamePlayers())
+                    if (!isOut(p.getUuid()) && !respawning(p.getUuid())) visible.add(p);
+                health.update(gamePlayers(), visible);
             }
             if (ticks % 2 == 0) updateNpcLook();
             if (ticks % 20 == 0) {
@@ -1842,6 +1906,7 @@ public final class BedwarsGame implements LatticeGame {
         finished = true;
         removeNpcs();
         removeHolograms();
+        health.clear();
         for (Player p : gamePlayers()) {
             if (Lobby.isBot(p)) continue;
             Lobby.send(p);

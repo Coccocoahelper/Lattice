@@ -99,7 +99,24 @@ public final class BedwarsScoreboard {
         for (Map.Entry<UUID, Sidebar> e : new ArrayList<Map.Entry<UUID, Sidebar>>(viewers.entrySet())) {
             List<String> idsFor = viewerIds.computeIfAbsent(e.getKey(), k -> new ArrayList<String>());
             updateSidebar(e.getValue(), idsFor, lines(game, e.getKey()));
+            Player viewer = net.minestom.server.MinecraftServer.getConnectionManager()
+                    .getOnlinePlayerByUuid(e.getKey());
+            if (viewer != null) updateTab(viewer);
         }
+    }
+
+    private void updateTab(Player p) {
+        int[] st = game.stats(p.getUuid());
+        try {
+            p.sendPlayerListHeaderAndFooter(
+                    net.kyori.adventure.text.Component.text(
+                            "\u00a7bYou are playing on \u00a7e\u00a7lMC.HYPIXEL.NET\n"),
+                    net.kyori.adventure.text.Component.text(
+                            "\n\u00a7bKills: \u00a7e" + st[BedwarsGame.KILLS]
+                                    + "\u00a7b Final Kills: \u00a7e" + st[BedwarsGame.FINAL_KILLS]
+                                    + "\u00a7b Beds Broken: \u00a7e" + st[BedwarsGame.BEDS_BROKEN]
+                                    + "\n\n\u00a7aRanks, Boosters & MORE! \u00a7c\u00a7lSTORE.HYPIXEL.NET"));
+        } catch (Throwable ignored) { }
     }
 
     private static void updateSidebar(Sidebar sb, List<String> ids, List<String> ls) {
@@ -127,6 +144,7 @@ public final class BedwarsScoreboard {
         List<String> idsFor = viewerIds.computeIfAbsent(player.getUuid(), k -> new ArrayList<String>());
         updateSidebar(sb, idsFor, lines(game, player.getUuid()));
         sb.addViewer(player);
+        updateTab(player);
     }
 
     public void hide(Player player) {

@@ -38,4 +38,11 @@ public interface LatticeGame {
     /** Called when a player picks up an item that carries a game's forge team tag (iron splitting). */
     default void onForgeItemPicked(net.minestom.server.entity.Player picker,
                                    net.minestom.server.item.ItemStack stack, String team) { }
+
+    /** True when a player in this game may pick up dropped items (spectators and waiting lobbies may not). */
+    default boolean canPickupItem(net.minestom.server.entity.Player player) { return true; }
+
+    /** An explosion went off in this game's world: remove breakable player-placed blocks (TNT / fireball). */
+    default void onExplosion(net.minestom.server.instance.Instance instance,
+                             net.minestom.server.coordinate.Vec center, double radius, boolean fireball) { }
 }
