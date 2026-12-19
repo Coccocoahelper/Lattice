@@ -56,6 +56,13 @@ public final class SelfTest {
         System.out.println("[selftest] beds: " + game.bedsAlive() + "/" + all.size() + " left after breaking "
                 + broke + " -> alive=" + game.aliveTeams() + " winner=" + game.winner() + " (expected " + keep + ")");
 
+        // sidebar: the plain-text lines, and that the Minestom Sidebar builds from them without a viewer
+        java.util.List<String> lines = BedwarsScoreboard.lines(game);
+        BedwarsScoreboard sb = new BedwarsScoreboard(game);
+        sb.update();   // a second rebuild must not trip over the previous lines
+        System.out.println("[selftest] scoreboard: " + lines.size() + " lines, first='" + lines.get(0)
+                + "', beds='" + lines.get(lines.size() - 1) + "', sidebarLines=" + sb.sidebar().getLines().size());
+
         // geometry probe: what is under and at the first team spawn
         net.minestom.server.coordinate.Pos sp = arena.defaultSpawn();
         int bx = (int) Math.floor(sp.x()), by = (int) Math.floor(sp.y()), bz = (int) Math.floor(sp.z());

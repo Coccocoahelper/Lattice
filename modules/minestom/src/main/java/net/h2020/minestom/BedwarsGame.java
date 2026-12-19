@@ -44,6 +44,8 @@ public final class BedwarsGame {
     private final java.util.Set<UUID> out = new java.util.LinkedHashSet<UUID>();
 
     private State state = State.WAITING;
+    /** Optional hook run once a second, for the sidebar. */
+    private Runnable secondHook;
     private int countdown;
     private Task task;
     private int ticks;
@@ -114,6 +116,7 @@ public final class BedwarsGame {
     }
 
     public boolean hasBed(String team) { return bedsAlive.contains(team); }
+    public int bedsTotal() { return beds.size(); }
     public int bedsAlive() { return bedsAlive.size(); }
     public boolean eliminated(String team) { return eliminated.contains(team); }
 
@@ -232,9 +235,12 @@ public final class BedwarsGame {
                 .schedule();
     }
 
+    public void onSecond(Runnable r) { this.secondHook = r; }
+
     /** One server tick: advance the phase, then the forges. */
     public void tick() {
         ticks++;
+        if (secondHook != null && ticks % 20 == 0) secondHook.run();
         if (state == State.COUNTDOWN) {
             if (--countdown <= 0) forceStart();
         }

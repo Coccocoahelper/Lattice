@@ -28,6 +28,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   - `SkywarsGame` — SkyWars skeleton: island spawns (cage point, or island bounds centre when the cage data is out
     of range), join → countdown → playing, death → out, last alive wins.
   - `DuelsGame` — Duels skeleton: two slots on `duel.spawn.a` / `duel.spawn.b`, countdown, a death decides it.
+  - `BedwarsScoreboard` — the Bed Wars sidebar: `lines(game)` builds it as plain text (testable without a client),
+    the Minestom Sidebar renders it; shown to a player on `/lattice play` and refreshed once a second.
   - `GameModes` — the BedWars, SkyWars and Duels queue modes with ids, display names, team size and team count (ported
     from the Bukkit `GameType`; Duels modes not yet).
   - `ShopItem` / `Shop` / `ShopMenu` — the Bed Wars shop: the 2020 catalogue (ported from the Bukkit enum), the
@@ -56,6 +58,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   ran down to PLAYING exactly on tick 300, and the following 300 playing ticks produced 20 ingots a forge
   (300/30×2) — the forges only tick while a game is playing.
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
+- **Scoreboard**: `lines(game)` gives 14 lines (`Map: Lighthouse`, state, teams with bed status, `Beds left: n/8`)
+  and the Minestom Sidebar builds the same 14 lines from them.
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.

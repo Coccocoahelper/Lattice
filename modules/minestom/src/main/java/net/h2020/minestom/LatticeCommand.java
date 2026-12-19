@@ -68,6 +68,9 @@ public final class LatticeCommand extends Command {
                     BedwarsGame g = games.playBedwars(map);
                     String team = g.join(player);
                     if (g.state() == BedwarsGame.State.WAITING) g.forceStart();   // a lone caller has nobody to wait for
+                    BedwarsScoreboard board = new BedwarsScoreboard(g);
+                    board.show(player);
+                    g.onSecond(board::update);
                     sender.sendMessage("Playing " + map.family() + "/" + map.name() + " (" +
                             (g.speed() == null ? "default" : g.speed().label()) + ") as " + team
                             + ". " + g.forges().size() + " forge(s) running.");
