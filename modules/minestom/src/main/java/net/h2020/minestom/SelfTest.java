@@ -453,6 +453,15 @@ public final class SelfTest {
                 + " kit1=" + bdkit.getItemStack(1).material().name()
                 + " kit2=" + bdkit.getItemStack(2).material().name()
                 + " kit8=" + bdkit.getItemStack(8).material().name());
+        PracticeGame bcg = new PracticeGame(GameModes.byId("practice_blockclutch"));
+        net.minestom.server.inventory.PlayerInventory bckit =
+                new net.minestom.server.inventory.PlayerInventory();
+        bcg.blockClutch().applyKit(bckit);
+        System.out.println("[selftest] block clutch: floor=" + bcg.instance().getBlock(0, 71, 0).name()
+                + " body=" + bcg.instance().getBlock(0, 70, 0).name()
+                + " edge=" + bcg.instance().getBlock(-8, 71, 4).name()
+                + " kit0=" + bckit.getItemStack(0).material().name() + "x" + bckit.getItemStack(0).amount()
+                + " kit1=" + bckit.getItemStack(1).material().name());
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_blockin"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()
