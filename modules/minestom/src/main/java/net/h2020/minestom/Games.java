@@ -21,6 +21,7 @@ public final class Games {
     private final Map<InstanceContainer, BedwarsGame> bedwars = new LinkedHashMap<InstanceContainer, BedwarsGame>();
     private final Map<InstanceContainer, SkywarsGame> skywars = new LinkedHashMap<InstanceContainer, SkywarsGame>();
     private final Map<InstanceContainer, DuelsGame> duels = new LinkedHashMap<InstanceContainer, DuelsGame>();
+    private final Map<InstanceContainer, PracticeGame> practice = new LinkedHashMap<InstanceContainer, PracticeGame>();
     private final Path slimeRoot;
 
     public Games(Path slimeRoot) { this.slimeRoot = slimeRoot; }
@@ -51,6 +52,14 @@ public final class Games {
         return game;
     }
 
+    /** A practice session on a generated arena. */
+    public PracticeGame playPractice(GameModes.Mode mode) {
+        PracticeGame game = new PracticeGame(mode);
+        practice.put(game.instance(), game);
+        game.start();
+        return game;
+    }
+
     /** The Bed Wars game on this instance, or null. */
     public BedwarsGame byInstance(InstanceContainer instance) { return bedwars.get(instance); }
     public BedwarsGame byInstance(Instance instance) {
@@ -64,7 +73,9 @@ public final class Games {
         if (b != null) return b;
         SkywarsGame s = skywars.get(c);
         if (s != null) return s;
-        return duels.get(c);
+        DuelsGame d = duels.get(c);
+        if (d != null) return d;
+        return practice.get(c);
     }
 
     public List<Object> all() {
@@ -72,8 +83,9 @@ public final class Games {
         out.addAll(bedwars.values());
         out.addAll(skywars.values());
         out.addAll(duels.values());
+        out.addAll(practice.values());
         return out;
     }
 
-    public int size() { return bedwars.size() + skywars.size() + duels.size(); }
+    public int size() { return bedwars.size() + skywars.size() + duels.size() + practice.size(); }
 }

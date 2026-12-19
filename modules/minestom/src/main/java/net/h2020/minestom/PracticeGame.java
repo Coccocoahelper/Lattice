@@ -1,0 +1,74 @@
+package net.h2020.minestom;
+
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Player;
+import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.instance.block.Block;
+import net.minestom.server.timer.TaskSchedule;
+
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * A practice session: one drill, one generated arena.
+ *
+ * <p>What is ported so far is the shell - the empty world with a stone platform (the Bukkit PracticeArena builds a
+ * void world and lets the drill place everything), the player on it, and the timer. The drills themselves (what
+ * counts, how it is scored, the HUD) are not ported yet, so nothing here ends the session.
+ */
+public final class PracticeGame {
+
+    public enum State { WAITING, PLAYING, ENDING }
+
+    private final GameModes.Mode mode;
+    private final InstanceContainer instance;
+    private final Pos spawn = new Pos(0.5, 65, 0.5);
+    private final Set<UUID> players = new LinkedHashSet<UUID>();
+    private State state = State.WAITING;
+    private int ticks;
+    /** Ticks since the first player arrived - the drill's clock. */
+    private int playingTicks;
+    private net.minestom.server.timer.Task task;
+
+    public PracticeGame(GameModes.Mode mode) {
+        this.mode = mode;
+        this.instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        // the drill's ground: a 9x9 stone platform in an empty world (the Bukkit PracticeArena's void world)
+        for (int x = -4; x <= 4; x++)
+            for (int z = -4; z <= 4; z++)
+                instance.setBlock(x, 64, z, Block.STONE);
+    }
+
+    /** Start ticking the session. */
+    public void start() {
+        if (task != null) return;
+        task = MinecraftServer.getSchedulerManager().buildTask(this::tick).repeat(TaskSchedule.tick(1)).schedule();
+    }
+
+    public void stop() {
+        if (task != null) { task.cancel(); task = null; }
+    }
+
+    public void tick() {
+        ticks++;
+        if (state == State.PLAYING) playingTicks++;
+    }
+
+    /** Put a player on the platform and start the drill clock. */
+    public void join(Player player) {
+        players.add(player.getUuid());
+        player.setInstance(instance, spawn);
+        if (state == State.WAITING) state = State.PLAYING;
+    }
+
+    public GameModes.Mode mode() { return mode; }
+    public InstanceContainer instance() { return instance; }
+    public Pos spawn() { return spawn; }
+    public State state() { return state; }
+    public int ticks() { return ticks; }
+    public int playingTicks() { return playingTicks; }
+    public int players() { return players.size(); }
+    public String id() { return mode.id(); }
+}

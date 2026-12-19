@@ -254,6 +254,10 @@ public final class SelfTest {
         int pmMapped = 0;
         for (int i = 0; i < pm.getSize(); i++) if (ModeMenu.modeAt(pm, i) != null) pmMapped++;
         System.out.println("[selftest] practice menu: mapped=" + pmMapped + " (expect 9)");
+        PracticeGame pg = new PracticeGame(GameModes.byId("practice_bow"));
+        pg.tick(); pg.tick();
+        System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()
+                + " state=" + pg.state() + " ticks=" + pg.ticks() + " playing=" + pg.playingTicks());
 
         // skywars skeleton on a map whose cage data is out of range: spawns must come from the island bounds
         MapInfo sw = catalog.resolve("skywars/Mountain Top");

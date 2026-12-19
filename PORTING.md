@@ -118,6 +118,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.
+- **Practice session**: a started `practice_bow` session has a stone platform at 0,64,0, state WAITING, and the
+  tick counter runs.
 - **Practice modes**: 26 modes in total (bedwars 5, skywars 4, duels 8, practice 9); the practice menu maps all
   9. Starting one says the drills are not ported yet.
 - **Item effects**: Swiftness -> speed amp 0 3600 ticks; Strong Swiftness -> speed amp 1 1800 ticks.
