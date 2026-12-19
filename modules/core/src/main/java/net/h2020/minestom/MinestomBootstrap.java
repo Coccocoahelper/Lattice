@@ -178,8 +178,7 @@ public final class MinestomBootstrap {
             switch (kind) {
                 case GAME_MENU -> LobbyMenus.openGameMenu(lp);
                 case PROFILE -> LobbyMenus.openProfile(lp);
-                case SHOP -> lp.sendMessage(Component.text(
-                        "\u00a77Open the shop in a game with /lattice shop."));
+                case SHOP -> LobbyMenus.openShop(lp, "BEDWARS");
                 case MAP_SELECTOR -> LobbyMenus.openMapSelector(lp);
                 case COLLECTIBLES -> LobbyMenus.openCollectibles(lp);
                 case LOBBY_SELECTOR -> LobbyMenus.openLobbySelector(lp);

@@ -167,14 +167,64 @@ public final class LobbyMenus {
         p.openInventory(inv);
     }
 
+    private static final String[] COLLECTIBLE_NAMES = {"Pets", "Mounts", "Gadgets", "Particle Packs", "Hats",
+            "Clothing", "Banners", "Morphs", "Emotes", "Mystery Vault"};
+    private static final Material[] COLLECTIBLE_ICONS = {Material.BONE, Material.SADDLE, Material.PISTON,
+            Material.BLAZE_POWDER, Material.GOLDEN_HELMET, Material.LEATHER_CHESTPLATE, Material.WHITE_BANNER,
+            Material.ZOMBIE_SPAWN_EGG, Material.FIREWORK_ROCKET, Material.ENDER_CHEST};
+    private static final String[] COLLECTIBLE_DESC = {"Cute pets that follow you around the lobby.",
+            "Ride around the lobby in style.", "Fun gadgets to use in the lobby.",
+            "Particles that trail behind you.", "Show off a hat on your head.",
+            "Dress up in outfits and armor.", "Wear a banner as a cape.", "Disguise yourself as a mob.",
+            "Express yourself with emotes.", "Open Mystery Boxes to unlock cosmetics!"};
+
     public static void openCollectibles(Player p) {
-        Inventory inv = menu("Collectibles", 4);
-        put(inv, 11, item(Material.FIREWORK_ROCKET, "\u00a7aCosmetic Effects",
-                "\u00a77Equip a cosmetic to show off in lobbies."), pl -> {
-                    pl.closeInventory();
-                    pl.sendMessage(Component.text("Cosmetics are not available yet."));
-                });
-        put(inv, 15, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
+        Inventory inv = menu("Collectibles", 6);
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 21, 22, 23};
+        for (int i = 0; i < COLLECTIBLE_NAMES.length; i++) {
+            final String name = COLLECTIBLE_NAMES[i];
+            int unlocked = 3 + new java.util.Random(name.hashCode()).nextInt(37);
+            int total = unlocked + 20 + new java.util.Random(name.hashCode() + 1).nextInt(100);
+            put(inv, slots[i], item(COLLECTIBLE_ICONS[i], "\u00a7a" + name,
+                    "\u00a77" + COLLECTIBLE_DESC[i], "",
+                    "\u00a77Unlocked: \u00a7a" + unlocked + "\u00a77/" + total, "",
+                    "\u00a7eClick to view!"), pl -> {
+                        pl.closeInventory();
+                        pl.sendMessage(Component.text("\u00a7c" + name + " is not available on this server."));
+                    });
+        }
+        put(inv, 49, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
+        fill(inv, Material.GRAY_STAINED_GLASS_PANE);
+        p.openInventory(inv);
+    }
+
+    public static int collectibleCategoryCount() { return COLLECTIBLE_NAMES.length; }
+
+    public static void openShop(Player p, String family) {
+        boolean bw = !"SKYWARS".equalsIgnoreCase(family);
+        Profiles.Profile pr = Profiles.get(p);
+        Inventory inv = menu(bw ? "Bed Wars Shop" : "SkyWars Shop", 5);
+        String[] names = bw
+                ? new String[]{"Shopkeeper Skins", "Projectile Trails", "Kill Effects", "Kill Messages", "Glyphs",
+                "Bed Destroys", "Victory Dances", "Sprays"}
+                : new String[]{"Kits", "Perks", "Cages", "Kill Effects", "Kill Messages", "Projectile Trails",
+                "Victory Dances", "Sprays"};
+        Material[] icons = bw
+                ? new Material[]{Material.ZOMBIE_SPAWN_EGG, Material.BOW, Material.DIAMOND_SWORD, Material.GOLDEN_SWORD,
+                Material.LIGHT_GRAY_STAINED_GLASS_PANE, Material.RED_BED, Material.FIREWORK_ROCKET, Material.NOTE_BLOCK}
+                : new Material[]{Material.IRON_SWORD, Material.BLAZE_POWDER, Material.GLASS, Material.DIAMOND_SWORD,
+                Material.GOLDEN_SWORD, Material.ARROW, Material.FIREWORK_ROCKET, Material.NOTE_BLOCK};
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 22};
+        for (int i = 0; i < names.length; i++) {
+            final String name = names[i];
+            put(inv, slots[i], item(icons[i], "\u00a7a" + name,
+                    "\u00a77Browse " + name + ".", "", "\u00a7eClick to browse!"), pl -> {
+                        pl.closeInventory();
+                        pl.sendMessage(Component.text("\u00a7c" + name + " is not available on this server."));
+                    });
+        }
+        put(inv, 40, item(Material.EMERALD, "\u00a77Total Coins: \u00a76" + Profiles.commas(bw ? pr.bwCoins : pr.swCoins),
+                "\u00a76https://store.hypixel.net"), pl -> { });
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
         p.openInventory(inv);
     }

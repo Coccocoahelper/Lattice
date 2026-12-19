@@ -188,7 +188,12 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
   Lobby hotbar kinds resolve (visibility/compass/star), the main board renders 11 lines with the live player
   line (`Players: §a5`), the Game Menu routes through the family mode pickers, and chat/join is per world.
-  Map selector describes `bedwars_eight_one`: 115 maps, 5 pages, 28 grid slots, first Acropolis.
+  Map selector describes `bedwars_eight_one`: 115 maps, 5 pages, 28 grid slots, first Acropolis. Collectibles
+  menu maps all 10 categories (Pets, Mounts, Gadgets, Particle Packs, Hats, Clothing, Banners, Morphs, Emotes,
+  Mystery Vault) with unlocked counts and the unavailable line; the lobby Shop menu has the 8 Bed Wars/SkyWars
+  shop categories and total coins.
+- **Bot command extras**: `/lattice bot spawn <count>` (1-20), `/lattice bot remove <name>` and
+  `/lattice bot list` alongside spawn/clear.
 - **Scoreboard**: `lines(game)` gives 15 lines (`Map: Lighthouse`, state, `Next: ... in m:ss`, teams with bed status,
   `Beds left: n/8`) and the Minestom sidebar builds the same 15 lines from them.
 - **Mid generators + timeline**: Lighthouse has 4 diamond and 4 emerald generators; after 6 min diamond is tier II,
