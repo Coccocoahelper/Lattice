@@ -496,6 +496,71 @@ public final class SelfTest {
             LobbySidebar.update(7);
             System.out.println("[selftest] lobby sidebar profile: level=" + kprof.networkLevel
                     + " line=" + LobbySidebar.lines(kprof, 7).get(8));
+
+            // YAML profile persistence + ranks: save a real profile to a temp store, read it back from scratch
+            java.util.UUID pid = java.util.UUID.randomUUID();
+            Profiles.Profile psave = Profiles.get(pid);
+            psave.real = true;
+            psave.name = "PersistTest";
+            psave.rank = Rank.MVP_PLUS;
+            psave.plusColor = "BLUE";
+            psave.networkLevel = 42;
+            psave.levelProgress = 0.375;
+            psave.achievementPoints = 1234;
+            psave.karma = 56;
+            psave.lobbyNumber = 3;
+            psave.playersHidden = true;
+            psave.simulatedPing = 120;
+            psave.simulatedJitter = 15;
+            psave.bwStar = 7;
+            psave.bwExp = 450;
+            psave.bwCoins = 900;
+            psave.bwKills = 11;
+            psave.bwFinalKills = 5;
+            psave.bwWins = 2;
+            psave.bwBedsBroken = 3;
+            psave.bwLootChests = 1;
+            psave.swLevel = 4;
+            psave.swExp = 320;
+            psave.swExpProgressPct = 55;
+            psave.swCoins = 700;
+            psave.swSouls = 8;
+            psave.swTokens = 90;
+            psave.swKills = 12;
+            psave.swWins = 3;
+            psave.setLobbyFor("BEDWARS", "Summer Bedwars Lobby 2025");
+            psave.lobbyPickedAt.put("bedwars", 1700000000000L);
+            psave.pluginData.put("bedwars.quickbuy", "WOOL,FIREBALL");
+            java.nio.file.Path tmpProfiles = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"),
+                    "lattice-profiles-" + pid + ".yml");
+            Profiles.Profile pload = null;
+            try {
+                Profiles.saveTo(tmpProfiles);
+                pload = Profiles.readProfile(tmpProfiles, pid);
+                java.nio.file.Files.deleteIfExists(tmpProfiles);
+            } catch (java.io.IOException ignored) { }
+            boolean persistOk = pload != null && "PersistTest".equals(pload.name) && pload.rank == Rank.MVP_PLUS
+                    && "BLUE".equals(pload.plusColor) && pload.networkLevel == 42
+                    && Math.abs(pload.levelProgress - 0.375) < 1e-9 && pload.achievementPoints == 1234
+                    && pload.lobbyNumber == 3 && pload.playersHidden && pload.simulatedPing == 120
+                    && pload.simulatedJitter == 15 && pload.bwStar == 7 && pload.bwExp == 450
+                    && pload.bwCoins == 900 && pload.bwKills == 11 && pload.bwFinalKills == 5
+                    && pload.bwWins == 2 && pload.bwBedsBroken == 3 && pload.swLevel == 4
+                    && pload.swExp == 320 && pload.swExpProgressPct == 55 && pload.swCoins == 700
+                    && pload.swSouls == 8 && pload.swTokens == 90 && pload.swKills == 12
+                    && pload.swWins == 3 && "Summer Bedwars Lobby 2025".equals(pload.lobbyFor("bedwars"))
+                    && Long.valueOf(1700000000000L).equals(pload.lobbyPickedAt.get("bedwars"))
+                    && "WOOL,FIREBALL".equals(pload.pluginData.get("bedwars.quickbuy"));
+            boolean rankParse = Rank.parse("MVP++") == Rank.MVP_PLUS_PLUS && Rank.parse("vip+") == Rank.VIP_PLUS
+                    && Rank.parse("default") == Rank.NONE && Rank.parse("bogus") == null;
+            psave.real = false;   // keep the test profile out of the live profiles.yml on later saves
+            System.out.println("[selftest] profile yaml: saved=" + persistOk + " rank=" + pload.rank
+                    + " display='" + pload.rankDisplay() + "' prefix='" + pload.prefix() + "'"
+                    + " lobby='" + pload.lobbyFor("bedwars") + "' quickbuy='"
+                    + pload.pluginData.get("bedwars.quickbuy") + "'"
+                    + " sidebarRank='" + LobbySidebar.lines(pload, 7).get(2) + "'"
+                    + " parse=" + rankParse
+                    + " (expect true, MVP_PLUS, " + Rank.display(Rank.MVP_PLUS, "BLUE") + ", true)");
             killerBot.remove();
             victimBot.remove();
         }

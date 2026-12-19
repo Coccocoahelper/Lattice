@@ -100,5 +100,45 @@ public final class LatticeCommand extends Command {
             for (Object g : games.all())
                 if (g instanceof LatticeGame game) sender.sendMessage(game.report());
         }, ArgumentType.Literal("games"));
+
+        // /lattice rank <player> <rank> [pluscolor] - set a player's Hypixel rank (persisted with the profile)
+        addSyntax((sender, context) -> setRank(sender, context.get("player"), context.get("rank"), null),
+                ArgumentType.Literal("rank"), ArgumentType.Word("player"), ArgumentType.Word("rank"));
+        addSyntax((sender, context) -> setRank(sender, context.get("player"), context.get("rank"), context.get("plus")),
+                ArgumentType.Literal("rank"), ArgumentType.Word("player"), ArgumentType.Word("rank"),
+                ArgumentType.Word("plus"));
+
+        // /lattice level <player> <level> - set a player's network level (persisted with the profile)
+        addSyntax((sender, context) -> {
+            Player t = findPlayer(context.get("player"));
+            if (t == null) { sender.sendMessage("\u00a7cUnknown player " + context.get("player")); return; }
+            int lvl;
+            try { lvl = Integer.parseInt(context.get("level")); }
+            catch (NumberFormatException e) { sender.sendMessage("\u00a7cLevel must be a number."); return; }
+            if (lvl < 1) { sender.sendMessage("\u00a7cLevel must be at least 1."); return; }
+            Profiles.setNetworkLevel(t, lvl);
+            sender.sendMessage("\u00a7aSet " + t.getUsername() + "'s network level to " + lvl + ".");
+        }, ArgumentType.Literal("level"), ArgumentType.Word("player"), ArgumentType.Word("level"));
+    }
+
+    private static Player findPlayer(String name) {
+        if (name == null) return null;
+        for (Player p : net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (p.getUsername().equalsIgnoreCase(name)) return p;
+        return null;
+    }
+
+    private static void setRank(net.minestom.server.command.CommandSender sender, String playerName,
+                                String rankRaw, String plusColor) {
+        Player t = findPlayer(playerName);
+        Rank rank = Rank.parse(rankRaw);
+        if (t == null || rank == null) {
+            sender.sendMessage("\u00a7cUnknown player or rank. Ranks: NONE, VIP, VIP_PLUS, MVP, MVP_PLUS, "
+                    + "MVP_PLUS_PLUS, YOUTUBE, ADMIN");
+            return;
+        }
+        Profiles.setRank(t, rank, plusColor);
+        Profiles.Profile pr = Profiles.get(t);
+        sender.sendMessage("\u00a7aSet " + t.getUsername() + " to " + pr.displayName(t.getUsername()));
     }
 }

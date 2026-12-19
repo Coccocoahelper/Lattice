@@ -113,10 +113,10 @@ public final class Lobby {
         }
     }
 
-    /** Broadcast a ranked join line to the lobby (MVP+ style lines, Bukkit LobbyManager.joinMessage). */
+    /** Broadcast a ranked join line to the lobby (rank prefix + name, Bukkit LobbyManager.joinMessage). */
     public static void broadcastJoin(Player p) {
         if (p == null || !isInLobby(p) || isBot(p)) return;
-        String msg = "\u00a7b[MVP\u00a7c+\u00a7b] " + p.getUsername() + "\u00a76 joined the lobby!";
+        String msg = Profiles.get(p).prefix() + p.getUsername() + "\u00a76 joined the lobby!";
         for (Player o : MinecraftServer.getConnectionManager().getOnlinePlayers())
             if (isInLobby(o) && !isBot(o)) o.sendMessage(Component.text(msg));
     }

@@ -139,7 +139,7 @@ public final class LobbyMenus {
         Inventory inv = menu("My Profile", 6);
         put(inv, 13, item(Material.PLAYER_HEAD, "\u00a7aCharacter Information",
                 "\u00a77Name: \u00a7a" + p.getUsername(),
-                "\u00a77Rank: \u00a77Default",
+                "\u00a77Rank: " + pr.rankDisplay(),
                 "\u00a77Achievement Points: \u00a7e" + Profiles.commas(pr.achievementPoints),
                 "\u00a77Network Level: \u00a7a" + pr.networkLevel,
                 "",

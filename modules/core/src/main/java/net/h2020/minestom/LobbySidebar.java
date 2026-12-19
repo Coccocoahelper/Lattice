@@ -35,7 +35,7 @@ public final class LobbySidebar {
         List<String> l = new ArrayList<String>();
         l.add("\u00a77" + date + " \u00a78m1A");
         l.add("");
-        l.add("Rank: \u00a77Default");
+        l.add("Rank: " + pr.rankDisplay());
         l.add("Achievement Points: \u00a7e" + Profiles.commas(pr.achievementPoints));
         l.add("Guild: " + (pr.guild == null ? "\u00a77None" : "\u00a7b" + pr.guild));
         l.add("");

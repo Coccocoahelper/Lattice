@@ -314,6 +314,10 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Buckets**: a water/lava bucket use in a game fills the face's neighbour block (Block.fromKey) and leaves an
   empty bucket in hand; Minestom simulates no flow, so the source block stays put.
 - **Block placing**: listener added (needs a live client to exercise; compile + full selftest pass).
+- **Profile YAML + ranks**: a profile with rank MVP_PLUS / plus BLUE, level 42, all Bed Wars/SkyWars stats, lobby
+  choice `Summer Bedwars Lobby 2025`, pick timestamp 1700000000000 and plugin data `bedwars.quickbuy` round-trips
+  through `saveTo`/`readProfile` (`saved=true`); display `§bMVP§9+`, prefix `§b[MVP§9+§b] `, sidebar line
+  `Rank: §bMVP§9+`; rank parsing handles `MVP++`, `vip+`, `default` and rejects unknown.
 - **Shop menu**: 6-row Bukkit layout: 54 slots, 8 tabs (Quick Buy first), 20 default Quick Buy items mapped,
   Blocks page 7 items, display slot restored. Quick Buy shift-click opens the add picker, setting slot 43 persists
   `WOOL` under `bedwars.quickbuy`, shift-click clears it, unknown names rejected and `fromStored` round-trips.
@@ -346,8 +350,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
    the two maps only share a name. Bed Wars Lighthouse is an 8-team map (bounds ±100, y 65) while Duels
    Lighthouse is a 106x30 bridge arena (bounds ±53, y 0..255) - loading one for the other puts players in a
    different world. Those 7 need captures of their own.
-2. **Profiles** — stats are in memory for the session; YAML persistence, ranks and lobby choices are next.
-3. **Collectibles/Shop** — the menus are stubs; cosmetic effects and game hooks are next.
+2. **Collectibles/Shop** — the menus are stubs; cosmetic effects and game hooks are next.
 3. **Players** — scoreboard, chat formatting, the lobby, NPCs.
 4. **Remaining families** — SkyWars and Duels both have loop skeletons, but no loot, cages, chest refill or the
    per-mode Duels rules yet. 144 of 240 skywars maps have out-of-range `island.N.cage` data (z ≈ 7.7e10, y = 260) from the earlier

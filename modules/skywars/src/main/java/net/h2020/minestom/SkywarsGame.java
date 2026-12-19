@@ -217,6 +217,7 @@ public final class SkywarsGame implements LatticeGame {
         pr.swTokens += insane ? 60 : 30;
         pr.addSkywarsExp(10);
         pr.addNetworkExp(250);
+        Profiles.save();
     }
 
     /** A player left: out of the game, and the last one alive wins exactly as on a death. */
@@ -256,6 +257,7 @@ public final class SkywarsGame implements LatticeGame {
             kp.swTokens += 5;
             kp.addSkywarsExp(2);
             kp.addNetworkExp(15);
+            Profiles.save();
         } else if (victim.getPosition().y() < 0) {
             line += "fell into the void.";
         } else {

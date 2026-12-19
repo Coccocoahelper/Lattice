@@ -41,6 +41,8 @@ public final class MinestomBootstrap {
 
         InstanceContainer lobby = MinecraftServer.getInstanceManager().createInstanceContainer();
         java.nio.file.Path slimeRoot = java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds"));
+        Profiles.init(java.nio.file.Path.of(System.getProperty("lattice.profiles",
+                "run/plugins/Lattice/profiles.yml")));
 
         // The main lobby is the real hub world when its slime capture is present; a flat floor is the fallback.
         boolean lobbyWorld = false;
@@ -116,6 +118,7 @@ public final class MinestomBootstrap {
             p.teleport(spawn);
             p.setGameMode(net.minestom.server.entity.GameMode.ADVENTURE);
             if (!Lobby.isBot(p)) {
+                Profiles.get(p);
                 Lobby.enter(p);
                 p.sendMessage(Component.text(
                         "Lattice (Minestom port). " + catalog.size() + " maps loaded. Try /lattice maps bedwars"));
@@ -132,8 +135,10 @@ public final class MinestomBootstrap {
             }
             FallDamage.onMove(p, event.isOnGround(), event.getNewPosition());
         });
-        events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class,
-                event -> FallDamage.reset(event.getPlayer().getUuid()));
+        events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
+            FallDamage.reset(event.getPlayer().getUuid());
+            Profiles.save();
+        });
         events.addListener(net.minestom.server.event.player.PlayerDeathEvent.class,
                 event -> FallDamage.reset(event.getPlayer().getUuid()));
 
