@@ -202,6 +202,16 @@ public final class MinestomBootstrap {
                     : "Not enough " + item.currency.name().toLowerCase() + " for " + ShopMenu.pretty(item)));
         });
 
+        // block placing: Minestom does not place the block for us, so a game instance gets it set here; the lobby
+        // has no building
+        events.addListener(net.minestom.server.event.player.PlayerBlockPlaceEvent.class, event -> {
+            if (games.gameAt(event.getInstance()) == null) { event.setCancelled(true); return; }
+            net.minestom.server.instance.block.Block block = event.getBlock();
+            if (block == null || block.air()) { event.setCancelled(true); return; }
+            event.getInstance().setBlock(event.getBlockPosition(), block);
+            event.setDoBlockUpdates(true);
+        });
+
         // breaking a team's bed takes that team's bed out of the game; the game decides whether that eliminates them
         events.addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
             BedwarsGame game = games.byInstance(event.getPlayer().getInstance());
