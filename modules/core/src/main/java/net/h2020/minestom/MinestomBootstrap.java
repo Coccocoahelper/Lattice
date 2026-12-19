@@ -95,7 +95,14 @@ public final class MinestomBootstrap {
 
         // MinestomPvP: legacy (1.8) combat - weapons, armour, bows, projectiles, knockback, fall damage
         io.github.togar2.pvp.MinestomPvP.init();
-        events.addChild(io.github.togar2.pvp.feature.CombatFeatures.legacyVanilla().createNode());
+        // MinestomPvP's FALL feature calls Block.isAir(), gone in Minestom 26.4.1, and spams a
+        // NoSuchMethodError every tick - build the legacy config without it
+        io.github.togar2.pvp.feature.config.CombatConfiguration pvpCfg =
+                io.github.togar2.pvp.feature.CombatFeatures.getVanilla(
+                        io.github.togar2.pvp.utils.CombatVersion.LEGACY,
+                        io.github.togar2.pvp.feature.provider.DifficultyProvider.DEFAULT);
+        pvpCfg.remove(io.github.togar2.pvp.feature.FeatureType.FALL);
+        events.addChild(pvpCfg.build().createNode());
 
         events.addListener(AsyncPlayerConfigurationEvent.class, event -> event.setSpawningInstance(lobby));
         events.addListener(PlayerSpawnEvent.class, event -> {
