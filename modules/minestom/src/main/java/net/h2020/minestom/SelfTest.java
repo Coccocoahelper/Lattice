@@ -103,6 +103,12 @@ public final class SelfTest {
         net.minestom.server.coordinate.Vec explAt = ExplosionKnockback.velocity(
                 new net.minestom.server.coordinate.Vec(0, 0, 0),
                 new net.minestom.server.coordinate.Vec(0, 0.6, 0), 4.5);
+        net.minestom.server.coordinate.Vec fb = FireballGadget.flightVelocity(
+                new net.minestom.server.coordinate.Vec(3, 4, 0));
+        System.out.println("[selftest] fireball velocity: " + Math.round(fb.x() * 1000) / 1000.0 + ", "
+                + Math.round(fb.y() * 1000) / 1000.0 + " speed="
+                + Math.round(Math.sqrt(fb.x() * fb.x() + fb.y() * fb.y()) * 1000) / 1000.0
+                + " (expect 0.806, 1.075, 1.344)");
         System.out.println("[selftest] explosion knockback: half=" + (expl == null ? "null"
                 : Math.round(expl.x() * 1000) / 1000.0 + "," + Math.round(expl.y() * 1000) / 1000.0)
                 + " center=" + (explAt == null ? "null" : explAt.x() + "," + explAt.y() + "," + explAt.z())

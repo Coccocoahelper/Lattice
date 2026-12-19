@@ -241,6 +241,15 @@ public final class MinestomBootstrap {
                 }
                 return;
             }
+            if (event.getItemStack().material() == net.minestom.server.item.Material.FIRE_CHARGE
+                    && games.gameAt(event.getPlayer().getInstance()) != null) {
+                FireballGadget.launch(event.getPlayer());
+                int fslot = event.getPlayer().getHeldSlot();
+                net.minestom.server.item.ItemStack fst = event.getPlayer().getInventory().getItemStack(fslot);
+                event.getPlayer().getInventory().setItemStack(fslot, fst.amount() > 1
+                        ? fst.withAmount(fst.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
+                return;
+            }
             ItemEffects.use(event.getPlayer(), event.getItemStack());
         });
 
