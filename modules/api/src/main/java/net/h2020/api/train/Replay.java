@@ -1,7 +1,5 @@
 package net.h2020.api.train;
 
-import org.bukkit.plugin.java.JavaPlugin;
-
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -16,14 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Every decision worth learning from, written down: the state vector, the action taken, and how it turned out.
- * <p>
- * This is what makes self-play auditable. Two files come out of it: the training stream (everything) and a holdout
- * (one line in five, never trained on), which is what a new generation is scored against before it is allowed to
- * replace the old one. Records are small JSON objects written by a background thread, so the game tick never waits on
- * the disk.
- * <p>
- * Kinds: {@code mech} (a combat mechanic: model kind, state, action, good/bad), {@code stance} (duel window, state,
- * stance, reward), {@code fight} (fight model features + win), and {@code human.*} rows which are evaluation-only.
+ * The training stream and the holdout are the same JSONL format as the Bukkit module.
  */
 public final class Replay {
     public static final int HOLDOUT_EVERY = 5;
@@ -41,9 +32,10 @@ public final class Replay {
 
     private Replay() {}
 
-    public static void install(final JavaPlugin plugin) {
-        if (plugin == null) return;
-        dir = new File(plugin.getDataFolder(), "replays");
+    /** Install under {@code dataFolder/replays}. */
+    public static void install(File dataFolder) {
+        if (dataFolder == null) return;
+        dir = new File(dataFolder, "replays");
         if (!dir.isDirectory() && !dir.mkdirs()) return;
         holdoutFile = new File(dir, "holdout.jsonl");
         holdout.set(count(holdoutFile));
@@ -61,11 +53,10 @@ public final class Replay {
         if (worker != null) worker.interrupt();
     }
 
-    /** One record. {@code json} must be a comma separated body, e.g. {@code "x":[..],"a":1,"y":0}. */
     public static void log(String kind, String json) {
         if (dir == null || json == null) return;
         String line = "{\"t\":" + System.currentTimeMillis() + ",\"k\":\"" + kind + "\"," + json + "}";
-        if (!Q.offer(line)) { /* the disk is behind and the buffer is full: drop rather than stall the tick */ }
+        if (!Q.offer(line)) { }
     }
 
     public static String vec(double[] x) {
@@ -110,13 +101,11 @@ public final class Replay {
             }
         } catch (InterruptedException ignored) {
         } catch (Throwable t) {
-            // a broken replay log must never take the server down
         } finally {
             try { if (out != null) out.close(); } catch (Throwable ignored) { }
         }
     }
 
-    /** Keep the row counter across restarts (it is only a report number, but a wrong one is worse than none). */
     private static void persistRows() {
         try {
             java.nio.file.Files.write(new File(dir, "rows.txt").toPath(),
@@ -133,7 +122,6 @@ public final class Replay {
 
     public static long rows() { return rows.get(); }
     public static long holdoutRows() { return holdout.get(); }
-
     public static File dir() { return dir; }
     public static File holdoutFile() { return holdoutFile; }
 

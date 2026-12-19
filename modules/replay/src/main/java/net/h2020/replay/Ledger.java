@@ -1,28 +1,23 @@
 package net.h2020.replay;
 
-import org.bukkit.plugin.java.JavaPlugin;
-
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.FileReader;
 import java.io.BufferedReader;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
- * One line per arena game: which generation played it, at what skill band, and how it went (kills, deaths, bed
- * breaks, void falls, bridge launch time). The ledger is the human-readable history of a self-play run; the replay
- * log is the machine-readable one.
+ * One line per arena game: which generation played it, at what skill band, and how it went. The ledger is the
+ * human-readable history of a self-play run; the replay log is the machine-readable one.
  */
 public final class Ledger {
     private static File file;
 
     private Ledger() {}
 
-    public static void install(JavaPlugin p) {
-        if (p == null) return;
-        File dir = new File(p.getDataFolder(), "training");
+    public static void install(File dataFolder) {
+        if (dataFolder == null) return;
+        File dir = new File(dataFolder, "training");
         if (!dir.isDirectory()) dir.mkdirs();
         file = new File(dir, "ledger.jsonl");
     }

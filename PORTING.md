@@ -15,10 +15,14 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **`modules/practice`** (`:practice`) - practice sessions and the nine drills.
 - **`modules/bots`** (`:bots`) - bots, the ported bot AI (`net.h2020.minestom.ai`), AI game adapters and the
   `/lattice bot` commands.
+- **`modules/api`** (`:api`) - the shared library ported off Bukkit onto Minestom types (service locator, messages
+  and sidebar parsing, menus/items, map/world hooks, NPC/hologram entities, stats/replay streams). No `org.bukkit`
+  imports; Java 25.
+- **`modules/replay`** (`:replay`) - replay recording and playback plus the self-play training harness, installed as a
+  `LatticeModule` (`ReplayModule`) with `/lattice replay ...` and `/lattice train ...`. Records games from the core
+  `Games` registry into the same JSONL format and plays them back on a fresh Minestom instance with fake-player
+  puppets; depends on core, api, bots and the game modules.
 - **`modules/selftest`** (`:selftest`) - the headless SelfTest, depending on every feature module.
-
-`modules/api` and `modules/replay` are still the `main` branch modules; the replay/telemetry port remains on
-`main` (see "Still on `main`" below).
 
 ## What is on the branch so far
 
@@ -114,6 +118,28 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     event's position, since Minestom does not place it for us); in the lobby the event is cancelled.
   - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`, `/lattice play <map>`,
     `/lattice games`.
+  - **Replay** (`modules/replay`):
+    - `Recorder` — records every game in the core `Games` registry at 20 Hz into the same JSONL format (header with
+      map/type/NPCs, frames with position/look/health/sneak/equipment delta flags, block place/break events, crash
+      dig events, chat and shout lines, projectile launches, item drops). Actions come from Minestom events; the
+      recording gate keeps the old rule (games with a bot, or practice drills with a player).
+    - `ReplayViewer` — parses a recording, builds a fresh world for the map (or a generated practice arena), spawns
+      one fake-player puppet per recorded player via `api.npc.PacketNpc` (a Minestom Player on `FakeConnection`
+      with viewer-only spawning), moves them with the timeline, applies block changes (with original-block revert on
+      stop/rewind), dropped items/projectiles, chat timeline, seek with equipment-state folding, speed/pause controls,
+      the replay sidebar and action bar, the hotbar controls, the player picker, and `/lattice replay
+      list|start|pause|resume|seek|stop|verify|chatdump|menudump|menu|board`. `ReplayMenu` is the chest GUI browser
+      (filters, paging, sort).
+    - Training harness — `Replay` training stream (`train-*.jsonl` + holdout), `Ledger`, `League` snapshots,
+      `Gate` promotion, `OffPolicy` SNIPS, `Hindsight`, `HumanReplay`, the self-play `Arena` loop, the `Trainer`
+      concurrency governor (sprint Bed Wars games and flat-pad duel recycling), and `TrainCommand` behind
+      `/lattice train ...`. Model scoring uses the ported `net.h2020.minestom.ai.ml` classes.
+    - Selftest — `ReplaySelfTest` checks legacy block/item id round-trips, recording JSONL parse/verify, menu
+      description, chat timeline and a real playback tick on a fake viewer (block applied then reverted).
+    - Limits (Minestom): puppets are real entity-backed fake players rather than raw 1.8 packet NPCs (no skin
+      signature on replay puppets); block crack overlays, crit particles and block-break animation packets are not
+      replayed; entity interaction cancel is not available for replay shop scenery; training model restore files are
+      written to the league folder while the bots runtime keeps its live models under `build/bot-ai`.
 - **Build**: `./gradlew :core:runServer -PlatticePort=25580`. Compiles and boots; loads 648 maps. The main
   lobby is the real hub world from `slime_worlds/swofty_lobby_main.swofty`, loaded around the spawn only (3-chunk
   radius: 425 of 5883 sections, 1.19M blocks) because the whole hub is 38×38 chunks / 61 MB and does not fit a
@@ -240,6 +266,11 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   their team is eliminated.
 - **Beds / winner**: breaking 7 of Acropolis's 8 beds and taking their players off the field leaves
   `alive=[yellow] winner=yellow`; a bedless team with no players left is out.
+- **Replay**: legacy id mapping red_wool -> 35:14 -> red_wool, diamond_sword -> 27600 -> diamond_sword; a synthetic
+  JSONL recording verifies as 2 frames / 1 block event / 5s, the menu describes it as practice_bridge with 1 player,
+  chat parses 1 line; playback on a fake viewer creates 1 puppet, applies 1 block (`red_wool`) and stop reverts it
+  cleanly. `:core:runServer -PlatticePort=25581 -PlatticeSelftest=bedwars/Lighthouse -PlatticeSelftestTicks=10`
+  passes with all existing selftest lines plus the replay lines.
 - **World loading**: Acropolis loads from its slime capture — 328 sections, 140,238 blocks, no unmapped legacy ids
   and no unknown modern names. The first team spawn sits on sandstone with stone below it, i.e. the blocks line up
   with the map's own spawn coordinates. 641 of 648 maps have a capture (the 7 missing are the duplicate names).
@@ -371,9 +402,9 @@ Stubs and limits:
 
 ## Still on `main` (Bukkit)
 
-Replay and telemetry wiring, player-skin NPCs (packet-level; Minestom NPCs are villagers), and a few fidelity
-bits noted per drill above (bed-defence level-start clear, fireball-drill hit-taking, block-clutch arrows vs a
-direct knock). Bot AI is ported in the Minestom module; its remaining adapter gaps are listed in the Bot AI port
-section above. The
-1.8 client path is ViaProxy in front of the server (the agreed route). These are the next steps; the Bukkit
-modules go once each has a replacement.
+Player-skin NPCs (packet-level; Minestom NPCs are villagers/fake players), and a few fidelity bits noted per drill
+above (bed-defence level-start clear, fireball-drill hit-taking, block-clutch arrows vs a direct knock). Replay and
+telemetry are ported in the Minestom module (the shared `modules/api` library is ported too); bot AI is ported in
+the Minestom module with its remaining adapter gaps listed in the Bot AI port section above. The 1.8 client path is
+ViaProxy in front of the server (the agreed route). These are the next steps; the Bukkit modules go once each has a
+replacement.

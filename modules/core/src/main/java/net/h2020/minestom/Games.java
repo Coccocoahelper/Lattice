@@ -56,5 +56,8 @@ public final class Games {
 
     public Collection<Object> all() { return new ArrayList<Object>(running.values()); }
 
+    /** Snapshot of instance -> game, for modules that need the world and the game together (replay recording). */
+    public Map<InstanceContainer, Object> entries() { return new LinkedHashMap<InstanceContainer, Object>(running); }
+
     public int size() { return running.size(); }
 }

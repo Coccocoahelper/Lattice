@@ -1,19 +1,23 @@
 package net.h2020.api;
 
-import org.bukkit.plugin.java.JavaPlugin;
-
+import java.io.File;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Tiny service locator shared by every module. Modules register their services in enable(). */
+/** Tiny service locator shared by every module. Modules register their services during install. */
 public final class H2020 {
     private static final Map<Class<?>, Object> SERVICES = new ConcurrentHashMap<>();
-    private static JavaPlugin plugin;
+    private static volatile File dataFolder = new File("run/plugins/lattice-replay");
 
     private H2020() {}
 
-    public static void init(JavaPlugin p) { plugin = p; }
-    public static JavaPlugin plugin() { return plugin; }
+    public static void init(File folder) {
+        if (folder != null) {
+            dataFolder = folder;
+            if (!folder.isDirectory()) folder.mkdirs();
+        }
+    }
+    public static File dataFolder() { return dataFolder; }
 
     public static <T> void register(Class<T> type, T impl) { SERVICES.put(type, impl); }
 

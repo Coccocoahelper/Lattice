@@ -1,11 +1,11 @@
 package net.h2020.replay;
 
-import net.h2020.bots.ai.ml.CombatArbiter;
-import net.h2020.bots.ai.ml.DuelPolicy;
-import net.h2020.bots.ai.ml.FightModel;
-import net.h2020.bots.ai.ml.MlSettings;
-import org.bukkit.Bukkit;
-import org.bukkit.plugin.java.JavaPlugin;
+import net.h2020.minestom.ai.ml.CombatArbiter;
+import net.h2020.minestom.ai.ml.DuelPolicy;
+import net.h2020.minestom.ai.ml.FightModel;
+import net.h2020.minestom.ai.ml.MlSettings;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.timer.TaskSchedule;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -15,58 +15,35 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Hindsight: training on stored experience instead of only on the tick that produced it.
- * <p>
- * Two kinds of stored experience feed this:
- * <ul>
- * <li><b>Decisions</b> - every mechanic and stance choice ever made, with the outcome it produced. A hindsight pass
- * replays a slice of them at a quarter of the online learning rate, which is the difference between a policy that
- * only learns from its last fight and one that keeps learning from ten thousand of them.</li>
- * <li><b>Finished games</b> - the recorded frames of a match that is over. A death in the frames gives a fight sample
- * with a label that could not be known while it was happening (who actually won), built from what the recording
- * knows: health, armour and weapons on both sides, gap, height difference.</li>
- * </ul>
- * Nothing here touches how bots read people: game-derived fight samples only go into the fight model when bot
- * training is explicitly enabled, and the human-calibrated models are never fed bot frames.
- */
+/** Hindsight: training on stored experience instead of only on the tick that produced it. */
 public final class Hindsight {
-    /** Hindsight runs at a quarter of the online learning rate. */
     public static final double SCALE = 0.25;
 
-    private static JavaPlugin plugin;
     private static long decisionRows, gameSamples, passes;
 
     private Hindsight() {}
 
-    public static void install(final JavaPlugin p) {
-        plugin = p;
-        Bukkit.getScheduler().runTaskTimer(p, new Runnable() {
-            @Override public void run() {
-                if (!Arena.running()) pass(4000);          // between arena games, never during one
-            }
-        }, 2400L, 2400L);                                   // every two minutes
+    public static void install() {
+        try {
+            MinecraftServer.getSchedulerManager().buildTask(() -> {
+                if (!Arena.running()) pass(4000);
+            }).delay(TaskSchedule.minutes(2)).repeat(TaskSchedule.minutes(2)).schedule();
+        } catch (Throwable ignored) { }
     }
 
     public static String reportLine() {
         return String.format(java.util.Locale.ROOT,
-                "§6[hindsight] §e%d§7 passes, §f%d§7 decision rows replayed, §f%d§7 fight samples from finished games",
+                "\u00a76[hindsight] \u00a7e%d\u00a77 passes, \u00a7f%d\u00a77 decision rows replayed, \u00a7f%d\u00a77 fight samples from finished games",
                 passes, decisionRows, gameSamples);
     }
 
-    /** Replay the newest decision rows (+ optionally one finished game) at the hindsight learning rate. */
     public static void pass(int maxRows) { pass(maxRows, false); }
 
-    /** @param anyState also read recordings that are still being written (manual passes only). */
     public static void pass(int maxRows, boolean anyState) {
         passes++;
         decisionRows += decisions(maxRows);
-        // Manual passes read the whole corpus (anyState is only true for those); the automatic periodic pass keeps a
-        // small window so a background job cannot spend the tick budget re-reading 350 MB of recordings.
         if (MlSettings.trainFromBots()) gameSamples += games(anyState ? Integer.MAX_VALUE : 1, anyState);
     }
-
-    // ---------------------------------------------------------------------------------------------- decisions
 
     private static int decisions(int maxRows) {
         File dir = Replay.dir();
@@ -112,12 +89,6 @@ public final class Hindsight {
         return done;
     }
 
-    // ---------------------------------------------------------------------------------------------- game frames
-
-    /**
-     * A finished game's frames, turned into fight samples: find deaths, attribute the kill to the nearest other
-     * player in the second before it, and label the pair (the survivor won, the victim lost).
-     */
     private static int games(int maxGames, boolean anyState) {
         File dir = Recorder.dir();
         if (dir == null) return 0;
@@ -131,14 +102,13 @@ public final class Hindsight {
         int made = 0, done = 0;
         for (File f : recs) {
             if (done >= maxGames) break;
-            if (!anyState && !finished(f)) continue;      // a recording still being written has no ending yet
+            if (!anyState && !finished(f)) continue;
             done++;
             made += oneGame(f);
         }
         return made;
     }
 
-    /** True when the recording was closed properly (the writer adds an end marker). */
     private static boolean finished(File f) {
         String last = null;
         BufferedReader r = null;
@@ -164,7 +134,9 @@ public final class Hindsight {
             String line;
             while ((line = r.readLine()) != null) {
                 if (!line.startsWith("{\"t\":")) continue;
-                String body = line.substring(line.indexOf("\"p\":[") + 5);
+                int pIdx = line.indexOf("\"p\":[");
+                if (pIdx < 0) continue;
+                String body = line.substring(pIdx + 5);
                 if (body.endsWith("]}")) body = body.substring(0, body.length() - 1);
                 String[] rows = body.contains("],[") ? body.split(java.util.regex.Pattern.quote("],[")) : new String[]{body};
                 Map<String, Double> hpNow = new HashMap<String, Double>();
@@ -183,7 +155,6 @@ public final class Hindsight {
                     int boots = c.length > 13 ? (int) parse(c[13], 0) : 0;
                     gearNow.put(nm, new int[]{held, helm, chest, legs, boots});
                 }
-                // deaths: health reaching zero, or the player vanishing from the frames (bots leave the game on death)
                 Map<String, Double> died = new HashMap<String, Double>();
                 for (Map.Entry<String, Double> e : hpNow.entrySet()) {
                     Double before = lastHp.get(e.getKey());
@@ -193,7 +164,6 @@ public final class Hindsight {
                     if (e.getValue() <= 0) continue;
                     if (!hpNow.containsKey(e.getKey())) died.put(e.getKey(), e.getValue());
                 }
-                // a respawn is a death too: full health again after a long teleport back to spawn
                 for (Map.Entry<String, Double> e : hpNow.entrySet()) {
                     Double before = lastHp.get(e.getKey());
                     if (before == null || before >= 20 || e.getValue() < 20) continue;
@@ -233,10 +203,6 @@ public final class Hindsight {
         return samples;
     }
 
-    /**
-     * A fight vector built from a recording (same layout as FightModel.featuresRaw, with the fields a recording
-     * cannot know left neutral).
-     */
     private static double[] frameFeatures(double myHp, double theirHp, int[] myGear, int[] theirGear,
                                          double[] myPos, double[] theirPos) {
         double[] x = new double[FightModel.N];
@@ -255,7 +221,6 @@ public final class Hindsight {
         return x;
     }
 
-    /** Rough armour score from recorded item ids (leather 1, gold 1.5, chain 2, iron 3, diamond 4 per piece). */
     private static double armor(int[] gear) {
         if (gear == null) return 0;
         double s = 0;
@@ -265,25 +230,24 @@ public final class Hindsight {
 
     private static double pieceTier(int id) {
         if (id <= 0) return 0;
-        if (id >= 310 && id <= 317) return 4;      // diamond
-        if (id >= 306 && id <= 309) return 3;      // iron
-        if (id >= 302 && id <= 305) return 2;      // chain
-        if (id >= 314 && id <= 317) return 1.5;    // gold
-        if (id >= 298 && id <= 301) return 1;      // leather
+        if (id >= 310 && id <= 313) return 4;
+        if (id >= 306 && id <= 309) return 3;
+        if (id >= 302 && id <= 305) return 2;
+        if (id >= 314 && id <= 317) return 1.5;
+        if (id >= 298 && id <= 301) return 1;
         return 0.5;
     }
 
-    /** Rough weapon value from the held item id. */
     private static double weapon(int[] gear) {
         if (gear == null) return 1;
-        int id = gear[0];
-        if (id == 276) return 5;      // diamond sword
-        if (id == 267) return 4;      // iron sword
-        if (id == 272) return 3;      // stone sword
-        if (id == 283) return 2.5;    // gold sword
-        if (id == 268) return 2;      // wood sword
-        if (id == 258) return 3.5;    // iron axe
-        if (id == 279) return 4.5;    // diamond axe
+        int id = gear[0] / 100;
+        if (id == 276) return 5;
+        if (id == 267) return 4;
+        if (id == 272) return 3;
+        if (id == 283) return 2.5;
+        if (id == 268) return 2;
+        if (id == 258) return 3.5;
+        if (id == 279) return 4.5;
         return 1;
     }
 

@@ -1,6 +1,6 @@
 package net.h2020.api.game;
 
-import org.bukkit.Material;
+import net.minestom.server.item.Material;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +19,6 @@ public final class ModeDisplay {
         this.name = name; this.subtitle = subtitle; this.description = description;
     }
 
-    /** The description lines, wrapped the way the menu wants them. */
     public List<String> lore() {
         List<String> out = new ArrayList<String>();
         if (description != null && !description.isEmpty()) out.add(description);

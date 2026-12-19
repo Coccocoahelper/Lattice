@@ -14,7 +14,7 @@ import java.util.Random;
 /** The bots spawned by command - a roster so they can be counted and cleared. */
 public final class BotRegistry {
 
-    private static final List<Bot> ALL = new ArrayList<Bot>();
+    private static final List<Bot> ALL = new java.util.concurrent.CopyOnWriteArrayList<Bot>();
     private static final Random RND = new Random();
     private static boolean serviceInstalled;
 
@@ -33,12 +33,26 @@ public final class BotRegistry {
 
     /** Spawn a randomly named bot at a position and keep it on the roster. */
     public static Bot spawn(Instance instance, Pos at) {
+        return spawn(instance, at, null);
+    }
+
+    /** Spawn a bot with a chosen skill personality (training harness skill bands). */
+    public static Bot spawn(Instance instance, Pos at, net.h2020.minestom.ai.api.bot.BotSkill skill) {
         installService();
-        Bot b = Bot.random(RND);
+        Bot b = Bot.random(RND, skill);
         b.spawn(instance, at);
         b.setBrain(new net.h2020.minestom.ai.brain.LobbyBrain());
         ALL.add(b);
         return b;
+    }
+
+    public static List<Bot> all() { return new ArrayList<Bot>(ALL); }
+
+    /** Remove one bot from the entity world and the roster. */
+    public static void remove(Bot b) {
+        if (b == null) return;
+        b.remove();
+        ALL.remove(b);
     }
 
     public static int count() { return ALL.size(); }

@@ -1,13 +1,10 @@
 package net.h2020.api.game.events;
 
 import net.h2020.api.game.Game;
-import org.bukkit.entity.Player;
-import org.bukkit.event.Event;
-import org.bukkit.event.HandlerList;
+import net.minestom.server.entity.Player;
 
 /** Fired by games when a player dies in-game. killer may be null (void/fall with no recent attacker). */
-public class GameKillEvent extends Event {
-    private static final HandlerList HANDLERS = new HandlerList();
+public class GameKillEvent {
     private final Game game;
     private final Player victim, killer;
     private final boolean finalKill;
@@ -20,7 +17,4 @@ public class GameKillEvent extends Event {
     public Player victim() { return victim; }
     public Player killer() { return killer; }
     public boolean finalKill() { return finalKill; }
-
-    @Override public HandlerList getHandlers() { return HANDLERS; }
-    public static HandlerList getHandlerList() { return HANDLERS; }
 }

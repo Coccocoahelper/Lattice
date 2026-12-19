@@ -1,34 +1,29 @@
 package net.h2020.api.core;
 
-import org.bukkit.ChatColor;
-
-/** Hypixel 2020 ranks. */
+/** Hypixel 2020 ranks, with legacy colour codes. */
 public enum Rank {
-    NONE(ChatColor.GRAY, ""),
-    VIP(ChatColor.GREEN, "[VIP]"),
-    VIP_PLUS(ChatColor.GREEN, "[VIP+]"),
-    MVP(ChatColor.AQUA, "[MVP]"),
-    MVP_PLUS(ChatColor.AQUA, "[MVP+]"),
-    MVP_PLUS_PLUS(ChatColor.GOLD, "[MVP++]"),
-    YOUTUBE(ChatColor.RED, "[YOUTUBE]"),
-    ADMIN(ChatColor.RED, "[ADMIN]");
+    NONE("\u00a77", ""),
+    VIP("\u00a7a", "[VIP]"),
+    VIP_PLUS("\u00a7a", "[VIP+]"),
+    MVP("\u00a7b", "[MVP]"),
+    MVP_PLUS("\u00a7b", "[MVP+]"),
+    MVP_PLUS_PLUS("\u00a76", "[MVP++]"),
+    YOUTUBE("\u00a7c", "[YOUTUBE]"),
+    ADMIN("\u00a7c", "[ADMIN]");
 
-    public final ChatColor color;
+    public final String color;
     public final String tag;
 
-    Rank(ChatColor color, String tag) { this.color = color; this.tag = tag; }
+    Rank(String color, String tag) { this.color = color; this.tag = tag; }
 
-    /**
-     * Chat/tab prefix including trailing space, e.g. "§b[MVP§c+§b] ". For NONE it is just "§7".
-     * plusColor only matters for MVP+/MVP++ (VIP+ plus is always gold).
-     */
-    public String prefix(ChatColor plusColor) {
+    public String prefix(String plusColor) {
+        String plus = plusColor == null ? "\u00a7c" : plusColor;
         switch (this) {
-            case NONE: return color.toString();
-            case VIP_PLUS: return ChatColor.GREEN + "[VIP" + ChatColor.GOLD + "+" + ChatColor.GREEN + "] ";
-            case MVP_PLUS: return ChatColor.AQUA + "[MVP" + plusColor + "+" + ChatColor.AQUA + "] ";
-            case MVP_PLUS_PLUS: return ChatColor.GOLD + "[MVP" + plusColor + "++" + ChatColor.GOLD + "] ";
-            case YOUTUBE: return ChatColor.RED + "[" + ChatColor.WHITE + "YOUTUBE" + ChatColor.RED + "] ";
+            case NONE: return color;
+            case VIP_PLUS: return "\u00a7a[VIP\u00a76+\u00a7a] ";
+            case MVP_PLUS: return "\u00a7b[MVP" + plus + "+\u00a7b] ";
+            case MVP_PLUS_PLUS: return "\u00a76[MVP" + plus + "++\u00a76] ";
+            case YOUTUBE: return "\u00a7c[\u00a7fYOUTUBE\u00a7c] ";
             default: return color + tag + " ";
         }
     }

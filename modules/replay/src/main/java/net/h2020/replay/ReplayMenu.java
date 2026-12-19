@@ -1,12 +1,11 @@
 package net.h2020.replay;
 
-import net.h2020.api.core.Messages;
 import net.h2020.api.gui.ItemBuilder;
 import net.h2020.api.gui.Menu;
-import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
-import org.bukkit.Material;
-import org.bukkit.entity.Player;
+import net.minestom.server.entity.Player;
+import net.minestom.server.inventory.Inventory;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -14,25 +13,16 @@ import java.io.FileReader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * The Recent Games menu, the way Hypixel shows replays: a chest of one item per recorded game, a row of filters along
- * the bottom, and arrow buttons to page through them.
- *
- * <p>Hypixel's own browser is reached with {@code /games} (or the book in the profile menu) and lists recent games
- * across every supported mode, newest first. Its filters are the mode and who played in it; this menu offers the same
- * two, plus a sort direction, and it keeps the filter state per player so paging does not reset it.
- *
- * <p>Item shape follows Hypixel's: the mode's own icon, the game id as the title, and a lore block carrying the map,
- * the players, when it was played and the "click to watch" hint.
+ * The Recent Games menu, the way Hypixel shows replays: a chest of one item per recorded game, a row of filters
+ * along the bottom, and arrow buttons to page through them. Ported to Minestom inventories and API Menu clicks.
  */
 public final class ReplayMenu {
 
-    /** One recording, read once when the menu opens. */
     private static final class Entry {
         final String id;
         final String mode;
@@ -47,26 +37,20 @@ public final class ReplayMenu {
         }
     }
 
-    /** What a player is currently filtering by. Kept per player so a page turn does not reset the menu. */
     private static final class View {
-        String family = "all";              // all | bedwars | skywars | duels | practice
+        String family = "all";
         boolean oldestFirst;
         int page;
     }
 
     private static final Map<java.util.UUID, View> VIEWS = new java.util.HashMap<java.util.UUID, View>();
     private static final int ROWS = 6;
-    private static final int PER_PAGE = 45;   // five rows of games, the sixth is the filter bar
+    private static final int PER_PAGE = 45;
 
     private ReplayMenu() {}
 
-    /**
-     * Build the menu for a player without opening it and return a one-line summary per slot. Used by the console
-     * self-check, because a chest GUI is the one thing that cannot be inspected from a terminal.
-     */
+    /** Build the menu for a player without opening it and return a one-line summary per slot. */
     public static List<String> describe(Player p, int page, String family, boolean oldestFirst) {
-        View v = new View();
-        v.page = page; v.family = family; v.oldestFirst = oldestFirst;
         List<String> out = new ArrayList<String>();
         List<Entry> all = read();
         List<Entry> shown = new ArrayList<Entry>();
@@ -80,19 +64,16 @@ public final class ReplayMenu {
             out.add("slot " + i + " = " + e.id + " [" + e.family + "] " + e.mode
                     + (e.map == null ? "" : " on " + e.map) + " players=" + e.players);
         }
-        int bar = PER_PAGE;
         out.add("bar: [compass: mode=" + family + " -> " + familyLore(family) + "] prev,next | sort | close");
         return out;
     }
 
-    /** Open the browser for a player, keeping whatever filter they were last using. */
     public static void open(Player p) {
-        View v = VIEWS.get(p.getUniqueId());
-        if (v == null) { v = new View(); VIEWS.put(p.getUniqueId(), v); }
+        View v = VIEWS.get(p.getUuid());
+        if (v == null) { v = new View(); VIEWS.put(p.getUuid(), v); }
         show(p, v);
     }
 
-    /** The one-item filter's tooltip as text, so the console self-check can prove the colours and order. */
     static String familyLore(String family) {
         String[] ids = {"all", "bedwars", "skywars", "duels", "practice"};
         String[] names = {"All games", "Bed Wars", "SkyWars", "Duels", "Practice"};
@@ -105,9 +86,8 @@ public final class ReplayMenu {
         return b.toString();
     }
 
-    /** The filter a player last chose, for {@code /replay list} to agree with the menu. */
     public static String familyOf(Player p) {
-        View v = VIEWS.get(p.getUniqueId());
+        View v = VIEWS.get(p.getUuid());
         return v == null ? "all" : v.family;
     }
 
@@ -115,90 +95,63 @@ public final class ReplayMenu {
         List<Entry> all = read();
         List<Entry> shown = new ArrayList<Entry>();
         for (Entry e : all) if (v.family.equals("all") || v.family.equals(e.family)) shown.add(e);
-        // newest first unless the player flipped it; the read order already is newest first
         if (v.oldestFirst) Collections.reverse(shown);
 
         int pages = Math.max(1, (shown.size() + PER_PAGE - 1) / PER_PAGE);
         if (v.page >= pages) v.page = pages - 1;
         if (v.page < 0) v.page = 0;
 
-        String title = ChatColor.DARK_GRAY + "Recent Games"
-                + (v.family.equals("all") ? "" : ChatColor.DARK_GRAY + " - " + ChatColor.WHITE + cap(v.family))
-                + ChatColor.DARK_GRAY + " (" + (v.page + 1) + "/" + pages + ")";
+        String title = "\u00a78Recent Games"
+                + (v.family.equals("all") ? "" : "\u00a78 - \u00a7f" + cap(v.family))
+                + "\u00a78 (" + (v.page + 1) + "/" + pages + ")";
         Menu m = new Menu(title, ROWS);
 
         int from = v.page * PER_PAGE;
         for (int i = 0; i < PER_PAGE && from + i < shown.size(); i++) {
             final Entry e = shown.get(from + i);
-            m.set(i, icon(e), new Menu.Click() {
-                @Override public void click(Player clicker, org.bukkit.event.inventory.ClickType type) {
-                    clicker.closeInventory();
-                    ReplayViewer.startFromMenu(clicker, e.id);
-                }
+            m.set(i, icon(e), (Player clicker, boolean right) -> {
+                clicker.closeInventory();
+                ReplayViewer.startFromMenu(clicker, e.id);
             });
         }
 
-        int bar = PER_PAGE;                                   // row six
-        // One filter item, listing every family in its tooltip: the active one in green, the rest grey. Five separate
-        // items showed the same information but cost four slots and made the selected one read as a different button
-        // rather than as a choice inside one control.
-        m.set(bar + 0, familyItem(v.family), new Menu.Click() {
-            @Override public void click(Player c, org.bukkit.event.inventory.ClickType t) {
-                // cycle: all -> bedwars -> skywars -> duels -> practice -> all. Left click forward, right click back.
-                String[] order = {"all", "bedwars", "skywars", "duels", "practice"};
-                int at = 0;
-                for (int i = 0; i < order.length; i++) if (order[i].equals(v.family)) at = i;
-                at += t.isRightClick() ? order.length - 1 : 1;
-                v.family = order[at % order.length];
-                v.page = 0;
-                show(c, v);
-            }
+        int bar = PER_PAGE;
+        m.set(bar, familyItem(v.family), (Player c, boolean right) -> {
+            String[] order = {"all", "bedwars", "skywars", "duels", "practice"};
+            int at = 0;
+            for (int i = 0; i < order.length; i++) if (order[i].equals(v.family)) at = i;
+            at += right ? order.length - 1 : 1;
+            v.family = order[at % order.length];
+            v.page = 0;
+            show(c, v);
         });
 
-        // paging
         if (v.page > 0) {
-            m.set(bar + 4, new ItemBuilder(Material.ARROW).name(ChatColor.GREEN + "Previous page")
-                    .lore(ChatColor.GRAY + "Page " + v.page + " of " + pages).build(), new Menu.Click() {
-                @Override public void click(Player c, org.bukkit.event.inventory.ClickType t) {
-                    v.page--; show(c, v);
-                }
+            m.set(bar + 4, new ItemBuilder(Material.ARROW)
+                    .name("\u00a7aPrevious page")
+                    .lore("\u00a77Page " + v.page + " of " + pages).build(), (Player c, boolean right) -> {
+                v.page--; show(c, v);
             });
         }
         if (v.page < pages - 1) {
-            m.set(bar + 5, new ItemBuilder(Material.ARROW).name(ChatColor.GREEN + "Next page")
-                    .lore(ChatColor.GRAY + "Page " + (v.page + 2) + " of " + pages).build(), new Menu.Click() {
-                @Override public void click(Player c, org.bukkit.event.inventory.ClickType t) {
-                    v.page++; show(c, v);
-                }
+            m.set(bar + 5, new ItemBuilder(Material.ARROW)
+                    .name("\u00a7aNext page")
+                    .lore("\u00a77Page " + (v.page + 2) + " of " + pages).build(), (Player c, boolean right) -> {
+                v.page++; show(c, v);
             });
         }
-        // sort
-        m.set(bar + 6, new ItemBuilder(Material.WATCH)
-                .name(ChatColor.YELLOW + "Sort: " + ChatColor.WHITE + (v.oldestFirst ? "Oldest first" : "Newest first"))
-                .lore(ChatColor.GRAY + "Click to flip the order").build(), new Menu.Click() {
-            @Override public void click(Player c, org.bukkit.event.inventory.ClickType t) {
-                v.oldestFirst = !v.oldestFirst; v.page = 0; show(c, v);
-            }
+        m.set(bar + 6, new ItemBuilder(Material.CLOCK)
+                .name("\u00a7eSort: \u00a7f" + (v.oldestFirst ? "Oldest first" : "Newest first"))
+                .lore("\u00a77Click to flip the order").build(), (Player c, boolean right) -> {
+            v.oldestFirst = !v.oldestFirst; v.page = 0; show(c, v);
         });
-        m.set(bar + 8, new ItemBuilder(Material.BARRIER).name(ChatColor.RED + "Close").build(), new Menu.Click() {
-            @Override public void click(Player c, org.bukkit.event.inventory.ClickType t) { c.closeInventory(); }
-        });
+        m.set(bar + 8, new ItemBuilder(Material.BARRIER).name("\u00a7cClose").build(),
+                (Player c, boolean right) -> c.closeInventory());
 
         m.open(p);
     }
 
-    private static void pick(Player p, View v, String family) {
-        v.family = family;
-        v.page = 0;
-        show(p, v);
-    }
-
-    /**
-     * The one filter control. Its tooltip carries every family on its own line - the active one in green, the rest in
-     * grey - so the whole set of choices is visible without opening anything, and the item itself names the current
-     * choice.
-     */
-    private static org.bukkit.inventory.ItemStack familyItem(String family) {
+    private static ItemStack familyItem(String family) {
         String[][] families = {
                 {"all", "All games"},
                 {"bedwars", "Bed Wars"},
@@ -207,42 +160,40 @@ public final class ReplayMenu {
                 {"practice", "Practice"},
         };
         List<String> lore = new ArrayList<String>();
-        lore.add(ChatColor.GRAY + "Game mode:");
+        lore.add("\u00a77Game mode:");
         for (String[] f : families) {
             boolean on = f[0].equals(family);
-            lore.add((on ? ChatColor.GREEN + " > " : ChatColor.GRAY + "   ") + f[1]);
+            lore.add((on ? "\u00a7a > " : "\u00a77   ") + f[1]);
         }
         lore.add("");
-        lore.add(ChatColor.YELLOW + "Left click" + ChatColor.GRAY + " for the next mode");
-        lore.add(ChatColor.YELLOW + "Right click" + ChatColor.GRAY + " for the previous one");
+        lore.add("\u00a7eLeft click\u00a77 for the next mode");
+        lore.add("\u00a7eRight click\u00a77 for the previous one");
         String label = "All games";
         for (String[] f : families) if (f[0].equals(family)) label = f[1];
         return new ItemBuilder(Material.COMPASS)
-                .name(ChatColor.WHITE + "Game mode: " + ChatColor.GREEN + label)
+                .name("\u00a7fGame mode: \u00a7a" + label)
                 .lore(lore)
                 .build();
     }
 
-    /** The item for one recording: mode icon, id as the title, then map, players, age and the hint. */
-    private static org.bukkit.inventory.ItemStack icon(Entry e) {
+    private static ItemStack icon(Entry e) {
         Material m = Material.PAPER;
         String f = e.family == null ? "" : e.family;
-        if (f.equals("bedwars")) m = Material.BED;
-        else if (f.equals("skywars")) m = Material.EYE_OF_ENDER;
+        if (f.equals("bedwars")) m = Material.RED_BED;
+        else if (f.equals("skywars")) m = Material.ENDER_EYE;
         else if (f.equals("duels")) m = Material.IRON_SWORD;
         else if (f.equals("practice")) m = Material.SANDSTONE;
-        ItemBuilder b = new ItemBuilder(m).name(ChatColor.WHITE + e.id)
-                .lore(ChatColor.GRAY + "Game: " + ChatColor.WHITE + e.mode,
-                      ChatColor.GRAY + "Map: " + ChatColor.WHITE + (e.map == null ? "?" : e.map),
-                      ChatColor.GRAY + "Players: " + ChatColor.WHITE + (e.players <= 0 ? "?" : e.players),
-                      ChatColor.GRAY + "Length: " + ChatColor.WHITE + humanSize(e.size),
-                      ChatColor.GRAY + "Played: " + ChatColor.WHITE + ago(e.when),
+        return new ItemBuilder(m).name("\u00a7f" + e.id)
+                .lore("\u00a77Game: \u00a7f" + e.mode,
+                      "\u00a77Map: \u00a7f" + (e.map == null ? "?" : e.map),
+                      "\u00a77Players: \u00a7f" + (e.players <= 0 ? "?" : e.players),
+                      "\u00a77Length: \u00a7f" + humanSize(e.size),
+                      "\u00a77Played: \u00a7f" + ago(e.when),
                       "",
-                      ChatColor.YELLOW + "Click to watch");
-        return b.build();
+                      "\u00a7eClick to watch")
+                .build();
     }
 
-    /** Every recording, newest first, read once per menu open. */
     private static List<Entry> read() {
         List<Entry> out = new ArrayList<Entry>();
         File dir = Recorder.dir();
@@ -254,7 +205,6 @@ public final class ReplayMenu {
             @Override public int compare(File a, File b) { return Long.compare(b.lastModified(), a.lastModified()); }
         });
         for (File f : list) {
-            String mode = "?";
             String type = null;
             String map = null;
             int players = 0;
@@ -272,7 +222,7 @@ public final class ReplayMenu {
                     }
                 } finally { r.close(); }
             } catch (Throwable ignored) { }
-            mode = ReplayViewer.modeNamePublic(type);
+            String mode = ReplayViewer.modeNamePublic(type);
             out.add(new Entry(f.getName().replace(".jsonl", ""), mode, familyOf(mode), map, players,
                     f.length(), f.lastModified()));
         }

@@ -1,8 +1,8 @@
 package net.h2020.replay;
 
-import net.h2020.bots.ai.ml.BehaviourModel;
-import net.h2020.bots.ai.ml.FightModel;
-import net.h2020.bots.ai.ml.HumanPlacements;
+import net.h2020.minestom.ai.ml.BehaviourModel;
+import net.h2020.minestom.ai.ml.FightModel;
+import net.h2020.minestom.ai.ml.HumanPlacements;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -12,23 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Training on one person's recorded game.
- * <p>
- * A replay of a human match is the best labelled data this server produces: the frames say exactly what he did and
- * what happened to him, with no guessing. This walks one player's rows out of a recording and turns them into the
- * three kinds of sample the human-calibrated models want:
- * <ul>
- * <li><b>fights</b> - his deaths and his kills, built from the frame either side of the moment (health, armour tier
- * from the recorded item ids, weapon value, gap);</li>
- * <li><b>placements</b> - every block that went down next to him, classified by where it went relative to him and the
- * nearest opponent, fed to the human placement model;</li>
- * <li><b>activity</b> - every tenth frame, labelled from what he was doing (bridging, fighting, travelling, idle) and
- * fed to the behaviour model as a labelled snapshot.</li>
- * </ul>
- * Only the named player's own perspective is learned, so a recording of one good player is one player's worth of data,
- * not eight.
- */
+/** Training on one person's recorded game: fights, placements and activity samples from the frames. */
 public final class HumanReplay {
     private HumanReplay() {}
 
@@ -37,7 +21,7 @@ public final class HumanReplay {
         public String player = "";
         public String line() {
             return String.format(java.util.Locale.ROOT,
-                    "§6[train] §e%s§7: §f%d§7 frames, §f%d§7 fight samples, §f%d§7 placements, §f%d§7 activity samples",
+                    "\u00a76[train] \u00a7e%s\u00a77: \u00a7f%d\u00a77 frames, \u00a7f%d\u00a77 fight samples, \u00a7f%d\u00a77 placements, \u00a7f%d\u00a77 activity samples",
                     player, frames, fightSamples, placementSamples, activitySamples);
         }
     }
@@ -50,7 +34,7 @@ public final class HumanReplay {
 
         List<long[]> times = new ArrayList<long[]>();
         List<Map<String, double[]>> frames = new ArrayList<Map<String, double[]>>();
-        List<double[]> blockEvents = new ArrayList<double[]>();           // x,y,z,id,data,oldId
+        List<double[]> blockEvents = new ArrayList<double[]>();
         List<Long> blockTimes = new ArrayList<Long>();
         BufferedReader rd = null;
         try {
@@ -80,15 +64,15 @@ public final class HumanReplay {
                     if (c.length < 10) continue;
                     String nm = c[0].replace("\"", "");
                     double[] v = new double[12];
-                    v[0] = parse(c[2], 0); v[1] = parse(c[3], 0); v[2] = parse(c[4], 0);   // x,y,z
-                    v[3] = parse(c[5], 0); v[4] = parse(c[6], 0);                          // yaw,pitch
-                    v[5] = parse(c[7], 20);                                                // hp
-                    v[6] = parse(c[8], 0);                                                 // sneak
-                    v[7] = parse(c[9], 0);                                                 // held
-                    v[8] = c.length > 10 ? parse(c[10], 0) : 0;                            // helmet
+                    v[0] = parse(c[2], 0); v[1] = parse(c[3], 0); v[2] = parse(c[4], 0);
+                    v[3] = parse(c[5], 0); v[4] = parse(c[6], 0);
+                    v[5] = parse(c[7], 20);
+                    v[6] = parse(c[8], 0);
+                    v[7] = parse(c[9], 0);
+                    v[8] = c.length > 10 ? parse(c[10], 0) : 0;
                     v[9] = c.length > 11 ? parse(c[11], 0) : 0;
                     v[10] = c.length > 12 ? parse(c[12], 0) : 0;
-                    v[11] = c.length > 13 ? parse(c[13], 0) : 0;                           // boots
+                    v[11] = c.length > 13 ? parse(c[13], 0) : 0;
                     fr.put(nm, v);
                 }
                 frames.add(fr);
@@ -101,16 +85,12 @@ public final class HumanReplay {
         r.frames = frames.size();
         if (frames.isEmpty()) return r;
 
-        // ---- fights: an engagement is a sustained exchange with one opponent inside reach, not only a kill.
-        // (A recording of a good player is full of fights that end with someone retreating; a kill-only detector sees
-        // one fight in eight minutes, which is what happened the first time this was written.)
-        Map<String, Object[]> active = new HashMap<String, Object[]>();     // enemy -> {startFeatures, myHp0, theirHp0, myDmg, theirDmg, lastSeenFrame}
+        Map<String, Object[]> active = new HashMap<String, Object[]>();
         for (int i = 1; i < frames.size(); i++) {
             Map<String, double[]> prev = frames.get(i - 1), cur = frames.get(i);
             double[] mePrev = prev.get(playerName), meNow = cur.get(playerName);
             if (meNow == null || mePrev == null) continue;
 
-            // close engagements that are no longer in reach
             List<String> done = new ArrayList<String>();
             for (Map.Entry<String, Object[]> e : active.entrySet()) {
                 double[] them = cur.get(e.getKey());
@@ -120,7 +100,6 @@ public final class HumanReplay {
             }
             for (String nm : done) closeEngagement(active.remove(nm), r);
 
-            // a lull in the damage ends the engagement, so a long fight with a pause is two exchanges
             List<String> idle = new ArrayList<String>();
             for (Map.Entry<String, Object[]> e : active.entrySet()) {
                 Object[] st = e.getValue();
@@ -128,7 +107,6 @@ public final class HumanReplay {
             }
             for (String nm : idle) closeEngagement(active.remove(nm), r);
 
-            // update the ones still going, and open new ones
             for (Map.Entry<String, double[]> e : cur.entrySet()) {
                 String nm = e.getKey();
                 if (nm.equals(playerName)) continue;
@@ -143,16 +121,14 @@ public final class HumanReplay {
                 }
                 st[6] = (Double) st[3] + (Double) st[4];
                 double[] themPrev = prev.get(nm);
-                if (themPrev != null && themPrev[5] > them[5]) st[4] = (Double) st[4] + (themPrev[5] - them[5]);  // damage we dealt
+                if (themPrev != null && themPrev[5] > them[5]) st[4] = (Double) st[4] + (themPrev[5] - them[5]);
                 st[5] = i;
             }
-            // damage taken: compare with our own previous health
             if (meNow[5] < mePrev[5]) {
                 for (Object[] st : active.values()) st[3] = (Double) st[3] + (mePrev[5] - meNow[5]);
             }
         }
         for (Object[] st : active.values()) closeEngagement(st, r);
-        // ---- placements: blocks that went down next to him, classified like a human's own build
         for (int b = 0; b < blockEvents.size(); b++) {
             double[] ev = blockEvents.get(b);
             int idx = indexAt(times, blockTimes.get(b));
@@ -161,26 +137,24 @@ public final class HumanReplay {
             double[] me = fr.get(playerName);
             if (me == null) continue;
             double[] at = new double[]{ev[0], ev[1], ev[2]};
-            if (dist(me, at) > 3.5) continue;                                  // not his block
+            if (dist(me, at) > 3.5) continue;
             double[] enemy = nearestOther(fr, me, playerName, 8.0);
             if (enemy == null) continue;
             int cls = classify(me, enemy, at);
             HumanPlacements.learn(features(me, enemy), cls);
             r.placementSamples++;
         }
-
-        // ---- activity: every tenth frame, labelled from what he was doing
         for (int i = 10; i < frames.size(); i += 10) {
             Map<String, double[]> fr = frames.get(i);
             double[] me = fr.get(playerName);
             double[] prev = frames.get(i - 10).get(playerName);
             if (me == null || prev == null) continue;
-            double speed = dist(prev, me) / 0.5;                                // blocks per second
+            double speed = dist(prev, me) / 0.5;
             boolean hurt = me[5] < prev[5];
             double[] enemy = nearestOther(fr, me, playerName, 8.0);
             int act;
             if (hurt || (enemy != null && dist(me, enemy) < 4.0)) act = BehaviourModel.FIGHTING;
-            else if (me[7] > 0 && speed < 0.6 && me[1] < 100) act = BehaviourModel.PLACING;   // holding blocks, barely moving
+            else if (me[7] > 0 && speed < 0.6 && me[1] < 100) act = BehaviourModel.PLACING;
             else if (speed > 2.2) act = BehaviourModel.TRAVELLING;
             else if (speed > 0.2) act = BehaviourModel.BRIDGING;
             else act = BehaviourModel.IDLE;
@@ -190,16 +164,14 @@ public final class HumanReplay {
         return r;
     }
 
-    /** Turn one finished engagement into a labelled sample, if enough damage was actually traded. */
     private static void closeEngagement(Object[] st, Result r) {
         if (st == null) return;
         double dealt = (Double) st[3], taken = (Double) st[4];
-        if (dealt + taken < 2.0) return;                       // a single poke is not a fight
-        FightModel.learn((double[]) st[0], dealt >= taken, 0.35);   // damage-delta label: a guess, not an outcome     // he won the exchange if he out-damaged them
+        if (dealt + taken < 2.0) return;
+        FightModel.learn((double[]) st[0], dealt >= taken, 0.35);
         r.fightSamples++;
     }
 
-    /** Fight vector in the fight model's layout, built from recorded frames. */
     private static double[] fight(double[] me, double[] enemy) {
         double[] x = new double[FightModel.N];
         x[0] = 1;
@@ -215,7 +187,6 @@ public final class HumanReplay {
         return x;
     }
 
-    /** Human placement model vector. */
     private static double[] features(double[] me, double[] enemy) {
         double[] x = new double[HumanPlacements.N];
         x[0] = 1;
@@ -228,7 +199,6 @@ public final class HumanReplay {
         return x;
     }
 
-    /** Behaviour model vector, built from two consecutive frames. */
     private static double[] activityFeatures(double[] me, double[] prev, double speed, double[] enemy) {
         double[] x = new double[BehaviourModel.N];
         x[0] = 1;
@@ -237,11 +207,11 @@ public final class HumanReplay {
         double yaw = Math.toRadians(me[3]);
         double fx = -Math.sin(yaw), fz = Math.cos(yaw);
         double forward = len < 1e-3 ? 0 : (dx * fx + dz * fz) / len;
-        x[1] = Math.max(0, -forward) * Math.min(1, speed / 4.0);        // walking backwards = bridging posture
-        x[2] = Math.max(0, Math.min(1, (me[4] - 25) / 60.0));            // looking down
-        x[3] = me[6] != 0 ? 1 : 0;                                        // sneaking
+        x[1] = Math.max(0, -forward) * Math.min(1, speed / 4.0);
+        x[2] = Math.max(0, Math.min(1, (me[4] - 25) / 60.0));
+        x[3] = me[6] != 0 ? 1 : 0;
         x[8] = Math.min(1, speed / 5.0);
-        x[9] = me[7] > 0 ? 1 : 0;                                         // block in hand
+        x[9] = me[7] > 0 ? 1 : 0;
         x[22] = me[7] > 0 ? 1 : 0;
         return x;
     }
@@ -275,8 +245,8 @@ public final class HumanReplay {
     private static double armor(double[] p) {
         double s = 0;
         for (int i = 8; i <= 11; i++) {
-            int id = (int) p[i];
-            if (id >= 310 && id <= 317) s += 4;
+            int id = ((int) p[i]) / 100;
+            if (id >= 310 && id <= 313) s += 4;
             else if (id >= 306 && id <= 309) s += 3;
             else if (id >= 302 && id <= 305) s += 2;
             else if (id >= 298 && id <= 317) s += 1;
@@ -285,7 +255,7 @@ public final class HumanReplay {
     }
 
     private static double weapon(double[] p) {
-        int id = (int) p[7] / 100;                     // packed id*100+data
+        int id = (int) p[7] / 100;
         if (id == 276) return 5;
         if (id == 267) return 4;
         if (id == 272) return 3;

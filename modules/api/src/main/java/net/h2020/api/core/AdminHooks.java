@@ -1,13 +1,13 @@
 package net.h2020.api.core;
 
-import org.bukkit.command.CommandSender;
+import net.minestom.server.command.CommandSender;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Lets a subcommand be owned by a plugin that core must not depend on: the bots plugin registers its train and replay
- * commands here, and core's /h2020 dispatcher calls whatever is registered. Absent plugin, absent command.
+ * Lets a subcommand be owned by a module that core must not depend on: the replay module registers its train and
+ * replay commands here, and a dispatcher can call whatever is registered. Absent module, absent command.
  */
 public final class AdminHooks {
     public interface Hook { boolean run(CommandSender sender, String[] args); }

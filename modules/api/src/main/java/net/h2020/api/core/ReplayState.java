@@ -5,7 +5,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Which games are being replayed and who is watching, shared so the game plugins can skip a replay host's world and
+ * Which games are being replayed and who is watching, shared so the game modules can skip a replay host's world and
  * hold back a watcher's damage without linking against the replay code.
  */
 public final class ReplayState {

@@ -26,16 +26,19 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 // The feature modules are separate Gradle projects; the core compiles against nothing but Minestom.
-// The run task puts all of their outputs on the classpath so ServiceLoader finds them.
-def featureModules = ['bedwars', 'skywars', 'duels', 'practice', 'bots', 'selftest']
+// The run task puts all of their outputs (and the shared api library) on the classpath so ServiceLoader finds them.
+def featureModules = ['bedwars', 'skywars', 'duels', 'practice', 'bots', 'replay', 'selftest']
         .collect { rootProject.findProject(":$it") }.findAll { it != null }
+def apiModule = rootProject.findProject(':api')
 
 tasks.register('runServer', JavaExec) {
     group = 'application'
     description = 'Start the Minestom server'
     dependsOn featureModules.collect { "${it.path}:classes" }
+    if (apiModule != null) dependsOn "${apiModule.path}:classes"
     classpath = files(sourceSets.main.output,
             featureModules.collect { it.sourceSets.main.output },
+            apiModule == null ? [] : [apiModule.sourceSets.main.output],
             configurations.runtimeClasspath)
     mainClass = 'net.h2020.minestom.MinestomBootstrap'
     // keep the footprint modest: this is meant to run beside other processes
@@ -54,7 +57,9 @@ jar {
     manifest { attributes 'Main-Class': 'net.h2020.minestom.MinestomBootstrap' }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     dependsOn featureModules.collect { "${it.path}:classes" }
+    if (apiModule != null) dependsOn "${apiModule.path}:classes"
     from { featureModules.collect { it.sourceSets.main.output } }
+    if (apiModule != null) from { apiModule.sourceSets.main.output }
     from {
         configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
     }

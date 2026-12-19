@@ -14,6 +14,8 @@ dependencies {
     implementation project(':duels')
     implementation project(':practice')
     implementation project(':bots')
+    implementation project(':api')
+    implementation project(':replay')
 }
 
 tasks.withType(JavaCompile).configureEach {

@@ -1,23 +1,20 @@
-plugins { id 'java' }
+plugins { id 'java-library' }
 
 group = 'net.h2020'
 version = '1.0.0'
 
 repositories {
     mavenCentral()
-    maven { url = 'https://repo.codemc.io/repository/nms/' }
-    maven { url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/' }
-    maven { url = 'https://oss.sonatype.org/content/repositories/snapshots' }
 }
 
 dependencies {
-    compileOnly 'org.spigotmc:spigot:1.8.8-R0.1-SNAPSHOT'
+    // Minestom comes through core; the API is a Minestom library now, with no Bukkit anywhere.
+    api project(':core')
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 8
+    options.release = 25
     options.encoding = 'UTF-8'
-    options.compilerArgs += ['-Xlint:-options']
 }
 
 jar { archiveFileName = 'h2020-api.jar' }

@@ -725,6 +725,9 @@ public final class SelfTest {
                     + "-" + gTarget.hits(bt2) + " winnerFirst=" + bt1.equals(gTarget.winner()) + " (expect true, 100-99, true)");
         }
 
+        // replay module: legacy id mapping, JSONL parse/verify, menu and a real playback tick against a fake player
+        net.h2020.replay.ReplaySelfTest.run();
+
         // and once more on the real server clock: start the task and let the server tick it for a second
         int before = game.ticks();
         game.start();

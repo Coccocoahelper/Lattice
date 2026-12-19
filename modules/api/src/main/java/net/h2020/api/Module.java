@@ -1,14 +1,13 @@
 package net.h2020.api;
 
-import org.bukkit.plugin.java.JavaPlugin;
+import java.io.File;
 
 /**
- * A feature module. Enabled in this order by H2020Plugin:
- * core, maps, bots, bedwars, skywars. Disabled in reverse.
- * Register services in enable(); look up other modules' services lazily (at game time), not in enable().
+ * A feature module. On the Minestom branch the server discovers modules through
+ * {@link net.h2020.minestom.LatticeModule}; this remains the small API-side shape for shared services.
  */
 public interface Module {
     String name();
-    void enable(JavaPlugin plugin);
+    void enable(File dataFolder);
     void disable();
 }

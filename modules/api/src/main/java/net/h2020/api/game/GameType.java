@@ -1,11 +1,9 @@
 package net.h2020.api.game;
 
+import net.minestom.server.item.Material;
+
 /** Hypixel 2020 queue modes. id() matches Hypixel's /play ids. */
 public enum GameType implements GameMode {
-    /**
-     * 1v1 on a solo map: eight islands exist (that is what the map was built for) but only RED and AQUA are used, so
-     * the two players start on opposite corners of the ring with the rest of the map as the middle ground.
-     */
     BEDWARS_DUEL(GameFamily.BEDWARS, "bedwars_duel", "Duel (1v1)", 1, 8),
     BEDWARS_SOLO(GameFamily.BEDWARS, "bedwars_eight_one", "Solo", 1, 8),
     BEDWARS_DOUBLES(GameFamily.BEDWARS, "bedwars_eight_two", "Doubles", 2, 8),
@@ -26,14 +24,13 @@ public enum GameType implements GameMode {
         this.family = family; this.id = id; this.displayName = displayName; this.teamSize = teamSize; this.teams = teams;
     }
 
-    // ---- GameMode presentation (menus are generated from these, not from a hard-coded list) ----
     @Override public GameFamily family() { return family; }
     @Override public String displayName() { return displayName; }
     @Override public int teamSize() { return teamSize; }
     @Override public int teams() { return teams; }
 
-    @Override public org.bukkit.Material icon() {
-        return family == GameFamily.BEDWARS ? org.bukkit.Material.BED : org.bukkit.Material.EYE_OF_ENDER;
+    @Override public Material icon() {
+        return family == GameFamily.BEDWARS ? Material.RED_BED : Material.ENDER_EYE;
     }
 
     @Override public short iconData() {
@@ -90,7 +87,6 @@ public enum GameType implements GameMode {
     }
 
     public String id() { return id; }
-    /** A duel fields exactly two players even though its map has eight islands. */
     public int maxPlayers() { return this == BEDWARS_DUEL ? 2 : teamSize * teams; }
     public boolean insane() { return this == SKYWARS_SOLO_INSANE || this == SKYWARS_TEAMS_INSANE; }
 

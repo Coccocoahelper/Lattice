@@ -1,7 +1,7 @@
 package net.h2020.api.core;
 
 import net.h2020.api.game.GameMode;
-import org.bukkit.entity.Player;
+import net.minestom.server.entity.Player;
 
 import java.util.Map;
 import java.util.UUID;
@@ -25,18 +25,19 @@ public final class LastGame {
     private LastGame() {}
 
     public static void record(Player p, GameMode mode, String map) {
-        if (p != null && mode != null) LAST.put(p.getUniqueId(), new Entry(mode, map));
+        if (p != null && mode != null) LAST.put(p.getUuid(), new Entry(mode, map));
     }
 
-    public static Entry of(Player p) { return p == null ? null : LAST.get(p.getUniqueId()); }
+    public static Entry of(Player p) { return p == null ? null : LAST.get(p.getUuid()); }
 
     /** Seconds still on cooldown, 0 if ready. */
     public static int cooldown(Player p) {
-        Long at = COOLDOWN.get(p.getUniqueId());
+        if (p == null) return 0;
+        Long at = COOLDOWN.get(p.getUuid());
         if (at == null) return 0;
         long left = COOLDOWN_SECONDS - (System.currentTimeMillis() - at) / 1000L;
         return left > 0 ? (int) left : 0;
     }
 
-    public static void stamp(Player p) { COOLDOWN.put(p.getUniqueId(), System.currentTimeMillis()); }
+    public static void stamp(Player p) { if (p != null) COOLDOWN.put(p.getUuid(), System.currentTimeMillis()); }
 }

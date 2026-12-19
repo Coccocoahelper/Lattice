@@ -1,18 +1,11 @@
 package net.h2020.api.practice;
 
-import org.bukkit.World;
+import net.minestom.server.instance.Instance;
 
-/**
- * A way for anything outside the practice plugin to ask for a drill's arena again.
- *
- * <p>Practice arenas are generated, not maps: there is no template to look up, so the replay viewer could not find a
- * world for a practice recording and refused to play it back ("no maps available"). This hook lets the practice module
- * hand back a fresh arena for a mode id, which is enough to stand the recorded players in.
- */
+/** Lets anything outside the practice module ask for a drill's arena again. */
 public final class PracticeArenas {
 
-    /** Builds an arena for a mode id ({@code practice_beddefence}); null when this server has no such drill. */
-    public interface Factory { World create(String modeId); }
+    public interface Factory { Instance create(String modeId); }
 
     private static Factory factory;
 
@@ -22,7 +15,7 @@ public final class PracticeArenas {
 
     public static boolean available() { return factory != null; }
 
-    public static World spawn(String modeId) {
+    public static Instance spawn(String modeId) {
         return factory == null || modeId == null ? null : factory.create(modeId);
     }
 }
