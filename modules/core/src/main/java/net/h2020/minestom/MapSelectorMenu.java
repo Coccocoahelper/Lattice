@@ -47,6 +47,8 @@ public final class MapSelectorMenu {
         games = running;
     }
 
+    public static MapCatalog catalog() { return catalog; }
+
     private static ItemStack item(Material m, String name, String... lore) {
         ItemStack s = ItemStack.of(m).withCustomName(LEGACY.deserialize(name));
         if (lore.length > 0) {

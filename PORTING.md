@@ -154,6 +154,14 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     `right`, `slot`, `click`, `open`, `close`, `navstats`, `swstats`, `deaths`, `sprintjump`, `instantclick`,
     `bridgetech`, `help`. `BotRegistry` rolls new bots around the chosen average skill (`BotSkill.roll`); the
     profile menu opens the settings GUI through `LobbyMenus.setBotSettingsOpener`.
+  - **Settings / ping simulator** (`SettingsMenu`, `PingSimulator`): `/settings` and the My Profile "Settings &
+    Visibility" button open the 3-row Settings GUI: connection summary, ping +/-5 ms on left/right click,
+    variability on shift-click and on the comparator item, Close, Lobbies hub picker and Import Quick Buy layout
+    (Bordic/Hypixel username, `default`, or `shops/quick-buy-presets.yml` names such as `rusher`). `PingSimulator`
+    delays real connections' packets (half the configured latency each way, fresh jitter per packet, keepalives
+    exempt, bots untouched) and persists `simulated-ping`/`simulated-jitter` in the profile; core reads
+    `core.simulated-ping` at boot. The hub picker lists Bed Wars / Sky Wars / Duels hubs from the `lobby`-tagged
+    maps plus the configured default and stores the per-family choice in the profile (`Profiles.setLobbyChoice`).
   - **Cosmetics** (`Cosmetics`): collectibles and lobby-shop cosmetics with real effects, persisted under profile
     data `cosmetics.<slot>` and `cosmetics.unlocked`. Collectibles: hats/clothing worn in the lobby (banners are
     stored but not worn as helmets), pets that follow the player and mounts that are ridden, particle packs, a
@@ -343,6 +351,11 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   pack sends, tiny morph scale 0.5, gadget/emote/spray hotbar items usable, mystery box unlocks, zombie shopkeeper
   selected, custom kill message, kill effect, bow trail, bed-destroy line, victory dance, SkyWars arrow perk adds
   `ARROW`, Knight kit selection, golden cage block; 21 menu categories with 4 hats / 3 pets / 5 kits.
+- **Settings GUI**: 27-slot Settings menu opens; ping left-click 0 -> 5, right-click back to 0; shift-click and
+  the comparator item step variability 5 -> 10; the lobby picker lists 30 Bed Wars hubs, picking one stores it and
+  choosing server default clears it; Quick Buy import restores `default` (WOOL first) and the `rusher` preset
+  (WOOL first); packet delay 100/0 -> 50 ms, 100 +/- 20 -> 40..60 ms, clamps 1000/500 ms; profile ping/jitter
+  fields update.
 - **Bot settings + preview commands**: settings defaults/load/save/apply/reset all pass; the GUI opens, toggling
   Combat block play and Reset work; `BotSkill.roll` and average-skill spawn work; named spawn + cheat profile
   work; command dispatch succeeds for `look`, `preview`, `help`, `why`, `skill 0.66`, `self`, `settings`, `cheat`.

@@ -23,7 +23,8 @@ public record MapInfo(
         double[] boundsMin,
         double[] boundsMax,
         Map<String, double[]> points,
-        Map<String, List<double[]>> allPoints
+        Map<String, List<double[]>> allPoints,
+        List<String> tags
 ) {
     /** Every coordinate stored under a key, possibly empty. */
     public List<double[]> pointsOf(String key) {

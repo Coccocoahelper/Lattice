@@ -1,6 +1,7 @@
 package net.h2020.minestom;
 
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.inventory.click.ClickType;
 
 /**
  * Headless check of the ported game loop: build an arena for a map, tick it a known number of times and report what
@@ -322,6 +323,56 @@ public final class SelfTest {
                 + " (expect all true, 0.5, ARROW)");
         Cosmetics.leaveLobby(cp);
         cosBot.remove();
+
+        // settings GUI: ping/jitter clicks, lobby hub picker, quick-buy import
+        boolean pingWas = PingSimulator.enabled();
+        PingSimulator.setEnabled(true);
+        Bot setBot = new Bot("SettingsBot");
+        setBot.spawn(Lobby.instance(), Lobby.spawn());
+        net.minestom.server.entity.Player setP = setBot.entity();
+        Profiles.Profile spr = Profiles.get(setP);
+        spr.real = false;
+        int pings = ShopMenu.quickBuy(setP.getUuid()) == null ? -1 : SettingsMenu.lobbyChoices("BEDWARS").size();
+        net.minestom.server.inventory.Inventory sinv = SettingsMenu.open(setP);
+        boolean settingsSize = sinv.getSize() == 27;
+        SettingsMenu.click(setP, sinv, 11, ClickType.LEFT_CLICK);
+        int pingPlus = PingSimulator.delay(setP.getUuid());
+        net.minestom.server.inventory.Inventory sinv2 = SettingsMenu.open(setP);
+        SettingsMenu.click(setP, sinv2, 11, ClickType.RIGHT_CLICK);
+        int pingMinus = PingSimulator.delay(setP.getUuid());
+        net.minestom.server.inventory.Inventory sinv3 = SettingsMenu.open(setP);
+        SettingsMenu.click(setP, sinv3, 11, ClickType.SHIFT_CLICK);
+        int jitterShift = PingSimulator.jitter(setP.getUuid());
+        net.minestom.server.inventory.Inventory sinv4 = SettingsMenu.open(setP);
+        SettingsMenu.click(setP, sinv4, 15, ClickType.LEFT_CLICK);
+        int jitterPlus = PingSimulator.jitter(setP.getUuid());
+        net.minestom.server.inventory.Inventory lob = SettingsMenu.openLobbies(setP);
+        boolean lobbiesSize = lob.getSize() == 27;
+        SettingsMenu.click(setP, lob, 10);
+        net.minestom.server.inventory.Inventory famPage = SettingsMenu.openFamily(setP, "BEDWARS");
+        SettingsMenu.click(setP, famPage, 9);
+        String picked = Profiles.lobbyChoice(setP, "BEDWARS");
+        net.minestom.server.inventory.Inventory famPage2 = SettingsMenu.openFamily(setP, "BEDWARS");
+        SettingsMenu.click(setP, famPage2, 4);
+        String unpicked = Profiles.lobbyChoice(setP, "BEDWARS");
+        SettingsMenu.importQuickBuy(setP, "default");
+        ShopItem firstDefault = ShopMenu.quickBuy(setP.getUuid())[0];
+        SettingsMenu.importQuickBuy(setP, "rusher");
+        ShopItem firstRusher = ShopMenu.quickBuy(setP.getUuid())[0];
+        boolean delayFix = PingSimulator.packetDelay(100, 0) == 50 && PingSimulator.clamp(2000) == 1000
+                && PingSimulator.clampJitter(900) == 500;
+        long delayInRange = PingSimulator.packetDelay(100, 20);
+        boolean delayJitter = delayInRange >= 40 && delayInRange <= 60;
+        String shower = spr.simulatedPing + ":" + spr.simulatedJitter;
+        System.out.println("[selftest] settings: size=" + settingsSize + " ping=" + pingPlus + "->" + pingMinus
+                + " jitterShift=" + jitterShift + " jitterPlus=" + jitterPlus + " lobbiesSize=" + lobbiesSize
+                + " choices=" + pings + " picked='" + picked + "' unpicked=" + unpicked
+                + " defaultFirst=" + firstDefault + " rusherFirst=" + firstRusher
+                + " delayFix=" + delayFix + " delayJitter=" + delayJitter + " profile=" + shower
+                + " (expect true, 5->0, 5, 10, true, >0, non-null, null, WOOL, WOOL, true, true)");
+        PingSimulator.setEnabled(pingWas);
+        PingSimulator.clear(setP.getUuid());
+        setBot.remove();
         System.out.println("[selftest] knockback 3-4 away: x=" + Math.round(kb.x() * 1000) / 1000.0
                 + " z=" + Math.round(kb.z() * 1000) / 1000.0 + " y=" + Math.round(kb.y() * 100) / 100.0
                 + " (expect 0.24, 0.32, 0.36)");

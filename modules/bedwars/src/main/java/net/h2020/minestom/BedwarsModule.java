@@ -27,6 +27,16 @@ public final class BedwarsModule implements LatticeModule {
     @Override
     public void install(LatticeContext ctx) {
         final Games games = ctx.games();
+        BedwarsToolsImpl bwTools = new BedwarsToolsImpl();
+        net.h2020.api.H2020.register(net.h2020.api.game.BedwarsTools.class, bwTools);
+        SettingsMenu.setQuickBuyImporter(new SettingsMenu.QuickBuyImporter() {
+            @Override public java.util.List<String> namedLayout(String name) {
+                return bwTools.namedQuickBuyLayout(name);
+            }
+            @Override public String applyLayout(Player p, java.util.List<String> layout) {
+                return bwTools.setQuickBuyLayout(p, layout);
+            }
+        });
 
         GameStart.register("BEDWARS", new GameStart.Launcher() {
             @Override public String start(Games g, Player player, MapInfo map, boolean insane) {

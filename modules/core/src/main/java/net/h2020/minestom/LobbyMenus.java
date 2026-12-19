@@ -177,6 +177,11 @@ public final class LobbyMenus {
                     if (BOT_SETTINGS_OPENER != null) BOT_SETTINGS_OPENER.accept(pl);
                     else pl.sendMessage(Component.text("\u00a7cThe bots module is not loaded."));
                 });
+        put(inv, 34, item(Material.COMPARATOR, "\u00a7aSettings & Visibility",
+                "\u00a77Customise your Hypixel experience."), pl -> {
+                    pl.closeInventory();
+                    SettingsMenu.open(pl);
+                });
         put(inv, 49, item(Material.ARROW, "\u00a77Back"), pl -> {
             pl.closeInventory();
             openGameMenu(pl);

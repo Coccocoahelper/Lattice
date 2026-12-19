@@ -22,7 +22,7 @@ public final class LobbyCommands {
 
     public static void register(MapCatalog catalog, Games games) {
         MinecraftServer.getCommandManager().register(lobbyCommand(), playCommand(catalog, games),
-                spectateCommand(games), playAgainCommand(catalog, games));
+                spectateCommand(games), playAgainCommand(catalog, games), settingsCommand());
 
         // chat: "Name: msg" in gray/white, seen only by players in the same world (the Bukkit ChatListener rules)
         MinecraftServer.getGlobalEventHandler().addListener(PlayerChatEvent.class, event -> {
@@ -112,6 +112,15 @@ public final class LobbyCommands {
             }
             Lobby.enterGame(p);
             p.sendMessage(GameStart.byMode(games, catalog, p, mode));
+        });
+        return cmd;
+    }
+
+    private static Command settingsCommand() {
+        Command cmd = new Command("settings");
+        cmd.setDefaultExecutor((sender, context) -> {
+            if (!(sender instanceof Player p)) { sender.sendMessage("Run this in game."); return; }
+            SettingsMenu.open(p);
         });
         return cmd;
     }

@@ -83,6 +83,9 @@ public final class MinestomBootstrap {
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
         Lobby.init(lobby, spawn, games);
         MapSelectorMenu.init(catalog, games);
+        Path configFile = Path.of(System.getProperty("lattice.config", "run/plugins/Lattice/config.yml"));
+        PingSimulator.install(events, PingSimulator.readEnabled(configFile, false));
+        SettingsMenu.install(events);
 
         // item pickup: Minestom never puts a walked-over ItemEntity into an inventory, so the server does
         MinecraftServer.getSchedulerManager().buildTask(() -> {
@@ -170,6 +173,7 @@ public final class MinestomBootstrap {
                 return;
             }
             if (MapSelectorMenu.isMenu(inv)) { MapSelectorMenu.click(event.getPlayer(), inv, event.getSlot()); return; }
+            if (SettingsMenu.isMenu(inv)) { SettingsMenu.click(event.getPlayer(), inv, event.getSlot(), event.getClickType()); return; }
             if (LobbyMenus.isMenu(inv)) LobbyMenus.click(event.getPlayer(), inv, event.getSlot());
         });
 

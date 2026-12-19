@@ -6,8 +6,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -75,6 +77,10 @@ public final class MapCatalog {
             }
 
             String speed = root.get("generator-speed") == null ? null : String.valueOf(root.get("generator-speed"));
+            List<String> tags = new ArrayList<String>();
+            Object tagsRaw = root.get("tags");
+            if (tagsRaw instanceof List) for (Object o : (List<Object>) tagsRaw)
+                if (o != null) tags.add(String.valueOf(o).toLowerCase(Locale.ROOT));
             int limit = intOf(root.get("build-limit"), 0);
             int floor = intOf(root.get("build-floor"), 0);
             double[] bmin = null, bmax = null;
@@ -85,7 +91,7 @@ public final class MapCatalog {
                 bmax = corner(bm.get("max"));
             }
             byKey.put(key(family, name),
-                    new MapInfo(name, family, teams, speed, limit, floor, bmin, bmax, points, allPoints));
+                    new MapInfo(name, family, teams, speed, limit, floor, bmin, bmax, points, allPoints, tags));
         } catch (Exception ignored) {
             // a malformed file is skipped rather than taking the server down
         }
@@ -153,9 +159,22 @@ public final class MapCatalog {
 
     /** Maps of one family, excluding lobbies - the same rule the Bukkit selector applies. */
     public List<MapInfo> arenas(String family) {
-        List<MapInfo> out = new ArrayList<>();
+        List<MapInfo> out = new ArrayList<MapInfo>();
         for (MapInfo m : byKey.values())
             if (m.family().equalsIgnoreCase(family) && !m.isLobby()) out.add(m);
+        return out;
+    }
+
+    /** Every `lobby`-tagged map for a family, sorted case-insensitively (the /settings hub picker's list). */
+    public List<String> lobbyChoices(String family) {
+        String fam = family == null ? "main" : family.toLowerCase(Locale.ROOT);
+        List<String> out = new ArrayList<String>();
+        for (MapInfo m : byKey.values()) {
+            if (m.tags() == null || !m.tags().contains("lobby")) continue;
+            if (!m.tags().contains(fam + "_lobby")) continue;
+            out.add(m.name());
+        }
+        Collections.sort(out, String.CASE_INSENSITIVE_ORDER);
         return out;
     }
 }
