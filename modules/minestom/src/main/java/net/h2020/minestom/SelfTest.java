@@ -434,7 +434,14 @@ public final class SelfTest {
                 + " rim=" + fdg.instance().getBlock(0, 65, -17).name()
                 + " sword=" + fdSword.material().name() + " unbreaking="
                 + (fdEn == null ? 0 : fdEn.level(net.minestom.server.item.enchant.Enchantment.UNBREAKING)));
-        PracticeGame pg = new PracticeGame(GameModes.byId("practice_gamesense"));
+        PracticeGame gsg = new PracticeGame(GameModes.byId("practice_gamesense"));
+        net.minestom.server.inventory.PlayerInventory gskit =
+                new net.minestom.server.inventory.PlayerInventory();
+        gsg.gameSense().applyKit(gskit);
+        System.out.println("[selftest] game sense: pad=" + gsg.instance().getBlock(0, 64, 0).name()
+                + " rim=" + gsg.instance().getBlock(4, 66, 0).name()
+                + " kit4=" + gskit.getItemStack(4).material().name());
+        PracticeGame pg = new PracticeGame(GameModes.byId("practice_beddefence"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()
                 + " state=" + pg.state() + " ticks=" + pg.ticks() + " playing=" + pg.playingTicks());

@@ -40,6 +40,8 @@ public final class PracticeGame {
     private final BowDrill bow;
     /** The fireball-deflect drill for practice_fireball, else null. */
     private final FireballDrill fireballDrill;
+    /** The game-sense drill for practice_gamesense, else null. */
+    private final GameSenseDrill gameSense;
 
     public PracticeGame(GameModes.Mode mode) {
         this.mode = mode;
@@ -50,12 +52,14 @@ public final class PracticeGame {
             fireballJump = null;
             bow = null;
             fireballDrill = null;
+            gameSense = null;
         } else if (mode.id().equals("practice_fireballjump")) {
             bridging = null;
             fireballJump = new FireballJumpDrill();
             fireballJump.build(instance);
             bow = null;
             fireballDrill = null;
+            gameSense = null;
         } else if (mode.id().equals("practice_bow")) {
             bridging = null;
             fireballJump = null;
@@ -63,6 +67,7 @@ public final class PracticeGame {
             bow.build(instance);
             spawn = bow.spawn();
             fireballDrill = null;
+            gameSense = null;
         } else if (mode.id().equals("practice_fireball")) {
             bridging = null;
             fireballJump = null;
@@ -70,11 +75,21 @@ public final class PracticeGame {
             fireballDrill = new FireballDrill();
             fireballDrill.build(instance);
             spawn = fireballDrill.spawn();
+            gameSense = null;
+        } else if (mode.id().equals("practice_gamesense")) {
+            bridging = null;
+            fireballJump = null;
+            bow = null;
+            fireballDrill = null;
+            gameSense = new GameSenseDrill();
+            gameSense.build(instance);
+            spawn = gameSense.spawn();
         } else {
             bridging = null;
             fireballJump = null;
             bow = null;
             fireballDrill = null;
+            gameSense = null;
             // the drill's ground: a 9x9 stone platform in an empty world (the Bukkit PracticeArena's void world)
             for (int x = -4; x <= 4; x++)
                 for (int z = -4; z <= 4; z++)
@@ -90,6 +105,8 @@ public final class PracticeGame {
     public BowDrill bow() { return bow; }
     /** The fireball-deflect drill this session runs, or null. */
     public FireballDrill fireballDrill() { return fireballDrill; }
+    /** The game-sense drill this session runs, or null. */
+    public GameSenseDrill gameSense() { return gameSense; }
 
     /** Start ticking the session. */
     public void start() {
@@ -144,6 +161,7 @@ public final class PracticeGame {
         if (fireballJump != null) fireballJump.applyKit(player.getInventory());
         if (bow != null) bow.applyKit(player.getInventory());
         if (fireballDrill != null) fireballDrill.applyKit(player.getInventory());
+        if (gameSense != null) gameSense.applyKit(player.getInventory());
         if (state == State.WAITING) state = State.PLAYING;
     }
 
