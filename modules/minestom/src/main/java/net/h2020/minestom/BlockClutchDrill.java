@@ -1,6 +1,8 @@
 package net.h2020.minestom;
 
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.inventory.PlayerInventory;
@@ -33,5 +35,67 @@ public final class BlockClutchDrill {
     public void applyKit(PlayerInventory inv) {
         inv.setItemStack(0, ItemStack.of(Material.WHITE_WOOL, 64));
         inv.setItemStack(1, ItemStack.of(Material.SANDSTONE, 64));
+    }
+
+    public static final int SHOT_EVERY = 42;
+    public static final int VOID_Y = 40;
+
+    /** {knocks, saves, misses, bestMs, streak} per player. */
+    private final java.util.Map<java.util.UUID, long[]> rows = new java.util.LinkedHashMap<java.util.UUID, long[]>();
+    private final java.util.Map<java.util.UUID, Integer> knockedAt = new java.util.LinkedHashMap<java.util.UUID, Integer>();
+    private final java.util.Map<java.util.UUID, Boolean> placedSinceKnock =
+            new java.util.LinkedHashMap<java.util.UUID, Boolean>();
+    private int ticker;
+
+    public long[] row(java.util.UUID id) {
+        return rows.computeIfAbsent(id, k -> new long[5]);
+    }
+
+    /** A block placed since the knock is what turns a fall into a save. */
+    public void placed(java.util.UUID id) { placedSinceKnock.put(id, true); }
+
+    /**
+     * One tick of the drill: every 42 ticks knock each player not already falling off the lip (+X, the open side);
+     * a knocked player who lands on their own block below the platform is a save, one who drops past y 40 is a
+     * miss.
+     */
+    public void tick(Instance instance, java.util.List<Player> alive, int nowTick) {
+        ticker++;
+        if (ticker % SHOT_EVERY == 0) {
+            for (Player p : alive) {
+                if (knockedAt.containsKey(p.getUuid())) continue;
+                knockedAt.put(p.getUuid(), nowTick);
+                placedSinceKnock.put(p.getUuid(), false);
+                row(p.getUuid())[0]++;
+                p.setVelocity(new Vec(1.1, 0.35, (Math.random() - 0.5) * 0.4));
+            }
+        }
+        for (Player p : alive) {
+            Integer at = knockedAt.get(p.getUuid());
+            if (at == null) continue;
+            double y = p.getPosition().y();
+            long[] r = row(p.getUuid());
+            if (y < VOID_Y) {
+                r[2]++;
+                r[4] = 0;
+                knockedAt.remove(p.getUuid());
+                p.teleport(spawn());
+                continue;
+            }
+            if (p.isOnGround() && Boolean.TRUE.equals(placedSinceKnock.get(p.getUuid())) && y < PLATFORM_Y) {
+                long ms = (long) (nowTick - at) * 50L;
+                r[1]++;
+                r[4]++;
+                if (r[3] == 0 || ms < r[3]) r[3] = ms;
+                knockedAt.remove(p.getUuid());
+                p.teleport(spawn());
+            }
+        }
+    }
+
+    public String hud(java.util.UUID id) {
+        long[] r = row(id);
+        return "Block clutch | " + r[1] + " saves, " + r[2] + " misses | best "
+                + (r[3] == 0 ? "-" : r[3] + "ms") + " | streak " + r[4];
     }
 }

@@ -519,6 +519,8 @@ public final class SelfTest {
         GameSenseDrill gsd = new GameSenseDrill();
         System.out.println("[selftest] game sense quiz: scenarios=" + gsd.questionCount()
                 + " hud=" + gsd.hud(java.util.UUID.randomUUID()));
+        BlockClutchDrill bcd = new BlockClutchDrill();
+        System.out.println("[selftest] block clutch scoring: hud=" + bcd.hud(java.util.UUID.randomUUID()));
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()

@@ -158,6 +158,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   sealed in 3000 ms, completed=1, best=3000.
 - **Block in**: sandstone platform, white wool defence cell at (0,67,0), red bed, kit white wool x32 / oak planks /
   iron pickaxe.
+- **Block clutch scoring**: a fresh HUD reads "Block clutch | 0 saves, 0 misses | best - | streak 0".
 - **Block clutch**: sandstone at y 71 and 70, edge block at (-8,71,4), kit white wool x64 + sandstone.
 - **Bed defence clock**: first block at tick 100, finish at tick 160 -> 3000 ms, done=1, best=3000.
 - **Bed defence levels**: incomplete at the start, complete once the nine level-1 wool cells are placed,

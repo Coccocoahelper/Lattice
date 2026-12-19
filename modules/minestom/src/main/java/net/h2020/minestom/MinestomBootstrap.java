@@ -402,6 +402,10 @@ public final class MinestomBootstrap {
             // a block placed in a bridging drill counts toward that player's crossing
             if (games.gameAt(event.getInstance()) instanceof PracticeGame prg && prg.bridging() != null)
                 prg.bridging().blocksPlaced(event.getPlayer().getUuid());
+            // a block placed after a block-clutch knock is what turns the fall into a save
+            if (games.gameAt(event.getInstance()) instanceof PracticeGame prg
+                    && prg.blockClutch() != null)
+                prg.blockClutch().placed(event.getPlayer().getUuid());
             // bed defence: placing the last correct block finishes the level and moves the model on
             if (games.gameAt(event.getInstance()) instanceof PracticeGame prg
                     && prg.bedDefence() != null) {
