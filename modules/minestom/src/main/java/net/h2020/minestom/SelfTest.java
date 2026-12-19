@@ -399,6 +399,15 @@ public final class SelfTest {
                 + " spawnOnFar=" + fjg.fireballJump().onFarSide(fjg.fireballJump().spawn())
                 + " kit0=" + fjkit.getItemStack(0).material().name() + "x" + fjkit.getItemStack(0).amount()
                 + " kit8=" + fjkit.getItemStack(8).material().name() + "x" + fjkit.getItemStack(8).amount());
+        FireballJumpDrill fjd = new FireballJumpDrill();
+        java.util.UUID fu = java.util.UUID.randomUUID();
+        fjd.onThrow(fu, 100);
+        fjd.tick(fu, fjd.spawn(), true, 0.5, 105);
+        boolean fjCross1 = fjd.tick(fu, fjd.landing(), true, 0.0, 160);
+        boolean fjCross2 = fjd.tick(fu, fjd.landing(), true, 0.0, 162);   // still standing there: no second crossing
+        System.out.println("[selftest] fireball jump scoring: first=" + fjCross1 + " second=" + fjCross2
+                + " best=" + fjd.run(fu).bestMs + " boosts=" + fjd.run(fu).boosts
+                + " hud=" + fjd.hud(fu) + " (expect true, false, 3000, 1)");
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bow"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()

@@ -76,6 +76,18 @@ public final class PracticeGame {
     public void tick() {
         ticks++;
         if (state == State.PLAYING) playingTicks++;
+        if (fireballJump != null && state == State.PLAYING) {
+            for (UUID id : new java.util.ArrayList<UUID>(players)) {
+                net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
+                        .getOnlinePlayerByUuid(id);
+                if (p == null) continue;
+                if (p.getPosition().y() < 0) { p.teleport(spawn); continue; }
+                if (fireballJump.tick(id, p.getPosition(), p.isOnGround(), p.getVelocity().y(), ticks)) {
+                    p.sendMessage(net.kyori.adventure.text.Component.text("Crossed! " + fireballJump.hud(id)));
+                    p.teleport(spawn);
+                }
+            }
+        }
         if (bridging == null || state != State.PLAYING) return;
         for (UUID id : new java.util.ArrayList<UUID>(players)) {
             net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()

@@ -55,4 +55,58 @@ public final class FireballJumpDrill {
     public boolean onFarSide(Pos p) {
         return p.z() <= FAR_Z + PLATFORM + 0.5;
     }
+
+    /** One player's fireball-jump tally. */
+    public static final class Run {
+        public int startTick = -1;   // tick of the throw that started the current attempt
+        public int crossings, boosts, done;
+        public long bestMs;
+        public int lastThrow = -1000, boostLatch = -1000;
+        public boolean away = true;  // has been off the far platform since the last crossing
+    }
+
+    private final java.util.Map<java.util.UUID, Run> runs =
+            new java.util.LinkedHashMap<java.util.UUID, Run>();
+
+    public Run run(java.util.UUID id) { return runs.computeIfAbsent(id, k -> new Run()); }
+
+    /** A fireball thrown: the attempt's clock starts at the throw if it is not already running. */
+    public void onThrow(java.util.UUID id, int nowTick) {
+        Run r = run(id);
+        r.lastThrow = nowTick;
+        if (r.startTick < 0) r.startTick = nowTick;
+    }
+
+    /**
+     * One tick for a player. A boost is a throw within the last 2 s (40 ticks) followed by moving up fast
+     * (velocity y > 0.42), at most one per 5 ticks. A crossing is landing on the far platform after having been
+     * off it - the Bukkit latch.
+     *
+     * @return true when this tick completed a crossing
+     */
+    public boolean tick(java.util.UUID id, Pos pos, boolean onGround, double vy, int nowTick) {
+        Run r = run(id);
+        if (nowTick - r.lastThrow <= 40 && vy > 0.42 && nowTick - r.boostLatch > 5) {
+            r.boosts++;
+            r.boostLatch = nowTick;
+        }
+        boolean onFar = onFarSide(pos) && onGround;
+        if (!onFar) r.away = true;
+        if (onFar && r.away) {
+            r.away = false;
+            long ms = r.startTick >= 0 ? (long) (nowTick - r.startTick) * 50L : 0L;
+            r.crossings++;
+            r.done++;
+            if (r.bestMs == 0 || (ms > 0 && ms < r.bestMs)) r.bestMs = ms;
+            r.startTick = -1;
+            return true;
+        }
+        return false;
+    }
+
+    public String hud(java.util.UUID id) {
+        Run r = run(id);
+        return "Fireball jump | " + r.crossings + " crossed, " + r.boosts + " boosts | Best "
+                + (r.bestMs == 0 ? "-" : r.bestMs + "ms") + " | Done " + r.done;
+    }
 }

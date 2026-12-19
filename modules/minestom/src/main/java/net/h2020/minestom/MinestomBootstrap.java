@@ -248,6 +248,9 @@ public final class MinestomBootstrap {
             if (event.getItemStack().material() == net.minestom.server.item.Material.FIRE_CHARGE
                     && games.gameAt(event.getPlayer().getInstance()) != null) {
                 FireballGadget.launch(event.getPlayer());
+                if (games.gameAt(event.getPlayer().getInstance()) instanceof PracticeGame fpg
+                        && fpg.fireballJump() != null)
+                    fpg.fireballJump().onThrow(event.getPlayer().getUuid(), fpg.ticks());
                 int fslot = event.getPlayer().getHeldSlot();
                 net.minestom.server.item.ItemStack fst = event.getPlayer().getInventory().getItemStack(fslot);
                 event.getPlayer().getInventory().setItemStack(fslot, fst.amount() > 1
