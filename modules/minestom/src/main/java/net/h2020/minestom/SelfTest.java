@@ -103,7 +103,8 @@ public final class SelfTest {
                 + " slot0=" + (ShopMenu.itemAt(0)) + " restored=" + (menu.getItemStack(0).material() != net.minestom.server.item.Material.AIR));
 
         System.out.println("[selftest] modes: " + GameModes.all().size() + " (bedwars "
-                + GameModes.of("BEDWARS").size() + ", skywars " + GameModes.of("SKYWARS").size() + ")");
+                + GameModes.of("BEDWARS").size() + ", skywars " + GameModes.of("SKYWARS").size()
+                + ", duels " + GameModes.of("DUELS").size() + ")");
 
         // skywars skeleton on a map whose cage data is out of range: spawns must come from the island bounds
         MapInfo sw = catalog.resolve("skywars/Mountain Top");
@@ -117,6 +118,19 @@ public final class SelfTest {
             System.out.println("[selftest] skywars: spawns=" + g3.spawnCount() + " fromBounds=" + g3.spawnsFromBounds()
                     + " joined=" + i1 + "," + i2 + "," + i3 + " ended=" + (e1 || e2)
                     + " winner=" + (p3.equals(g3.winner())) + " state=" + g3.state());
+        }
+
+        // duels: two slots, a death decides it
+        MapInfo dl = catalog.resolve("duels/Abstract");
+        if (dl != null) {
+            Arena a4 = new Arena(dl, MinecraftServer.getInstanceManager().createInstanceContainer());
+            DuelsGame g4 = new DuelsGame(a4);
+            java.util.UUID d1 = java.util.UUID.randomUUID(), d2 = java.util.UUID.randomUUID();
+            int s1 = g4.join(d1), s2 = g4.join(d2);
+            g4.forceStart();
+            boolean ended = g4.playerDied(d1);
+            System.out.println("[selftest] duels: slots=" + s1 + "," + s2 + " state=" + g4.state()
+                    + " ended=" + ended + " winnerIsSecond=" + d2.equals(g4.winner()));
         }
 
         // and once more on the real server clock: start the task and let the server tick it for a second

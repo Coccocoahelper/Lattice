@@ -9,7 +9,7 @@ import java.util.List;
  * <p>Same ids (they match Hypixel's {@code /play} ids), display names, team sizes and team counts. The only Bukkit
  * part of the original was the menu icon, which is presentation and is not carried across.
  *
- * <p>Duels modes are a builder-driven set on the Bukkit side and are not here yet.
+ * <p>Duels are 1v1 with two teams; their per-mode rules (hits, border, sumo, UHC) are not carried across yet.
  */
 public final class GameModes {
 
@@ -26,7 +26,15 @@ public final class GameModes {
             new Mode("SKYWARS", "solo_normal", "Solo Normal", 1, 12),
             new Mode("SKYWARS", "solo_insane", "Solo Insane", 1, 12),
             new Mode("SKYWARS", "teams_normal", "Teams Normal", 2, 8),
-            new Mode("SKYWARS", "teams_insane", "Teams Insane", 2, 8)
+            new Mode("SKYWARS", "teams_insane", "Teams Insane", 2, 8),
+            new Mode("DUELS", "duels_classic", "Classic", 1, 2),
+            new Mode("DUELS", "duels_sumo", "Sumo", 1, 2),
+            new Mode("DUELS", "duels_boxing", "Boxing", 1, 2),
+            new Mode("DUELS", "duels_nodebuff", "NoDebuff", 1, 2),
+            new Mode("DUELS", "duels_combo", "Combo", 1, 2),
+            new Mode("DUELS", "duels_uhc", "UHC", 1, 2),
+            new Mode("DUELS", "duels_op", "OP", 1, 2),
+            new Mode("DUELS", "duels_bow", "Bow", 1, 2)
     );
 
     private GameModes() { }

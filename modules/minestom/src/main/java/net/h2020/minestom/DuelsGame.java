@@ -1,0 +1,106 @@
+package net.h2020.minestom;
+
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.timer.Task;
+import net.minestom.server.timer.TaskSchedule;
+
+import java.util.UUID;
+
+/**
+ * A Duels game on Minestom: two players, one on each end of the arena, first death decides it.
+ *
+ * <p>Spawns are the map's own {@code duel.spawn.a} and {@code duel.spawn.b}. The headline result is the same for every
+ * mode - one player left standing - so this is the shared skeleton the per-mode rules (sumo knockback, boxing hits,
+ * the border, UHC regeneration) will hang off rather than eight separate games.
+ */
+public final class DuelsGame {
+
+    public enum State { WAITING, COUNTDOWN, PLAYING, ENDING }
+
+    public static final int COUNTDOWN_TICKS = 10 * 20;
+
+    private final Arena arena;
+    private final Pos spawnA, spawnB;
+    private final UUID[] slots = new UUID[2];
+
+    private State state = State.WAITING;
+    private UUID winner;
+    private int countdown;
+    private int ticks;
+    private Task task;
+
+    public DuelsGame(Arena arena) {
+        this.arena = arena;
+        this.spawnA = point("duel.spawn.a", new Pos(0, 64, 0));
+        this.spawnB = point("duel.spawn.b", new Pos(0, 64, 0));
+    }
+
+    private Pos point(String key, Pos fallback) {
+        double[] p = arena.map().point(key);
+        return p == null ? fallback : new Pos(p[0], p[1], p[2], (float) p[3], 0f);
+    }
+
+    public Arena arena() { return arena; }
+    public State state() { return state; }
+    public int ticks() { return ticks; }
+    public int countdown() { return countdown; }
+    public Pos spawnA() { return spawnA; }
+    public Pos spawnB() { return spawnB; }
+
+    /** Join the first free side. Returns 0 or 1, or -1 when the duel is full. */
+    public int join(UUID player) {
+        if (slotOf(player) >= 0) return slotOf(player);   // already in: do not take the other side too
+        for (int i = 0; i < 2; i++) if (slots[i] == null) { slots[i] = player; break; }
+        if (slots[0] != null && slots[1] != null && state == State.WAITING) {
+            state = State.COUNTDOWN;
+            countdown = COUNTDOWN_TICKS;
+        }
+        return slotOf(player);
+    }
+
+    public int slotOf(UUID player) {
+        for (int i = 0; i < 2; i++) if (player.equals(slots[i])) return i;
+        return -1;
+    }
+
+    public Pos spawnFor(UUID player) {
+        int s = slotOf(player);
+        return s == 0 ? spawnA : s == 1 ? spawnB : null;
+    }
+
+    /** One player died; the other takes the duel. */
+    public boolean playerDied(UUID player) {
+        if (state != State.PLAYING || slotOf(player) < 0) return false;
+        state = State.ENDING;
+        winner = opponentOf(player);
+        return true;
+    }
+
+    /** The opponent of the given player, or null. */
+    public UUID opponentOf(UUID player) {
+        int s = slotOf(player);
+        return s < 0 ? null : slots[1 - s];
+    }
+
+    public UUID winner() { return winner; }
+
+    public void forceStart() { state = State.PLAYING; countdown = 0; }
+
+    public void start() {
+        if (task != null) return;
+        task = MinecraftServer.getSchedulerManager().buildTask(this::tick).repeat(TaskSchedule.tick(1)).schedule();
+    }
+
+    public void tick() {
+        ticks++;
+        if (state == State.COUNTDOWN && --countdown <= 0) forceStart();
+    }
+
+    public void stop() { if (task != null) { task.cancel(); task = null; } }
+
+    public String report() {
+        return arena.map().name() + " [duels] " + state + " ticks=" + ticks
+                + " players=" + (slots[0] != null ? 1 : 0) + (slots[1] != null ? 1 : 0);
+    }
+}

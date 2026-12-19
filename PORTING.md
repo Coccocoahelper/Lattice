@@ -27,7 +27,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
   - `SkywarsGame` — SkyWars skeleton: island spawns (cage point, or island bounds centre when the cage data is out
     of range), join → countdown → playing, death → out, last alive wins.
-  - `GameModes` — the BedWars and SkyWars queue modes with ids, display names, team size and team count (ported
+  - `DuelsGame` — Duels skeleton: two slots on `duel.spawn.a` / `duel.spawn.b`, countdown, a death decides it.
+  - `GameModes` — the BedWars, SkyWars and Duels queue modes with ids, display names, team size and team count (ported
     from the Bukkit `GameType`; Duels modes not yet).
   - `ShopItem` / `Shop` / `ShopMenu` — the Bed Wars shop: the 2020 catalogue (ported from the Bukkit enum), the
     purchase rule (pay the currency, get the item; an unaffordable buy changes nothing) and a chest menu (`/lattice
@@ -51,6 +52,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Phases**: three test joins landed on aqua, blue and gray (emptiest team each time), the countdown of 300 ticks
   ran down to PLAYING exactly on tick 300, and the following 300 playing ticks produced 20 ingots a forge
   (300/30×2) — the forges only tick while a game is playing.
+- **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.
 - **Shop**: an inventory with 10 iron buying WOOL ends with 6 iron and 16 wool; a DIAMOND_SWORD with no emeralds is
@@ -70,8 +72,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
    synthetic platforms. 641 of 648 maps load their real world.
 2. **Shop menu** — the catalogue and the purchase rule are in; the chest GUI and the quick-buy layout are not.
 3. **Players** — scoreboard, chat formatting, the lobby, NPCs.
-4. **Remaining families** — SkyWars has the loop skeleton, but no loot, cages or chest refill yet; Duels is not
-   started. 144 of 240 skywars maps have out-of-range `island.N.cage` data (z ≈ 7.7e10, y = 260) from the earlier
+4. **Remaining families** — SkyWars and Duels both have loop skeletons, but no loot, cages, chest refill or the
+   per-mode Duels rules yet. 144 of 240 skywars maps have out-of-range `island.N.cage` data (z ≈ 7.7e10, y = 260) from the earlier
    import, so `SkywarsGame` falls back to the centre of each island's bounds (sane on all 238 maps that have them).
 5. **Delete the Bukkit modules** as each is replaced.
 
