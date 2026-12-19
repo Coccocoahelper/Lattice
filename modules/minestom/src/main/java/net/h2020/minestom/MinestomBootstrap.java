@@ -293,6 +293,20 @@ public final class MinestomBootstrap {
                     return;
                 }
             }
+            if (event.getItemStack().material() == net.minestom.server.item.Material.CHEST) {
+                net.minestom.server.entity.Player tp = event.getPlayer();
+                Object tg = games.gameAt(tp.getInstance());
+                if (tg instanceof BedwarsGame tbw && tbw.teamOf(tp.getUuid()) != null) {
+                    net.minestom.server.coordinate.Pos tpPos = tp.getPosition();
+                    PopUpTowerGadget.build(tp.getInstance(), tpPos.blockX(), tpPos.blockY(), tpPos.blockZ(),
+                            tbw.teamOf(tp.getUuid()), tpPos.yaw());
+                    int tslot = tp.getHeldSlot();
+                    net.minestom.server.item.ItemStack tst = tp.getInventory().getItemStack(tslot);
+                    tp.getInventory().setItemStack(tslot, tst.amount() > 1
+                            ? tst.withAmount(tst.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
+                    return;
+                }
+            }
             ItemEffects.use(event.getPlayer(), event.getItemStack());
         });
 

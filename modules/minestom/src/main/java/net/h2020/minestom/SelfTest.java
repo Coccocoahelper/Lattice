@@ -109,6 +109,11 @@ public final class SelfTest {
                 + net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                         .serialize(bug.getCustomName())
                 + " lifeTicks=" + MobGadgets.BEDBUG_TICKS);
+        java.util.List<int[]> towerCells = PopUpTowerGadget.cells(0, 0, 0, 1, 0);
+        boolean roofGap = true;
+        for (int[] c : towerCells) if (c[0] == 1 && c[1] == 3 && c[2] == 0) roofGap = false;
+        System.out.println("[selftest] popup tower: cells=" + towerCells.size() + " roofGapOpen=" + roofGap
+                + " (expect 35, true)");
         System.out.println("[selftest] sponge radius: run0=" + SpongeGadget.radiusFor(0) + " run3="
                 + SpongeGadget.radiusFor(3) + " run5=" + SpongeGadget.radiusFor(5) + " (expect 1, 4, 4)");
         System.out.println("[selftest] bridge egg: aquaWool=" + TeamColors.wool("aqua").name()

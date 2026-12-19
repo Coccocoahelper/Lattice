@@ -69,6 +69,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     stops; using the golem spawn egg spawns a Dream Defender at the player. No chase AI (Minestom has none built
     in). The shop's Dream Defender was a snowball and is now an iron golem spawn egg, like the Bukkit catalogue's
     spawn egg.
+  - `PopUpTowerGadget` — the Compact Pop-up Tower: a 3x3 wool box (team colour) with a ladder shaft and the roof
+    left open on the player's side, built two blocks per tick from where they stand; a chest item in a game
+    triggers it.
   - `SpongeGadget` — a placed sponge soaks water in a cube of radius min(4, run+1) for six runs every 10 ticks,
     then pops.
   - `BridgeEggGadget` / `TeamColors` — the bridge egg: a thrown egg lays the team's wool (team name -> wool colour)
@@ -154,6 +157,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0.
 - **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
+- **Pop-up tower**: 35 cells, the roof cell on the player's side is left open.
 - **Mobs**: a spawned Bedbug is a `minecraft:silverfish` named "Bedbug" with 300 ticks of life.
 - **Sponge**: soak radius 1 on the first run, capped at 4 by the fourth.
 - **Bridge egg**: aqua -> light_blue_wool; the trail gate is false at 2.0 blocks, true at 2.5, false after 40 ticks.
