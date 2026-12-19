@@ -10,4 +10,28 @@ public interface LatticeGame {
 
     /** Take a player out of the game. */
     void leave(UUID player);
+
+    /** Null when a player may place this block in the game, else the denial line to show them. */
+    default String placeDenial(net.minestom.server.entity.Player player,
+                               net.minestom.server.coordinate.BlockVec pos,
+                               net.minestom.server.instance.block.Block block) {
+        return null;
+    }
+
+    /** Called after a block was placed in this game, so the game can track player-placed blocks. */
+    default void onBlockPlaced(net.minestom.server.entity.Player player,
+                               net.minestom.server.coordinate.BlockVec pos,
+                               net.minestom.server.instance.block.Block block) { }
+
+    /** True when a player may break the block at this position (beds are handled by the game module). */
+    default boolean canBreak(net.minestom.server.entity.Player player,
+                             net.minestom.server.coordinate.BlockVec pos,
+                             net.minestom.server.instance.block.Block block) {
+        return true;
+    }
+
+    /** Called after a player broke a non-bed block this game allowed. */
+    default void onBlockBroken(net.minestom.server.entity.Player player,
+                               net.minestom.server.coordinate.BlockVec pos,
+                               net.minestom.server.instance.block.Block block) { }
 }

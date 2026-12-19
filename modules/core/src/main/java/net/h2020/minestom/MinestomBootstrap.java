@@ -214,9 +214,18 @@ public final class MinestomBootstrap {
         // block placing: Minestom does not place the block for us, so a game instance gets it set here; the lobby
         // has no building
         events.addListener(net.minestom.server.event.player.PlayerBlockPlaceEvent.class, event -> {
-            if (games.gameAt(event.getInstance()) == null) { event.setCancelled(true); return; }
+            Object running = games.gameAt(event.getInstance());
+            if (running == null) { event.setCancelled(true); return; }
             net.minestom.server.instance.block.Block block = event.getBlock();
             if (block == null || block.air()) { event.setCancelled(true); return; }
+            if (running instanceof LatticeGame ruleGame) {
+                String deny = ruleGame.placeDenial(event.getPlayer(), event.getBlockPosition(), block);
+                if (deny != null) {
+                    event.setCancelled(true);
+                    event.getPlayer().sendMessage(Component.text(deny));
+                    return;
+                }
+            }
             // TNT does not stay a block: it is primed and goes off after the 52-tick fuse the Bukkit gadget uses
             if ("minecraft:tnt".equals(block.name())) {
                 event.setCancelled(true);
@@ -230,6 +239,8 @@ public final class MinestomBootstrap {
             }
             event.getInstance().setBlock(event.getBlockPosition(), block);
             event.setDoBlockUpdates(true);
+            if (running instanceof LatticeGame ruleGame)
+                ruleGame.onBlockPlaced(event.getPlayer(), event.getBlockPosition(), block);
         });
 
         // consumables: potions and the golden apple apply their effect when used

@@ -181,6 +181,11 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Mid generators + timeline**: Lighthouse has 4 diamond and 4 emerald generators; after 6 min diamond is tier II,
   next event Emerald II with 360 s left; at 40 min all 8 beds are gone and 8 dragons are alive, next event Game End.
   A standalone diamond generator on a pad caps at 4 items and tier III clamps its countdown to 12 s.
+- **Bed Wars build rules + NPCs**: height/floor/bounds/protected-region denials work (`high/low/protected` denied,
+  open spot allowed), only player-placed blocks can be broken, the table is cleared on break; Lighthouse spawns
+  16 shopkeeper NPCs (shop + upgrades per team) that open the shop/upgrade menus on right-click; players out get
+  the spectator compass (Teleporter head menu), Play Again paper and Return to Lobby bed; respawn re-applies the
+  team kit and Haste.
 - **Trap menu**: 27 slots with all 4 traps mapped.
 - **Traps**: costs 1 then 2 by queue depth, a fourth rejected at the 3-queue cap, popping returns the first bought.
 - **Upgrade menu**: 27 slots with all 6 upgrades mapped; the upgrade and trap menus charge diamonds through

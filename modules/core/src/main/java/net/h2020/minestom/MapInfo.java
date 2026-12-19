@@ -20,6 +20,8 @@ public record MapInfo(
         String generatorSpeed,
         int buildLimit,
         int buildFloor,
+        double[] boundsMin,
+        double[] boundsMax,
         Map<String, double[]> points,
         Map<String, List<double[]>> allPoints
 ) {

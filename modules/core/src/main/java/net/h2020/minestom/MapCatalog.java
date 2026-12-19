@@ -77,8 +77,15 @@ public final class MapCatalog {
             String speed = root.get("generator-speed") == null ? null : String.valueOf(root.get("generator-speed"));
             int limit = intOf(root.get("build-limit"), 0);
             int floor = intOf(root.get("build-floor"), 0);
+            double[] bmin = null, bmax = null;
+            Object bounds = root.get("bounds");
+            if (bounds instanceof Map) {
+                Map<String, Object> bm = (Map<String, Object>) bounds;
+                bmin = corner(bm.get("min"));
+                bmax = corner(bm.get("max"));
+            }
             byKey.put(key(family, name),
-                    new MapInfo(name, family, teams, speed, limit, floor, points, allPoints));
+                    new MapInfo(name, family, teams, speed, limit, floor, bmin, bmax, points, allPoints));
         } catch (Exception ignored) {
             // a malformed file is skipped rather than taking the server down
         }
@@ -99,6 +106,11 @@ public final class MapCatalog {
 
     private static double dbl(Object o) { return o instanceof Number n ? n.doubleValue() : 0; }
     private static int intOf(Object o, int fallback) { return o instanceof Number n ? n.intValue() : fallback; }
+    private static double[] corner(Object o) {
+        if (!(o instanceof Map)) return null;
+        Map<?, ?> m = (Map<?, ?>) o;
+        return new double[]{dbl(m.get("x")), dbl(m.get("y")), dbl(m.get("z"))};
+    }
 
     /** family + "/" + lowercased name, the identity a map actually has. */
     private static String key(String family, String name) {

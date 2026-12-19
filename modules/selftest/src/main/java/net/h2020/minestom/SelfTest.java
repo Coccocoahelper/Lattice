@@ -392,6 +392,41 @@ public final class SelfTest {
             solo.setTier(3);
             System.out.println("[selftest] generator cap: items=" + capItems + " tier=" + solo.tier()
                     + " secondsLeft=" + solo.secondsLeft() + " (expect 4, 3, <=12)");
+
+            // build rules + shop NPCs: height/floor/region denials, placed-block tracking, 2 NPCs per team
+            Bot placeBot = new Bot("PlaceBot");
+            placeBot.spawn(ta.instance(), ta.defaultSpawn());
+            gt.join(placeBot.uuid());
+            int openY = 70;
+            String high = gt.placeDenial(placeBot.entity(), new net.minestom.server.coordinate.BlockVec(0, 200, 0),
+                    net.minestom.server.instance.block.Block.STONE);
+            String low = gt.placeDenial(placeBot.entity(), new net.minestom.server.coordinate.BlockVec(0, 40, 0),
+                    net.minestom.server.instance.block.Block.STONE);
+            net.minestom.server.coordinate.BlockVec genPos = new net.minestom.server.coordinate.BlockVec(
+                    (int) Math.floor(sampleDiamond.position().x()),
+                    (int) Math.floor(sampleDiamond.position().y()),
+                    (int) Math.floor(sampleDiamond.position().z()));
+            String protectedDeny = gt.placeDenial(placeBot.entity(), genPos,
+                    net.minestom.server.instance.block.Block.STONE);
+            String openDeny = gt.placeDenial(placeBot.entity(),
+                    new net.minestom.server.coordinate.BlockVec(0, openY, 0),
+                    net.minestom.server.instance.block.Block.STONE);
+            gt.onBlockPlaced(placeBot.entity(), new net.minestom.server.coordinate.BlockVec(0, openY, 0),
+                    net.minestom.server.instance.block.Block.STONE);
+            boolean placedBroken = gt.canBreak(placeBot.entity(),
+                    new net.minestom.server.coordinate.BlockVec(0, openY, 0),
+                    net.minestom.server.instance.block.Block.STONE);
+            gt.onBlockBroken(placeBot.entity(), new net.minestom.server.coordinate.BlockVec(0, openY, 0),
+                    net.minestom.server.instance.block.Block.STONE);
+            boolean breakAfter = gt.canBreak(placeBot.entity(),
+                    new net.minestom.server.coordinate.BlockVec(0, openY, 0),
+                    net.minestom.server.instance.block.Block.STONE);
+            System.out.println("[selftest] bedwars rules: high=" + (high != null) + " low=" + (low != null)
+                    + " protected=" + (protectedDeny != null) + " openAllowed=" + (openDeny == null)
+                    + " placedBreak=" + placedBroken + " afterBreak=" + breakAfter
+                    + " npcs=" + gt.npcCount() + " (expect true,true,true,true,true,false,16)");
+            gt.removeNpcs();
+            placeBot.remove();
         }
 
         // show: pay in iron, get wool; a purchase you cannot afford changes nothing

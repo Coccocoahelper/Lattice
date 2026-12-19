@@ -53,15 +53,39 @@ public final class BedwarsModule implements LatticeModule {
             Player p = event.getPlayer();
             if (any instanceof BedwarsGame game) {
                 String team = game.teamOf(p.getUuid());
-                if (team == null) return;
-                if (game.isOut(p.getUuid())) p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
-                else event.setRespawnPosition(game.teamSpawn(team));
+                if (game.isOut(p.getUuid()) || team == null) {
+                    p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+                    giveSpectatorItems(p);
+                } else {
+                    event.setRespawnPosition(game.teamSpawn(team));
+                    p.getInventory().clear();
+                    BedwarsKits.apply(game, team, p.getUuid(), p.getInventory());
+                    net.minestom.server.potion.Potion haste =
+                            BedwarsGame.hastePotion(game.upgradeLevel(team, Upgrades.HASTE));
+                    if (haste != null) p.addEffect(haste);
+                }
+            }
+        });
+
+        // shopkeepers: right-click the team's Item Shop or Team Upgrades villager
+        ctx.events().addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
+            Object g = games.gameAt(event.getTarget().getInstance());
+            if (!(g instanceof BedwarsGame bw)) return;
+            BedwarsGame.NpcInfo info = bw.npcInfo(event.getTarget());
+            if (info == null) return;
+            Player p = event.getPlayer();
+            if (info.kind() == BedwarsGame.NpcKind.ITEM_SHOP) {
+                p.openInventory(ShopMenu.home());
+            } else {
+                String team = bw.teamOf(p.getUuid());
+                if (team != null) p.openInventory(UpgradeMenu.build(bw, team));
             }
         });
 
         // trap menu: a click queues the trap for the team and re-opens the refreshed menu
         ctx.events().addListener(InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof Inventory inv)) return;
+            if (SpectatorMenu.isMenu(inv)) { SpectatorMenu.click(event.getPlayer(), inv, event.getSlot()); return; }
             TrapMenu.Entry entry = TrapMenu.entryAt(inv, event.getSlot());
             if (entry == null) return;
             int trapCost = entry.game().trapCost(entry.team());
@@ -117,6 +141,25 @@ public final class BedwarsModule implements LatticeModule {
             Player p = event.getPlayer();
             Material material = event.getItemStack().material();
             Object g = games.gameAt(p.getInstance());
+            if (g instanceof BedwarsGame sp && sp.isOut(p.getUuid())) {
+                if (material == Material.COMPASS) {
+                    p.openInventory(SpectatorMenu.build(sp));
+                    event.setCancelled(true);
+                    return;
+                }
+                if (material == Material.PAPER) {
+                    GameModes.Mode mode = LastMode.of(p);
+                    if (mode == null) mode = GameModes.byId("bedwars_eight_one");
+                    p.closeInventory();
+                    Lobby.enterGame(p);
+                    p.sendMessage(Component.text(GameStart.byMode(games, ctx.catalog(), p, mode)));
+                    return;
+                }
+                if (material == Material.RED_BED) {
+                    Lobby.send(p);
+                    return;
+                }
+            }
             if (material == Material.MILK_BUCKET) {
                 if (g instanceof BedwarsGame bw) {
                     bw.giveTrapImmunity(p.getUuid(), 20 * 30);
@@ -199,15 +242,36 @@ public final class BedwarsModule implements LatticeModule {
                 SpongeGadget.start(event.getInstance(), event.getBlockPosition());
         });
 
-        // breaking a team's bed takes that team's bed out of the game
+        // breaking a team's bed takes that team's bed out of the game; only player-placed blocks can be broken
         ctx.events().addListener(PlayerBlockBreakEvent.class, event -> {
             Object g = games.gameAt(event.getPlayer().getInstance());
             if (!(g instanceof BedwarsGame game)) return;
+            Player p = event.getPlayer();
+            String own = game.teamOf(p.getUuid());
+            if (game.state() != BedwarsGame.State.PLAYING || own == null || game.isOut(p.getUuid())) {
+                event.setCancelled(true);
+                return;
+            }
             net.minestom.server.coordinate.BlockVec pos = event.getBlockPosition();
             String team = game.bedOwnerAt(pos.blockX(), pos.blockY(), pos.blockZ());
-            if (team != null && game.breakBed(team) != null) {
-                event.getPlayer().sendMessage(Component.text(team + "'s bed was destroyed."));
+            if (team != null) {
+                event.setCancelled(true);
+                if (team.equals(own)) {
+                    p.sendMessage(Component.text("\u00a7cYou can't destroy your own bed!"));
+                    return;
+                }
+                if (game.breakBed(team) != null) {
+                    p.sendMessage(Component.text("\u00a7f\u00a7lBED DESTRUCTION > \u00a7f"
+                            + team + " Team \u00a77bed was destroyed by " + p.getUsername() + "\u00a77!"));
+                }
+                return;
             }
+            if (!game.canBreak(p, pos, event.getBlock())) {
+                event.setCancelled(true);
+                p.sendMessage(Component.text("\u00a7cYou can only break blocks placed by players!"));
+                return;
+            }
+            game.onBlockBroken(p, pos, event.getBlock());
         });
 
         // /lattice upgrades - the team-upgrade menu for the Bed Wars game you are in
@@ -243,5 +307,19 @@ public final class BedwarsModule implements LatticeModule {
         ItemStack st = p.getInventory().getItemStack(slot);
         p.getInventory().setItemStack(slot, st.amount() > 1
                 ? st.withAmount(st.amount() - 1) : ItemStack.AIR);
+    }
+
+    /** The spectator hotbar: Teleporter compass, Play Again paper and Return to Lobby bed. */
+    private static void giveSpectatorItems(Player p) {
+        p.getInventory().clear();
+        p.getInventory().setItemStack(0, ItemStack.of(Material.COMPASS)
+                .withCustomName(Component.text("\u00a7a\u00a7lTeleporter \u00a77(Right Click)"))
+                .withLore(Component.text("\u00a77Right-click to spectate players!")));
+        p.getInventory().setItemStack(7, ItemStack.of(Material.PAPER)
+                .withCustomName(Component.text("\u00a7b\u00a7lPlay Again \u00a77(Right Click)"))
+                .withLore(Component.text("\u00a77Right-click to play another game!")));
+        p.getInventory().setItemStack(8, ItemStack.of(Material.RED_BED)
+                .withCustomName(Component.text("\u00a7c\u00a7lReturn to Lobby \u00a77(Right Click)"))
+                .withLore(Component.text("\u00a77Right-click to leave to the lobby!")));
     }
 }

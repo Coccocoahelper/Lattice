@@ -2,6 +2,7 @@ package net.h2020.minestom;
 
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
@@ -48,6 +49,11 @@ public final class BedwarsGame implements LatticeGame {
     /** Every bed block (foot and head) -> owning team. */
     private final Map<String, String> bedBlocks = new LinkedHashMap<String, String>();
     private final Map<String, List<Pos>> bedPositions = new LinkedHashMap<String, List<Pos>>();
+    /** Positions players placed during this game (only these can be broken). */
+    private final java.util.Set<String> placedBlocks = new java.util.LinkedHashSet<String>();
+    public enum NpcKind { ITEM_SHOP, UPGRADES }
+    public record NpcInfo(NpcKind kind, String team) { }
+    private final Map<Entity, NpcInfo> npcs = new LinkedHashMap<Entity, NpcInfo>();
     private final java.util.Set<String> bedsAlive = new java.util.LinkedHashSet<String>();
     private final java.util.Set<String> eliminated = new java.util.LinkedHashSet<String>();
     /** Players who are out: dead with no bed to come back to. */
@@ -92,6 +98,7 @@ public final class BedwarsGame implements LatticeGame {
         this.speed = GeneratorSpeed.parse(arena.map().generatorSpeed());
         buildTeamsAndForges();
         buildMidGenerators();
+        spawnNpcs();
         this.dragons = new Dragons(this);
         Games.register(arena.instance(), this);
     }
@@ -107,6 +114,36 @@ public final class BedwarsGame implements LatticeGame {
     public List<MidGenerator> midGenerators() { return midGenerators; }
     public int dragonCount() { return dragons.count(); }
     public void clearDragons() { dragons.clear(); }
+
+    /** Spawn the shopkeeper villagers at each team's shop and upgrades points. */
+    private void spawnNpcs() {
+        for (String team : teams.keySet()) {
+            spawnNpc(team, "shop", NpcKind.ITEM_SHOP, "Item Shop");
+            spawnNpc(team, "upgrades", NpcKind.UPGRADES, "Team Upgrades");
+        }
+    }
+
+    private void spawnNpc(String team, String pointKey, NpcKind kind, String label) {
+        double[] p = arena.map().point("team." + team + "." + pointKey);
+        if (p == null) return;
+        Entity npc = new Entity(net.minestom.server.entity.EntityType.VILLAGER);
+        npc.setNoGravity(true);
+        npc.setHasPhysics(false);
+        npc.setCustomName(net.kyori.adventure.text.Component.text(label));
+        npc.setCustomNameVisible(true);
+        npc.setInstance(arena.instance(), new Pos(p[0], p[1], p[2], (float) p[3], 0f));
+        npcs.put(npc, new NpcInfo(kind, team));
+    }
+
+    /** What a clicked entity is, or null when it is not one of this game's NPCs. */
+    public NpcInfo npcInfo(Entity entity) { return entity == null ? null : npcs.get(entity); }
+
+    public int npcCount() { return npcs.size(); }
+
+    public void removeNpcs() {
+        for (Entity e : npcs.keySet()) if (!e.isRemoved()) e.remove();
+        npcs.clear();
+    }
     public Pos midPoint() {
         double[] m = arena.map().point("mid");
         return m == null ? arena.defaultSpawn() : new Pos(m[0], m[1], m[2]);
@@ -670,11 +707,76 @@ public final class BedwarsGame implements LatticeGame {
     /** Ten seconds after the end screen, send everyone back to the lobby. */
     private void finishOnce() {
         finished = true;
+        removeNpcs();
         for (Player p : gamePlayers()) {
             if (Lobby.isBot(p)) continue;
             Lobby.send(p);
         }
     }
+
+    // ---------------------------------------------------------------- build rules
+
+    @Override
+    public String placeDenial(Player player, net.minestom.server.coordinate.BlockVec pos,
+                              net.minestom.server.instance.block.Block block) {
+        if (state != State.PLAYING) return "\u00a7cYou can't place blocks right now!";
+        String team = player == null ? null : teamOf(player.getUuid());
+        if (team == null || isOut(player.getUuid())) return "\u00a7cSpectators can't place blocks!";
+        int x = pos.blockX(), y = pos.blockY(), z = pos.blockZ();
+        if (arena.map().buildLimit() > 0 && y > arena.map().buildLimit())
+            return "\u00a7cBuild height limit reached!";
+        int floor = arena.map().buildFloor() >= 0 ? arena.map().buildFloor() : 0;
+        if (y < floor) return "\u00a7cToo low to build here!";
+        double[] min = arena.map().boundsMin(), max = arena.map().boundsMax();
+        if (min != null && max != null) {
+            if (x < Math.floor(min[0]) || x > Math.floor(max[0]) || z < Math.floor(min[2])
+                    || z > Math.floor(max[2]) || y < Math.max(0, (int) Math.floor(min[1])))
+                return "\u00a7cYou can't place blocks there!";
+        }
+        double cx = x + 0.5, cz = z + 0.5;
+        for (double[] p : arena.map().pointsOf("gen.diamond"))
+            if (inBox(p, cx, y, cz, 2.5, -1, 4)) return "\u00a7cYou can't place blocks there!";
+        for (double[] p : arena.map().pointsOf("gen.emerald"))
+            if (inBox(p, cx, y, cz, 2.5, -1, 4)) return "\u00a7cYou can't place blocks there!";
+        for (String t : teams.keySet()) {
+            double[] spawn = arena.map().point("team." + t + ".spawn");
+            if (spawn != null && inBox(spawn, cx, y, cz, 1.6, -1, 3)) return "\u00a7cYou can't place blocks there!";
+            double[] gen = arena.map().point("team." + t + ".generator");
+            if (gen != null && inBox(gen, cx, y, cz, 1.6, -1, 2)) return "\u00a7cYou can't place blocks there!";
+            double[] shop = arena.map().point("team." + t + ".shop");
+            if (shop != null && inBox(shop, cx, y, cz, 1.1, -1, 3)) return "\u00a7cYou can't place blocks there!";
+            double[] up = arena.map().point("team." + t + ".upgrades");
+            if (up != null && inBox(up, cx, y, cz, 1.1, -1, 3)) return "\u00a7cYou can't place blocks there!";
+        }
+        return null;
+    }
+
+    private static boolean inBox(double[] c, double x, int y, double z, double r, double dyMin, double dyMax) {
+        return x >= c[0] - r && x <= c[0] + r && z >= c[2] - r && z <= c[2] + r
+                && y >= c[1] + dyMin && y <= c[1] + dyMax;
+    }
+
+    @Override
+    public void onBlockPlaced(Player player, net.minestom.server.coordinate.BlockVec pos,
+                              net.minestom.server.instance.block.Block block) {
+        if (state == State.PLAYING && player != null && teamOf(player.getUuid()) != null)
+            placedBlocks.add(key(pos.blockX(), pos.blockY(), pos.blockZ()));
+    }
+
+    @Override
+    public boolean canBreak(Player player, net.minestom.server.coordinate.BlockVec pos,
+                            net.minestom.server.instance.block.Block block) {
+        return state == State.PLAYING && player != null && teamOf(player.getUuid()) != null
+                && !isOut(player.getUuid()) && placedBlocks.contains(key(pos.blockX(), pos.blockY(), pos.blockZ()));
+    }
+
+    @Override
+    public void onBlockBroken(Player player, net.minestom.server.coordinate.BlockVec pos,
+                              net.minestom.server.instance.block.Block block) {
+        placedBlocks.remove(key(pos.blockX(), pos.blockY(), pos.blockZ()));
+    }
+
+    public boolean isPlaced(int x, int y, int z) { return placedBlocks.contains(key(x, y, z)); }
 
     public void stop() {
         if (task != null) { task.cancel(); task = null; }
