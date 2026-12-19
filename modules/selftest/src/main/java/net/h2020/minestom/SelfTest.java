@@ -211,6 +211,12 @@ public final class SelfTest {
         System.out.println("[selftest] fall damage: 3 blocks=" + FallDamage.damageFor(3.0)
                 + " 4 blocks=" + FallDamage.damageFor(4.0) + " 10 blocks=" + FallDamage.damageFor(10.0)
                 + " (expect 0.0, 1.0, 7.0)");
+        java.util.UUID fallU = java.util.UUID.randomUUID();
+        FallDamage.track(fallU, false, 64);
+        FallDamage.track(fallU, false, 74);
+        float trackedFall = FallDamage.track(fallU, true, 64);
+        System.out.println("[selftest] fall tracking: 64->74->64 = " + trackedFall
+                + " repeatedLanding=" + FallDamage.track(fallU, true, 64) + " (expect 7.0, 0.0)");
         System.out.println("[selftest] knockback 3-4 away: x=" + Math.round(kb.x() * 1000) / 1000.0
                 + " z=" + Math.round(kb.z() * 1000) / 1000.0 + " y=" + Math.round(kb.y() * 100) / 100.0
                 + " (expect 0.24, 0.32, 0.36)");

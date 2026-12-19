@@ -77,6 +77,7 @@ public final class MinestomBootstrap {
                     + " standing on " + lobby.getBlock(spawn.blockX(), spawn.blockY() - 1, spawn.blockZ()).name());
 
         GlobalEventHandler events = MinecraftServer.getGlobalEventHandler();
+        Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
 
         // item pickup: Minestom never puts a walked-over ItemEntity into an inventory, so the server does
         MinecraftServer.getSchedulerManager().buildTask(() -> {
@@ -106,11 +107,27 @@ public final class MinestomBootstrap {
 
         events.addListener(AsyncPlayerConfigurationEvent.class, event -> event.setSpawningInstance(lobby));
         events.addListener(PlayerSpawnEvent.class, event -> {
+            FallDamage.reset(event.getPlayer().getUuid());
             if (!event.isFirstSpawn()) return;
             event.getPlayer().teleport(spawn);
             event.getPlayer().sendMessage(Component.text(
                     "Lattice (Minestom port). " + catalog.size() + " maps loaded. Try /lattice maps bedwars"));
         });
+
+        // fall damage: MinestomPvP's FALL feature calls Block.isAir(), gone in 26.4.1, so our own
+        // tracker covers it. Lobby falls are free (the hub's void guard owns them); game falls hurt.
+        events.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event -> {
+            net.minestom.server.entity.Player p = event.getPlayer();
+            if (games.gameAt(p.getInstance()) == null) {
+                FallDamage.reset(p.getUuid());
+                return;
+            }
+            FallDamage.onMove(p, event.isOnGround(), event.getNewPosition());
+        });
+        events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class,
+                event -> FallDamage.reset(event.getPlayer().getUuid()));
+        events.addListener(net.minestom.server.event.player.PlayerDeathEvent.class,
+                event -> FallDamage.reset(event.getPlayer().getUuid()));
 
         // the hub's own NPCs (lobby-npcs.yml); a click opens the family's mode picker
         LobbyNpcs npcs = LobbyNpcs.spawn(lobby, Path.of(System.getProperty("lattice.npcs",
@@ -124,7 +141,6 @@ public final class MinestomBootstrap {
             event.getPlayer().openInventory(ModeMenu.build(portal.toUpperCase(java.util.Locale.ROOT)));
         });
 
-        Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
         LatticeCommand command = new LatticeCommand(catalog, games, lobby, spawn);
         MinecraftServer.getCommandManager().register(command);
 

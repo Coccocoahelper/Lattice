@@ -29,15 +29,24 @@ public final class FallDamage {
 
     /** Feed every move of a player; on landing, damage by the fall. */
     public static void onMove(Player p, boolean onGround, Pos to) {
-        if (onGround) {
-            Double peak = PEAK.remove(p.getUuid());
-            if (peak != null) {
-                float dmg = damageFor(peak - to.y());
-                if (dmg > 0) p.damage(DamageType.FALL, dmg);
-            }
-        } else {
-            Double prev = PEAK.get(p.getUuid());
-            if (prev == null || to.y() > prev) PEAK.put(p.getUuid(), to.y());
-        }
+        float dmg = track(p.getUuid(), onGround, to.y());
+        if (dmg > 0) p.damage(DamageType.FALL, dmg);
     }
+
+    /**
+     * Track one move for a body without touching the entity: returns the damage its landing should take
+     * (0 while airborne, or on a safe drop). Kept separate so the tracking can be exercised headless.
+     */
+    public static float track(UUID id, boolean onGround, double y) {
+        if (onGround) {
+            Double peak = PEAK.remove(id);
+            return peak == null ? 0f : damageFor(peak - y);
+        }
+        Double prev = PEAK.get(id);
+        if (prev == null || y > prev) PEAK.put(id, y);
+        return 0f;
+    }
+
+    /** Forget a player's airborne peak (teleport, respawn, disconnect). */
+    public static void reset(UUID player) { PEAK.remove(player); }
 }

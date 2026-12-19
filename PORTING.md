@@ -237,7 +237,9 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Practice modes**: 26 modes in total (bedwars 5, skywars 4, duels 8, practice 9); the practice menu maps all
   9. Starting one says the drills are not ported yet.
 - **Item effects**: Swiftness -> speed amp 0 3600 ticks; Strong Swiftness -> speed amp 1 1800 ticks.
-- **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0.
+- **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0; the move tracker remembers the peak (64->74->64 =
+  7.0, a repeated ground move does not hit again). Wired to `PlayerMoveEvent` in game instances; lobby falls
+  are reset and cost nothing.
 - **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
 - **Team chest inventory**: deposit into a team's shared chest leaves iron=16 there; `teamAtBlock` at the bed is
@@ -341,8 +343,9 @@ run it — it is extremely heavy.
 
 `io.github.togar2:MinestomPvP:2026.05.30-26.1.1` is a dependency and `MinestomPvP.init()` +
 `CombatFeatures.legacyVanilla()` are added to the global event handler at boot: legacy (1.8) melee, weapons,
-armour, knockback, bows, projectiles, fall damage. Our hand-rolled melee-damage, knockback, bow-firing and
-fall-damage listeners are retired in its favour (the helper classes stay for the selftest).
+armour, knockback, bows, projectiles. Its FALL feature is removed because it calls `Block.isAir()`, gone in
+Minestom 26.4.1 (NoSuchMethodError every tick); fall damage is handled by our own `FallDamage` listener on
+`PlayerMoveEvent` in game instances (lobby falls stay free), with the peak-y tracker selftested headless.
 
 ## Ported to Minestom so far (branch `minestom`)
 
