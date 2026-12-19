@@ -462,7 +462,17 @@ public final class SelfTest {
                 + " edge=" + bcg.instance().getBlock(-8, 71, 4).name()
                 + " kit0=" + bckit.getItemStack(0).material().name() + "x" + bckit.getItemStack(0).amount()
                 + " kit1=" + bckit.getItemStack(1).material().name());
-        PracticeGame pg = new PracticeGame(GameModes.byId("practice_blockin"));
+        PracticeGame big = new PracticeGame(GameModes.byId("practice_blockin"));
+        net.minestom.server.inventory.PlayerInventory bikit =
+                new net.minestom.server.inventory.PlayerInventory();
+        big.blockIn().applyKit(bikit);
+        System.out.println("[selftest] block in: platform=" + big.instance().getBlock(0, 64, 0).name()
+                + " defence=" + big.instance().getBlock(0, 67, 0).name()
+                + " bed=" + big.instance().getBlock(0, 65, 0).name()
+                + " kit0=" + bikit.getItemStack(0).material().name() + "x" + bikit.getItemStack(0).amount()
+                + " kit1=" + bikit.getItemStack(1).material().name()
+                + " kit2=" + bikit.getItemStack(2).material().name());
+        PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()
                 + " state=" + pg.state() + " ticks=" + pg.ticks() + " playing=" + pg.playingTicks());

@@ -46,6 +46,8 @@ public final class PracticeGame {
     private final BedDefenceDrill bedDefence;
     /** The block-clutch drill for practice_blockclutch, else null. */
     private final BlockClutchDrill blockClutch;
+    /** The block-in drill for practice_blockin, else null. */
+    private final BlockInDrill blockIn;
 
     public PracticeGame(GameModes.Mode mode) {
         this.mode = mode;
@@ -59,6 +61,7 @@ public final class PracticeGame {
             gameSense = null;
             bedDefence = null;
             blockClutch = null;
+            blockIn = null;
         } else if (mode.id().equals("practice_fireballjump")) {
             bridging = null;
             fireballJump = new FireballJumpDrill();
@@ -68,6 +71,7 @@ public final class PracticeGame {
             gameSense = null;
             bedDefence = null;
             blockClutch = null;
+            blockIn = null;
         } else if (mode.id().equals("practice_bow")) {
             bridging = null;
             fireballJump = null;
@@ -78,6 +82,7 @@ public final class PracticeGame {
             gameSense = null;
             bedDefence = null;
             blockClutch = null;
+            blockIn = null;
         } else if (mode.id().equals("practice_fireball")) {
             bridging = null;
             fireballJump = null;
@@ -88,6 +93,7 @@ public final class PracticeGame {
             gameSense = null;
             bedDefence = null;
             blockClutch = null;
+            blockIn = null;
         } else if (mode.id().equals("practice_gamesense")) {
             bridging = null;
             fireballJump = null;
@@ -98,6 +104,7 @@ public final class PracticeGame {
             spawn = gameSense.spawn();
             bedDefence = null;
             blockClutch = null;
+            blockIn = null;
         } else if (mode.id().equals("practice_beddefence")) {
             bridging = null;
             fireballJump = null;
@@ -108,6 +115,7 @@ public final class PracticeGame {
             bedDefence.build(instance);
             spawn = bedDefence.spawn();
             blockClutch = null;
+            blockIn = null;
         } else if (mode.id().equals("practice_blockclutch")) {
             bridging = null;
             fireballJump = null;
@@ -118,6 +126,18 @@ public final class PracticeGame {
             blockClutch = new BlockClutchDrill();
             blockClutch.build(instance);
             spawn = blockClutch.spawn();
+            blockIn = null;
+        } else if (mode.id().equals("practice_blockin")) {
+            bridging = null;
+            fireballJump = null;
+            bow = null;
+            fireballDrill = null;
+            gameSense = null;
+            bedDefence = null;
+            blockClutch = null;
+            blockIn = new BlockInDrill();
+            blockIn.build(instance);
+            spawn = blockIn.spawn();
         } else {
             bridging = null;
             fireballJump = null;
@@ -126,6 +146,7 @@ public final class PracticeGame {
             gameSense = null;
             bedDefence = null;
             blockClutch = null;
+            blockIn = null;
             // the drill's ground: a 9x9 stone platform in an empty world (the Bukkit PracticeArena's void world)
             for (int x = -4; x <= 4; x++)
                 for (int z = -4; z <= 4; z++)
@@ -147,6 +168,8 @@ public final class PracticeGame {
     public BedDefenceDrill bedDefence() { return bedDefence; }
     /** The block-clutch drill this session runs, or null. */
     public BlockClutchDrill blockClutch() { return blockClutch; }
+    /** The block-in drill this session runs, or null. */
+    public BlockInDrill blockIn() { return blockIn; }
 
     /** Start ticking the session. */
     public void start() {
@@ -204,6 +227,7 @@ public final class PracticeGame {
         if (gameSense != null) gameSense.applyKit(player.getInventory());
         if (bedDefence != null) bedDefence.applyKit(player.getInventory());
         if (blockClutch != null) blockClutch.applyKit(player.getInventory());
+        if (blockIn != null) blockIn.applyKit(player.getInventory());
         if (state == State.WAITING) state = State.PLAYING;
     }
 
