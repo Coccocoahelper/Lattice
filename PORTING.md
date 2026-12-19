@@ -25,6 +25,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     block fires the bed logic.
   - `SelfTest` — headless check: ticks a game a fixed number of times and prints what the forges made
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
+  - `GameModes` — the BedWars and SkyWars queue modes with ids, display names, team size and team count (ported
+    from the Bukkit `GameType`; Duels modes not yet).
   - `ShopItem` / `Shop` / `ShopMenu` — the Bed Wars shop: the 2020 catalogue (ported from the Bukkit enum), the
     purchase rule (pay the currency, get the item; an unaffordable buy changes nothing) and a chest menu (`/lattice
     shop`) where a click buys the item in that slot. The click event is not cancellable in this Minestom version, so
@@ -65,6 +67,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 2. **Shop menu** — the catalogue and the purchase rule are in; the chest GUI and the quick-buy layout are not.
 3. **Players** — scoreboard, chat formatting, the lobby, NPCs.
 4. **Remaining families** — SkyWars and Duels loops (same shape as `BedwarsGame`).
+   - SkyWars spawns are the `island.N.cage` points, and **144 of 240 skywars maps have out-of-range cage data**
+     (z ≈ 7.7e10, y = 260, …) from the earlier import, so a SkyWars loop needs either a data fix or its own
+     spawn fallback before it can be tested against real maps.
 5. **Delete the Bukkit modules** as each is replaced.
 
 ## How the port is being approached

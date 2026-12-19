@@ -77,6 +77,15 @@ public final class LatticeCommand extends Command {
             player.openInventory(ShopMenu.inventory());
         }, ArgumentType.Literal("shop"));
 
+        // /lattice modes - the queue modes the port knows (BedWars and SkyWars; Duels modes are not ported yet)
+        addSyntax((sender, context) -> {
+            StringBuilder sb = new StringBuilder("Modes: " + GameModes.all().size());
+            for (GameModes.Mode m : GameModes.all())
+                sb.append("  ").append(m.family().toLowerCase(java.util.Locale.ROOT)).append("/").append(m.id())
+                  .append("(").append(m.teamSize()).append("x").append(m.teams()).append(")");
+            sender.sendMessage(sb.toString());
+        }, ArgumentType.Literal("modes"));
+
         // /lattice games - what is running and how much iron each forge has produced
         addSyntax((sender, context) -> {
             if (games.size() == 0) { sender.sendMessage("No games running."); return; }
