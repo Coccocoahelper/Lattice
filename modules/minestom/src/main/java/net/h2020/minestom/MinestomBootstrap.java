@@ -195,6 +195,7 @@ public final class MinestomBootstrap {
             if (cat != null) { event.getPlayer().openInventory(ShopMenu.category(cat)); return; }
             ShopItem item = page.items.get(slot);
             if (item == null) return;
+            if (item == ShopItem.PICKAXE || item == ShopItem.AXE) { buyToolStep(games, event.getPlayer(), item); return; }
             boolean ok = Shop.buy(event.getPlayer().getInventory(), item);
             event.getPlayer().sendMessage(Component.text(ok
                     ? "Bought " + ShopMenu.pretty(item)
@@ -237,4 +238,34 @@ public final class MinestomBootstrap {
         }
         return out;
     }
+
+    // buying a pickaxe or axe walks the ToolTiers ladder for that player instead of handing over a flat item
+    private static void buyToolStep(Games games, net.minestom.server.entity.Player player, ShopItem item) {
+        boolean pick = item == ShopItem.PICKAXE;
+        Object g = games.gameAt(player.getInstance());
+        if (!(g instanceof BedwarsGame bw)) {
+            player.sendMessage(Component.text("Tools are bought in a Bed Wars game."));
+            return;
+        }
+        int max = pick ? ToolTiers.PICKAXES.length : ToolTiers.AXES.length;
+        if (bw.toolTier(player.getUuid(), pick) >= max) {
+            player.sendMessage(Component.text("Already at the top tier."));
+            return;
+        }
+        net.minestom.server.item.Material currency = item.currency.material;
+        if (Shop.count(player.getInventory(), currency) < item.cost) {
+            player.sendMessage(Component.text("Not enough " + item.currency.name().toLowerCase() + " for "
+                    + ShopMenu.pretty(item)));
+            return;
+        }
+        Shop.remove(player.getInventory(), currency, item.cost);
+        bw.buyTool(player.getUuid(), pick);
+        ToolTiers.Tier tier = bw.tool(player.getUuid(), pick);
+        String team = bw.teamOf(player.getUuid());
+        int sharp = team == null ? 0 : bw.upgradeLevel(team, Upgrades.SHARPNESS);
+        player.getInventory().addItemStack(ToolTiers.build(tier, sharp));
+        player.sendMessage(Component.text("Bought " + tier.name()));
+    }
+
+
 }
