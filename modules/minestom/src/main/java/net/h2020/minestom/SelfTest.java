@@ -110,6 +110,12 @@ public final class SelfTest {
         System.out.println("[selftest] shop menu: size=" + menu.getSize() + " mapped=" + mapped + "/" + ShopItem.values().length
                 + " slot0=" + (ShopMenu.itemAt(0)) + " restored=" + (menu.getItemStack(0).material() != net.minestom.server.item.Material.AIR));
 
+        // skywars kits: every kit has contents, and insane changes some of them
+        System.out.println("[selftest] skywars kits: " + SkywarsKits.values().length
+                + " default=" + SkywarsKits.DEFAULT.contents(false).size()
+                + " archer insane=" + SkywarsKits.ARCHER.contents(true).size()
+                + " armorer insane=" + SkywarsKits.ARMORER.contents(true).size());
+
         // skywars loot: fill three island chests + a mid chest and count what landed
         java.util.Random lootRnd = new java.util.Random(1234);
         java.util.List<net.minestom.server.inventory.Inventory> chests = new java.util.ArrayList<>();
