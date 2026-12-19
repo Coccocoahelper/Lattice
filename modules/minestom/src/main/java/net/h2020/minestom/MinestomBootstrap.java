@@ -87,6 +87,20 @@ public final class MinestomBootstrap {
             BotRegistry.tickAll();
         }).repeat(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
 
+        // item pickup: Minestom never puts a walked-over ItemEntity into an inventory, so the server does
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            for (net.minestom.server.entity.Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+                if (p.getInstance() == null) continue;
+                for (net.minestom.server.entity.Entity e
+                        : p.getInstance().getNearbyEntities(p.getPosition(), 1.5)) {
+                    if (!(e instanceof net.minestom.server.entity.ItemEntity item) || item.isRemoved()) continue;
+                    net.minestom.server.item.ItemStack st = item.getItemStack();
+                    if (st == null || st.isAir() || st.amount() <= 0) continue;
+                    if (p.getInventory().addItemStack(st)) item.remove();
+                }
+            }
+        }).repeat(net.minestom.server.timer.TaskSchedule.tick(4)).schedule();
+
         // MinestomPvP: legacy (1.8) combat - weapons, armour, bows, projectiles, knockback, fall damage
         io.github.togar2.pvp.MinestomPvP.init();
         events.addChild(io.github.togar2.pvp.feature.CombatFeatures.legacyVanilla().createNode());
