@@ -109,6 +109,12 @@ public final class SelfTest {
         System.out.println("[selftest] shop menu: size=" + menu.getSize() + " mapped=" + mapped + "/" + ShopItem.values().length
                 + " slot0=" + (ShopMenu.itemAt(0)) + " restored=" + (menu.getItemStack(0).material() != net.minestom.server.item.Material.AIR));
 
+        net.minestom.server.inventory.Inventory mm = ModeMenu.build("BEDWARS");
+        int mmMapped = 0;
+        for (int i = 0; i < mm.getSize(); i++) if (ModeMenu.modeAt(mm, i) != null) mmMapped++;
+        System.out.println("[selftest] mode menu: size=" + mm.getSize() + " mapped=" + mmMapped
+                + " first=" + (ModeMenu.modeAt(mm, 10) == null ? "null" : ModeMenu.modeAt(mm, 10).id()));
+
         System.out.println("[selftest] modes: " + GameModes.all().size() + " (bedwars "
                 + GameModes.of("BEDWARS").size() + ", skywars " + GameModes.of("SKYWARS").size()
                 + ", duels " + GameModes.of("DUELS").size() + ")");

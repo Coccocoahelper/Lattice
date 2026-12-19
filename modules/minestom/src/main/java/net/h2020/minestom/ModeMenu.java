@@ -1,0 +1,56 @@
+package net.h2020.minestom;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.inventory.Inventory;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The mode picker behind a hub NPC: one clickable item per mode of that family.
+ *
+ * <p>Each open builds its own inventory and keeps a slot-to-mode map, because the click event (not cancellable in
+ * this Minestom version) carries the inventory it was clicked in and that is what tells the menu which mode was
+ * meant.
+ */
+public final class ModeMenu {
+
+    private static final Map<Inventory, Map<Integer, GameModes.Mode>> MENUS =
+            new LinkedHashMap<Inventory, Map<Integer, GameModes.Mode>>();
+
+    /** Slots used, in reading order: centre of the first row, then the same spread across the second. */
+    private static final int[] SLOTS = {10, 12, 14, 16, 19, 21, 23, 25};
+
+    private ModeMenu() { }
+
+    /** Build the mode picker for a family (BEDWARS, SKYWARS, DUELS). */
+    public static Inventory build(String family) {
+        List<GameModes.Mode> modes = GameModes.of(family);
+        Inventory inv = new Inventory(InventoryType.CHEST_3_ROW,
+                Component.text("Play " + family.charAt(0) + family.substring(1).toLowerCase(java.util.Locale.ROOT),
+                        NamedTextColor.DARK_GRAY));
+        Map<Integer, GameModes.Mode> bySlot = new LinkedHashMap<Integer, GameModes.Mode>();
+        for (int i = 0; i < modes.size() && i < SLOTS.length; i++) {
+            GameModes.Mode m = modes.get(i);
+            inv.setItemStack(SLOTS[i], ItemStack.of(Material.PAPER)
+                    .withCustomName(Component.text(m.displayName(), NamedTextColor.GREEN))
+                    .withLore(Component.text(m.id() + "  " + m.teamSize() + "x" + m.teams(), NamedTextColor.GRAY)));
+            bySlot.put(SLOTS[i], m);
+        }
+        MENUS.put(inv, bySlot);
+        return inv;
+    }
+
+    /** The mode at a clicked slot of one of our menus, or null. */
+    public static GameModes.Mode modeAt(Inventory inv, int slot) {
+        Map<Integer, GameModes.Mode> bySlot = MENUS.get(inv);
+        return bySlot == null ? null : bySlot.get(slot);
+    }
+
+    public static boolean isMenu(Inventory inv) { return MENUS.containsKey(inv); }
+}

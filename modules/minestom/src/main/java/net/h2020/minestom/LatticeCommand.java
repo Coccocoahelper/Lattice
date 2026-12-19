@@ -62,36 +62,7 @@ public final class LatticeCommand extends Command {
             MapInfo map = catalog.resolve(context.get("map"));
             if (map == null) { sender.sendMessage("No map named " + context.get("map") + "."); return; }
             if (map.isLobby()) { sender.sendMessage(map.name() + " is a lobby, not an arena."); return; }
-
-            switch (map.family().toUpperCase(java.util.Locale.ROOT)) {
-                case "BEDWARS" -> {
-                    BedwarsGame g = games.playBedwars(map);
-                    String team = g.join(player);
-                    if (g.state() == BedwarsGame.State.WAITING) g.forceStart();   // a lone caller has nobody to wait for
-                    BedwarsScoreboard board = new BedwarsScoreboard(g);
-                    board.show(player);
-                    g.onSecond(board::update);
-                    sender.sendMessage("Playing " + map.family() + "/" + map.name() + " (" +
-                            (g.speed() == null ? "default" : g.speed().label()) + ") as " + team
-                            + ". " + g.forges().size() + " forge(s) running.");
-                }
-                case "SKYWARS" -> {
-                    SkywarsGame g = games.playSkywars(map);
-                    int i = g.join(player.getUuid());
-                    if (i < 0) { sender.sendMessage(map.name() + " has no free island spawn."); return; }
-                    player.setInstance(g.arena().instance(), g.spawnFor(player.getUuid()));
-                    g.forceStart();
-                    sender.sendMessage("Playing " + map.family() + "/" + map.name() + " on island " + i + ".");
-                }
-                case "DUELS" -> {
-                    DuelsGame g = games.playDuels(map);
-                    int slot = g.join(player.getUuid());
-                    if (slot < 0) { sender.sendMessage(map.name() + " is full."); return; }
-                    player.setInstance(g.arena().instance(), g.spawnFor(player.getUuid()));
-                    sender.sendMessage("Playing " + map.family() + "/" + map.name() + " in slot " + slot + ".");
-                }
-                default -> sender.sendMessage("No game for family " + map.family() + ".");
-            }
+            sender.sendMessage(GameStart.byMap(games, player, map));
         }, ArgumentType.Literal("play"), ArgumentType.Word("map"));
 
         // /lattice shop - open the shop menu

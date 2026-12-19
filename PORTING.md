@@ -28,8 +28,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   - `SkywarsGame` — SkyWars skeleton: island spawns (cage point, or island bounds centre when the cage data is out
     of range), join → countdown → playing, death → out, last alive wins.
   - `DuelsGame` — Duels skeleton: two slots on `duel.spawn.a` / `duel.spawn.b`, countdown, a death decides it.
-  - `LobbyNpcs` — the hub's game portals from `lobby-npcs.yml` (bedwars, skywars), spawned as named entities; a
-    click tells the player to use `/lattice play` (the queue menu is not ported yet).
+  - `LobbyNpcs` — the hub's game portals from `lobby-npcs.yml` (bedwars, skywars), spawned as named entities.
+  - `ModeMenu` + `GameStart` — a click on a portal opens that family's mode picker (one item per mode); picking
+    one starts a game on a random arena that fits the mode. `/lattice play <map>` goes through `GameStart` too.
   - `BedwarsScoreboard` — the Bed Wars sidebar: `lines(game)` builds it as plain text (testable without a client),
     the Minestom Sidebar renders it; shown to a player on `/lattice play` and refreshed once a second.
   - `GameModes` — the BedWars, SkyWars and Duels queue modes with ids, display names, team size and team count (ported
@@ -59,7 +60,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Phases**: three test joins landed on aqua, blue and gray (emptiest team each time), the countdown of 300 ticks
   ran down to PLAYING exactly on tick 300, and the following 300 playing ticks produced 20 ingots a forge
   (300/30×2) — the forges only tick while a game is playing.
-- **Lobby NPCs**: 2 portals spawn at the hub's own points (bedwars, skywars).
+- **Lobby NPCs**: 2 portals spawn at the hub's own points (bedwars, skywars); a click opens the mode menu (27 slots,
+  5 BedWars modes mapped, first `bedwars_duel`) and a pick starts a game.
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
 - **Scoreboard**: `lines(game)` gives 14 lines (`Map: Lighthouse`, state, teams with bed status, `Beds left: n/8`)
   and the Minestom Sidebar builds the same 14 lines from them.

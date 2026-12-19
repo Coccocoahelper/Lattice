@@ -92,8 +92,7 @@ public final class MinestomBootstrap {
         events.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
             String portal = npcs.portalOf(event.getTarget());
             if (portal == null) return;
-            event.getPlayer().sendMessage(Component.text("Use /lattice play <map> to start a "
-                    + portal + " game (queue menu not ported yet).", NamedTextColor.YELLOW));
+            event.getPlayer().openInventory(ModeMenu.build(portal.toUpperCase(java.util.Locale.ROOT)));
         });
 
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
@@ -125,6 +124,16 @@ public final class MinestomBootstrap {
                     event.setRespawnPosition(dg.spawnFor(p.getUuid()));
                 else p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
             }
+        });
+
+        // a mode picked from a hub NPC's menu starts a game on a fitting arena
+        events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
+            if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
+            GameModes.Mode mode = ModeMenu.modeAt(inv, event.getSlot());
+            if (mode == null) return;
+            event.getPlayer().closeInventory();
+            event.getPlayer().sendMessage(Component.text(
+                    GameStart.byMode(games, catalog, event.getPlayer(), mode)));
         });
 
         // the shop menu: a click buys the item at that slot, and the slot is put back (the event is not cancellable)
