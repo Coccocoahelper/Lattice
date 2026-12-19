@@ -224,6 +224,31 @@ public final class SelfTest {
         boolean chestHandEmpty = cbot.entity().getInventory().getItemStack(0).isAir();
         System.out.println("[selftest] team chest open: opened=" + chestOpened + " deposited="
                 + chestDeposited + " handEmpty=" + chestHandEmpty + " (expect true, 12, true)");
+        // punch (left click) drives the same rules as Bukkit: empty hand opens, held stack deposits
+        cbot.entity().closeInventory();
+        cbot.entity().getInventory().clear();
+        realChest.clear();
+        net.minestom.server.event.player.PlayerStartDiggingEvent chestPunch =
+                new net.minestom.server.event.player.PlayerStartDiggingEvent(cbot.entity(), arena.instance(),
+                        net.minestom.server.instance.block.Block.CHEST,
+                        new net.minestom.server.coordinate.BlockVec(cx, cy, cz),
+                        net.minestom.server.instance.block.BlockFace.NORTH);
+        MinecraftServer.getGlobalEventHandler().call(chestPunch);
+        boolean punchOpened = cbot.entity().getOpenInventory() == realChest && chestPunch.isCancelled();
+        cbot.entity().closeInventory();
+        cbot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.GOLD_INGOT, 12));
+        net.minestom.server.event.player.PlayerStartDiggingEvent punchDeposit =
+                new net.minestom.server.event.player.PlayerStartDiggingEvent(cbot.entity(), arena.instance(),
+                        net.minestom.server.instance.block.Block.CHEST,
+                        new net.minestom.server.coordinate.BlockVec(cx, cy, cz),
+                        net.minestom.server.instance.block.BlockFace.NORTH);
+        MinecraftServer.getGlobalEventHandler().call(punchDeposit);
+        int punchDeposited = Shop.count(realChest, net.minestom.server.item.Material.GOLD_INGOT);
+        boolean punchHandEmpty = cbot.entity().getInventory().getItemStack(0).isAir();
+        System.out.println("[selftest] team chest punch: opened=" + punchOpened + " deposited="
+                + punchDeposited + " handEmpty=" + punchHandEmpty + " cancelled=" + punchDeposit.isCancelled()
+                + " (expect true, 12, true, true)");
         arena.instance().setBlock(cx, cy, cz, saved);
         game.leave(cbot.uuid());
         cbot.remove();

@@ -12,6 +12,7 @@ import net.minestom.server.event.player.PlayerBlockPlaceEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerHandAnimationEvent;
 import net.minestom.server.event.player.PlayerRespawnEvent;
+import net.minestom.server.event.player.PlayerStartDiggingEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
@@ -445,54 +446,15 @@ public final class BedwarsModule implements LatticeModule {
             }
         });
 
-        // team chest: empty hand opens the team's chest, a held stack deposits, another team's chest refuses
+        // team chest: empty hand opens the team's chest, a held stack deposits, another team's chest refuses.
+        // Bukkit drives this from a punch (LEFT_CLICK_BLOCK), so the left-click digging start is handled too.
         ctx.events().addListener(PlayerBlockInteractEvent.class, event -> {
-            Block cb = event.getBlock();
-            if (cb == null) return;
-            String bn = cb.name();
-            if (!"minecraft:chest".equals(bn) && !"minecraft:trapped_chest".equals(bn)
-                    && !"minecraft:ender_chest".equals(bn)) return;
-            Player cp = event.getPlayer();
-            Object cg = games.gameAt(cp.getInstance());
-            if (!(cg instanceof BedwarsGame cbw)) return;
-            String cteam = cbw.teamOf(cp.getUuid());
-            if (cteam == null) return;
-            net.minestom.server.coordinate.BlockVec cpos = event.getBlockPosition();
-            boolean ender = "minecraft:ender_chest".equals(bn);
-            String owner = cbw.teamAtBlock(cpos.blockX(), cpos.blockY(), cpos.blockZ());
-            if (!ender && owner != null && !owner.equals(cteam)) {
-                cp.sendMessage(Component.text("\u00a7cThat chest belongs to "
-                        + TeamColors.coloredName(owner) + " Team\u00a7c."));
-                event.setCancelled(true);
-                return;
-            }
-            Inventory chest = ender ? cbw.enderChest(cp.getUuid()) : cbw.teamChest(owner != null ? owner : cteam);
-            ItemStack held = cp.getInventory().getItemStack(cp.getHeldSlot());
-            if (held == null || held.isAir()) { cp.openInventory(chest); event.setCancelled(true); return; }
-            if (TeamChest.keep(held.material())) {
-                cp.sendMessage(Component.text("\u00a7cYou keep your tools and armour."));
-                event.setCancelled(true);
-                return;
-            }
-            int had = held.amount();
-            ItemStack left = TeamChest.deposit(chest, held);
-            int leftAmount = left == null || left.isAir() ? 0 : left.amount();
-            int moved = had - leftAmount;
-            if (moved <= 0) {
-                cp.sendMessage(Component.text("\u00a7cNo room in the "
-                        + (ender ? "ender chest" : "team chest") + "."));
-            } else {
-                cp.getInventory().setItemStack(cp.getHeldSlot(), leftAmount == 0 ? ItemStack.AIR : left);
-                String line = TeamChest.line(held.material(), moved,
-                        Shop.count(chest, held.material()), ender);
-                if (leftAmount == 0) {
-                    cp.sendMessage(Component.text(line));
-                    BedwarsSounds.play(cp, ender ? BedwarsSounds.PORTAL_TRAVEL : BedwarsSounds.CHEST_OPEN);
-                } else {
-                    cp.sendMessage(Component.text(line + "\u00a77 (" + leftAmount + " left in hand)"));
-                }
-            }
-            event.setCancelled(true);
+            handleTeamChest(event.getPlayer(), event.getBlock(), event.getBlockPosition(),
+                    () -> event.setCancelled(true));
+        });
+        ctx.events().addListener(PlayerStartDiggingEvent.class, event -> {
+            handleTeamChest(event.getPlayer(), event.getBlock(), event.getBlockPosition(),
+                    () -> event.setCancelled(true));
         });
 
         // a placed sponge soaks up nearby water, then pops
@@ -620,6 +582,54 @@ public final class BedwarsModule implements LatticeModule {
         ItemStack st = p.getInventory().getItemStack(slot);
         p.getInventory().setItemStack(slot, st.amount() > 1
                 ? st.withAmount(st.amount() - 1) : ItemStack.AIR);
+    }
+
+    /** Team chest rules shared by right-click interaction and the Bukkit-style punch (left click). */
+    private static void handleTeamChest(Player cp, Block cb, net.minestom.server.coordinate.BlockVec cpos,
+                                        Runnable cancel) {
+        if (cb == null) return;
+        String bn = cb.name();
+        if (!"minecraft:chest".equals(bn) && !"minecraft:trapped_chest".equals(bn)
+                && !"minecraft:ender_chest".equals(bn)) return;
+        Object cg = Games.gameAtInstance(cp.getInstance());
+        if (!(cg instanceof BedwarsGame cbw)) return;
+        String cteam = cbw.teamOf(cp.getUuid());
+        if (cteam == null) return;
+        boolean ender = "minecraft:ender_chest".equals(bn);
+        String owner = cbw.teamAtBlock(cpos.blockX(), cpos.blockY(), cpos.blockZ());
+        if (!ender && owner != null && !owner.equals(cteam)) {
+            cp.sendMessage(Component.text("\u00a7cThat chest belongs to "
+                    + TeamColors.coloredName(owner) + " Team\u00a7c."));
+            cancel.run();
+            return;
+        }
+        Inventory chest = ender ? cbw.enderChest(cp.getUuid()) : cbw.teamChest(owner != null ? owner : cteam);
+        ItemStack held = cp.getInventory().getItemStack(cp.getHeldSlot());
+        if (held == null || held.isAir()) { cp.openInventory(chest); cancel.run(); return; }
+        if (TeamChest.keep(held.material())) {
+            cp.sendMessage(Component.text("\u00a7cYou keep your tools and armour."));
+            cancel.run();
+            return;
+        }
+        int had = held.amount();
+        ItemStack left = TeamChest.deposit(chest, held);
+        int leftAmount = left == null || left.isAir() ? 0 : left.amount();
+        int moved = had - leftAmount;
+        if (moved <= 0) {
+            cp.sendMessage(Component.text("\u00a7cNo room in the "
+                    + (ender ? "ender chest" : "team chest") + "."));
+        } else {
+            cp.getInventory().setItemStack(cp.getHeldSlot(), leftAmount == 0 ? ItemStack.AIR : left);
+            String line = TeamChest.line(held.material(), moved,
+                    Shop.count(chest, held.material()), ender);
+            if (leftAmount == 0) {
+                cp.sendMessage(Component.text(line));
+                BedwarsSounds.play(cp, ender ? BedwarsSounds.PORTAL_TRAVEL : BedwarsSounds.CHEST_OPEN);
+            } else {
+                cp.sendMessage(Component.text(line + "\u00a77 (" + leftAmount + " left in hand)"));
+            }
+        }
+        cancel.run();
     }
 
     /** The chat tag for a team colour, matching Bukkit's coloured [BLUE] prefix. */
