@@ -72,6 +72,20 @@ public final class SelfTest {
         System.out.println("[selftest] ingots in " + ticks + " ticks = " + total
                 + (arena.teamSpawns().isEmpty() ? "" : " over " + arena.teamSpawns().size() + " team(s)"));
 
+        // team upgrades: protection tiers and their next cost, and forge level changing that forge's cadence
+        String upTeam = game.teams().keySet().iterator().next();
+        TeamForge upForge = null;
+        for (TeamForge f : game.forges()) if (f.team().equals(upTeam)) upForge = f;
+        double beforeForge = upForge == null ? -1 : upForge.ironIntervalTicks();
+        game.buyUpgrade(upTeam, Upgrades.PROTECTION);
+        game.buyUpgrade(upTeam, Upgrades.PROTECTION);
+        int protLevel = game.upgradeLevel(upTeam, Upgrades.PROTECTION);
+        int nextCost = game.nextUpgradeCost(upTeam, Upgrades.PROTECTION, false);
+        game.buyUpgrade(upTeam, Upgrades.FORGE);
+        double afterForge = upForge == null ? -1 : upForge.ironIntervalTicks();
+        System.out.println("[selftest] upgrades: protection=" + protLevel + " nextCost=" + nextCost
+                + " forgeInterval " + beforeForge + " -> " + afterForge);
+
         // death + respawn rules on a second, light game (Lighthouse has no slime capture, so no big load)
         MapInfo light = catalog.resolve("bedwars/Lighthouse");
         if (light != null) {

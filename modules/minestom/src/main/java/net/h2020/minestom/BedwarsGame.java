@@ -43,6 +43,10 @@ public final class BedwarsGame {
     /** Players who are out: dead with no bed to come back to. */
     private final java.util.Set<UUID> out = new java.util.LinkedHashSet<UUID>();
 
+    /** Per-team upgrade levels bought so far (absent = 0). */
+    private final Map<String, java.util.EnumMap<Upgrades, Integer>> upgradeLevels =
+            new LinkedHashMap<String, java.util.EnumMap<Upgrades, Integer>>();
+
     private State state = State.WAITING;
     /** Optional hook run once a second, for the sidebar. */
     private Runnable secondHook;
@@ -131,6 +135,38 @@ public final class BedwarsGame {
     public boolean canRespawn(UUID player) {
         String team = teamOf(player);
         return team != null && bedsAlive.contains(team);
+    }
+
+    /** How many tiers of an upgrade a team has, 0 when none. */
+    public int upgradeLevel(String team, Upgrades upgrade) {
+        java.util.EnumMap<Upgrades, Integer> m = upgradeLevels.get(team);
+        return m == null ? 0 : m.getOrDefault(upgrade, 0);
+    }
+
+    /** The diamond price of a team's next tier of an upgrade, or -1 when it is already at maximum. */
+    public int nextUpgradeCost(String team, Upgrades upgrade, boolean big) {
+        int cur = upgradeLevel(team, upgrade);
+        return cur >= upgrade.maxLevel() ? -1 : upgrade.cost(cur + 1, big);
+    }
+
+    /**
+     * Buy the next tier of a team upgrade.
+     *
+     * <p>Only the level changes here - paying, the 3s/4s price difference and what the tier does in the world are
+     * the caller's; a Forge tier also raises that team's forge, which is what its multiplier reads.
+     *
+     * @return the new level, or -1 when the upgrade was already at its maximum
+     */
+    public int buyUpgrade(String team, Upgrades upgrade) {
+        if (!teams.containsKey(team)) return -1;
+        int cur = upgradeLevel(team, upgrade);
+        if (cur >= upgrade.maxLevel()) return -1;
+        int level = cur + 1;
+        upgradeLevels.computeIfAbsent(team, k -> new java.util.EnumMap<Upgrades, Integer>(Upgrades.class))
+                .put(upgrade, level);
+        if (upgrade == Upgrades.FORGE)
+            for (TeamForge f : forges) if (f.team().equals(team)) f.setLevel(level);
+        return level;
     }
 
     /**
