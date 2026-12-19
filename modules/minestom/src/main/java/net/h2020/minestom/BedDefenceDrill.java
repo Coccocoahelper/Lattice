@@ -26,6 +26,37 @@ public final class BedDefenceDrill {
             "-1,0,0,WOOL", "0,0,-1,WOOL", "0,1,0,WOOL", "0,0,1,WOOL", "1,0,-1,WOOL", "1,1,0,WOOL",
             "1,0,1,WOOL", "2,0,0,WOOL", "2,1,0,WOOL"
     };
+    static final String[] LEVEL2 = {
+            "-2,0,0,WOOL", "-1,0,-1,WOOL", "-1,0,0,WOOL", "-1,1,0,WOOL", "-1,0,1,WOOL", "0,0,-2,WOOL",
+            "0,0,-1,WOOL", "0,1,-1,WOOL", "0,1,0,WOOL", "0,2,0,WOOL", "0,0,1,WOOL", "0,1,1,WOOL",
+            "0,0,2,WOOL", "1,0,-2,WOOL", "1,0,-1,WOOL", "1,1,-1,WOOL", "1,1,0,WOOL", "1,2,0,WOOL",
+            "1,0,1,WOOL", "1,1,1,WOOL", "1,0,2,WOOL", "2,0,-1,WOOL", "2,0,0,WOOL", "2,1,0,WOOL",
+            "2,0,1,WOOL", "3,0,0,WOOL"
+    };
+    static final String[] LEVEL3 = {
+            "-2,0,0,WOOD", "-1,0,-1,WOOD", "-1,0,0,WOOD", "-1,1,0,WOOD", "-1,0,1,WOOD", "0,0,-2,WOOL",
+            "0,0,-1,WOOD", "0,1,-1,WOOL", "0,1,0,WOOD", "0,2,0,WOOL", "0,0,1,WOOD", "0,1,1,WOOL",
+            "0,0,2,WOOL", "1,0,-2,WOOL", "1,0,-1,WOOD", "1,1,-1,WOOL", "1,1,0,WOOD", "1,2,0,WOOL",
+            "1,0,1,WOOD", "1,1,1,WOOL", "1,0,2,WOOL", "2,0,-1,WOOD", "2,0,0,WOOD", "2,1,0,WOOD",
+            "2,0,1,WOOD", "3,0,0,WOOD"
+    };
+    static final String[] LEVEL4 = {
+            "-2,0,0,WOOL", "-1,0,-1,WOOL", "-1,0,0,ENDER_STONE", "-1,1,0,WOOL", "-1,0,1,WOOL", "0,0,-2,WOOL",
+            "0,0,-1,ENDER_STONE", "0,1,-1,WOOL", "0,1,0,ENDER_STONE", "0,2,0,WOOL", "0,0,1,ENDER_STONE",
+            "0,1,1,WOOL", "0,0,2,WOOL", "1,0,-2,WOOL", "1,0,-1,ENDER_STONE", "1,1,-1,WOOL", "1,1,0,ENDER_STONE",
+            "1,2,0,WOOL", "1,0,1,ENDER_STONE", "1,1,1,WOOL", "1,0,2,WOOL", "2,0,-2,WOOL", "2,0,-1,ENDER_STONE",
+            "2,1,-1,WOOL", "2,0,0,ENDER_STONE", "2,1,0,ENDER_STONE", "2,2,0,WOOL", "2,0,1,ENDER_STONE",
+            "2,1,1,WOOL", "2,0,2,WOOL", "3,0,-1,WOOL", "3,0,0,ENDER_STONE", "3,1,0,WOOL", "3,0,1,WOOL",
+            "4,0,0,WOOL"
+    };
+    static final String[] LEVEL5 = {
+            "-1,0,0,ENDER_STONE", "0,0,-1,ENDER_STONE", "0,1,0,ENDER_STONE", "0,0,1,ENDER_STONE",
+            "1,0,-1,ENDER_STONE", "1,1,0,ENDER_STONE", "1,0,1,ENDER_STONE", "2,0,-1,ENDER_STONE",
+            "2,0,0,ENDER_STONE", "2,1,0,ENDER_STONE", "2,0,1,ENDER_STONE", "3,0,0,ENDER_STONE"
+    };
+    static final String[][] TEMPLATES = { LEVEL1, LEVEL2, LEVEL3, LEVEL4, LEVEL5 };
+
+    private int levelIndex;   // 0-based index into TEMPLATES
 
     public Pos spawn() { return new Pos(BED_X + 0.5, BASE_Y + 1, BED_Z + 5.5, 180f, 0f); }
 
@@ -39,12 +70,47 @@ public final class BedDefenceDrill {
             for (int z = BED_Z - 3; z <= BED_Z + 3; z++)
                 instance.setBlock(x, BASE_Y, z, Block.fromKey("minecraft:glass"));
         buildBed(instance, BED_X);
-        for (String row : LEVEL1) {
+        buildModel(instance);
+    }
+
+    /** The block name for a template material: WOOL -> red wool, WOOD -> oak planks, ENDER_STONE -> end stone. */
+    static String blockName(String material) {
+        if (material.equals("WOOL")) return "minecraft:red_wool";
+        if (material.equals("WOOD")) return "minecraft:oak_planks";
+        if (material.equals("ENDER_STONE")) return "minecraft:end_stone";
+        return "minecraft:" + material.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public int level() { return levelIndex + 1; }
+    public int levels() { return TEMPLATES.length; }
+
+    /** Rebuild the model on the glass shelf for the current level. */
+    public void buildModel(Instance instance) {
+        for (int x = BED_X + MODEL_DX - 3; x <= BED_X + MODEL_DX + 3; x++)
+            for (int z = BED_Z - 3; z <= BED_Z + 3; z++)
+                for (int y = BED_Y; y <= BED_Y + 3; y++)
+                    instance.setBlock(x, y, z, Block.AIR);
+        for (String row : TEMPLATES[levelIndex]) {
             String[] c = row.split(",");
             int dx = Integer.parseInt(c[0]), dy = Integer.parseInt(c[1]), dz = Integer.parseInt(c[2]);
-            String m = c[3].equals("WOOL") ? "minecraft:red_wool" : "minecraft:oak_planks";
-            instance.setBlock(BED_X + dx + MODEL_DX, BED_Y + dy, BED_Z + dz, Block.fromKey(m));
+            instance.setBlock(BED_X + dx + MODEL_DX, BED_Y + dy, BED_Z + dz, Block.fromKey(blockName(c[3])));
         }
+    }
+
+    /** True when every cell of the current level's shape is the right material around the bed. */
+    public boolean complete(Instance instance) {
+        for (String row : TEMPLATES[levelIndex]) {
+            String[] c = row.split(",");
+            int x = BED_X + Integer.parseInt(c[0]), y = BED_Y + Integer.parseInt(c[1]), z = BED_Z + Integer.parseInt(c[2]);
+            if (!instance.getBlock(x, y, z).name().equals(blockName(c[3]))) return false;
+        }
+        return true;
+    }
+
+    /** Advance to the next level (wrapping round the shipped shapes) and rebuild the model. */
+    public void advance(Instance instance) {
+        levelIndex = (levelIndex + 1) % TEMPLATES.length;
+        buildModel(instance);
     }
 
     /** The bed: foot at (x, BED_Y, 0), head one east, both facing east (modern part + facing properties). */

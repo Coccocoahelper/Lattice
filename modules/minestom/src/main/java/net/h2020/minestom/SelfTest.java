@@ -480,6 +480,21 @@ public final class SelfTest {
         System.out.println("[selftest] block in scoring: openAfterBreak=" + openAfterBreak + " sealedMs=" + sealed
                 + " completed=" + bid.completed(bu) + " best=" + bid.bestMs(bu) + " hud=" + bid.hud(bu)
                 + " (expect 1, 3000, 1, 3000)");
+        System.out.println("[selftest] bed defence levels: startLevel=" + bdg.bedDefence().level()
+                + " completeAtStart=" + bdg.bedDefence().complete(bdg.instance()));
+        for (String row : BedDefenceDrill.LEVEL1) {
+            String[] c = row.split(",");
+            bdg.instance().setBlock(BedDefenceDrill.BED_X + Integer.parseInt(c[0]),
+                    BedDefenceDrill.BED_Y + Integer.parseInt(c[1]),
+                    BedDefenceDrill.BED_Z + Integer.parseInt(c[2]),
+                    net.minestom.server.instance.block.Block.fromKey("minecraft:red_wool"));
+        }
+        boolean lvl1Done = bdg.bedDefence().complete(bdg.instance());
+        bdg.bedDefence().advance(bdg.instance());
+        System.out.println("[selftest] bed defence built: completeAfterBuild=" + lvl1Done
+                + " nextLevel=" + bdg.bedDefence().level()
+                + " modelCell=" + bdg.instance().getBlock(-13, 65, 0).name()
+                + " (expect true, 2, minecraft:red_wool)");
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()

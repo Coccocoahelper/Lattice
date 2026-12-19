@@ -159,6 +159,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Block in**: sandstone platform, white wool defence cell at (0,67,0), red bed, kit white wool x32 / oak planks /
   iron pickaxe.
 - **Block clutch**: sandstone at y 71 and 70, edge block at (-8,71,4), kit white wool x64 + sandstone.
+- **Bed defence levels**: incomplete at the start, complete once the nine level-1 wool cells are placed,
+  advancing to level 2 redraws the model (cell at -13,65,0 red wool).
 - **Bed defence**: red bed (foot and head), glass shelf at x -14, red wool model at (-12,65,0), kit red wool x64 /
   end stone / oak planks / wooden pickaxe.
 - **Game sense**: sandstone pad, stone-brick rim at height 2, book in slot 4.
