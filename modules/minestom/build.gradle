@@ -11,6 +11,7 @@ dependencies {
     // Minestom is the server library: transport, instances, entities and the command/event systems,
     // with no Bukkit anywhere. Version suffix is the Minecraft version it targets.
     implementation 'net.minestom:minestom:2026.12.17a-26.4.1'
+    implementation 'io.github.togar2:MinestomPvP:2026.05.30-26.1.1'
     runtimeOnly 'org.slf4j:slf4j-simple:2.0.20'
     // YAML for the existing maps/<family>/<map>/map.yml metadata, which the port reuses as-is
     implementation 'org.yaml:snakeyaml:2.3'

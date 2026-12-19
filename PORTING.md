@@ -287,6 +287,13 @@ its native protocol, ViaProxy adapts 1.8 clients onto it.
 **read-only** reference for how the Hypixel features are modelled. Use its code as inspiration; do **not** try to
 run it — it is extremely heavy.
 
+## PvP library
+
+`io.github.togar2:MinestomPvP:2026.05.30-26.1.1` is a dependency and `MinestomPvP.init()` +
+`CombatFeatures.legacyVanilla()` are added to the global event handler at boot: legacy (1.8) melee, weapons,
+armour, knockback, bows, projectiles, fall damage. Our hand-rolled melee-damage, knockback, bow-firing and
+fall-damage listeners are retired in its favour (the helper classes stay for the selftest).
+
 ## Ported to Minestom so far (branch `minestom`)
 
 Boot, map catalogue and `map.yml` reuse, slime world loading, arenas, generator speeds and team forges, the Bed

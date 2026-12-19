@@ -77,6 +77,11 @@ public final class MinestomBootstrap {
                     + " standing on " + lobby.getBlock(spawn.blockX(), spawn.blockY() - 1, spawn.blockZ()).name());
 
         GlobalEventHandler events = MinecraftServer.getGlobalEventHandler();
+
+        // MinestomPvP: legacy (1.8) combat - weapons, armour, bows, projectiles, knockback, fall damage
+        io.github.togar2.pvp.MinestomPvP.init();
+        events.addChild(io.github.togar2.pvp.feature.CombatFeatures.legacyVanilla().createNode());
+
         events.addListener(AsyncPlayerConfigurationEvent.class, event -> event.setSpawningInstance(lobby));
         events.addListener(PlayerSpawnEvent.class, event -> {
             if (!event.isFirstSpawn()) return;
@@ -135,26 +140,7 @@ public final class MinestomBootstrap {
             }
         });
 
-        // melee damage: Minestom fires the attack event but applies no damage itself, so a hit on the opponent in a
-        // running game takes health here, scaled by the weapon held (1.8 values). Boxing is hits, not health.
-        events.addListener(net.minestom.server.event.entity.EntityAttackEvent.class, event -> {
-            if (!(event.getEntity() instanceof net.minestom.server.entity.Player attacker)) return;
-            if (!(event.getTarget() instanceof net.minestom.server.entity.Player victim)) return;
-            if (attacker.getInstance() != victim.getInstance()) return;
-            Object g = games.gameAt(attacker.getInstance());
-            boolean playing = (g instanceof BedwarsGame bw && bw.state() == BedwarsGame.State.PLAYING)
-                    || (g instanceof SkywarsGame sw && sw.state() == SkywarsGame.State.PLAYING)
-                    || (g instanceof DuelsGame dg && dg.state() == DuelsGame.State.PLAYING
-                        && dg.mode().win() != DuelsModes.Win.HITS);
-            if (!playing) return;
-            float dmg = meleeDamage(attacker.getInventory().getItemStack(attacker.getHeldSlot()));
-            if (dmg > 0) {
-                victim.damage(net.minestom.server.entity.damage.Damage.fromPlayer(attacker, dmg));
-                // Minestom applies no knockback either: 0.4 horizontal away from the attacker, 0.36 up
-                victim.setVelocity(knockback(attacker.getPosition(), victim.getPosition()));
-            }
-        });
-
+        // melee damage and knockback now come from MinestomPvP's legacy (1.8) combat features
         // melee hit: Boxing counts hits, and the hit that reaches the target or the mercy lead ends the duel
         events.addListener(net.minestom.server.event.entity.EntityAttackEvent.class, event -> {
             if (!(event.getEntity() instanceof net.minestom.server.entity.Player attacker)) return;
@@ -231,20 +217,12 @@ public final class MinestomBootstrap {
                     : "Not enough " + item.currency.name().toLowerCase() + " for " + ShopMenu.pretty(item)));
         });
 
-        // bows: Minestom does not spawn the arrow when a draw finishes, so the server fires it
-        events.addListener(net.minestom.server.event.item.PlayerFinishItemUseEvent.class, event -> {
-            if (event.getItemStack().material() == net.minestom.server.item.Material.BOW)
-                Bows.shoot(event.getPlayer(), event.getUseDuration());
-        });
-
+        // bows: MinestomPvP's legacy combat fires the arrow
         // a sword swing at a fireball in front of the crosshair sends it back (Bed Wars fireball deflection)
         events.addListener(net.minestom.server.event.player.PlayerHandAnimationEvent.class, event ->
                 FireballGadget.deflect(event.getPlayer()));
 
-        // fall damage: Minestom keeps no fall distance, so the move listener tracks the peak and damages on landing
-        events.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event ->
-                FallDamage.onMove(event.getPlayer(), event.isOnGround(), event.getNewPosition()));
-
+        // fall damage: MinestomPvP's legacy combat tracks it
         // consumables: potions and the golden apple apply their effect when used; Magic Milk gives trap immunity
         events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
             if (event.getItemStack().material() == net.minestom.server.item.Material.MILK_BUCKET) {
