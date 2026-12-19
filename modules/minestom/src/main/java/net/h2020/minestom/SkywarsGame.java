@@ -31,11 +31,23 @@ public final class SkywarsGame {
     private final Arena arena;
     private final boolean insane;
     private ChestHandler chests;
+    private final List<List<net.minestom.server.inventory.Inventory>> islandInvs =
+            new ArrayList<List<net.minestom.server.inventory.Inventory>>();
+    private final List<net.minestom.server.inventory.Inventory> midInvs =
+            new ArrayList<net.minestom.server.inventory.Inventory>();
     private final List<Pos> spawns = new ArrayList<Pos>();
     private final List<UUID> players = new ArrayList<UUID>();
     private final Set<UUID> alive = new LinkedHashSet<UUID>();
 
+    /** Hypixel 2020 SkyWars event times, in seconds from the start of play. */
+    private static final int[] REFILL_AT = {180, 360};
+    private static final int END_AT = 1200;
+
     private State state = State.WAITING;
+    /** Ticks elapsed since the game started playing (the countdown does not count). */
+    private int playingTicks;
+    /** Refills performed so far - also the diagnostic that they happened. */
+    private int refills;
     private int countdown;
     private int ticks;
     private Task task;
@@ -128,6 +140,24 @@ public final class SkywarsGame {
     public void tick() {
         ticks++;
         if (state == State.COUNTDOWN && --countdown <= 0) forceStart();
+        if (state != State.PLAYING) return;
+
+        playingTicks++;
+        int seconds = playingTicks / 20;
+        for (int at : REFILL_AT) if (seconds == at) refillAll();
+        if (seconds >= END_AT) state = State.ENDING;
+    }
+
+    public int refills() { return refills; }
+
+    /** Refill every chest from the tables - the SkyWars refill event. */
+    public void refillAll() {
+        refills++;
+        java.util.Random r = new java.util.Random();
+        for (List<net.minestom.server.inventory.Inventory> invs : islandInvs)
+            ChestFiller.fillIsland(invs, SkywarsLoot.island(insane), r);
+        for (net.minestom.server.inventory.Inventory inv : midInvs)
+            ChestFiller.fillMid(inv, SkywarsLoot.mid(insane), r);
     }
 
     /**
@@ -156,12 +186,14 @@ public final class SkywarsGame {
                 placeChest(p, inv);
             }
             ChestFiller.fillIsland(invs, islandTable, r);
+            islandInvs.add(invs);
         }
         for (double[] p : arena.map().pointsOf("mid.chests")) {
             net.minestom.server.inventory.Inventory inv = new net.minestom.server.inventory.Inventory(
                     net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "Mid Chest");
             ChestFiller.fillMid(inv, midTable, r);
             placeChest(p, inv);
+            midInvs.add(inv);
         }
     }
 

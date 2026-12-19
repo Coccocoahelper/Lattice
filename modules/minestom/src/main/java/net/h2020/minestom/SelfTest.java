@@ -145,12 +145,15 @@ public final class SelfTest {
             java.util.UUID p1 = java.util.UUID.randomUUID(), p2 = java.util.UUID.randomUUID(), p3 = java.util.UUID.randomUUID();
             int i1 = g3.join(p1), i2 = g3.join(p2), i3 = g3.join(p3);
             g3.forceStart();
+            g3.start();   // fills the chests and schedules
+            g3.stop();    // drop the scheduled ticker so the loop below is exact
+            System.out.println("[selftest] skywars chests filled: " + g3.chestCount());
+            for (int i = 0; i < 180 * 20; i++) g3.tick();
+            System.out.println("[selftest] skywars after 180s: refills=" + g3.refills() + " state=" + g3.state());
             boolean e1 = g3.playerDied(p1), e2 = g3.playerDied(p2);
             System.out.println("[selftest] skywars: spawns=" + g3.spawnCount() + " fromBounds=" + g3.spawnsFromBounds()
                     + " joined=" + i1 + "," + i2 + "," + i3 + " ended=" + (e1 || e2)
                     + " winner=" + (p3.equals(g3.winner())) + " state=" + g3.state());
-            g3.start();   // also fills the chests
-            System.out.println("[selftest] skywars chests filled: " + g3.chestCount());
         }
 
         // duels: two slots, a death decides it
