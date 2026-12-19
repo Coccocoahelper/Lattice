@@ -26,13 +26,16 @@ the work is ordered so that each step is small, builds, and is verifiable:
 1. **Boot a Minestom server** — done.
 2. **Reuse the metadata** — `map.yml` is platform-neutral, shared unchanged — done.
 3. **Move the pure rules across** — anything with no Bukkit types in it (generator timing, progression maths, shop
-   pricing, mode definitions). These are where behaviour can be identical on both platforms and tested on both.
+   pricing, mode definitions).
 4. **World loading** — a map broken out of the slime store into chunks Minestom can hold (Anvil region files are the
    natural interchange), so an arena can actually be stood in.
 5. **Players, worlds, game loop** — spawn/respawn, the Bed Wars / SkyWars / Duels game state machines, the shops.
-6. **Cut over** — the Bukkit plugin retires, or the two run against the same data.
+6. **Remove the Bukkit modules** once their replacement is in.
 
-Each step keeps `main` shippable. Nothing is removed from `main` until its Minestom replacement is proven.
+**No Bukkit compatibility on this branch.** Bukkit is being removed in favour of Minestom, so there is no need to
+keep the two platforms able to run the same code, no compatibility shims, and no dual-support abstractions. Code is
+ported by replacing it, not by wrapping it. `main` stays the working Bukkit server until the branch is ready; on the
+branch itself the Bukkit modules are tourism and can be deleted as each piece moves.
 
 ### Known big seams (where the Bukkit API maps to Minestom)
 
