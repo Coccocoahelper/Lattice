@@ -49,7 +49,7 @@ public enum ShopItem {
     // Utility
     GOLDEN_APPLE(Currency.GOLD, 3, 1, Material.GOLDEN_APPLE, ShopCategory.UTILITY),
     BEDBUG(Currency.IRON, 40, 1, Material.SNOWBALL, ShopCategory.UTILITY),
-    DREAM_DEFENDER(Currency.IRON, 120, 1, Material.SNOWBALL, ShopCategory.UTILITY),
+    DREAM_DEFENDER(Currency.IRON, 120, 1, Material.IRON_GOLEM_SPAWN_EGG, ShopCategory.UTILITY),
     FIREBALL(Currency.IRON, 40, 1, Material.FIRE_CHARGE, ShopCategory.UTILITY),
     TNT(Currency.GOLD, 4, 1, Material.TNT, ShopCategory.UTILITY),
     ENDER_PEARL(Currency.EMERALD, 4, 1, Material.ENDER_PEARL, ShopCategory.UTILITY),

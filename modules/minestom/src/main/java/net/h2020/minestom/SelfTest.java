@@ -103,6 +103,12 @@ public final class SelfTest {
         net.minestom.server.coordinate.Vec explAt = ExplosionKnockback.velocity(
                 new net.minestom.server.coordinate.Vec(0, 0, 0),
                 new net.minestom.server.coordinate.Vec(0, 0.6, 0), 4.5);
+        net.minestom.server.entity.Entity bug = MobGadgets.spawnBedbug(game.arena().instance(),
+                game.teamSpawn(upTeam));
+        System.out.println("[selftest] bedbug: type=" + bug.getEntityType().name() + " name="
+                + net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                        .serialize(bug.getCustomName())
+                + " lifeTicks=" + MobGadgets.BEDBUG_TICKS);
         System.out.println("[selftest] sponge radius: run0=" + SpongeGadget.radiusFor(0) + " run3="
                 + SpongeGadget.radiusFor(3) + " run5=" + SpongeGadget.radiusFor(5) + " (expect 1, 4, 4)");
         System.out.println("[selftest] bridge egg: aquaWool=" + TeamColors.wool("aqua").name()

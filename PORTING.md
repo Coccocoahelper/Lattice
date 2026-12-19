@@ -64,6 +64,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   - `ItemEffects` — consumables: potions map their type to an effect/amplifier/duration (Swiftness -> Speed 3:00,
     Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption; wired to
     `PlayerUseItemEvent`.
+  - `MobGadgets` — Bedbug (silverfish, 15 s) and Dream Defender (iron golem, 240 s), with their labels and a
+    lifetime task. No chase AI (Minestom has none built in), and the item-use wiring is not done yet. The shop's
+    Dream Defender was a snowball and is now an iron golem spawn egg, like the Bukkit catalogue's spawn egg.
   - `SpongeGadget` — a placed sponge soaks water in a cube of radius min(4, run+1) for six runs every 10 ticks,
     then pops.
   - `BridgeEggGadget` / `TeamColors` — the bridge egg: a thrown egg lays the team's wool (team name -> wool colour)
@@ -149,6 +152,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0.
 - **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
+- **Mobs**: a spawned Bedbug is a `minecraft:silverfish` named "Bedbug" with 300 ticks of life.
 - **Sponge**: soak radius 1 on the first run, capped at 4 by the fourth.
 - **Bridge egg**: aqua -> light_blue_wool; the trail gate is false at 2.0 blocks, true at 2.5, false after 40 ticks.
 - **Fireball deflect**: front and diag points in the cone true, behind and 5 blocks false.
