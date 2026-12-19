@@ -61,6 +61,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     Bukkit enum), the purchase rule (pay the currency, get the item; an unaffordable buy changes nothing) and a
     two-level chest menu (`/lattice shop`): home page of 7 categories, a page per category with its items; a click
     buys an item and the slot is restored after every click.
+  - `ItemEffects` — consumables: potions map their type to an effect/amplifier/duration (Swiftness -> Speed 3:00,
+    Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption; wired to
+    `PlayerUseItemEvent`.
   - PvP knockback — 0.4 horizontal directly away from the attacker, 0.36 up, applied with the damage.
   - PvP damage — Minestom's attack listener applies no damage, so a `EntityAttackEvent` listener damages the
     victim in a running game by the held weapon's 1.8 value (swords 4-7, axes 3-6, fist 1); Boxing is exempt.
@@ -115,6 +118,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.
+- **Item effects**: Swiftness -> speed amp 0 3600 ticks; Strong Swiftness -> speed amp 1 1800 ticks.
 - **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
 - **Block placing**: listener added (needs a live client to exercise; compile + full selftest pass).

@@ -222,6 +222,10 @@ public final class MinestomBootstrap {
                     : "Not enough " + item.currency.name().toLowerCase() + " for " + ShopMenu.pretty(item)));
         });
 
+        // consumables: potions and the golden apple apply their effect when used
+        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event ->
+                ItemEffects.use(event.getPlayer(), event.getItemStack()));
+
         // block placing: Minestom does not place the block for us, so a game instance gets it set here; the lobby
         // has no building
         events.addListener(net.minestom.server.event.player.PlayerBlockPlaceEvent.class, event -> {

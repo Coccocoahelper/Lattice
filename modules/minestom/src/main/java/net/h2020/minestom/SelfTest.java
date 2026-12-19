@@ -98,6 +98,15 @@ public final class SelfTest {
         System.out.println("[selftest] knockback 3-4 away: x=" + Math.round(kb.x() * 1000) / 1000.0
                 + " z=" + Math.round(kb.z() * 1000) / 1000.0 + " y=" + Math.round(kb.y() * 100) / 100.0
                 + " (expect 0.24, 0.32, 0.36)");
+        net.minestom.server.potion.Potion potSp = ItemEffects.potionFor(net.minestom.server.potion.PotionType.SWIFTNESS);
+        net.minestom.server.potion.Potion potSsp =
+                ItemEffects.potionFor(net.minestom.server.potion.PotionType.STRONG_SWIFTNESS);
+        System.out.println("[selftest] item effects: swiftness -> " + (potSp == null ? "null"
+                : potSp.effect().key().asString() + " amp=" + potSp.amplifier() + " ticks=" + potSp.duration())
+                + "; strong -> " + (potSsp == null ? "null"
+                : potSsp.effect().key().asString() + " amp=" + potSsp.amplifier() + " ticks=" + potSsp.duration())
+                + " (expect speed amp 0 3600; speed amp 1 1800)");
+
         System.out.println("[selftest] melee damage: diamond_sword="
                 + MinestomBootstrap.meleeDamage(net.minestom.server.item.ItemStack.of(
                         net.minestom.server.item.Material.DIAMOND_SWORD))
