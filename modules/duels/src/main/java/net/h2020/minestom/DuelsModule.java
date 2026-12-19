@@ -44,6 +44,10 @@ public final class DuelsModule implements LatticeModule {
                 dg.playerDied(event.getPlayer().getUuid());
             }
         });
+        ctx.events().addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
+            Object game = games.gameAt(event.getPlayer().getInstance());
+            if (game instanceof DuelsGame dg) dg.leave(event.getPlayer().getUuid());
+        });
         ctx.events().addListener(PlayerRespawnEvent.class, event -> {
             Object any = games.gameAt(event.getPlayer().getInstance());
             Player p = event.getPlayer();

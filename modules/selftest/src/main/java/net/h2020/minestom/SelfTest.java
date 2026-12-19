@@ -224,6 +224,8 @@ public final class SelfTest {
                         net.minestom.server.item.Material.NETHER_STAR))
                 + " sidebar=" + LobbySidebar.lines(5).size() + " lines, players='"
                 + LobbySidebar.lines(5).get(8) + "'");
+        System.out.println("[selftest] map selector: "
+                + MapSelectorMenu.describe(catalog, "bedwars_eight_one", 0));
         System.out.println("[selftest] knockback 3-4 away: x=" + Math.round(kb.x() * 1000) / 1000.0
                 + " z=" + Math.round(kb.z() * 1000) / 1000.0 + " y=" + Math.round(kb.y() * 100) / 100.0
                 + " (expect 0.24, 0.32, 0.36)");

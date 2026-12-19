@@ -177,24 +177,6 @@ public final class LobbyMenus {
     }
 
     public static void openMapSelector(Player p) {
-        Inventory inv = menu("\u00a78Map Selector", 3);
-        put(inv, 11, item(Material.ENDER_EYE, "\u00a7aSkyWars Maps",
-                "\u00a77Browse the SkyWars mode list."), pl -> {
-                    pl.closeInventory();
-                    pl.openInventory(ModeMenu.build("SKYWARS"));
-                });
-        put(inv, 13, item(Material.RED_BED, "\u00a7aBed Wars Maps",
-                "\u00a77Browse the Bed Wars mode list."), pl -> {
-                    pl.closeInventory();
-                    pl.openInventory(ModeMenu.build("BEDWARS"));
-                });
-        put(inv, 15, item(Material.IRON_SWORD, "\u00a7aDuels Maps",
-                "\u00a77Browse the Duels mode list."), pl -> {
-                    pl.closeInventory();
-                    pl.openInventory(ModeMenu.build("DUELS"));
-                });
-        put(inv, 22, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
-        fill(inv, Material.GRAY_STAINED_GLASS_PANE);
-        p.openInventory(inv);
+        MapSelectorMenu.open(p);
     }
 }

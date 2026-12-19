@@ -105,6 +105,11 @@ public final class BedwarsModule implements LatticeModule {
                         || team == null || !team.equals(bw.teamOf(r.getUuid())));
             }
         });
+        // a disconnecting player leaves their team, so elimination/win checks still run
+        ctx.events().addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
+            Object game = games.gameAt(event.getPlayer().getInstance());
+            if (game instanceof BedwarsGame bw) bw.leave(event.getPlayer().getUuid());
+        });
         ctx.events().addListener(PlayerRespawnEvent.class, event -> {
             Object any = games.gameAt(event.getPlayer().getInstance());
             Player p = event.getPlayer();

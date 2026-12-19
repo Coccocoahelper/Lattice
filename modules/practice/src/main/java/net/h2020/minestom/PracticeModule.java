@@ -32,6 +32,12 @@ public final class PracticeModule implements LatticeModule {
             }
         });
 
+        // a disconnecting player leaves their practice session
+        ctx.events().addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
+            Object g = games.gameAt(event.getPlayer().getInstance());
+            if (g instanceof PracticeGame pg) pg.leave(event.getPlayer().getUuid());
+        });
+
         // fireball-deflect drill: hitting one of the lane's fireballs sends it back and scores the deflect
         ctx.events().addListener(EntityAttackEvent.class, event -> {
             if (!(event.getEntity() instanceof Player attacker)) return;

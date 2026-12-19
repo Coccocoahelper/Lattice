@@ -54,6 +54,10 @@ public final class SkywarsModule implements LatticeModule {
             if (!(game instanceof SkywarsGame sw)) return;
             sw.recordDamage(victim, event.getDamage().getAttacker());
         });
+        ctx.events().addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
+            Object game = games.gameAt(event.getPlayer().getInstance());
+            if (game instanceof SkywarsGame sw) sw.leave(event.getPlayer().getUuid());
+        });
         ctx.events().addListener(PlayerRespawnEvent.class, event -> {
             Object any = games.gameAt(event.getPlayer().getInstance());
             Player p = event.getPlayer();
