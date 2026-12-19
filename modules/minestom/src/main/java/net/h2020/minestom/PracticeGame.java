@@ -78,6 +78,7 @@ public final class PracticeGame {
             fireballJump = null;
             bow = new BowDrill();
             bow.build(instance);
+            bow.spawnTargets(instance);
             spawn = bow.spawn();
             fireballDrill = null;
             gameSense = null;

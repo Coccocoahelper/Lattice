@@ -53,4 +53,24 @@ public final class BowDrill {
         inv.setItemStack(0, bow);
         inv.setItemStack(1, ItemStack.of(Material.ARROW, 1));
     }
+
+    /** The four bot targets, one per plinth (Bukkit spawned fake players here). */
+    private final java.util.List<Bot> targets = new java.util.ArrayList<Bot>();
+
+    /** Spawn a bot on each plinth: a player-type target that arrows and the combat code can see. */
+    public void spawnTargets(Instance instance) {
+        despawnTargets();
+        for (int range : RANGES) {
+            Bot t = new Bot("Target" + range);
+            t.spawn(instance, new Pos(range + 0.5, 65, 0.5, 180f, 0f));
+            targets.add(t);
+        }
+    }
+
+    public void despawnTargets() {
+        for (Bot b : targets) b.remove();
+        targets.clear();
+    }
+
+    public int targetCount() { return targets.size(); }
 }

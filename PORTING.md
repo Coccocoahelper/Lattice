@@ -169,6 +169,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Game sense**: sandstone pad, stone-brick rim at height 2, book in slot 4.
 - **Fireball drill loop**: ticking with no players launches nothing and the HUD starts at zeros.
 - **Fireball drill**: sandstone pad, obsidian launcher pad at z -26, stone-brick rim, iron sword Unbreaking 10.
+- **Bots**: a Bot is a real Minestom Player on a FakeConnection; spawn() places it in the instance (selftest:
+  inInstance=true, alive=true). Lobby NPCs are now player-type NPCs, and the bow drill spawns 4 bot targets.
 - **Bow drill**: obsidian plinth at 10,64,0, sandstone pad, stone-brick rim, bow with Infinity 1 / Power 1, 1 arrow.
 - **Fireball jump scoring**: throw at tick 100, landing at tick 160 gives one crossing worth 3000 ms, one
   boost, and a second tick standing on the landing does not score again.
