@@ -154,6 +154,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   players in base once a second. Note the team spawn is ~14.5 blocks from the bed, outside the 12-block
   `island-radius` (the same in the Bukkit fallback), so the base circle is around the bed.
 - **Maniac Miner**: tier 2 -> haste amp 1 with infinite duration when `forceStart` hands out the kit; tier 0 -> none.
+- **Bed defence**: red bed (foot and head), glass shelf at x -14, red wool model at (-12,65,0), kit red wool x64 /
+  end stone / oak planks / wooden pickaxe.
 - **Game sense**: sandstone pad, stone-brick rim at height 2, book in slot 4.
 - **Fireball drill**: sandstone pad, obsidian launcher pad at z -26, stone-brick rim, iron sword Unbreaking 10.
 - **Bow drill**: obsidian plinth at 10,64,0, sandstone pad, stone-brick rim, bow with Infinity 1 / Power 1, 1 arrow.

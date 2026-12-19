@@ -441,7 +441,19 @@ public final class SelfTest {
         System.out.println("[selftest] game sense: pad=" + gsg.instance().getBlock(0, 64, 0).name()
                 + " rim=" + gsg.instance().getBlock(4, 66, 0).name()
                 + " kit4=" + gskit.getItemStack(4).material().name());
-        PracticeGame pg = new PracticeGame(GameModes.byId("practice_beddefence"));
+        PracticeGame bdg = new PracticeGame(GameModes.byId("practice_beddefence"));
+        net.minestom.server.inventory.PlayerInventory bdkit =
+                new net.minestom.server.inventory.PlayerInventory();
+        bdg.bedDefence().applyKit(bdkit);
+        System.out.println("[selftest] bed defence: bed=" + bdg.instance().getBlock(0, 65, 0).name()
+                + "/" + bdg.instance().getBlock(1, 65, 0).name()
+                + " shelf=" + bdg.instance().getBlock(-14, 64, 0).name()
+                + " model=" + bdg.instance().getBlock(-12, 65, 0).name()
+                + " kit0=" + bdkit.getItemStack(0).material().name() + "x" + bdkit.getItemStack(0).amount()
+                + " kit1=" + bdkit.getItemStack(1).material().name()
+                + " kit2=" + bdkit.getItemStack(2).material().name()
+                + " kit8=" + bdkit.getItemStack(8).material().name());
+        PracticeGame pg = new PracticeGame(GameModes.byId("practice_blockin"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()
                 + " state=" + pg.state() + " ticks=" + pg.ticks() + " playing=" + pg.playingTicks());

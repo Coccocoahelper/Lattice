@@ -42,6 +42,8 @@ public final class PracticeGame {
     private final FireballDrill fireballDrill;
     /** The game-sense drill for practice_gamesense, else null. */
     private final GameSenseDrill gameSense;
+    /** The bed-defence drill for practice_beddefence, else null. */
+    private final BedDefenceDrill bedDefence;
 
     public PracticeGame(GameModes.Mode mode) {
         this.mode = mode;
@@ -53,6 +55,7 @@ public final class PracticeGame {
             bow = null;
             fireballDrill = null;
             gameSense = null;
+            bedDefence = null;
         } else if (mode.id().equals("practice_fireballjump")) {
             bridging = null;
             fireballJump = new FireballJumpDrill();
@@ -60,6 +63,7 @@ public final class PracticeGame {
             bow = null;
             fireballDrill = null;
             gameSense = null;
+            bedDefence = null;
         } else if (mode.id().equals("practice_bow")) {
             bridging = null;
             fireballJump = null;
@@ -68,6 +72,7 @@ public final class PracticeGame {
             spawn = bow.spawn();
             fireballDrill = null;
             gameSense = null;
+            bedDefence = null;
         } else if (mode.id().equals("practice_fireball")) {
             bridging = null;
             fireballJump = null;
@@ -76,6 +81,7 @@ public final class PracticeGame {
             fireballDrill.build(instance);
             spawn = fireballDrill.spawn();
             gameSense = null;
+            bedDefence = null;
         } else if (mode.id().equals("practice_gamesense")) {
             bridging = null;
             fireballJump = null;
@@ -84,12 +90,23 @@ public final class PracticeGame {
             gameSense = new GameSenseDrill();
             gameSense.build(instance);
             spawn = gameSense.spawn();
+            bedDefence = null;
+        } else if (mode.id().equals("practice_beddefence")) {
+            bridging = null;
+            fireballJump = null;
+            bow = null;
+            fireballDrill = null;
+            gameSense = null;
+            bedDefence = new BedDefenceDrill();
+            bedDefence.build(instance);
+            spawn = bedDefence.spawn();
         } else {
             bridging = null;
             fireballJump = null;
             bow = null;
             fireballDrill = null;
             gameSense = null;
+            bedDefence = null;
             // the drill's ground: a 9x9 stone platform in an empty world (the Bukkit PracticeArena's void world)
             for (int x = -4; x <= 4; x++)
                 for (int z = -4; z <= 4; z++)
@@ -107,6 +124,8 @@ public final class PracticeGame {
     public FireballDrill fireballDrill() { return fireballDrill; }
     /** The game-sense drill this session runs, or null. */
     public GameSenseDrill gameSense() { return gameSense; }
+    /** The bed-defence drill this session runs, or null. */
+    public BedDefenceDrill bedDefence() { return bedDefence; }
 
     /** Start ticking the session. */
     public void start() {
@@ -162,6 +181,7 @@ public final class PracticeGame {
         if (bow != null) bow.applyKit(player.getInventory());
         if (fireballDrill != null) fireballDrill.applyKit(player.getInventory());
         if (gameSense != null) gameSense.applyKit(player.getInventory());
+        if (bedDefence != null) bedDefence.applyKit(player.getInventory());
         if (state == State.WAITING) state = State.PLAYING;
     }
 
