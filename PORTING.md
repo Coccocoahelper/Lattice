@@ -75,7 +75,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
 - **Scoreboard**: `lines(game)` gives 14 lines (`Map: Lighthouse`, state, teams with bed status, `Beds left: n/8`)
   and the Minestom Sidebar builds the same 14 lines from them.
-- **Duels kit**: classic gives an iron sword in slot 0, rod in 1, iron helmet worn.
+- **Duels kit**: classic gives an iron sword in slot 0, rod in 1, iron helmet worn; all 8 kits apply
+  (stacks: classic 8, sumo 0, boxing 2, nodebuff 10, combo 9, uhc 15, op 12, bow 7). `forceStart` hands the kit
+  to both players.
 - **Duels border**: NoDebuff's border is 12.0 when it starts closing at 120 s and 9.5 halfway through.
 - **Duels Sumo**: a fall ends the duel with the opponent as winner (`fell()`; the tick checks real players below
   y=0).

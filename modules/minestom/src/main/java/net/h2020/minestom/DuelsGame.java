@@ -148,7 +148,17 @@ public final class DuelsGame {
 
     public double borderRadius() { return borderRadius; }
 
-    public void forceStart() { state = State.PLAYING; countdown = 0; }
+    public void forceStart() {
+        state = State.PLAYING;
+        countdown = 0;
+        // the kits go in when the duel begins
+        for (int i = 0; i < 2; i++) {
+            if (slots[i] == null) continue;
+            net.minestom.server.entity.Player p = net.minestom.server.MinecraftServer.getConnectionManager()
+                    .getOnlinePlayerByUuid(slots[i]);
+            if (p != null) DuelsKits.apply(mode, p.getInventory());
+        }
+    }
 
     public void start() {
         if (task != null) return;

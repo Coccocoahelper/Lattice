@@ -206,6 +206,15 @@ public final class SelfTest {
             System.out.println("[selftest] duels kit classic: slot0=" + kit.getItemStack(0).material().name()
                     + " helmet=" + kit.getEquipment(net.minestom.server.entity.EquipmentSlot.HELMET, (byte) 0).material().name()
                     + " rod=" + kit.getItemStack(1).material().name());
+            StringBuilder kitCounts = new StringBuilder();
+            for (DuelsModes.Mode km : DuelsModes.ALL) {
+                net.minestom.server.inventory.PlayerInventory ki = new net.minestom.server.inventory.PlayerInventory();
+                DuelsKits.apply(km, ki);
+                int stacks = 0;
+                for (int i = 0; i < ki.getSize(); i++) if (!ki.getItemStack(i).isAir()) stacks++;
+                kitCounts.append(km.id().replace("duels_", "")).append("=").append(stacks).append(' ');
+            }
+            System.out.println("[selftest] duels kits applied: " + kitCounts);
 
             // nodebuff border: starts closing at 120 s, 12 -> 7 across the rest of the round
             java.util.UUID bd1 = java.util.UUID.randomUUID(), bd2 = java.util.UUID.randomUUID();
