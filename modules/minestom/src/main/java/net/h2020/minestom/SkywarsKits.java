@@ -132,6 +132,11 @@ public enum SkywarsKits {
 
     public List<ItemStack> contents(boolean insane) { return items(insane); }
 
+    /** Put the kit into an inventory - a player's on cage open, or a test chest to count it. */
+    public void apply(net.minestom.server.inventory.AbstractInventory inventory, boolean insane) {
+        for (ItemStack s : items(insane)) inventory.addItemStack(s);
+    }
+
     private static ItemStack ench(ItemStack stack, RegistryKey<Enchantment> enchantment, int level) {
         if (level <= 0) return stack;
         EnchantmentList current = stack.get(DataComponents.ENCHANTMENTS);

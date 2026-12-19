@@ -115,6 +115,12 @@ public final class SelfTest {
                 + " default=" + SkywarsKits.DEFAULT.contents(false).size()
                 + " archer insane=" + SkywarsKits.ARCHER.contents(true).size()
                 + " armorer insane=" + SkywarsKits.ARMORER.contents(true).size());
+        net.minestom.server.inventory.Inventory kitInv = new net.minestom.server.inventory.Inventory(
+                net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "kit");
+        SkywarsKits.DEFAULT.apply(kitInv, false);
+        int kitStacks = 0;
+        for (int i = 0; i < kitInv.getSize(); i++) if (!kitInv.getItemStack(i).isAir()) kitStacks++;
+        System.out.println("[selftest] skywars kit applied: " + kitStacks + " stacks (expect 3)");
 
         // skywars loot: fill three island chests + a mid chest and count what landed
         java.util.Random lootRnd = new java.util.Random(1234);

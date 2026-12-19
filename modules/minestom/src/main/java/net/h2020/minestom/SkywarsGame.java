@@ -138,6 +138,12 @@ public final class SkywarsGame {
         countdown = 0;
         for (Cage cage : cages) cage.remove(arena.instance());   // the cages open when play begins
         cages.clear();
+        // the starter kit goes in when the cages open
+        for (UUID id : players) {
+            net.minestom.server.entity.Player p = net.minestom.server.MinecraftServer.getConnectionManager()
+                    .getOnlinePlayerByUuid(id);
+            if (p != null) SkywarsKits.DEFAULT.apply(p.getInventory(), insane);
+        }
     }
 
     public void start() {
