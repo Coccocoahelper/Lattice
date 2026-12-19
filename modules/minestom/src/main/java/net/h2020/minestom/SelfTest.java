@@ -85,6 +85,16 @@ public final class SelfTest {
         double afterForge = upForge == null ? -1 : upForge.ironIntervalTicks();
         System.out.println("[selftest] upgrades: protection=" + protLevel + " nextCost=" + nextCost
                 + " forgeInterval " + beforeForge + " -> " + afterForge);
+        int trapCost0 = game.trapCost(upTeam);
+        game.queueTrap(upTeam, Traps.ALARM);
+        int trapCost1 = game.trapCost(upTeam);
+        game.queueTrap(upTeam, Traps.MINER_FATIGUE);
+        game.queueTrap(upTeam, Traps.IT_IS_A_TRAP);
+        boolean trapFourth = game.queueTrap(upTeam, Traps.ALARM);
+        Traps trapFirst = game.popTrap(upTeam);
+        System.out.println("[selftest] traps: cost " + trapCost0 + "," + trapCost1 + " queued=" + game.queuedTraps(upTeam)
+                + " fourthAccepted=" + trapFourth + " first=" + trapFirst);
+
         net.minestom.server.inventory.Inventory um = UpgradeMenu.build(game, upTeam);
         int umMapped = 0;
         for (int i = 0; i < um.getSize(); i++) if (UpgradeMenu.entryAt(um, i) != null) umMapped++;

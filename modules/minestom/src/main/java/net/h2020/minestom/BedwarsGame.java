@@ -47,6 +47,9 @@ public final class BedwarsGame {
     private final Map<String, java.util.EnumMap<Upgrades, Integer>> upgradeLevels =
             new LinkedHashMap<String, java.util.EnumMap<Upgrades, Integer>>();
 
+    /** Per-team trap queues, in the order they were bought. */
+    private final Map<String, List<Traps>> trapQueues = new LinkedHashMap<String, List<Traps>>();
+
     private State state = State.WAITING;
     /** Optional hook run once a second, for the sidebar. */
     private Runnable secondHook;
@@ -167,6 +170,33 @@ public final class BedwarsGame {
         if (upgrade == Upgrades.FORGE)
             for (TeamForge f : forges) if (f.team().equals(team)) f.setLevel(level);
         return level;
+    }
+
+    public int queuedTraps(String team) {
+        List<Traps> q = trapQueues.get(team);
+        return q == null ? 0 : q.size();
+    }
+
+    /** The diamond price of the next trap for a team (1, 2, then 4 depending on how many are queued). */
+    public int trapCost(String team) { return Traps.cost(queuedTraps(team)); }
+
+    /**
+     * Queue a trap for a team.
+     *
+     * @return false when the team does not exist or already has {@link Traps#MAX_QUEUE} queued
+     */
+    public boolean queueTrap(String team, Traps trap) {
+        if (!teams.containsKey(team) || trap == null) return false;
+        List<Traps> q = trapQueues.computeIfAbsent(team, k -> new ArrayList<Traps>());
+        if (q.size() >= Traps.MAX_QUEUE) return false;
+        q.add(trap);
+        return true;
+    }
+
+    /** Take the next queued trap off the team's queue (the first one they bought), or null. */
+    public Traps popTrap(String team) {
+        List<Traps> q = trapQueues.get(team);
+        return q == null || q.isEmpty() ? null : q.remove(0);
     }
 
     /**
