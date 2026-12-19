@@ -154,6 +154,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   players in base once a second. Note the team spawn is ~14.5 blocks from the bed, outside the 12-block
   `island-radius` (the same in the Bukkit fallback), so the base circle is around the bed.
 - **Maniac Miner**: tier 2 -> haste amp 1 with infinite duration when `forceStart` hands out the kit; tier 0 -> none.
+- **Bow drill**: obsidian plinth at 10,64,0, sandstone pad, stone-brick rim, bow with Infinity 1 / Power 1, 1 arrow.
 - **Fireball jump scoring**: throw at tick 100, landing at tick 160 gives one crossing worth 3000 ms, one
   boost, and a second tick standing on the landing does not score again.
 - **Fireball jump**: far platform sandstone at (0,64,-13), rim stone_bricks at (3,65,-13), the landing point is

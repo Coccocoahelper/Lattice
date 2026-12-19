@@ -408,7 +408,21 @@ public final class SelfTest {
         System.out.println("[selftest] fireball jump scoring: first=" + fjCross1 + " second=" + fjCross2
                 + " best=" + fjd.run(fu).bestMs + " boosts=" + fjd.run(fu).boosts
                 + " hud=" + fjd.hud(fu) + " (expect true, false, 3000, 1)");
-        PracticeGame pg = new PracticeGame(GameModes.byId("practice_bow"));
+        PracticeGame bwg = new PracticeGame(GameModes.byId("practice_bow"));
+        net.minestom.server.inventory.PlayerInventory bwkit2 =
+                new net.minestom.server.inventory.PlayerInventory();
+        bwg.bow().applyKit(bwkit2);
+        net.minestom.server.item.ItemStack bbow = bwkit2.getItemStack(0);
+        net.minestom.server.item.component.EnchantmentList bbowEn = bbow.get(
+                net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        System.out.println("[selftest] bow drill: plinth=" + bwg.instance().getBlock(10, 64, 0).name()
+                + " pad=" + bwg.instance().getBlock(0, 64, 0).name()
+                + " rim=" + bwg.instance().getBlock(3, 65, 0).name()
+                + " bow=" + bbow.material().name() + " infinity="
+                + (bbowEn == null ? 0 : bbowEn.level(net.minestom.server.item.enchant.Enchantment.INFINITY))
+                + " power=" + (bbowEn == null ? 0 : bbowEn.level(net.minestom.server.item.enchant.Enchantment.POWER))
+                + " arrows=" + bwkit2.getItemStack(1).amount());
+        PracticeGame pg = new PracticeGame(GameModes.byId("practice_gamesense"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()
                 + " state=" + pg.state() + " ticks=" + pg.ticks() + " playing=" + pg.playingTicks());
