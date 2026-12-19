@@ -29,6 +29,8 @@ public final class SkywarsGame {
     public static final int COUNTDOWN_TICKS = 15 * 20;
 
     private final Arena arena;
+    private final boolean insane;
+    private ChestHandler chests;
     private final List<Pos> spawns = new ArrayList<Pos>();
     private final List<UUID> players = new ArrayList<UUID>();
     private final Set<UUID> alive = new LinkedHashSet<UUID>();
@@ -40,8 +42,11 @@ public final class SkywarsGame {
     /** Islands whose cage data was unusable and whose spawn came from bounds instead. */
     private int spawnsFromBounds;
 
-    public SkywarsGame(Arena arena) {
+    public SkywarsGame(Arena arena) { this(arena, false); }
+
+    public SkywarsGame(Arena arena, boolean insane) {
         this.arena = arena;
+        this.insane = insane;
         buildSpawns();
     }
 
@@ -116,6 +121,7 @@ public final class SkywarsGame {
 
     public void start() {
         if (task != null) return;
+        fillChests();
         task = MinecraftServer.getSchedulerManager().buildTask(this::tick).repeat(TaskSchedule.tick(1)).schedule();
     }
 
@@ -123,6 +129,51 @@ public final class SkywarsGame {
         ticks++;
         if (state == State.COUNTDOWN && --countdown <= 0) forceStart();
     }
+
+    /**
+     * Fill every island's chests and the mid chests from the loot tables and make them openable.
+     *
+     * <p>Chest positions come from the map's own {@code island.N.chests} and {@code mid.chests} points. Each island's
+     * chests are filled together so the guarantees (armour in one, sword and blocks in another, projectiles in the
+     * third) can be spread across them exactly as the Bukkit filler does.
+     */
+    private void fillChests() {
+        if (chests != null) return;
+        chests = new ChestHandler();
+        java.util.Random r = new java.util.Random();
+        LootTable islandTable = SkywarsLoot.island(insane);
+        LootTable midTable = SkywarsLoot.mid(insane);
+
+        for (int n = 0; ; n++) {
+            List<double[]> pts = arena.map().pointsOf("island." + n + ".chests");
+            if (pts.isEmpty()) break;
+            List<net.minestom.server.inventory.Inventory> invs =
+                    new ArrayList<net.minestom.server.inventory.Inventory>();
+            for (double[] p : pts) {
+                net.minestom.server.inventory.Inventory inv = new net.minestom.server.inventory.Inventory(
+                        net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "Chest");
+                invs.add(inv);
+                placeChest(p, inv);
+            }
+            ChestFiller.fillIsland(invs, islandTable, r);
+        }
+        for (double[] p : arena.map().pointsOf("mid.chests")) {
+            net.minestom.server.inventory.Inventory inv = new net.minestom.server.inventory.Inventory(
+                    net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "Mid Chest");
+            ChestFiller.fillMid(inv, midTable, r);
+            placeChest(p, inv);
+        }
+    }
+
+    private void placeChest(double[] p, net.minestom.server.inventory.Inventory inv) {
+        int x = (int) Math.floor(p[0]), y = (int) Math.floor(p[1]), z = (int) Math.floor(p[2]);
+        arena.instance().setBlock(x, y, z,
+                net.minestom.server.instance.block.Block.CHEST.withHandler(chests));
+        chests.put(x, y, z, inv);
+    }
+
+    /** How many chests this game filled, for a diagnostic. */
+    public int chestCount() { return chests == null ? 0 : chests.count(); }
 
     public void stop() { if (task != null) { task.cancel(); task = null; } }
 

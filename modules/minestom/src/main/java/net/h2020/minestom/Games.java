@@ -33,9 +33,11 @@ public final class Games {
         return game;
     }
 
-    public SkywarsGame playSkywars(MapInfo map) {
+    public SkywarsGame playSkywars(MapInfo map) { return playSkywars(map, false); }
+
+    public SkywarsGame playSkywars(MapInfo map, boolean insane) {
         InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
-        SkywarsGame game = new SkywarsGame(new Arena(map, instance, slimeRoot));
+        SkywarsGame game = new SkywarsGame(new Arena(map, instance, slimeRoot), insane);
         skywars.put(instance, game);
         game.start();
         return game;

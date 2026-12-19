@@ -149,6 +149,8 @@ public final class SelfTest {
             System.out.println("[selftest] skywars: spawns=" + g3.spawnCount() + " fromBounds=" + g3.spawnsFromBounds()
                     + " joined=" + i1 + "," + i2 + "," + i3 + " ended=" + (e1 || e2)
                     + " winner=" + (p3.equals(g3.winner())) + " state=" + g3.state());
+            g3.start();   // also fills the chests
+            System.out.println("[selftest] skywars chests filled: " + g3.chestCount());
         }
 
         // duels: two slots, a death decides it

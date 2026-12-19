@@ -22,11 +22,14 @@ public final class GameStart {
             if (m.teams().contains(mode.teams())) fitting.add(m);
         if (fitting.isEmpty()) return "No " + mode.family().toLowerCase() + " map for " + mode.id() + ".";
         MapInfo map = fitting.get(ThreadLocalRandom.current().nextInt(fitting.size()));
-        return byMap(games, player, map);
+        boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");
+        return byMap(games, player, map, insane);
     }
 
+    public static String byMap(Games games, Player player, MapInfo map) { return byMap(games, player, map, false); }
+
     /** Start the game a map belongs to and put the player on it. Returns the message to show them. */
-    public static String byMap(Games games, Player player, MapInfo map) {
+    public static String byMap(Games games, Player player, MapInfo map, boolean insane) {
         switch (map.family().toUpperCase(java.util.Locale.ROOT)) {
             case "BEDWARS": {
                 BedwarsGame g = games.playBedwars(map);
@@ -40,7 +43,7 @@ public final class GameStart {
                         + ". " + g.forges().size() + " forge(s) running.";
             }
             case "SKYWARS": {
-                SkywarsGame g = games.playSkywars(map);
+                SkywarsGame g = games.playSkywars(map, insane);
                 int i = g.join(player.getUuid());
                 if (i < 0) return map.name() + " has no free island spawn.";
                 player.setInstance(g.arena().instance(), g.spawnFor(player.getUuid()));

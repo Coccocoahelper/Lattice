@@ -27,7 +27,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
   - `LootTable` / `ChestFiller` / `SkywarsLoot` — the SkyWars 2020 chest loot, ported table for table (44 normal
     island / 27 normal mid entries; insane tables too), with the island guarantees and distinct-roll logic of the
-    Bukkit filler. Not yet wired into `SkywarsGame`. Potions carry their base type only (amplifier not applied).
+    Bukkit filler. Wired into `SkywarsGame.start()`: island chests are filled from the map's `island.N.chests`
+    and `mid.chests` points and made openable by a `ChestHandler` block handler. Potions carry their base type only
+    (amplifier not applied).
   - `SkywarsGame` — SkyWars skeleton: island spawns (cage point, or island bounds centre when the cage data is out
     of range), join → countdown → playing, death → out, last alive wins.
   - `DuelsGame` — Duels skeleton: two slots on `duel.spawn.a` / `duel.spawn.b`, countdown, a death decides it.
