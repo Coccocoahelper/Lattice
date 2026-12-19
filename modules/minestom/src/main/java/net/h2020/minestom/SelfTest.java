@@ -415,6 +415,10 @@ public final class SelfTest {
         net.minestom.server.item.ItemStack bbow = bwkit2.getItemStack(0);
         net.minestom.server.item.component.EnchantmentList bbowEn = bbow.get(
                 net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        net.minestom.server.entity.PlayerSkin npcSkin = NpcSkins.defaultSkin();
+        System.out.println("[selftest] npc skin: fetched=" + (npcSkin != null) + " texturesLength="
+                + (npcSkin == null ? -1 : npcSkin.textures().length())
+                + " (expect true, > 50)");
         System.out.println("[selftest] bow targets: " + bwg.bow().targetCount() + " (expect 4)");
         System.out.println("[selftest] bow drill: plinth=" + bwg.instance().getBlock(10, 64, 0).name()
                 + " pad=" + bwg.instance().getBlock(0, 64, 0).name()

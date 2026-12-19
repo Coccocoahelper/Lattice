@@ -54,6 +54,8 @@ public final class LobbyNpcs {
                 String display = Character.toUpperCase(e.getKey().charAt(0))
                         + e.getKey().substring(1).toLowerCase(java.util.Locale.ROOT);
                 Bot npc = new Bot(display);
+                net.minestom.server.entity.PlayerSkin skin = NpcSkins.defaultSkin();
+                if (skin != null) npc.player().setSkin(skin);
                 npc.player().setCustomName(Component.text(
                         e.getKey().toUpperCase(java.util.Locale.ROOT), NamedTextColor.GREEN));
                 npc.player().setCustomNameVisible(true);
