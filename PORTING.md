@@ -65,8 +65,10 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption; wired to
     `PlayerUseItemEvent`.
   - `MobGadgets` — Bedbug (silverfish, 15 s) and Dream Defender (iron golem, 240 s), with their labels and a
-    lifetime task. No chase AI (Minestom has none built in), and the item-use wiring is not done yet. The shop's
-    Dream Defender was a snowball and is now an iron golem spawn egg, like the Bukkit catalogue's spawn egg.
+    lifetime task. Using a snowball in a game throws a SNOWBALL projectile that hatches into a Bedbug where it
+    stops; using the golem spawn egg spawns a Dream Defender at the player. No chase AI (Minestom has none built
+    in). The shop's Dream Defender was a snowball and is now an iron golem spawn egg, like the Bukkit catalogue's
+    spawn egg.
   - `SpongeGadget` — a placed sponge soaks water in a cube of radius min(4, run+1) for six runs every 10 ticks,
     then pops.
   - `BridgeEggGadget` / `TeamColors` — the bridge egg: a thrown egg lays the team's wool (team name -> wool colour)

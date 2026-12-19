@@ -266,6 +266,33 @@ public final class MinestomBootstrap {
                     return;
                 }
             }
+            if (event.getItemStack().material() == net.minestom.server.item.Material.SNOWBALL) {
+                net.minestom.server.entity.Player sp2 = event.getPlayer();
+                Object sg = games.gameAt(sp2.getInstance());
+                if (sg instanceof BedwarsGame sbw && sbw.teamOf(sp2.getUuid()) != null) {
+                    net.minestom.server.coordinate.Pos spp = sp2.getPosition();
+                    net.minestom.server.coordinate.Pos seye = new net.minestom.server.coordinate.Pos(
+                            spp.x(), spp.y() + sp2.getEyeHeight(), spp.z(), spp.yaw(), spp.pitch());
+                    MobGadgets.throwBedbug(sp2.getInstance(), seye, spp.direction(), sp2);
+                    int sslot = sp2.getHeldSlot();
+                    net.minestom.server.item.ItemStack sst = sp2.getInventory().getItemStack(sslot);
+                    sp2.getInventory().setItemStack(sslot, sst.amount() > 1
+                            ? sst.withAmount(sst.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
+                    return;
+                }
+            }
+            if (event.getItemStack().material() == net.minestom.server.item.Material.IRON_GOLEM_SPAWN_EGG) {
+                net.minestom.server.entity.Player gp = event.getPlayer();
+                Object gg = games.gameAt(gp.getInstance());
+                if (gg instanceof BedwarsGame gbw && gbw.teamOf(gp.getUuid()) != null) {
+                    MobGadgets.spawnDreamDefender(gp.getInstance(), gp.getPosition());
+                    int gslot = gp.getHeldSlot();
+                    net.minestom.server.item.ItemStack gst = gp.getInventory().getItemStack(gslot);
+                    gp.getInventory().setItemStack(gslot, gst.amount() > 1
+                            ? gst.withAmount(gst.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
+                    return;
+                }
+            }
             ItemEffects.use(event.getPlayer(), event.getItemStack());
         });
 
