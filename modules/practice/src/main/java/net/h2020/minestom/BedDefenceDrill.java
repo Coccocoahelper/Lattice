@@ -144,8 +144,18 @@ public final class BedDefenceDrill {
         return true;
     }
 
+    /** The action-bar line: level, completions and best time. */
+    public String hud(java.util.UUID id) {
+        long b = bestMs(id);
+        return "Defence | done " + done(id) + " | best " + (b == 0 ? "-" : b + "ms") + " | Level " + level();
+    }
+
     /** Advance to the next level (wrapping round the shipped shapes) and rebuild the model. */
     public void advance(Instance instance) {
+        for (String key : target.keySet()) {
+            String[] c = key.split(",");
+            instance.setBlock(Integer.parseInt(c[0]), Integer.parseInt(c[1]), Integer.parseInt(c[2]), Block.AIR);
+        }
         levelIndex = (levelIndex + 1) % TEMPLATES.length;
         buildModel(instance);
     }

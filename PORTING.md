@@ -272,7 +272,10 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Practice session**: a started `practice_bow` session has a stone platform at 0,64,0, state WAITING, and the
   tick counter runs.
 - **Practice modes**: 26 modes in total (bedwars 5, skywars 4, duels 8, practice 9); the practice menu maps all
-  9. Starting one says the drills are not ported yet.
+  9. Starting one launches its drill and says how to leave; every drill shows its action-bar HUD every 5 ticks,
+  falling to y<0 resets the player to spawn with a fresh kit/health/hunger, bow arrows count as shots and target
+  hits, fireballs reaching a player count as hits, and bed-defence level advance clears the old defence cells
+  (`clearedCell=true`, HUD `Defence | done 0 | best - | Level 2`).
 - **Item effects**: Swiftness -> speed amp 0 3600 ticks; Strong Swiftness -> speed amp 1 1800 ticks.
 - **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0; the move tracker remembers the peak (64->74->64 =
   7.0, a repeated ground move does not hit again). Wired to `PlayerMoveEvent` in game instances; lobby falls

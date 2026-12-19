@@ -28,7 +28,7 @@ public final class PracticeModule implements LatticeModule {
                 game.start();
                 game.join(player);
                 return "Practice: " + mode.displayName()
-                        + " - the arena and timer are in, the drill itself is not yet.";
+                        + " - started. Use /lobby to leave.";
             }
         });
 

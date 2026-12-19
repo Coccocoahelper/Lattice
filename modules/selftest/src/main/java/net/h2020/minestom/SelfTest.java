@@ -661,10 +661,19 @@ public final class SelfTest {
         }
         boolean lvl1Done = bdg.bedDefence().complete(bdg.instance());
         bdg.bedDefence().advance(bdg.instance());
+        boolean clearedCell = bdg.instance().getBlock(0, 66, 0).air();
         System.out.println("[selftest] bed defence built: completeAfterBuild=" + lvl1Done
                 + " nextLevel=" + bdg.bedDefence().level()
                 + " modelCell=" + bdg.instance().getBlock(-13, 65, 0).name()
-                + " (expect true, 2, minecraft:red_wool)");
+                + " clearedCell=" + clearedCell + " hud='" + bdg.bedDefence().hud(java.util.UUID.randomUUID()) + "'"
+                + " (expect true, 2, minecraft:red_wool, true)");
+        PracticeGame pgJoin = new PracticeGame(GameModes.byId("practice_bow"));
+        Bot pracBot = new Bot("PracBot");
+        pgJoin.join(pracBot.entity());
+        System.out.println("[selftest] practice join: players=" + pgJoin.players()
+                + " kit0=" + pracBot.entity().getInventory().getItemStack(0).material().name()
+                + " state=" + pgJoin.state() + " (expect 1, bow, PLAYING)");
+        pracBot.remove();
         FireballDrill frd = new FireballDrill();
         frd.start();
         for (int i = 0; i < 60; i++) frd.tick(bdi, new java.util.ArrayList<>(), new java.util.Random(1));

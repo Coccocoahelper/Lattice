@@ -32,6 +32,7 @@ public final class PracticeGame implements LatticeGame {
     /** Ticks since the first player arrived - the drill's clock. */
     private int playingTicks;
     private net.minestom.server.timer.Task task;
+    private final java.util.Set<UUID> countedShots = new java.util.HashSet<UUID>();
 
     /** The bridging drill when this session is one of the two bridging modes, else null. */
     private final BridgingDrill bridging;
@@ -193,12 +194,14 @@ public final class PracticeGame implements LatticeGame {
                 if (!(e instanceof io.github.togar2.pvp.entity.projectile.AbstractArrow arrow)) continue;
                 if (!(arrow.getShooter() instanceof net.minestom.server.entity.Player shooter)) continue;
                 if (!players.contains(shooter.getUuid())) continue;
+                if (countedShots.add(arrow.getUuid())) bow.onShoot(shooter.getUuid());
                 Pos ap = arrow.getPosition();
                 int idx = bow.targetIndexNear(ap.x(), ap.y(), ap.z());
                 if (idx < 0) continue;
                 double dist = ap.distance(shooter.getPosition());
                 bow.onArrowHit(shooter.getUuid(), idx, ap.x(), ap.z(), dist);
                 arrow.remove();
+                countedShots.remove(arrow.getUuid());
             }
         }
         if (blockClutch != null && state == State.PLAYING) {
@@ -233,10 +236,23 @@ public final class PracticeGame implements LatticeGame {
                 net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
                         .getOnlinePlayerByUuid(id);
                 if (p == null) continue;
-                if (p.getPosition().y() < 0) { p.teleport(spawn); continue; }
+                if (p.getPosition().y() < 0) { resetPlayer(p); continue; }
                 if (fireballJump.tick(id, p.getPosition(), p.isOnGround(), p.getVelocity().y(), ticks)) {
                     p.sendMessage(net.kyori.adventure.text.Component.text("Crossed! " + fireballJump.hud(id)));
-                    p.teleport(spawn);
+                    resetPlayer(p);
+                }
+            }
+        }
+        if (state == State.PLAYING) {
+            for (UUID id : new java.util.ArrayList<UUID>(players)) {
+                net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
+                        .getOnlinePlayerByUuid(id);
+                if (p == null) continue;
+                if (p.getPosition().y() < 0 && bridging == null && fireballJump == null && blockClutch == null)
+                    resetPlayer(p);
+                if (ticks % 5 == 0) {
+                    String hud = hudFor(id);
+                    if (hud != null) p.sendActionBar(net.kyori.adventure.text.Component.text(hud));
                 }
             }
         }
@@ -247,7 +263,7 @@ public final class PracticeGame implements LatticeGame {
             if (p == null) continue;
             if (p.getPosition().y() < 0) {         // fell out of the arena
                 bridging.fell(id);
-                p.teleport(spawn);
+                resetPlayer(p);
                 continue;
             }
             BridgingDrill.Crossing c = bridging.observe(id, p.getPosition(), ticks);
@@ -260,10 +276,26 @@ public final class PracticeGame implements LatticeGame {
         }
     }
 
-    /** Put a player on the platform and start the drill clock. */
-    public void join(Player player) {
-        players.add(player.getUuid());
-        player.setInstance(instance, spawn);
+    private String hudFor(UUID id) {
+        if (bridging != null) return bridging.hud(id);
+        if (fireballJump != null) return fireballJump.hud(id);
+        if (bow != null) return bow.hud(id);
+        if (fireballDrill != null) return fireballDrill.hud(id);
+        if (gameSense != null) return gameSense.hud(id);
+        if (bedDefence != null) return bedDefence.hud(id);
+        if (blockClutch != null) return blockClutch.hud(id);
+        if (blockIn != null) return blockIn.hud(id);
+        return null;
+    }
+
+    /** Teleport back to the drill's spawn with a fresh kit, full health and no effects. */
+    public void resetPlayer(Player player) {
+        player.clearEffects();
+        player.setHealth(20f);
+        player.setFood(20);
+        player.setFoodSaturation(5f);
+        player.setGameMode(net.minestom.server.entity.GameMode.SURVIVAL);
+        player.getInventory().clear();
         if (bridging != null) bridging.applyKit(player.getInventory());
         if (fireballJump != null) fireballJump.applyKit(player.getInventory());
         if (bow != null) bow.applyKit(player.getInventory());
@@ -272,6 +304,15 @@ public final class PracticeGame implements LatticeGame {
         if (bedDefence != null) bedDefence.applyKit(player.getInventory());
         if (blockClutch != null) blockClutch.applyKit(player.getInventory());
         if (blockIn != null) blockIn.applyKit(player.getInventory());
+        player.setVelocity(new net.minestom.server.coordinate.Vec(0, 0, 0));
+        player.teleport(spawn);
+    }
+
+    /** Put a player on the platform and start the drill clock. */
+    public void join(Player player) {
+        players.add(player.getUuid());
+        player.setInstance(instance, spawn);
+        resetPlayer(player);
         if (state == State.WAITING) state = State.PLAYING;
     }
 

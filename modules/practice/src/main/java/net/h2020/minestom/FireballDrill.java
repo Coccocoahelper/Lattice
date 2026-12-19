@@ -91,7 +91,11 @@ public final class FireballDrill {
                 inFlight.remove(i);
             }
         }
-        if (--next > 0) return;
+        if (--next > 0) {
+            checkHits(alive);
+            return;
+        }
+        checkHits(alive);
         if (alive.isEmpty()) { next = 20; return; }
         Player target = alive.get(alive.size() > 1 ? rnd.nextInt(alive.size()) : 0);
         double lead = 0.35 + rnd.nextDouble() * 0.35;
@@ -141,6 +145,26 @@ public final class FireballDrill {
         int[] s = score(p.getUuid());
         s[1]++;
         s[2] = 0;
+    }
+
+    /** Any fireball heading at a player and touching them counts as a hit and is consumed. */
+    private void checkHits(java.util.List<Player> alive) {
+        for (int i = inFlight.size() - 1; i >= 0; i--) {
+            EntityProjectile f = inFlight.get(i);
+            if (f.isRemoved()) { inFlight.remove(i); continue; }
+            if (f.getVelocity().z() <= 0) continue;
+            for (Player p : alive) {
+                double dx = f.getPosition().x() - p.getPosition().x();
+                double dy = f.getPosition().y() - (p.getPosition().y() + p.getEyeHeight() * 0.5);
+                double dz = f.getPosition().z() - p.getPosition().z();
+                if (dx * dx + dy * dy + dz * dz <= 1.8 * 1.8) {
+                    hit(p);
+                    f.remove();
+                    inFlight.remove(i);
+                    break;
+                }
+            }
+        }
     }
 
     public String hud(java.util.UUID id) {
