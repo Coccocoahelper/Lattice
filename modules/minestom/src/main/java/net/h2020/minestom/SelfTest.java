@@ -188,6 +188,14 @@ public final class SelfTest {
             for (int i = 0; i < 120 * 20; i++) g4b.tick();
             System.out.println("[selftest] duels round timer: state=" + g4b.state() + " winner=" + g4b.winner());
 
+            // sumo: falling out is the loss
+            java.util.UUID sm1 = java.util.UUID.randomUUID(), sm2 = java.util.UUID.randomUUID();
+            DuelsGame gSumo = new DuelsGame(a4, DuelsModes.SUMO);
+            gSumo.join(sm1); gSumo.join(sm2); gSumo.forceStart();
+            boolean fell = gSumo.fell(sm1);
+            System.out.println("[selftest] duels sumo fell: ended=" + fell + " winnerIsOpponent="
+                    + sm2.equals(gSumo.winner()) + " state=" + gSumo.state());
+
             // boxing: 50 hits without reply is a mercy win; trading hits to 99-99 then one more is the 100-hit target
             java.util.UUID bx1 = java.util.UUID.randomUUID(), bx2 = java.util.UUID.randomUUID();
             DuelsGame gMercy = new DuelsGame(a4, DuelsModes.BOXING);

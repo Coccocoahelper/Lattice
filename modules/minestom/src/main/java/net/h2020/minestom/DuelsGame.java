@@ -101,6 +101,18 @@ public final class DuelsGame {
 
     public int hits(UUID player) { return hits.getOrDefault(player, 0); }
 
+    /**
+     * A player fell out of the world - in Sumo the only way to lose, and the same end in every mode.
+     *
+     * @return true when that decided the duel
+     */
+    public boolean fell(UUID player) {
+        if (state != State.PLAYING || slotOf(player) < 0) return false;
+        winner = opponentOf(player);
+        state = State.ENDING;
+        return true;
+    }
+
     /** One player died; the other takes the duel. */
     public boolean playerDied(UUID player) {
         if (state != State.PLAYING || slotOf(player) < 0) return false;
@@ -129,6 +141,13 @@ public final class DuelsGame {
         if (state == State.COUNTDOWN && --countdown <= 0) forceStart();
         if (state != State.PLAYING) return;
         playingTicks++;
+        // below y=0 is out of the world: in Sumo that is the whole game, and it loses the duel in every mode
+        for (int i = 0; i < 2; i++) {
+            if (slots[i] == null) continue;
+            net.minestom.server.entity.Player p = net.minestom.server.MinecraftServer.getConnectionManager()
+                    .getOnlinePlayerByUuid(slots[i]);
+            if (p != null && p.getPosition().y() < 0 && fell(slots[i])) return;
+        }
         // a round that runs out is a draw - nobody wins, the duel simply ends
         if (playingTicks / 20 >= mode.roundSeconds()) state = State.ENDING;
     }
