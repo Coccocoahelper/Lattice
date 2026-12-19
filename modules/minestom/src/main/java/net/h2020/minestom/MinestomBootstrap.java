@@ -404,10 +404,16 @@ public final class MinestomBootstrap {
                 prg.bridging().blocksPlaced(event.getPlayer().getUuid());
             // bed defence: placing the last correct block finishes the level and moves the model on
             if (games.gameAt(event.getInstance()) instanceof PracticeGame prg
-                    && prg.bedDefence() != null && prg.bedDefence().complete(event.getInstance())) {
-                event.getPlayer().sendMessage(Component.text(
-                        "Defence up! Level " + prg.bedDefence().level() + " done."));
-                prg.bedDefence().advance(event.getInstance());
+                    && prg.bedDefence() != null) {
+                net.minestom.server.coordinate.BlockVec dv = event.getBlockPosition();
+                prg.bedDefence().placed(event.getPlayer().getUuid(), dv.blockX(), dv.blockY(), dv.blockZ(),
+                        prg.ticks());
+                if (prg.bedDefence().complete(event.getInstance())) {
+                    long ms = prg.bedDefence().finish(event.getPlayer().getUuid(), prg.ticks());
+                    event.getPlayer().sendMessage(Component.text("Defence up in " + ms + " ms! Level "
+                            + prg.bedDefence().level() + " done."));
+                    prg.bedDefence().advance(event.getInstance());
+                }
             }
             // a block placed into the block-in drill's hole: sealing the last cell finishes the run
             if (games.gameAt(event.getInstance()) instanceof PracticeGame prg

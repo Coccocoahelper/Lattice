@@ -58,6 +58,40 @@ public final class BedDefenceDrill {
 
     private int levelIndex;   // 0-based index into TEMPLATES
 
+    /** Current level's target cells: "x,y,z" -> block name the cell wants (the real cells, not the model's). */
+    private final java.util.Map<String, String> target = new java.util.LinkedHashMap<String, String>();
+    /** Per-player run: {startTick, placed}. */
+    private final java.util.Map<java.util.UUID, int[]> runs =
+            new java.util.LinkedHashMap<java.util.UUID, int[]>();
+    private final java.util.Map<java.util.UUID, Long> bestMs =
+            new java.util.LinkedHashMap<java.util.UUID, Long>();
+    private final java.util.Map<java.util.UUID, Integer> done =
+            new java.util.LinkedHashMap<java.util.UUID, Integer>();
+
+    public int[] run(java.util.UUID id) { return runs.computeIfAbsent(id, k -> new int[2]); }
+    public long bestMs(java.util.UUID id) { return bestMs.getOrDefault(id, 0L); }
+    public int done(java.util.UUID id) { return done.getOrDefault(id, 0); }
+
+    /** A block placed: if it landed on a target cell of the current level, count it; the first starts the clock. */
+    public void placed(java.util.UUID id, int x, int y, int z, int nowTick) {
+        if (!target.containsKey(x + "," + y + "," + z)) return;
+        int[] r = run(id);
+        if (r[0] == 0) r[0] = nowTick;
+        r[1]++;
+    }
+
+    /** The level is complete: record the run's time (best + count) and reset this player's run. */
+    public long finish(java.util.UUID id, int nowTick) {
+        int[] r = run(id);
+        long ms = r[0] > 0 ? (long) (nowTick - r[0]) * 50L : 0L;
+        Long prev = bestMs.get(id);
+        if (prev == null || ms < prev) bestMs.put(id, ms);
+        done.merge(id, 1, Integer::sum);
+        r[0] = 0;
+        r[1] = 0;
+        return ms;
+    }
+
     public Pos spawn() { return new Pos(BED_X + 0.5, BASE_Y + 1, BED_Z + 5.5, 180f, 0f); }
 
     /** Platform (radius 7), glass shelf, the bed and the level-1 model on the shelf. */
@@ -90,10 +124,13 @@ public final class BedDefenceDrill {
             for (int z = BED_Z - 3; z <= BED_Z + 3; z++)
                 for (int y = BED_Y; y <= BED_Y + 3; y++)
                     instance.setBlock(x, y, z, Block.AIR);
+        target.clear();
         for (String row : TEMPLATES[levelIndex]) {
             String[] c = row.split(",");
             int dx = Integer.parseInt(c[0]), dy = Integer.parseInt(c[1]), dz = Integer.parseInt(c[2]);
-            instance.setBlock(BED_X + dx + MODEL_DX, BED_Y + dy, BED_Z + dz, Block.fromKey(blockName(c[3])));
+            String mat = blockName(c[3]);
+            instance.setBlock(BED_X + dx + MODEL_DX, BED_Y + dy, BED_Z + dz, Block.fromKey(mat));
+            target.put((BED_X + dx) + "," + (BED_Y + dy) + "," + (BED_Z + dz), mat);
         }
     }
 

@@ -500,6 +500,22 @@ public final class SelfTest {
         for (int i = 0; i < 60; i++) frd.tick(bdi, new java.util.ArrayList<>(), new java.util.Random(1));
         System.out.println("[selftest] fireball drill loop: launchedWithNoPlayers=" + frd.launched()
                 + " hud=" + frd.hud(java.util.UUID.randomUUID()) + " (expect 0, Deflected 0 | Hit 0 | Streak 0 (best 0))");
+        BedDefenceDrill bdd = new BedDefenceDrill();
+        net.minestom.server.instance.InstanceContainer bdi2 =
+                net.minestom.server.MinecraftServer.getInstanceManager().createInstanceContainer();
+        bdd.build(bdi2);
+        java.util.UUID du = java.util.UUID.randomUUID();
+        int dt = 100;
+        for (String row : BedDefenceDrill.LEVEL1) {
+            String[] c = row.split(",");
+            bdd.placed(du, BedDefenceDrill.BED_X + Integer.parseInt(c[0]),
+                    BedDefenceDrill.BED_Y + Integer.parseInt(c[1]),
+                    BedDefenceDrill.BED_Z + Integer.parseInt(c[2]), dt);
+            dt += 5;
+        }
+        long bddMs = bdd.finish(du, 160);
+        System.out.println("[selftest] bed defence clock: ms=" + bddMs + " done=" + bdd.done(du)
+                + " best=" + bdd.bestMs(du) + " (expect 3000, 1, 3000)");
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()
