@@ -50,6 +50,11 @@ public final class BedwarsGame {
     /** Per-player tool tiers: index 0 = pickaxe tier, 1 = axe tier (0 = none, 1..4 = the ToolTiers entry). */
     private final Map<UUID, int[]> toolTiers = new LinkedHashMap<UUID, int[]>();
 
+    /** Per-team enemies currently inside that team's base, for the "fires on entry" rule. */
+    private final Map<String, java.util.Set<UUID>> intruders = new LinkedHashMap<String, java.util.Set<UUID>>();
+    /** Per-team tick of the last trap that fired (5 s cooldown). */
+    private final Map<String, Integer> lastTrapTick = new LinkedHashMap<String, Integer>();
+
     /** Per-team trap queues, in the order they were bought. */
     private final Map<String, List<Traps>> trapQueues = new LinkedHashMap<String, List<Traps>>();
 
@@ -208,6 +213,62 @@ public final class BedwarsGame {
         if (level <= 0) return null;
         return new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.HASTE,
                 Math.min(level, 2) - 1, net.minestom.server.potion.Potion.INFINITE_DURATION);
+    }
+
+    /**
+     * Traps fire on entry, not while standing inside: an enemy crossing into a base with a trap queued triggers
+     * the first one, at most once every 5 seconds. Each trap applies its effect and tells the owners.
+     */
+    private void checkTraps() {
+        for (String team : teams.keySet()) {
+            java.util.Set<UUID> inside = new java.util.LinkedHashSet<UUID>();
+            java.util.Set<UUID> was = intruders.getOrDefault(team, java.util.Collections.<UUID>emptySet());
+            for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
+                if (e.getKey().equals(team)) continue;
+                for (UUID id : e.getValue()) {
+                    Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+                    if (p == null) continue;
+                    if (!inBase(team, p.getPosition())) continue;
+                    inside.add(id);
+                    if (!trapFires(was.contains(id), queuedTraps(team),
+                            ticks - lastTrapTick.getOrDefault(team, -1000))) continue;
+                    Traps trap = popTrap(team);
+                    lastTrapTick.put(team, ticks);
+                    triggerTrap(team, trap, p);
+                }
+            }
+            intruders.put(team, inside);
+        }
+    }
+
+    /** The entry rule: the enemy was not already inside, a trap is queued, and the 5 s cooldown has passed. */
+    static boolean trapFires(boolean wasInside, int queued, int ticksSinceLast) {
+        return !wasInside && queued > 0 && ticksSinceLast >= 100;
+    }
+
+    private void triggerTrap(String team, Traps trap, Player intruder) {
+        switch (trap) {
+            case IT_IS_A_TRAP -> {
+                intruder.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.BLINDNESS, 0, 160));
+                intruder.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.SLOWNESS, 0, 160));
+            }
+            case MINER_FATIGUE -> intruder.addEffect(new net.minestom.server.potion.Potion(
+                    net.minestom.server.potion.PotionEffect.MINING_FATIGUE, 0, 200));
+            case ALARM -> intruder.removeEffect(net.minestom.server.potion.PotionEffect.INVISIBILITY);
+            case COUNTER_OFFENSIVE -> {
+                for (UUID id : teams.getOrDefault(team, java.util.Collections.emptyList())) {
+                    Player m = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+                    if (m == null || !inBase(team, m.getPosition())) continue;
+                    m.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.SPEED, 0, 300));
+                    m.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.JUMP_BOOST, 1, 300));
+                }
+            }
+        }
+        for (UUID id : teams.getOrDefault(team, java.util.Collections.emptyList())) {
+            Player m = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+            if (m != null) m.sendMessage(net.kyori.adventure.text.Component.text(
+                    "TRAP TRIGGERED! Your " + trap.displayName + " has been triggered!"));
+        }
     }
 
     public int queuedTraps(String team) {
@@ -388,6 +449,7 @@ public final class BedwarsGame {
         }
         if (state == State.PLAYING) for (TeamForge f : forges) f.tick();
         if (state == State.PLAYING && ticks % 20 == 0) healPools();
+        if (state == State.PLAYING) checkTraps();
     }
 
     public void stop() {

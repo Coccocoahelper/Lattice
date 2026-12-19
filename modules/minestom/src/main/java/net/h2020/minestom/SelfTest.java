@@ -147,6 +147,11 @@ public final class SelfTest {
                 + " far point inBase=" + game.inBase(upTeam, new net.minestom.server.coordinate.Pos(
                         bedP.x() + 40, bedP.y(), bedP.z())) + " (expect true, false)");
 
+        System.out.println("[selftest] trap gate: enter=" + BedwarsGame.trapFires(false, 1, 1000)
+                + " alreadyInside=" + BedwarsGame.trapFires(true, 1, 1000)
+                + " empty=" + BedwarsGame.trapFires(false, 0, 1000)
+                + " cooldown=" + BedwarsGame.trapFires(false, 1, 50) + " (expect true, false, false, false)");
+
         net.minestom.server.potion.Potion h2 = BedwarsGame.hastePotion(2);
         System.out.println("[selftest] maniac miner: tier 2 -> "
                 + (h2 == null ? "null" : h2.effect().key().asString() + " amp=" + h2.amplifier()
