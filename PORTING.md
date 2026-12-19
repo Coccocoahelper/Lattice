@@ -1,11 +1,28 @@
 # Porting Lattice to Minestom
 
-Branch: `minestom`. The Bukkit server on `main` is untouched and still what runs in production — this branch is
-additive: a new Gradle module `modules/minestom` that boots on Minestom, plus this document.
+Branch: `minestom`. The Bukkit server on `main` is untouched and still what runs in production. This branch is
+the Minestom port, split into Gradle modules mirroring `main`'s layout, plus this document.
+
+## Module layout (Minestom)
+
+- **`modules/core`** (`:core`) - the core server only: boot, map catalogue, slime loading, arenas, shared commands
+  and listeners, shared mechanics. Depends on nothing but Minestom and its build dependencies.
+  Boots the whole server with `./gradlew :core:runServer`. Feature modules are discovered with `ServiceLoader`
+  (`LatticeModule`) and are on the run task's classpath.
+- **`modules/bedwars`** (`:bedwars`) - Bed Wars game, kits, forge, shop, upgrades, traps, gadgets, menus and events.
+- **`modules/skywars`** (`:skywars`) - SkyWars game, kits, loot, chest filler, cages, scoreboard and events.
+- **`modules/duels`** (`:duels`) - Duels game, kits, modes, scoreboard and events.
+- **`modules/practice`** (`:practice`) - practice sessions and the nine drills.
+- **`modules/bots`** (`:bots`) - bots, the ported bot AI (`net.h2020.minestom.ai`), AI game adapters and the
+  `/lattice bot` commands.
+- **`modules/selftest`** (`:selftest`) - the headless SelfTest, depending on every feature module.
+
+`modules/api` and `modules/replay` are still the `main` branch modules; the replay/telemetry port remains on
+`main` (see "Still on `main`" below).
 
 ## What is on the branch so far
 
-- **`modules/minestom`** — a Minestom server library build, independent of everything Spigot:
+- **`modules/core`** — a Minestom server library build, independent of everything Spigot:
   - `MinestomBootstrap` — boots a Minestom server: creates a lobby instance, wires the join/spawn events, registers
     `/lattice`, listens on a port (`-PlatticePort`, default 25565).
   - `MapCatalog` / `MapInfo` — reads the *existing* `maps/<family>/<map>/map.yml` files (SnakeYAML), keyed by
@@ -97,7 +114,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     event's position, since Minestom does not place it for us); in the lobby the event is cancelled.
   - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`, `/lattice play <map>`,
     `/lattice games`.
-- **Build**: `./gradlew :minestom:runServer -PlatticePort=25580`. Compiles and boots; loads 648 maps. The main
+- **Build**: `./gradlew :core:runServer -PlatticePort=25580`. Compiles and boots; loads 648 maps. The main
   lobby is the real hub world from `slime_worlds/swofty_lobby_main.swofty`, loaded around the spawn only (3-chunk
   radius: 425 of 5883 sections, 1.19M blocks) because the whole hub is 38×38 chunks / 61 MB and does not fit a
   small heap; the spawn snaps to the floor (y=95, on a smooth stone slab). Falls back to a flat platform when the
@@ -349,7 +366,7 @@ Stubs and limits:
   from a small 1.8 durability table.
 - The ML models install and persist under `build/bot-ai`, but training/adaptation paths remain the ported Bukkit
   logic running against the adapters.
-- Verified headless with `:minestom:runServer -PlatticePort=25581 -PlatticeSelftest=bedwars/Lighthouse
+- Verified headless with `:core:runServer -PlatticePort=25581 -PlatticeSelftest=bedwars/Lighthouse
   -PlatticeSelftestTicks=10`; selftest passes, including the wander brain and roster checks.
 
 ## Still on `main` (Bukkit)
