@@ -391,6 +391,60 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   and no unknown modern names. The first team spawn sits on sandstone with stone below it, i.e. the blocks line up
   with the map's own spawn coordinates. 641 of 648 maps have a capture (the 7 missing are the duplicate names).
 
+- **Bed Wars parity pass (minestom branch)**: diffed `modules/bedwars` against `main`'s `net.h2020.bedwars`
+  module and closed the player-visible gaps:
+  - settings: `BedwarsSettings` reads the `bedwars:` config section (`min-players`, `countdown` 20 s,
+    `full-countdown` 10 s when full, `respawn-seconds`, `end-seconds`, `timeline-scale`, `island-radius`, sprint),
+    plus `core.date` for the fake scoreboard date; the event timeline and respawn/end timings honour them.
+  - phases and messages: waiting lobby point and generated glass waiting box, join/quit/countdown broadcasts with
+    sounds and titles, countdown cancel when players drop below the minimum, start banner, empty-team beds removed
+    at start (headless raw-UUID fixtures keep all map teams), duel mode assigns RED/AQUA, death messages by cause
+    (void/fall/bow/explosion/mob/melee) with team colours and FINAL KILL, alive-only kill feed, bed destruction
+    broadcasts/titles/sounds, TEAM ELIMINATED, all-beds-destroyed and sudden-death titles/sounds, coloured team
+    dragon lines, VICTORY/GAME OVER titles, end summary (winner + top 3 killers), reward lines (coins/XP), Play
+    Again item and prompt, end-screen fireworks.
+  - scoreboard: Bukkit playing and waiting boards (date/id, event clock, team check/remaining/cross marks, YOU,
+    Kills/Final Kills/Beds on 4-team maps, hypixel.net footer), per-viewer sidebars, tab header/footer stats, and
+    BelowNameHealth (packet objective under every name tag).
+  - shop: full 2020 catalogue names/descriptions, 3s/4s price overrides (TNT 8 gold, water 6 gold, sponge 6 gold,
+    bridge egg 1 emerald, diamond sword 3 emerald, tiered pickaxe/axe ladder prices and currencies), cost/owned/
+    maxed/afford/tier icons, purchase and refusal messages/sounds. Upgrades and traps share the Bukkit 5-row
+    "Upgrades & Traps" menu (slots 10..12/19..21, 14..16/23, separator, 3-slot trap queue display) with tiered
+    icons, big-mode pricing, team purchase broadcasts, immediate effect application and sounds; the 3-row
+    UpgradeMenu/TrapMenu remain for the selftest fixtures and /lattice upgrades/traps.
+  - chests: team chest gets the exact Hypixel deposit line with colours/plural/real totals, partial/full/refused
+    cases and chest/portal sounds; ender chests are now per-player 27-slot inventories.
+  - gadgets/combat: trap trigger titles/messages/sounds and the Alarm intruder line, invisibility hides armour
+    from other viewers, forge items carry a team tag and split to teammates standing on the forge, mid generators
+    show a spinning/bobbing block display, bridge egg places centre + side neighbours under the build rules with
+    placed tracking and sound, pop-up tower builds on the clicked block face, fireball has the 500 ms cooldown and
+    deflect sound/smoke, TNT/fireballs now break player-placed blocks except beds and blast-proof blocks, buckets
+    are consumed without returning an empty bucket, spectators cannot pick items up, friendly fire and
+    non-playing damage are cancelled, own/enemy explosion damage is scaled/capped, bow hits report target HP and
+    mob kills resolve their owner; Bedbug/Dream Defender labels carry team colour and a countdown bar.
+  - NPCs/admin: NPC names match ("ITEM SHOP", "SOLO/TEAM UPGRADES"), two hologram lines ("RIGHT CLICK") above each,
+    look-at-nearest-player and anchor refresh; BedwarsTools service methods (teamChest, testDeposit, generators,
+    tower, reload, applySprint) implemented.
+- **Bed Wars remaining Minestom limits** (documented, not closed):
+  - The API game events `GameKillEvent`/`GameBedBreakEvent`/`GameStateChangeEvent` are still not emitted by the
+    Minestom Bed Wars game; stats/profile writes happen directly in `BedwarsGame`.
+  - No player drop-item event exists in this Minestom build, so dropping the kit sword/compass/armour or dropping
+    while spectating cannot be cancelled.
+  - NPC head tracking aims at the nearest player only (Bukkit sends per-viewer head rotation packets).
+  - Fireball deflection cannot reassign the projectile's shooter (no `EntityProjectile.setShooter`), so a
+    deflected fireball's kill is credited to the original thrower.
+  - Ghosts/spectators use Minestom adventure-invisible and SPECTATOR mode instead of Bukkit's per-player
+    hide/show pairs; spectators are not hidden from living players the way Bukkit hides them.
+  - TNT/fireball explosions deal no direct explosion damage through Bukkit's damage pipeline; they apply the
+    Hypixel knockback and break placed blocks, but only players hit later by knockback/fall/other causes take damage.
+  - Bedbug/Dream Defender use a 10-tick step toward the nearest enemy instead of pathfinding/target AI.
+  - Team chest is opened with the empty hand (Minestom's interaction) instead of Bukkit's punch; the shared
+    inventory and deposit rules match.
+  - `/h2020` admin commands are not ported to the Minestom core command surface; `BedwarsTools.placeCheck` has no
+    block position in the shared API signature, so the service reports that instead of testing a position.
+  - BelowNameHealth raw scoreboard packets compile and pass headless the same way as sidebars, but live client
+    rendering was not exercised (no client in selftest).
+
 ### Not yet (the next steps, in order)
 
 1. **The 7 maps with no capture** — the cross-family duplicate names (Lighthouse, Mirage, Rooftop, Grave, Horizon,

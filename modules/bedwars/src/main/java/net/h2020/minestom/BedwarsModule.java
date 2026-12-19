@@ -75,13 +75,60 @@ public final class BedwarsModule implements LatticeModule {
                 dead.respawn();
             }
         });
-        // damage tracking: remember the last hit kind and the enemy player attacker for kill credit
+        // damage rules: no friendly fire, own-explosion scaling, explosion caps, armoured death handling and
+        // last-hit attribution for kill credit (Bukkit Combat)
         ctx.events().addListener(net.minestom.server.event.entity.EntityDamageEvent.class, event -> {
             if (!(event.getEntity() instanceof net.minestom.server.entity.LivingEntity le)) return;
             if (!(le instanceof Player victim)) return;
             Object game = games.gameAt(victim.getInstance());
             if (!(game instanceof BedwarsGame bw)) return;
-            bw.recordDamageEvent(victim, event.getDamage());
+            if (bw.state() != BedwarsGame.State.PLAYING || bw.teamOf(victim.getUuid()) == null
+                    || bw.isOut(victim.getUuid()) || bw.respawning(victim.getUuid())) {
+                event.setCancelled(true);
+                return;
+            }
+            net.minestom.server.entity.damage.Damage dmg = event.getDamage();
+            String type = dmg.getType() == null || dmg.getType().key() == null ? ""
+                    : dmg.getType().key().value();
+            net.minestom.server.entity.Entity attacker = dmg.getAttacker();
+            if (!(attacker instanceof Player)) {
+                net.minestom.server.entity.Entity src = dmg.getSource();
+                if (src instanceof Player) attacker = src;
+            }
+            if (!(attacker instanceof Player) && attacker != null) {
+                UUID ownerTag = attacker.getTag(net.minestom.server.tag.Tag.UUID("bw_owner"));
+                if (ownerTag != null) attacker = net.minestom.server.MinecraftServer.getConnectionManager()
+                        .getOnlinePlayerByUuid(ownerTag);
+            }
+            if (attacker instanceof Player a) {
+                String vt = bw.teamOf(victim.getUuid()), at = bw.teamOf(a.getUuid());
+                if (a != victim && vt != null && vt.equals(at)) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+            float amount = dmg.getAmount();
+            boolean fireball = type.equals("fireball") || type.equals("unattributed_fireball");
+            boolean explosion = fireball || type.equals("explosion") || type.equals("player_explosion");
+            if (explosion) {
+                if (attacker == victim && victim != null) {
+                    if (fireball) dmg.setAmount(Math.min(amount * 0.25f, 2.5f));
+                    else dmg.setAmount(Math.min(amount * 0.4f, 6.0f));
+                } else if (fireball) {
+                    dmg.setAmount(Math.min(amount, 6.0f));
+                } else {
+                    dmg.setAmount(Math.min(amount, 10.0f));
+                }
+            }
+            bw.recordDamageEvent(victim, dmg);
+            if (type.equals("arrow") && attacker instanceof Player shooter && shooter != victim) {
+                net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
+                    if (!victim.isOnline() || bw.isOut(victim.getUuid())) return;
+                    String hp = String.format(java.util.Locale.ROOT, "%.1f", victim.getHealth());
+                    shooter.sendMessage(Component.text(bw.feedName(victim.getUuid()) + "\u00a77 is on \u00a7c"
+                            + hp + "\u00a77 HP!"));
+                }).delay(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
+            }
         });
 
         // in-game chat: spectator channel, team chat, "!" shout with a 60 s cooldown (Bukkit BedwarsGame.chat)
@@ -376,7 +423,8 @@ public final class BedwarsModule implements LatticeModule {
             }
             if (material == Material.IRON_GOLEM_SPAWN_EGG && g instanceof BedwarsGame gbw
                     && gbw.teamOf(p.getUuid()) != null) {
-                MobGadgets.spawnDreamDefender(p.getInstance(), p.getPosition(), gbw, gbw.teamOf(p.getUuid()));
+                MobGadgets.spawnDreamDefender(p.getInstance(), p.getPosition(), gbw, gbw.teamOf(p.getUuid()),
+                        p.getUuid());
                 consume(p);
                 return;
             }

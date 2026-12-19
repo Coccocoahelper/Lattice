@@ -11,6 +11,8 @@ import net.minestom.server.instance.Instance;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
+import java.util.UUID;
+
 /**
  * The Bed Wars mob gadgets: the Bedbug (a silverfish, 15 seconds) and the Dream Defender (an iron golem, 240
  * seconds). Both carry their label above them and go away when their time is up.
@@ -35,16 +37,46 @@ public final class MobGadgets {
 
     /** A Bedbug that chases enemy players within 12 blocks, the Bukkit range. */
     public static Entity spawnBedbug(Instance instance, Pos at, BedwarsGame game, String team) {
+        return spawnBedbug(instance, at, game, team, null);
+    }
+
+    public static Entity spawnBedbug(Instance instance, Pos at, BedwarsGame game, String team, UUID owner) {
         Entity e = spawnBedbug(instance, at);
+        if (owner != null) e.setTag(net.minestom.server.tag.Tag.UUID("bw_owner"), owner);
+        e.setTag(net.minestom.server.tag.Tag.String("bw_label"), "Bedbug");
+        e.setCustomName(Component.text(TeamColors.chat(team) + "Bedbug"));
+        tickName(e, team, "Bedbug", BEDBUG_TICKS);
         chase(instance, e, game, team, 12.0);
         return e;
     }
 
     /** A Dream Defender that chases enemy players within 20 blocks, the Bukkit range. */
     public static Entity spawnDreamDefender(Instance instance, Pos at, BedwarsGame game, String team) {
+        return spawnDreamDefender(instance, at, game, team, null);
+    }
+
+    public static Entity spawnDreamDefender(Instance instance, Pos at, BedwarsGame game, String team, UUID owner) {
         Entity e = spawnDreamDefender(instance, at);
+        if (owner != null) e.setTag(net.minestom.server.tag.Tag.UUID("bw_owner"), owner);
+        e.setTag(net.minestom.server.tag.Tag.String("bw_label"), "Dream Defender");
+        e.setCustomName(Component.text(TeamColors.chat(team) + "Dream Defender"));
+        tickName(e, team, "Dream Defender", DEFENDER_TICKS);
         chase(instance, e, game, team, 20.0);
         return e;
+    }
+
+    /** Timed, team-coloured name label every second, like Bukkit's "[0:15] Red Bedbug" bar. */
+    private static void tickName(Entity e, String team, String label, int lifetimeTicks) {
+        int[] left = { lifetimeTicks };
+        Task[] task = new Task[1];
+        task[0] = MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (e.isRemoved() || left[0] <= 0) { task[0].cancel(); return; }
+            int secs = Math.max(0, left[0] / 20);
+            String clock = (secs / 60) + ":" + String.format("%02d", secs % 60);
+            e.setCustomName(Component.text("\u00a78[\u00a7e" + clock + "\u00a78] "
+                    + TeamColors.chat(team) + label + " \u00a7a" + "\u258c".repeat(10)));
+            left[0] -= 20;
+        }).repeat(TaskSchedule.tick(20)).schedule();
     }
 
     /** One chase step of {@code step} blocks toward a target in the xz plane, or null if they are on the same spot. */
@@ -104,7 +136,7 @@ public final class MobGadgets {
             Pos at = ball.getPosition();
             if (at.distance(last[0]) < 0.05) {
                 if (++still[0] >= 2) {
-                    spawnBedbug(instance, at, game, team);
+                    spawnBedbug(instance, at, game, team, thrower.getUuid());
                     ball.remove();
                     task[0].cancel();
                 }

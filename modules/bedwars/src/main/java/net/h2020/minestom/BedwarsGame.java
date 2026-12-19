@@ -114,6 +114,8 @@ public final class BedwarsGame implements LatticeGame {
 
     /** Per-team trap queues, in the order they were bought. */
     private final Map<String, List<Traps>> trapQueues = new LinkedHashMap<String, List<Traps>>();
+    /** Teams that had players when the game began (empty teams lose their bed and count as out). */
+    private final java.util.Set<String> participated = new java.util.LinkedHashSet<String>();
 
     private State state = State.WAITING;
     /** Optional hook run once a second, for the sidebar. */
@@ -311,8 +313,10 @@ public final class BedwarsGame implements LatticeGame {
             case "mob_attack", "mob_attack_no_aggro", "sonic_boom", "spit", "sting" -> {
                 kind = "mob";
                 if (attacker != null && !(attacker instanceof Player)) {
+                    String label = attacker.getTag(net.minestom.server.tag.Tag.String("bw_label"));
                     net.kyori.adventure.text.Component cn = attacker.getCustomName();
-                    mobName = cn == null ? attacker.getEntityType().name().toLowerCase(java.util.Locale.ROOT)
+                    mobName = label != null ? label : cn == null
+                            ? attacker.getEntityType().name().toLowerCase(java.util.Locale.ROOT)
                             : net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
                                     .plainText().serialize(cn);
                 }
@@ -322,7 +326,14 @@ public final class BedwarsGame implements LatticeGame {
         lastDamageKind.put(id, kind);
         if (mobName != null) lastDamageMob.put(id, mobName);
         lastDamageTick.put(id, ticks);
-        if (attacker instanceof Player a) recordDamage(victim, a);
+        Player ownerPlayer = null;
+        if (attacker instanceof Player a) {
+            recordDamage(victim, a);
+        } else if (attacker != null) {
+            UUID owner = attacker.getTag(net.minestom.server.tag.Tag.UUID("bw_owner"));
+            if (owner != null) ownerPlayer = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(owner);
+            if (ownerPlayer != null) recordDamage(victim, ownerPlayer);
+        }
     }
 
     /** Remember who last hit a victim (10 s combat tag). */
@@ -1520,6 +1531,26 @@ public final class BedwarsGame implements LatticeGame {
         hideWaitingBox();
         enderChests.clear();
         refreshNpcs();
+        // Teams with no players at start lose their bed immediately, like Bukkit's participated check. Headless
+        // fixtures that join by raw UUID (no online Player) keep every map team on the field.
+        boolean anyOnline = false;
+        for (List<UUID> list : teams.values())
+            for (UUID id : list)
+                if (MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id) != null) anyOnline = true;
+        if (!anyOnline) {
+            participated.addAll(teams.keySet());
+        } else {
+            for (String team : teams.keySet()) {
+                boolean has = false;
+                for (UUID id : teams.get(team))
+                    if (MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id) != null) { has = true; break; }
+                if (has) participated.add(team);
+                else {
+                    eliminated.add(team);
+                    if (bedsAlive.remove(team)) clearBedBlocks(team);
+                }
+            }
+        }
         java.util.List<Player> all = new ArrayList<Player>(gamePlayers());
         for (Player p : all) if (!Lobby.isBot(p)) health.addViewer(p, all);
         // the spawn kit goes in when the game begins, on the team spawn
