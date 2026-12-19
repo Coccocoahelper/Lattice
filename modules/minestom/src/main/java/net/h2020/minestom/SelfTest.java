@@ -188,6 +188,17 @@ public final class SelfTest {
             for (int i = 0; i < 120 * 20; i++) g4b.tick();
             System.out.println("[selftest] duels round timer: state=" + g4b.state() + " winner=" + g4b.winner());
 
+            // nodebuff border: starts closing at 120 s, 12 -> 7 across the rest of the round
+            java.util.UUID bd1 = java.util.UUID.randomUUID(), bd2 = java.util.UUID.randomUUID();
+            DuelsGame gBorder = new DuelsGame(a4, DuelsModes.NODEBUFF);
+            gBorder.join(bd1); gBorder.join(bd2); gBorder.forceStart();
+            for (int i = 0; i < 120 * 20; i++) gBorder.tick();
+            double borderAt = gBorder.borderRadius();
+            for (int i = 0; i < 390 * 20; i++) gBorder.tick();
+            double borderHalf = Math.round(gBorder.borderRadius() * 100) / 100.0;
+            System.out.println("[selftest] duels border: atStart=" + borderAt + " half=" + borderHalf
+                    + " (expect 12.0, 9.5)");
+
             // sumo: falling out is the loss
             java.util.UUID sm1 = java.util.UUID.randomUUID(), sm2 = java.util.UUID.randomUUID();
             DuelsGame gSumo = new DuelsGame(a4, DuelsModes.SUMO);

@@ -50,6 +50,9 @@ public final class DuelsGame {
     public Arena arena() { return arena; }
     public DuelsModes.Mode mode() { return mode; }
     private int playingTicks;
+    /** NoDebuff: when the border started closing (in playing ticks), and how wide it is now. */
+    private int borderStart = -1;
+    private double borderRadius = 12.0;      // DuelsArena.RADIUS
     public State state() { return state; }
     public int ticks() { return ticks; }
     public int countdown() { return countdown; }
@@ -129,6 +132,22 @@ public final class DuelsGame {
 
     public UUID winner() { return winner; }
 
+    /**
+     * The border closes in on a schedule for the modes that have one: from the arena radius (12) down to 7 over the
+     * time left after {@code borderAt} seconds. The instance's world border is shrunk to match, which is what a
+     * modern client draws and enforces.
+     */
+    private void tickBorder() {
+        if (mode.borderAt() <= 0 || playingTicks < mode.borderAt() * 20) return;
+        if (borderStart < 0) borderStart = playingTicks;
+        double left = Math.max(0, mode.roundSeconds() - mode.borderAt());
+        double progress = Math.min(1.0, (double) (playingTicks - borderStart) / Math.max(1.0, left * 20));
+        borderRadius = 12.0 - (12.0 - 7.0) * progress;
+        arena.instance().setWorldBorder(arena.instance().getWorldBorder().withDiameter(borderRadius * 2));
+    }
+
+    public double borderRadius() { return borderRadius; }
+
     public void forceStart() { state = State.PLAYING; countdown = 0; }
 
     public void start() {
@@ -141,6 +160,7 @@ public final class DuelsGame {
         if (state == State.COUNTDOWN && --countdown <= 0) forceStart();
         if (state != State.PLAYING) return;
         playingTicks++;
+        if (mode.win() == DuelsModes.Win.BORDER) tickBorder();
         // below y=0 is out of the world: in Sumo that is the whole game, and it loses the duel in every mode
         for (int i = 0; i < 2; i++) {
             if (slots[i] == null) continue;

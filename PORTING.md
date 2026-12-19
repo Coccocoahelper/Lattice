@@ -73,6 +73,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
 - **Scoreboard**: `lines(game)` gives 14 lines (`Map: Lighthouse`, state, teams with bed status, `Beds left: n/8`)
   and the Minestom Sidebar builds the same 14 lines from them.
+- **Duels border**: NoDebuff's border is 12.0 when it starts closing at 120 s and 9.5 halfway through.
 - **Duels Sumo**: a fall ends the duel with the opponent as winner (`fell()`; the tick checks real players below
   y=0).
 - **Duels Boxing**: 50 hits without reply ends it (mercy); 99-99 then one more ends it at the 100-hit target.
