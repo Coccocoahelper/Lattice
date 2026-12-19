@@ -34,4 +34,8 @@ public interface LatticeGame {
     default void onBlockBroken(net.minestom.server.entity.Player player,
                                net.minestom.server.coordinate.BlockVec pos,
                                net.minestom.server.instance.block.Block block) { }
+
+    /** Called when a player picks up an item that carries a game's forge team tag (iron splitting). */
+    default void onForgeItemPicked(net.minestom.server.entity.Player picker,
+                                   net.minestom.server.item.ItemStack stack, String team) { }
 }

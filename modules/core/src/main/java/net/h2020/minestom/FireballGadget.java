@@ -22,6 +22,10 @@ public final class FireballGadget {
     public static final double DEFLECT_RANGE = 3.4;
     public static final double DEFLECT_DOT = 0.55;
     public static final long DEFLECT_COOLDOWN_MS = 400;
+    /** Ticks before the same player may launch another fireball again (Bukkit 500 ms cooldown). */
+    public static final long FIREBALL_COOLDOWN_MS = 500;
+    private static final java.util.Map<java.util.UUID, Long> LAST_LAUNCH =
+            new java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long>();
     /** Live fireballs, for deflection. */
     private static final java.util.Map<java.util.UUID, EntityProjectile> LIVE =
             new java.util.concurrent.ConcurrentHashMap<java.util.UUID, EntityProjectile>();
@@ -40,6 +44,10 @@ public final class FireballGadget {
 
     /** Launch a fireball from the player's eyes along their look direction; the speed is held every tick. */
     public static EntityProjectile launch(Player shooter) {
+        long now = System.currentTimeMillis();
+        Long lastLaunch = LAST_LAUNCH.get(shooter.getUuid());
+        if (lastLaunch != null && now - lastLaunch < FIREBALL_COOLDOWN_MS) return null;
+        LAST_LAUNCH.put(shooter.getUuid(), now);
         Vec v = flightVelocity(shooter.getPosition().direction());
         if (v == null) return null;
         Instance instance = shooter.getInstance();
@@ -114,6 +122,17 @@ public final class FireballGadget {
         best.setVelocity(v);
         best.teleport(best.getPosition().add(look.x() / ll * 0.6, look.y() / ll * 0.6, look.z() / ll * 0.6));
         DEFLECT_AT.put(best.getUuid(), now);
+        try {
+            net.kyori.adventure.sound.Sound snd = net.kyori.adventure.sound.Sound.sound(
+                    net.kyori.adventure.key.Key.key("minecraft:entity.item.break"),
+                    net.kyori.adventure.sound.Sound.Source.MASTER, 0.6f, 1.6f);
+            Pos at = best.getPosition();
+            for (Player viewer : p.getInstance().getPlayers())
+                viewer.playSound(snd, at.x(), at.y(), at.z());
+            p.getInstance().sendGroupedPacket(new net.minestom.server.network.packet.server.play.ParticlePacket(
+                    net.minestom.server.particle.Particle.SMOKE, at.x(), at.y(), at.z(), 0.1f, 0.1f, 0.1f,
+                    0.01f, 4));
+        } catch (Throwable ignored) { }
         return true;
     }
 }

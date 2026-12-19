@@ -47,6 +47,10 @@ public final class MidGenerator {
     /** The three floating lines over the pad: "Tier II", "Diamond", "Spawns in 12 seconds!" (Bukkit Generator). */
     private net.h2020.api.npc.Hologram holo;
     private final List<String> holoLines = new ArrayList<String>();
+    /** The spinning, bobbing block over the pad (Bukkit Generator armor-stand display). */
+    private Entity display;
+    private double angle;
+    private final double phase = Math.random() * Math.PI * 2;
 
     public MidGenerator(Kind kind, Pos at, boolean bigMode) {
         this.kind = kind;
@@ -70,6 +74,30 @@ public final class MidGenerator {
         holoLines.add(timerText());
         holo = new net.h2020.api.npc.Hologram(instance, at.add(0, 3.45, 0), holoLines);
         for (Player p : instance.getPlayers()) holo.show(p);
+        try {
+            Entity d = new Entity(net.minestom.server.entity.EntityType.BLOCK_DISPLAY);
+            d.editEntityMeta(net.minestom.server.entity.metadata.display.BlockDisplayMeta.class, m -> m.setBlockState(
+                    kind == Kind.DIAMOND
+                            ? net.minestom.server.instance.block.Block.DIAMOND_BLOCK
+                            : net.minestom.server.instance.block.Block.EMERALD_BLOCK));
+            d.setNoGravity(true);
+            d.setHasPhysics(false);
+            d.setInstance(instance, at.add(0, 0.9, 0));
+            display = d;
+        } catch (Throwable ignored) { }
+    }
+
+    /** Spin/bob the block over the pad, once per playing tick (Bukkit Generator.animate). */
+    public void animate(long tick) {
+        if (display == null || display.isRemoved()) return;
+        angle += 0.06 + 0.05 * Math.sin(tick / 30.0 + phase);
+        double bob = Math.sin(tick / 18.0 + phase) * 0.18;
+        try {
+            display.editEntityMeta(net.minestom.server.entity.metadata.display.BlockDisplayMeta.class,
+                    m -> m.setLeftRotation(new float[]{0f, (float) Math.sin(angle / 2.0),
+                            0f, (float) Math.cos(angle / 2.0)}));
+            display.teleport(at.add(0, 0.9 + bob, 0));
+        } catch (Throwable ignored) { }
     }
 
     /** Show this generator's floating text to a player who just joined the game. */
@@ -81,6 +109,7 @@ public final class MidGenerator {
 
     public void removeHologram() {
         if (holo != null) { holo.remove(); holo = null; }
+        if (display != null) { if (!display.isRemoved()) display.remove(); display = null; }
     }
 
     private String tierText() {

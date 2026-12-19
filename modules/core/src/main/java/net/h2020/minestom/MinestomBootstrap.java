@@ -97,7 +97,13 @@ public final class MinestomBootstrap {
                     if (item.getTimeSinceSpawn() < item.getPickupDelay()) continue;   // the forge's 500 ms delay
                     net.minestom.server.item.ItemStack st = item.getItemStack();
                     if (st == null || st.isAir() || st.amount() <= 0) continue;
-                    if (p.getInventory().addItemStack(st)) item.remove();
+                    String forgeTeam = item.getTag(net.minestom.server.tag.Tag.String("bw_forge"));
+                    int amount = st.amount();
+                    if (p.getInventory().addItemStack(st)) {
+                        item.remove();
+                        if (forgeTeam != null && games.gameAt(p.getInstance()) instanceof LatticeGame ruleGame)
+                            ruleGame.onForgeItemPicked(p, st.withAmount(amount), forgeTeam);
+                    }
                 }
             }
         }).repeat(net.minestom.server.timer.TaskSchedule.tick(4)).schedule();

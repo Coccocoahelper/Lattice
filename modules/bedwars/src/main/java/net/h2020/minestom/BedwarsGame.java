@@ -67,6 +67,9 @@ public final class BedwarsGame implements LatticeGame {
     private final String id;
     private final String date;
     private final String gameDate = BedwarsSettings.get().dateText();
+    /** All games constructed in this process, for the admin tools service. */
+    private static final java.util.Set<BedwarsGame> LIVE =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** Per-player match stats: kills, final kills, beds broken, deaths. */
     public static final int KILLS = 0, FINAL_KILLS = 1, BEDS_BROKEN = 2, DEATHS = 3;
     private final Map<UUID, int[]> stats = new LinkedHashMap<UUID, int[]>();
@@ -99,6 +102,8 @@ public final class BedwarsGame implements LatticeGame {
     private final Map<UUID, Integer> armorTiers = new LinkedHashMap<UUID, Integer>();
     /** Players who own permanent shears. */
     private final java.util.Set<UUID> shearsOwned = new java.util.LinkedHashSet<UUID>();
+    /** Players whose armour is currently hidden from other viewers because they are invisible. */
+    private final java.util.Set<UUID> invisArmorHidden = new java.util.LinkedHashSet<UUID>();
 
     /** Per-team enemies currently inside that team's base, for the "fires on entry" rule. */
     private final Map<String, java.util.Set<UUID>> intruders = new LinkedHashMap<String, java.util.Set<UUID>>();
@@ -133,7 +138,40 @@ public final class BedwarsGame implements LatticeGame {
         labelChests();
         this.dragons = new Dragons(this);
         ensureWaitingBox();
+        LIVE.add(this);
         Games.register(arena.instance(), this);
+    }
+
+    public static BedwarsGame liveFor(Player p) {
+        if (p != null) {
+            for (BedwarsGame g : LIVE) if (g.arena().instance() == p.getInstance()) return g;
+        }
+        return anyLive();
+    }
+
+    public static BedwarsGame anyLive() {
+        for (BedwarsGame g : LIVE) if (!g.finished) return g;
+        return LIVE.isEmpty() ? null : LIVE.iterator().next();
+    }
+
+    public Set<UUID> teamIds(String team) {
+        return new java.util.LinkedHashSet<UUID>(teams.getOrDefault(team, java.util.Collections.emptyList()));
+    }
+
+    /** First chest block near a team's bed/spawn (the island's team chest), or null. */
+    public Pos teamChestPos(String team) {
+        Pos c = beds.get(team);
+        if (c == null) c = teamSpawn(team);
+        if (c == null) return null;
+        int cx = (int) Math.floor(c.x()), cy = (int) Math.floor(c.y()), cz = (int) Math.floor(c.z());
+        for (int y = cy - 6; y <= cy + 6; y++)
+            for (int x = cx - 14; x <= cx + 14; x++)
+                for (int z = cz - 14; z <= cz + 14; z++) {
+                    if (!arena.instance().isChunkLoaded(x >> 4, z >> 4)) continue;
+                    if ("minecraft:chest".equals(arena.instance().getBlock(x, y, z).name()))
+                        return new Pos(x, y, z);
+                }
+        return null;
     }
 
     public String id() { return id; }
@@ -1006,6 +1044,85 @@ public final class BedwarsGame implements LatticeGame {
         BedwarsKits.applyArmor(this, team, p.getUuid(), inv);
     }
 
+    /** Invisible players have their armour hidden from everyone else (Bukkit invisibilityArmor). */
+    private void tickInvisibilityArmor() {
+        java.util.List<Player> viewers = gamePlayers();
+        for (Player p : viewers) {
+            if (!isOut(p.getUuid()) && respawning(p.getUuid())) continue;
+            boolean invis = false;
+            if (!isOut(p.getUuid()) && teamOf(p.getUuid()) != null) {
+                for (net.minestom.server.potion.TimedPotion eff : p.getActiveEffects())
+                    if (eff.potion().effect() == net.minestom.server.potion.PotionEffect.INVISIBILITY)
+                        invis = true;
+            }
+            if (invis) {
+                invisArmorHidden.add(p.getUuid());
+                java.util.Map<net.minestom.server.entity.EquipmentSlot, net.minestom.server.item.ItemStack> none =
+                        new java.util.EnumMap<net.minestom.server.entity.EquipmentSlot,
+                                net.minestom.server.item.ItemStack>(net.minestom.server.entity.EquipmentSlot.class);
+                none.put(net.minestom.server.entity.EquipmentSlot.HELMET, net.minestom.server.item.ItemStack.AIR);
+                none.put(net.minestom.server.entity.EquipmentSlot.CHESTPLATE, net.minestom.server.item.ItemStack.AIR);
+                none.put(net.minestom.server.entity.EquipmentSlot.LEGGINGS, net.minestom.server.item.ItemStack.AIR);
+                none.put(net.minestom.server.entity.EquipmentSlot.BOOTS, net.minestom.server.item.ItemStack.AIR);
+                net.minestom.server.network.packet.server.play.EntityEquipmentPacket packet =
+                        new net.minestom.server.network.packet.server.play.EntityEquipmentPacket(p.getEntityId(), none);
+                for (Player v : viewers) {
+                    if (v == p || Lobby.isBot(v)) continue;
+                    try { v.sendPacket(packet); } catch (Throwable ignored) { }
+                }
+            } else if (invisArmorHidden.remove(p.getUuid())) {
+                java.util.Map<net.minestom.server.entity.EquipmentSlot, net.minestom.server.item.ItemStack> armor =
+                        new java.util.EnumMap<net.minestom.server.entity.EquipmentSlot,
+                                net.minestom.server.item.ItemStack>(net.minestom.server.entity.EquipmentSlot.class);
+                for (net.minestom.server.entity.EquipmentSlot slot : new net.minestom.server.entity.EquipmentSlot[]{
+                        net.minestom.server.entity.EquipmentSlot.HELMET,
+                        net.minestom.server.entity.EquipmentSlot.CHESTPLATE,
+                        net.minestom.server.entity.EquipmentSlot.LEGGINGS,
+                        net.minestom.server.entity.EquipmentSlot.BOOTS}) {
+                    net.minestom.server.item.ItemStack s = p.getEquipment(slot);
+                    armor.put(slot, s == null ? net.minestom.server.item.ItemStack.AIR : s);
+                }
+                net.minestom.server.network.packet.server.play.EntityEquipmentPacket packet =
+                        new net.minestom.server.network.packet.server.play.EntityEquipmentPacket(p.getEntityId(), armor);
+                for (Player v : viewers) {
+                    if (v == p || Lobby.isBot(v)) continue;
+                    try { v.sendPacket(packet); } catch (Throwable ignored) { }
+                }
+            }
+        }
+    }
+
+    /** Iron splitting: teammates standing on the team's forge receive a copy of an ingot picked up there. */
+    @Override
+    public void onForgeItemPicked(Player picker, net.minestom.server.item.ItemStack stack, String forgeTeam) {
+        if (picker == null || stack == null || stack.isAir()) return;
+        if (soloMode()) return;
+        String team = teamOf(picker.getUuid());
+        if (team == null || forgeTeam == null || !team.equalsIgnoreCase(forgeTeam)) return;
+        double[] gen = arena.map().point("team." + team + ".generator");
+        if (gen == null) {
+            double[] spawn = arena.map().point("team." + team + ".spawn");
+            if (spawn == null) return;
+            gen = spawn;
+        }
+        int amount = stack.amount();
+        if (amount <= 0) return;
+        for (UUID id : new ArrayList<UUID>(teams.getOrDefault(team, java.util.Collections.<UUID>emptyList()))) {
+            if (id.equals(picker.getUuid())) continue;
+            Player m = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+            if (m == null || m.getInstance() != arena.instance() || isOut(id) || respawning(id)) continue;
+            Pos l = m.getPosition();
+            double dx = l.x() - gen[0], dz = l.z() - gen[2], dy = l.y() - gen[1];
+            if (dx * dx + dz * dz > 2.2 * 2.2 || dy <= -1 || dy >= 2.5) continue;
+            net.minestom.server.item.ItemStack copy = stack.withAmount(amount);
+            if (!m.getInventory().addItemStack(copy)) {
+                net.minestom.server.entity.ItemEntity drop = new net.minestom.server.entity.ItemEntity(copy);
+                drop.setInstance(arena.instance(), l);
+            }
+            BedwarsSounds.play(m, BedwarsSounds.ITEM_PICKUP);
+        }
+    }
+
     /** Refresh a player's Maniac Miner Haste to the team's current tier. */
     public void applyTeamEffects(Player p) {
         if (p == null) return;
@@ -1100,11 +1217,22 @@ public final class BedwarsGame implements LatticeGame {
                 }
             }
         }
+        String intruderTeam = teamOf(intruder.getUuid());
         for (UUID id : teams.getOrDefault(team, java.util.Collections.emptyList())) {
             Player m = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
-            if (m != null) m.sendMessage(net.kyori.adventure.text.Component.text(
-                    "TRAP TRIGGERED! Your " + trap.displayName + " has been triggered!"));
+            if (m == null) continue;
+            Titles.show(m, "\u00a7c\u00a7lTRAP TRIGGERED!", "\u00a7fYour " + trap.displayName
+                    + " has been triggered!", 0, 50, 10);
+            if (trap == Traps.ALARM)
+                m.sendMessage(net.kyori.adventure.text.Component.text("\u00a7c\u00a7lAlarm! "
+                        + feedName(intruder.getUuid()) + "\u00a77 from "
+                        + TeamColors.coloredName(intruderTeam) + " Team \u00a77has entered your base!"));
+            else
+                m.sendMessage(net.kyori.adventure.text.Component.text("\u00a7c\u00a7lYour "
+                        + trap.displayName + " \u00a77has been triggered!"));
+            BedwarsSounds.play(m, BedwarsSounds.ENDERMAN_TELEPORT);
         }
+        BedwarsSounds.play(intruder, BedwarsSounds.sound("minecraft:entity.enderman.teleport", 0.6f, 0.5f));
     }
 
     public int queuedTraps(String team) {
@@ -1452,7 +1580,9 @@ public final class BedwarsGame implements LatticeGame {
             if (ticks % 5 == 0) {
                 checkTraps();
                 checkVoid();
+                tickInvisibilityArmor();
             }
+            for (MidGenerator g : midGenerators) g.animate(ticks);
             tickRespawns();
             dragons.tick();
             if (ticks % 10 == 0) {
@@ -1785,6 +1915,7 @@ public final class BedwarsGame implements LatticeGame {
     public void stop() {
         if (task != null) { task.cancel(); task = null; }
         removeHolograms();
+        LIVE.remove(this);
     }
 
     /** A single line for /lattice games and the log. */

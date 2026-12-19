@@ -86,6 +86,20 @@ public final class BedwarsModule implements LatticeModule {
 
         // in-game chat: spectator channel, team chat, "!" shout with a 60 s cooldown (Bukkit BedwarsGame.chat)
         final java.util.Map<UUID, Long> shoutCooldown = new java.util.concurrent.ConcurrentHashMap<UUID, Long>();
+        final java.util.Map<UUID, Long> towerUseAt = new java.util.concurrent.ConcurrentHashMap<UUID, Long>();
+        // Pop-up Tower: the Bukkit item builds on the clicked block's face, not at the player's feet
+        ctx.events().addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {
+            Player p = event.getPlayer();
+            if (event.getItemStack().material() != Material.CHEST) return;
+            Object g = games.gameAt(p.getInstance());
+            if (!(g instanceof BedwarsGame tbw) || tbw.teamOf(p.getUuid()) == null) return;
+            net.minestom.server.utils.Direction d = event.getBlockFace().toDirection();
+            net.minestom.server.coordinate.Point pos = event.getPosition().add(d.normalX(), d.normalY(), d.normalZ());
+            int bx = (int) Math.floor(pos.x()), by = (int) Math.floor(pos.y()), bz = (int) Math.floor(pos.z());
+            PopUpTowerGadget.build(p.getInstance(), bx, by, bz, tbw.teamOf(p.getUuid()), p.getPosition().yaw());
+            towerUseAt.put(p.getUuid(), System.currentTimeMillis());
+            consume(p);
+        });
         ctx.events().addListener(net.minestom.server.event.player.PlayerChatEvent.class, event -> {
             Player p = event.getPlayer();
             Object og = games.gameAt(p.getInstance());
@@ -339,12 +353,12 @@ public final class BedwarsModule implements LatticeModule {
                 return;
             }
             if (material == Material.FIRE_CHARGE && g instanceof BedwarsGame) {
-                FireballGadget.launch(p);
-                consume(p);
+                if (FireballGadget.launch(p) != null) consume(p);
+                else p.sendMessage(Component.text("§cFireball is on cooldown."));
                 return;
             }
             if (material == Material.EGG && g instanceof BedwarsGame ebw && ebw.teamOf(p.getUuid()) != null) {
-                BridgeEggGadget.launch(p, ebw.teamOf(p.getUuid()));
+                BridgeEggGadget.launch(p, ebw.teamOf(p.getUuid()), ebw);
                 consume(p);
                 return;
             }
@@ -362,6 +376,8 @@ public final class BedwarsModule implements LatticeModule {
                 return;
             }
             if (material == Material.CHEST && g instanceof BedwarsGame tbw && tbw.teamOf(p.getUuid()) != null) {
+                Long towerAt = towerUseAt.get(p.getUuid());
+                if (towerAt != null && System.currentTimeMillis() - towerAt < 150) return;
                 Pos tp = p.getPosition();
                 PopUpTowerGadget.build(p.getInstance(), tp.blockX(), tp.blockY(), tp.blockZ(),
                         tbw.teamOf(p.getUuid()), tp.yaw());

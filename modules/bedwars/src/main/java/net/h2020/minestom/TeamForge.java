@@ -98,6 +98,7 @@ public final class TeamForge {
         int give = Math.min(amount, cap - present);
         ItemEntity item = new ItemEntity(ItemStack.of(material, give));
         item.setPickupDelay(Duration.ofMillis(500));
+        item.setTag(net.minestom.server.tag.Tag.String("bw_forge"), team);
         item.setInstance(instance, at.add(0, 0.2, 0));
     }
 }

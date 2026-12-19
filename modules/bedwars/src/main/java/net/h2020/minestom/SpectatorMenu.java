@@ -23,7 +23,8 @@ final class SpectatorMenu {
 
     static Inventory build(BedwarsGame g) {
         List<UUID> alive = new java.util.ArrayList<UUID>();
-        for (List<UUID> team : g.teams().values()) alive.addAll(team);
+        for (List<UUID> team : g.teams().values())
+            for (UUID id : team) if (!g.isOut(id) && !g.respawning(id)) alive.add(id);
         int rows = Math.max(1, Math.min(6, (alive.size() + 8) / 9));
         InventoryType type = switch (rows) {
             case 1 -> InventoryType.CHEST_1_ROW;
@@ -42,10 +43,9 @@ final class SpectatorMenu {
             if (p == null) continue;
             String team = g.teamOf(id);
             ItemStack head = ItemStack.of(Material.PLAYER_HEAD)
-                    .withCustomName(Component.text(p.getUsername(), NamedTextColor.RED))
-                    .withLore(Component.text("Health: " + (int) Math.ceil(p.getHealth() * 5.0) + "%",
-                                    NamedTextColor.GRAY),
-                            Component.text("Team: " + team, NamedTextColor.GRAY),
+                    .withCustomName(Component.text(TeamColors.chat(team) + p.getUsername()))
+                    .withLore(Component.text("\u00a77Health: \u00a7f" + (int) Math.ceil(p.getHealth() * 5.0) + "%"),
+                            Component.text("\u00a77Team: " + TeamColors.coloredName(team)),
                             Component.text(""),
                             Component.text("Click to spectate!", NamedTextColor.YELLOW));
             inv.setItemStack(slot, head);
@@ -66,12 +66,11 @@ final class SpectatorMenu {
         if (id == null) return true;
         Player target = net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
         if (target == null) {
-            viewer.sendMessage(Component.text("\u00a7cThat player is no longer online."));
+            viewer.sendMessage(Component.text("\u00a7cThat player is no longer alive!"));
             return true;
         }
         viewer.closeInventory();
         viewer.teleport(target.getPosition());
-        viewer.spectate(target);
         return true;
     }
 }

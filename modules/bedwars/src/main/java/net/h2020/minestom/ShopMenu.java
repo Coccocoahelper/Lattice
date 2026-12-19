@@ -182,7 +182,7 @@ public final class ShopMenu {
     public static Inventory addQuickBuy(UUID id, ShopItem item) {
         Inventory inv = new Inventory(InventoryType.CHEST_6_ROW, Component.text("Adding to Quick Buy...", NamedTextColor.DARK_GRAY));
         Page page = new Page(inv, null, true, item);
-        ItemStack icon = icon(item, false);
+        ItemStack icon = icon(id, item, false);
         inv.setItemStack(4, icon);
         page.display.put(4, icon);
         ShopItem[] qb = quickBuy(id);
@@ -195,7 +195,7 @@ public final class ShopMenu {
                         .withCustomName(Component.text("\u00a7cEmpty slot!"))
                         .withLore(Component.text("\u00a7eClick to set!"));
             } else {
-                shown = icon(cur, true).withLore(Component.text("\u00a7eClick to replace!"));
+                shown = icon(id, cur, true).withLore(Component.text("\u00a7eClick to replace!"));
             }
             inv.setItemStack(slot, shown);
             page.display.put(slot, shown);
@@ -240,7 +240,7 @@ public final class ShopMenu {
                                     Component.text("\u00a7bSneak Click \u00a77any item in"),
                                     Component.text("\u00a77the shop to add it here."));
                 } else {
-                    shown = icon(item, true);
+                    shown = icon(id, item, true);
                     page.items.put(slot, item);
                     page.quickIndex.put(slot, i);
                 }
@@ -252,7 +252,7 @@ public final class ShopMenu {
             for (ShopItem item : ShopItem.values()) {
                 if (item.category != cat || i >= SLOTS.length) continue;
                 int slot = SLOTS[i++];
-                ItemStack shown = icon(item, false);
+                ItemStack shown = icon(id, item, false);
                 inv.setItemStack(slot, shown);
                 page.display.put(slot, shown);
                 page.items.put(slot, item);
@@ -267,26 +267,87 @@ public final class ShopMenu {
     }
 
     private static ItemStack icon(ShopItem item, boolean quickBuyPage, boolean bigMode) {
-        String costColor = switch (item.currency) {
+        return buildIcon(null, null, item, quickBuyPage, bigMode);
+    }
+
+    /** The Bukkit shop icon for a viewer: tiered tools show the next tier, permanent items show owned/maxed. */
+    private static ItemStack icon(UUID playerId, ShopItem item, boolean quickBuyPage) {
+        net.minestom.server.entity.Player online = playerId == null ? null
+                : net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(playerId);
+        BedwarsGame game = online == null || online.getInstance() == null ? null
+                : (Games.gameAtInstance(online.getInstance()) instanceof BedwarsGame g ? g : null);
+        return buildIcon(game, online, item, quickBuyPage, game != null && game.bigMode());
+    }
+
+    private static ItemStack buildIcon(BedwarsGame game, net.minestom.server.entity.Player online, ShopItem item,
+                                       boolean quickBuyPage, boolean bigMode) {
+        Material material = item.material;
+        String name = item.displayName;
+        ShopItem.Currency currency = item.currency;
+        int cost = item.price(bigMode);
+        boolean tiered = item == ShopItem.PICKAXE || item == ShopItem.AXE;
+        int tierShown = 0;
+        boolean owned;
+        if (tiered) {
+            boolean pick = item == ShopItem.PICKAXE;
+            int cur = game == null ? 0 : game.toolTier(online == null ? null : online.getUuid(), pick);
+            ToolTiers.Tier[] arr = pick ? ToolTiers.PICKAXES : ToolTiers.AXES;
+            ToolTiers.Tier t = arr[Math.min(cur, arr.length - 1)];
+            tierShown = Math.min(cur + 1, arr.length);
+            material = t.material();
+            name = t.name();
+            cost = t.cost();
+            currency = switch (t.currency()) {
+                case IRON -> ShopItem.Currency.IRON;
+                case GOLD -> ShopItem.Currency.GOLD;
+                case DIAMOND -> ShopItem.Currency.DIAMOND;
+                case EMERALD -> ShopItem.Currency.EMERALD;
+            };
+            owned = cur >= arr.length;
+        } else if (item == ShopItem.CHAINMAIL_ARMOR || item == ShopItem.IRON_ARMOR || item == ShopItem.DIAMOND_ARMOR) {
+            material = item == ShopItem.CHAINMAIL_ARMOR ? Material.CHAINMAIL_LEGGINGS
+                    : item == ShopItem.IRON_ARMOR ? Material.IRON_LEGGINGS : Material.DIAMOND_LEGGINGS;
+            owned = game != null && online != null && Shop.owned(game, online.getUuid(), item);
+        } else {
+            owned = game != null && online != null && Shop.owned(game, online.getUuid(), item);
+        }
+        boolean afford = !owned && (online == null || Shop.count(online.getInventory(), currency.material) >= cost);
+        String costColor = switch (currency) {
             case IRON -> "\u00a7f";
             case GOLD -> "\u00a76";
             case DIAMOND -> "\u00a7b";
             default -> "\u00a72";
         };
-        int cost = item.price(bigMode);
-        String costText = costColor + cost + " " + Shop.currencyName(item.currency.material, cost);
+        String costText = costColor + cost + " " + Shop.currencyName(currency.material, cost);
         List<Component> lore = new ArrayList<Component>();
         lore.add(Component.text("\u00a77Cost: " + costText));
-        if (!item.description.isEmpty()) {
+        if (tiered) lore.add(Component.text("\u00a77Tier: \u00a7e" + roman(tierShown)));
+        lore.add(Component.text(""));
+        if (tiered) {
+            lore.add(Component.text("\u00a77This is an upgradable item."));
+            lore.add(Component.text("\u00a77It will lose 1 tier upon"));
+            lore.add(Component.text("\u00a77death!"));
+            lore.add(Component.text(""));
+            lore.add(Component.text("\u00a77You will permanently"));
+            lore.add(Component.text("\u00a77respawn with at least the"));
+            lore.add(Component.text("\u00a77lowest tier."));
+            lore.add(Component.text(""));
+        } else if (!item.description.isEmpty()) {
             lore.add(Component.text("\u00a77" + item.description));
             lore.add(Component.text(""));
         }
         lore.add(Component.text(quickBuyPage ? "\u00a7bSneak Click to remove from Quick Buy"
                 : "\u00a7bSneak Click to add to Quick Buy"));
-        lore.add(Component.text("\u00a7eClick to purchase!"));
-        return ItemStack.of(item.material, 1)
-                .withCustomName(Component.text("\u00a7a" + item.displayName))
+        if (owned) lore.add(Component.text(tiered ? "\u00a7aMAXED!" : "\u00a7aUNLOCKED"));
+        else if (afford) lore.add(Component.text("\u00a7eClick to purchase!"));
+        else lore.add(Component.text("\u00a7cYou don't have enough " + Shop.currencyName(currency.material, 2) + "!"));
+        return ItemStack.of(material, Math.max(1, item.amount))
+                .withCustomName(Component.text(((owned || afford) ? "\u00a7a" : "\u00a7c") + name))
                 .withLore(lore);
+    }
+
+    private static String roman(int n) {
+        return n <= 1 ? "I" : n == 2 ? "II" : n == 3 ? "III" : n == 4 ? "IV" : String.valueOf(n);
     }
 
     public static Page pageOf(Inventory inv) { return PAGES.get(inv); }

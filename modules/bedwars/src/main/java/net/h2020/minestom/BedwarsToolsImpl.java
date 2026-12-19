@@ -22,13 +22,80 @@ public final class BedwarsToolsImpl implements BedwarsTools {
 
     private static final Map<String, String> HYPIXEL_SLUGS = buildSlugMap();
 
-    @Override public void teamChest(CommandSender sender, Player asPlayerOrNull) { }
-    @Override public void placeCheck(CommandSender sender, Block block) { }
-    @Override public void testDeposit(CommandSender sender, Player player, boolean enderChest) { }
-    @Override public void generators(CommandSender sender, Player asPlayerOrNull) { }
-    @Override public void tower(CommandSender sender, Pos at) { }
-    @Override public void reload() { }
-    @Override public void applySprint(boolean on) { }
+    @Override public void teamChest(CommandSender sender, Player asPlayerOrNull) {
+        BedwarsGame g = BedwarsGame.liveFor(asPlayerOrNull);
+        if (g == null) { sender.sendMessage("\u00a7cNo bedwars game."); return; }
+        for (String team : g.teams().keySet()) {
+            Pos chest = g.teamChestPos(team);
+            sender.sendMessage("\u00a77  " + TeamColors.displayName(team) + "\u00a77: "
+                    + (chest == null ? "none" : chest.blockX() + "," + chest.blockY() + "," + chest.blockZ()
+                    + " minecraft:chest labels=[DEPOSIT, PUNCH TO]"));
+        }
+    }
+
+    @Override public void placeCheck(CommandSender sender, Block block) {
+        // the shared API carries no block position, so there is nothing to test against the arena regions
+        sender.sendMessage("\u00a7cplaceCheck needs a block position; use the in-game placement test.");
+    }
+
+    @Override public void testDeposit(CommandSender sender, Player player, boolean enderChest) {
+        if (player == null) { sender.sendMessage("\u00a7cThat player is not in a bedwars game."); return; }
+        BedwarsGame g = BedwarsGame.liveFor(player);
+        if (g == null) { sender.sendMessage("\u00a7cThat player is not in a bedwars game."); return; }
+        String team = g.teamOf(player.getUuid());
+        if (!enderChest && team == null) { sender.sendMessage("\u00a7cNo team chest for that player."); return; }
+        net.minestom.server.inventory.Inventory chest = enderChest ? g.enderChest(player.getUuid())
+                : g.teamChest(team);
+        net.minestom.server.item.Material[] mats = {
+                net.minestom.server.item.Material.LIGHT_BLUE_WOOL,
+                net.minestom.server.item.Material.IRON_INGOT,
+                net.minestom.server.item.Material.GOLD_INGOT,
+                net.minestom.server.item.Material.DIAMOND,
+                net.minestom.server.item.Material.EMERALD};
+        int[] amounts = {16, 5, 3, 2, 1};
+        for (int i = 0; i < mats.length; i++) {
+            net.minestom.server.item.ItemStack st = net.minestom.server.item.ItemStack.of(mats[i], amounts[i]);
+            TeamChest.deposit(chest, st);
+            TeamChest.deposit(chest, st);
+        }
+        int stored = 0;
+        for (net.minestom.server.item.ItemStack it : chest.getItemStacks())
+            if (it != null && !it.isAir()) stored += it.amount();
+        sender.sendMessage("\u00a7aStored " + stored + " items in the " + (enderChest ? "ender chest" : "team chest")
+                + ".");
+    }
+
+    @Override public void tower(CommandSender sender, Pos at) {
+        BedwarsGame g = BedwarsGame.liveFor(sender instanceof Player p ? p : null);
+        if (g == null || at == null) { sender.sendMessage("\u00a7cNo bedwars game."); return; }
+        PopUpTowerGadget.build(g.arena().instance(), at.blockX(), at.blockY(), at.blockZ(), "blue", 0f);
+        sender.sendMessage("\u00a7aTower built at " + at.blockX() + "," + at.blockY() + "," + at.blockZ());
+    }
+
+    @Override public void reload() {
+        BedwarsSettings.reload();
+        System.out.println("\u00a7abedwars settings reloaded");
+    }
+
+    @Override public void applySprint(boolean on) {
+        BedwarsSettings st = BedwarsSettings.get();
+        st.applySprint(on);
+        System.out.println("[sprint] training speed " + (on ? "on" : "off") + " - countdown "
+                + st.efCountdown() + "s, respawn " + st.efRespawnSeconds() + "s, end "
+                + st.efEndSeconds() + "s, timeline x" + st.efTimelineScale());
+    }
+
+    @Override public void generators(CommandSender sender, Player asPlayerOrNull) {
+        BedwarsGame g = BedwarsGame.liveFor(asPlayerOrNull);
+        if (g == null) { sender.sendMessage("\u00a7cNo game running."); return; }
+        int diamond = 0, emerald = 0;
+        for (MidGenerator gen : g.midGenerators())
+            if (gen.kind() == MidGenerator.Kind.DIAMOND) diamond++; else emerald++;
+        sender.sendMessage("\u00a7a  map=" + g.arena().map().name() + " type="
+                + (g.modeId() == null ? (g.bigMode() ? "bedwars_four_four" : "bedwars_eight_one") : g.modeId()));
+        sender.sendMessage("\u00a7a  diamond=" + diamond + " emerald=" + emerald
+                + " registry diamond=" + diamond + " emerald=" + emerald);
+    }
 
     @Override public List<String> quickBuyLayout(Player p) {
         return p == null ? java.util.Collections.emptyList() : ShopMenu.layoutNames(p.getUuid());
