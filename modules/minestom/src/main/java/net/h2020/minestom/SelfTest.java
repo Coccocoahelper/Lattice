@@ -22,6 +22,17 @@ public final class SelfTest {
 
         Arena arena = new Arena(map, MinecraftServer.getInstanceManager().createInstanceContainer());
         BedwarsGame game = new BedwarsGame(arena);
+
+        // phase + team checks, all headless: join enough players to trigger the countdown, then run it out
+        java.util.UUID[] ids = {java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), java.util.UUID.randomUUID()};
+        String t0 = game.join(ids[0]);
+        String t1 = game.join(ids[1]);
+        String t2 = game.join(ids[2]);
+        System.out.println("[selftest] join -> " + t0 + ", " + t1 + ", " + t2
+                + "  state=" + game.state() + " countdown=" + game.countdown());
+        while (game.state() != BedwarsGame.State.PLAYING) game.tick();
+        System.out.println("[selftest] countdown finished at tick " + game.ticks() + " -> " + game.state());
+
         for (int i = 0; i < ticks; i++) game.tick();
 
         System.out.println("[selftest] map=" + map.family() + "/" + map.name()

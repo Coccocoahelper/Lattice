@@ -63,7 +63,9 @@ public final class LatticeCommand extends Command {
             if (map == null) { sender.sendMessage("No map named " + context.get("map") + "."); return; }
             if (map.isLobby()) { sender.sendMessage(map.name() + " is a lobby, not an arena."); return; }
             BedwarsGame game = games.play(map);
-            player.setInstance(game.arena().instance(), game.arena().defaultSpawn());
+            game.join(player);
+            // a lone caller has nobody to wait for: start the game so the forges run
+            if (game.state() == BedwarsGame.State.WAITING) game.forceStart();
             player.sendMessage(Component.text("Playing " + map.family() + "/" + map.name() + " ("
                     + (game.speed() == null ? "default" : game.speed().label()) + "). "
                     + game.forges().size() + " forge(s) running."));

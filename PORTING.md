@@ -15,8 +15,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     ticks at forge 0).
   - `Arena` — an arena built from a map's metadata: a platform at every team spawn it declares, at the map's own
     coordinates and yaw.
-  - `TeamForge` / `BedwarsGame` — the forge loop: one forge per team, ticked every server tick, dropping iron (and
-    gold at 6× the interval) at the map's authored speed. `Games` owns the running games; `/lattice play <map>`
+  - `TeamForge` / `BedwarsGame` — the forge loop and the phases: one forge per team, ticked every server tick,
+    dropping iron (and gold at 6× the interval) at the map's authored speed; waiting → countdown (300 ticks) →
+    playing; balanced team assignment onto the emptiest team. `Games` owns the running games; `/lattice play <map>`
     starts one and puts you on a team spawn.
   - `SelfTest` — headless check: ticks a game a fixed number of times and prints what the forges made
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
@@ -35,6 +36,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Arena spawns**: Airshow's 8 team spawns come straight from its map.yml and produce 8 forges.
 - **Map keying**: Lighthouse resolves to `BEDWARS/Lighthouse` (Medium Iron, 8 teams) rather than being shadowed by
   the Duels map of the same name.
+- **Phases**: three test joins landed on aqua, blue and gray (emptiest team each time), the countdown of 300 ticks
+  ran down to PLAYING exactly on tick 300, and the following 300 playing ticks produced 20 ingots a forge
+  (300/30×2) — the forges only tick while a game is playing.
 
 ### Not yet (the next steps, in order)
 
