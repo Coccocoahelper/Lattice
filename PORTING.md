@@ -70,8 +70,13 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     and `mid.chests` points and made openable by a `ChestHandler` block handler. Potions carry their base type only
     (amplifier not applied).
   - `Cage` — the glass spawn cage built around each island on join and removed when play starts.
-  - `SkywarsGame` — SkyWars: timed events (refill at 180 s and 360 s, end at 1200 s), island spawns (cage point, or island bounds centre when the cage data is out
-    of range), join → countdown → playing, death → out, last alive wins.
+  - `SkywarsGame` — SkyWars: timed events (refill at 180 s and 360 s, Doom ender dragon at 900 s, end at 1200 s),
+    island spawns (cage point, or island bounds centre when the cage data is out of
+    range), join → countdown → playing, death → out, last alive wins; 10 s end screen then back to the lobby;
+    kill credit from a 10 s damage tag, death broadcasts, per-player kills, spectator hotbar (compass teleporter
+    menu, Play Again paper, Return to Lobby bed), spectator chat channel, player-placed block tracking/build
+    rules, cages removed at start and the selected kit applied at cage open. `KitMenu` (45-slot selector, 11
+    kits) behind `/kit` and `/kit <name>`, remembered per player.
   - `DuelsGame` / `DuelsModes` — Duels: two slots on `duel.spawn.a` / `duel.spawn.b`, countdown, a death decides
     it; the eight modes' rules as data (win type, Boxing hit targets, border time, round length, UHC, ranged-only,
     sumo), the round timer (a round that runs out is a draw) and Boxing hit counting (target, mercy lead).
@@ -212,7 +217,8 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   ends ENDING with no winner (draw).
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
-  `winner=true state=ENDING`.
+  `winner=true state=ENDING`. Kit selector holds 11 kits, selection persists (`selected=KNIGHT`); at 900 s the
+  Doom dragon is alive, an enemy hit then death gives 1 kill, ends the game, `alive=1 state=ENDING`.
 - **Sidebars**: SkyWars lines `[Map: Mountain Top, State: PLAYING, , Alive: 3/14, Refills: 1]`, Duels
   `[Map: Abstract, Mode: Sumo, State: ENDING]`; both shown on start and refreshed each second.
 - **Magic Milk**: using a milk bucket in a Bed Wars game gives 30 s (600 ticks) of trap immunity and consumes one;

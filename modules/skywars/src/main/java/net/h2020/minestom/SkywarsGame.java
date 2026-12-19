@@ -2,10 +2,13 @@ package net.h2020.minestom;
 
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.Player;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -39,10 +42,18 @@ public final class SkywarsGame implements LatticeGame {
     private final List<UUID> players = new ArrayList<UUID>();
     private final List<Cage> cages = new ArrayList<Cage>();
     private final Set<UUID> alive = new LinkedHashSet<UUID>();
+    private final java.util.Map<UUID, Integer> kills = new LinkedHashMap<UUID, Integer>();
+    private final java.util.Map<UUID, UUID> lastAttacker = new LinkedHashMap<UUID, UUID>();
+    private final java.util.Map<UUID, Integer> lastAttackerTick = new LinkedHashMap<UUID, Integer>();
+    private final Set<String> placedBlocks = new LinkedHashSet<String>();
+    private Entity doomDragon;
 
     /** Hypixel 2020 SkyWars event times, in seconds from the start of play. */
     private static final int[] REFILL_AT = {180, 360};
+    private static final int DOOM_AT = 900;
     private static final int END_AT = 1200;
+    private long endAt = -1;
+    private boolean finished;
 
     private Runnable secondHook;
     private State state = State.WAITING;
@@ -98,6 +109,7 @@ public final class SkywarsGame implements LatticeGame {
     }
 
     public Arena arena() { return arena; }
+    public boolean insane() { return insane; }
     public State state() { return state; }
     public void onSecond(Runnable r) { this.secondHook = r; }
     public int ticks() { return ticks; }
@@ -105,6 +117,61 @@ public final class SkywarsGame implements LatticeGame {
     public int spawnCount() { return spawns.size(); }
     public int spawnsFromBounds() { return spawnsFromBounds; }
     public Set<UUID> alive() { return alive; }
+    public boolean contains(UUID player) { return players.contains(player); }
+    public boolean isAlive(UUID player) { return alive.contains(player); }
+    public int kills(UUID player) { return kills.getOrDefault(player, 0); }
+    public int playerCount() { return players.size(); }
+    public int doomDragonCount() { return doomDragon != null && !doomDragon.isRemoved() ? 1 : 0; }
+
+    public Pos midPoint() {
+        double[] m = arena.map().point("mid");
+        if (m != null) return new Pos(m[0], m[1], m[2]);
+        return arena.teamSpawns().isEmpty() ? new Pos(0, 64, 0) : arena.teamSpawns().get(0);
+    }
+
+    public Pos spectatorSpawn() {
+        double[] s = arena.map().point("spectator");
+        if (s != null) return new Pos(s[0], s[1], s[2]);
+        Pos mid = midPoint();
+        return new Pos(mid.x(), mid.y() + 15, mid.z());
+    }
+
+    /** Null when a living player may place this block, else the denial line. */
+    @Override
+    public String placeDenial(Player player, net.minestom.server.coordinate.BlockVec pos,
+                              net.minestom.server.instance.block.Block block) {
+        if (state != State.PLAYING || player == null || !alive.contains(player.getUuid()))
+            return "\u00a7cYou can't place blocks right now!";
+        int y = pos.blockY();
+        if (arena.map().buildLimit() > 0 && y > arena.map().buildLimit())
+            return "\u00a7cBuild height limit reached!";
+        double[] min = arena.map().boundsMin(), max = arena.map().boundsMax();
+        if (min != null && max != null
+                && (pos.blockX() < Math.floor(min[0]) || pos.blockX() > Math.floor(max[0])
+                || pos.blockZ() < Math.floor(min[2]) || pos.blockZ() > Math.floor(max[2])))
+            return "\u00a7cYou can't place blocks there!";
+        return null;
+    }
+
+    @Override
+    public void onBlockPlaced(Player player, net.minestom.server.coordinate.BlockVec pos,
+                              net.minestom.server.instance.block.Block block) {
+        if (state == State.PLAYING && player != null && alive.contains(player.getUuid()))
+            placedBlocks.add(pos.blockX() + "," + pos.blockY() + "," + pos.blockZ());
+    }
+
+    @Override
+    public boolean canBreak(Player player, net.minestom.server.coordinate.BlockVec pos,
+                            net.minestom.server.instance.block.Block block) {
+        return state == State.PLAYING && player != null && alive.contains(player.getUuid())
+                && placedBlocks.contains(pos.blockX() + "," + pos.blockY() + "," + pos.blockZ());
+    }
+
+    @Override
+    public void onBlockBroken(Player player, net.minestom.server.coordinate.BlockVec pos,
+                              net.minestom.server.instance.block.Block block) {
+        placedBlocks.remove(pos.blockX() + "," + pos.blockY() + "," + pos.blockZ());
+    }
 
     /** Put a player on the next free island. Returns their spawn index, or -1 when the map is full. */
     public int join(UUID player) {
@@ -128,12 +195,61 @@ public final class SkywarsGame implements LatticeGame {
     /** A death: out of the game; the last one alive wins. Returns true when this ended the game. */
     public boolean playerDied(UUID player) {
         if (!alive.remove(player)) return false;
-        if (state == State.PLAYING && alive.size() <= 1) { state = State.ENDING; return true; }
+        if (state == State.PLAYING && alive.size() <= 1) {
+            state = State.ENDING;
+            endAt = ticks + 10 * 20L;
+            return true;
+        }
         return false;
     }
 
     /** A player left: out of the game, and the last one alive wins exactly as on a death. */
     public void leave(UUID player) { playerDied(player); }
+
+    /** Remember who last hit a victim (10 s combat tag, SkyWars kill credit). */
+    public void recordDamage(Player victim, Entity attacker) {
+        if (victim == null || !(attacker instanceof Player a)) return;
+        if (state != State.PLAYING || !alive.contains(victim.getUuid()) || !alive.contains(a.getUuid())) return;
+        if (victim.getUuid().equals(a.getUuid())) return;
+        lastAttacker.put(victim.getUuid(), a.getUuid());
+        lastAttackerTick.put(victim.getUuid(), ticks);
+    }
+
+    public UUID recentAttacker(UUID victim) {
+        Integer at = lastAttackerTick.get(victim);
+        if (at == null || ticks - at > 10 * 20) return null;
+        UUID id = lastAttacker.get(victim);
+        return id != null && alive.contains(id) ? id : null;
+    }
+
+    /** A real player death: broadcast the kill line, credit the killer, eliminate and end if one is left. */
+    public boolean handleDeath(Player victim) {
+        UUID id = victim.getUuid();
+        if (state != State.PLAYING || !alive.contains(id)) return false;
+        UUID killerId = recentAttacker(id);
+        String line = victim.getUsername() + "\u00a7e ";
+        if (killerId != null) {
+            Player killer = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(killerId);
+            String kn = killer == null ? "unknown" : killer.getUsername();
+            line += victim.getPosition().y() < 0 ? "was thrown into the void by " + kn + "\u00a7e."
+                    : "was slain by " + kn + "\u00a7e.";
+            kills.put(killerId, kills(killerId) + 1);
+        } else if (victim.getPosition().y() < 0) {
+            line += "fell into the void.";
+        } else {
+            line += "died.";
+        }
+        broadcast(line);
+        lastAttacker.remove(id);
+        lastAttackerTick.remove(id);
+        return playerDied(id);
+    }
+
+    private void broadcast(String line) {
+        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (p.getInstance() == arena.instance() && !Lobby.isBot(p))
+                p.sendMessage(net.kyori.adventure.text.Component.text(line));
+    }
 
     public UUID winner() {
         return alive.size() == 1 ? alive.iterator().next() : null;
@@ -144,11 +260,16 @@ public final class SkywarsGame implements LatticeGame {
         countdown = 0;
         for (Cage cage : cages) cage.remove(arena.instance());   // the cages open when play begins
         cages.clear();
-        // the starter kit goes in when the cages open
+        // the chosen kit goes in when the cages open
         for (UUID id : players) {
             net.minestom.server.entity.Player p = net.minestom.server.MinecraftServer.getConnectionManager()
                     .getOnlinePlayerByUuid(id);
-            if (p != null) SkywarsKits.DEFAULT.apply(p.getInventory(), insane);
+            if (p == null) continue;
+            p.getInventory().clear();
+            p.setGameMode(net.minestom.server.entity.GameMode.SURVIVAL);
+            p.setHealth(20f);
+            p.setFood(20);
+            SkywarsKits.selected(id).apply(p.getInventory(), insane);
         }
     }
 
@@ -162,12 +283,73 @@ public final class SkywarsGame implements LatticeGame {
         ticks++;
         if (secondHook != null && ticks % 20 == 0) secondHook.run();
         if (state == State.COUNTDOWN && --countdown <= 0) forceStart();
-        if (state != State.PLAYING) return;
+        if (state == State.PLAYING) {
+            playingTicks++;
+            int seconds = playingTicks / 20;
+            for (int at : REFILL_AT) {
+                if (seconds == at) {
+                    refillAll();
+                    broadcast("\u00a7eChests refilled!");
+                }
+            }
+            if (seconds == DOOM_AT) spawnDoom();
+            if (seconds >= END_AT) endGame();
+            if (doomDragon != null && !doomDragon.isRemoved() && ticks % 10 == 0) tickDoom();
+        } else if (state == State.ENDING) {
+            if (!finished && endAt > 0 && ticks >= endAt) finishOnce();
+        }
+    }
 
-        playingTicks++;
-        int seconds = playingTicks / 20;
-        for (int at : REFILL_AT) if (seconds == at) refillAll();
-        if (seconds >= END_AT) state = State.ENDING;
+    private void spawnDoom() {
+        if (doomDragon != null && !doomDragon.isRemoved()) return;
+        Pos mid = midPoint();
+        doomDragon = new Entity(net.minestom.server.entity.EntityType.ENDER_DRAGON);
+        doomDragon.setNoGravity(true);
+        doomDragon.setCustomName(net.kyori.adventure.text.Component.text("Ender Dragon"));
+        doomDragon.setInstance(arena.instance(), new Pos(mid.x(), mid.y() + 25, mid.z()));
+        broadcast("\u00a7c\u00a7lDOOM! \u00a7eThe Ender Dragon has spawned!");
+    }
+
+    private void tickDoom() {
+        Pos mid = midPoint();
+        Pos cur = doomDragon.getPosition();
+        Player best = null;
+        double bestD = 90 * 90;
+        for (UUID id : alive) {
+            Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+            if (p == null) continue;
+            double d = p.getPosition().distance(cur);
+            if (d < bestD) { bestD = d; best = p; }
+        }
+        Pos next;
+        if (best != null) {
+            double dx = best.getPosition().x() - cur.x();
+            double dy = best.getPosition().y() + 2 - cur.y();
+            double dz = best.getPosition().z() - cur.z();
+            double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (len < 1e-4) return;
+            next = new Pos(cur.x() + dx / len, cur.y() + dy / len, cur.z() + dz / len, cur.yaw(), cur.pitch());
+        } else {
+            double a = ticks / 40.0;
+            next = new Pos(mid.x() + Math.cos(a) * 20, mid.y() + 20, mid.z() + Math.sin(a) * 20, cur.yaw(), cur.pitch());
+        }
+        doomDragon.teleport(next);
+    }
+
+    private void endGame() {
+        if (state == State.ENDING) return;
+        state = State.ENDING;
+        endAt = ticks + 10 * 20L;
+        broadcast("\u00a7cTime's up!");
+    }
+
+    private void finishOnce() {
+        finished = true;
+        if (doomDragon != null) { doomDragon.remove(); doomDragon = null; }
+        for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) {
+            if (Lobby.isBot(p)) continue;
+            Lobby.send(p);
+        }
     }
 
     public int refills() { return refills; }

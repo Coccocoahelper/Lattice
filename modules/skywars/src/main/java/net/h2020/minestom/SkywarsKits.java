@@ -153,4 +153,16 @@ public enum SkywarsKits {
         for (SkywarsKits k : values()) if (k.name().equalsIgnoreCase(s) || k.displayName.equalsIgnoreCase(s)) return k;
         return null;
     }
+
+    /** Session kit choice per player (Bukkit SkywarsModule.selectedKit). */
+    private static final java.util.Map<java.util.UUID, SkywarsKits> SELECTED =
+            new java.util.concurrent.ConcurrentHashMap<java.util.UUID, SkywarsKits>();
+
+    public static SkywarsKits selected(java.util.UUID player) {
+        return SELECTED.getOrDefault(player, DEFAULT);
+    }
+
+    public static void select(java.util.UUID player, SkywarsKits kit) {
+        if (player != null && kit != null) SELECTED.put(player, kit);
+    }
 }

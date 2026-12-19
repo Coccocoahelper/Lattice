@@ -749,6 +749,31 @@ public final class SelfTest {
             System.out.println("[selftest] skywars: spawns=" + g3.spawnCount() + " fromBounds=" + g3.spawnsFromBounds()
                     + " joined=" + i1 + "," + i2 + "," + i3 + " ended=" + (e1 || e2)
                     + " winner=" + (p3.equals(g3.winner())) + " state=" + g3.state());
+
+            // skywars kit selector, kill credit and Doom dragon (900 s)
+            java.util.UUID kitPick = java.util.UUID.randomUUID();
+            SkywarsKits.select(kitPick, SkywarsKits.KNIGHT);
+            net.minestom.server.inventory.Inventory km = KitMenu.build(kitPick, false);
+            System.out.println("[selftest] skywars kit: selected=" + SkywarsKits.selected(kitPick)
+                    + " menu=" + KitMenu.isMenu(km) + " kits=" + SkywarsKits.values().length);
+            SkywarsGame g5 = new SkywarsGame(a3, false);
+            Bot swKiller = new Bot("SwKiller");
+            swKiller.spawn(a3.instance(), a3.defaultSpawn());
+            Bot swVictim = new Bot("SwVictim");
+            swVictim.spawn(a3.instance(), a3.defaultSpawn());
+            g5.join(swKiller.uuid());
+            g5.join(swVictim.uuid());
+            g5.forceStart();
+            for (int i = 0; i < 900 * 20; i++) g5.tick();
+            int doom = g5.doomDragonCount();
+            g5.recordDamage(swVictim.entity(), swKiller.entity());
+            boolean swEnded = g5.handleDeath(swVictim.entity());
+            System.out.println("[selftest] skywars doom/kill: dragon=" + doom + " kills="
+                    + g5.kills(swKiller.uuid()) + " ended=" + swEnded + " alive=" + g5.alive().size()
+                    + " state=" + g5.state() + " (expect 1, 1, true, 1, ENDING)");
+            for (int i = 0; i < 210; i++) g5.tick();
+            swKiller.remove();
+            swVictim.remove();
         }
 
         // duels: two slots, a death decides it
