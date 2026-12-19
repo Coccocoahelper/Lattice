@@ -25,6 +25,7 @@ public final class DuelsGame {
     private final Pos spawnA, spawnB;
     private final UUID[] slots = new UUID[2];
 
+    private Runnable secondHook;
     private State state = State.WAITING;
     private UUID winner;
     /** Boxing: hits landed per player. */
@@ -54,6 +55,7 @@ public final class DuelsGame {
     private int borderStart = -1;
     private double borderRadius = 12.0;      // DuelsArena.RADIUS
     public State state() { return state; }
+    public void onSecond(Runnable r) { this.secondHook = r; }
     public int ticks() { return ticks; }
     public int countdown() { return countdown; }
     public Pos spawnA() { return spawnA; }
@@ -69,6 +71,9 @@ public final class DuelsGame {
         }
         return slotOf(player);
     }
+
+    /** The player in a duel slot (0 or 1), or null. */
+    public UUID slot(int i) { return i >= 0 && i < 2 ? slots[i] : null; }
 
     public int slotOf(UUID player) {
         for (int i = 0; i < 2; i++) if (player.equals(slots[i])) return i;
@@ -167,6 +172,7 @@ public final class DuelsGame {
 
     public void tick() {
         ticks++;
+        if (secondHook != null && ticks % 20 == 0) secondHook.run();
         if (state == State.COUNTDOWN && --countdown <= 0) forceStart();
         if (state != State.PLAYING) return;
         playingTicks++;

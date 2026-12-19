@@ -295,6 +295,7 @@ public final class SelfTest {
             System.out.println("[selftest] skywars chests filled: " + g3.chestCount());
             for (int i = 0; i < 180 * 20; i++) g3.tick();
             System.out.println("[selftest] skywars after 180s: refills=" + g3.refills() + " state=" + g3.state());
+            System.out.println("[selftest] skywars sidebar lines: " + SkywarsScoreboard.lines(g3));
             boolean e1 = g3.playerDied(p1), e2 = g3.playerDied(p2);
             System.out.println("[selftest] skywars: spawns=" + g3.spawnCount() + " fromBounds=" + g3.spawnsFromBounds()
                     + " joined=" + i1 + "," + i2 + "," + i3 + " ended=" + (e1 || e2)
@@ -324,6 +325,7 @@ public final class SelfTest {
             g4b.forceStart();
             for (int i = 0; i < 120 * 20; i++) g4b.tick();
             System.out.println("[selftest] duels round timer: state=" + g4b.state() + " winner=" + g4b.winner());
+            System.out.println("[selftest] duels sidebar lines: " + DuelsScoreboard.lines(g4b));
 
             // duels kit: classic fills the hotbar and the armour slots
             net.minestom.server.inventory.PlayerInventory kit = new net.minestom.server.inventory.PlayerInventory();

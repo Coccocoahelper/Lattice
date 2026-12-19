@@ -44,6 +44,7 @@ public final class SkywarsGame {
     private static final int[] REFILL_AT = {180, 360};
     private static final int END_AT = 1200;
 
+    private Runnable secondHook;
     private State state = State.WAITING;
     /** Ticks elapsed since the game started playing (the countdown does not count). */
     private int playingTicks;
@@ -97,6 +98,7 @@ public final class SkywarsGame {
 
     public Arena arena() { return arena; }
     public State state() { return state; }
+    public void onSecond(Runnable r) { this.secondHook = r; }
     public int ticks() { return ticks; }
     public int countdown() { return countdown; }
     public int spawnCount() { return spawns.size(); }
@@ -154,6 +156,7 @@ public final class SkywarsGame {
 
     public void tick() {
         ticks++;
+        if (secondHook != null && ticks % 20 == 0) secondHook.run();
         if (state == State.COUNTDOWN && --countdown <= 0) forceStart();
         if (state != State.PLAYING) return;
 

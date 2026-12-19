@@ -53,6 +53,9 @@ public final class GameStart {
                 if (i < 0) return map.name() + " has no free island spawn.";
                 player.setInstance(g.arena().instance(), g.spawnFor(player.getUuid()));
                 g.forceStart();
+                SkywarsScoreboard board = new SkywarsScoreboard(g);
+                board.show(player);
+                g.onSecond(board::update);
                 return "Playing " + map.family() + "/" + map.name() + " on island " + i + ".";
             }
             case "DUELS": {
@@ -60,6 +63,9 @@ public final class GameStart {
                 int slot = g.join(player.getUuid());
                 if (slot < 0) return map.name() + " is full.";
                 player.setInstance(g.arena().instance(), g.spawnFor(player.getUuid()));
+                DuelsScoreboard dboard = new DuelsScoreboard(g);
+                dboard.show(player);
+                g.onSecond(dboard::update);
                 return "Playing " + map.family() + "/" + map.name() + " in slot " + slot + ".";
             }
             default:

@@ -118,6 +118,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.
+- **Sidebars**: SkyWars lines `[Map: Mountain Top, State: PLAYING, , Alive: 3/14, Refills: 1]`, Duels
+  `[Map: Abstract, Mode: Sumo, State: ENDING]`; both shown on start and refreshed each second.
 - **Traps fire**: the entry gate (not already inside, queue non-empty, 5 s cooldown) is checked headless
   (enter=true, already-inside/empty/cooldown=false); the effects need a live player.
 - **Heal Pool**: `inBase` is true at the team's bed and false 40 blocks away; the tick gives Regeneration to
