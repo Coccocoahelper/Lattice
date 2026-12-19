@@ -71,6 +71,7 @@ public final class LobbyItems {
                 "\u00a77different lobbies!",
                 "\u00a77Use this to stay with your friends."));
         p.setHeldItemSlot((byte) 0);
+        Cosmetics.applyLoadout(p);
     }
 
     public static Kind kind(ItemStack item) {

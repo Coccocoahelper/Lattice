@@ -164,6 +164,7 @@ public final class Profiles {
 
     public static void setRank(Player p, Rank rank, String plusColor) {
         Profile pr = get(p);
+        if (!Lobby.isBot(p)) pr.real = true;
         pr.rank = rank == null ? Rank.NONE : rank;
         if (plusColor != null && !plusColor.isBlank()) pr.plusColor = Rank.colorName(plusColor);
         else if (pr.rank == Rank.MVP_PLUS || pr.rank == Rank.MVP_PLUS_PLUS) pr.plusColor = "RED";
@@ -172,6 +173,7 @@ public final class Profiles {
 
     public static void setNetworkLevel(Player p, int level) {
         Profile pr = get(p);
+        if (!Lobby.isBot(p)) pr.real = true;
         pr.networkLevel = Math.max(1, level);
         save();
     }
@@ -196,7 +198,7 @@ public final class Profiles {
     public static void setPlayerData(Player p, String namespace, String value) {
         if (namespace == null) return;
         Profile pr = get(p);
-        pr.real = true;
+        if (!Lobby.isBot(p)) pr.real = true;
         if (value == null) pr.pluginData.remove(namespace);
         else pr.pluginData.put(namespace, value);
         save();
@@ -208,6 +210,7 @@ public final class Profiles {
 
     public static void setLobbyChoice(Player p, String family, String world) {
         Profile pr = get(p);
+        if (!Lobby.isBot(p)) pr.real = true;
         pr.setLobbyFor(family, world);
         save();
     }

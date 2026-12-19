@@ -337,7 +337,8 @@ public final class BedwarsModule implements LatticeModule {
                 }
                 if (game.breakBed(team) != null) {
                     game.creditBed(p.getUuid());
-                    p.sendMessage(Component.text("\u00a7f\u00a7lBED DESTRUCTION > \u00a7f"
+                    String custom = Cosmetics.bedDestroyMessage(p.getUuid(), p.getUsername(), team);
+                    p.sendMessage(Component.text(custom != null ? custom : "\u00a7f\u00a7lBED DESTRUCTION > \u00a7f"
                             + team + " Team \u00a77bed was destroyed by " + p.getUsername() + "\u00a77!"));
                 }
                 return;

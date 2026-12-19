@@ -177,6 +177,11 @@ public final class MinestomBootstrap {
         events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
             Player lp = event.getPlayer();
             if (!Lobby.isInLobby(lp) || Lobby.isBot(lp)) return;
+            if (Cosmetics.isCosmeticItem(event.getItemStack())) {
+                event.setCancelled(true);
+                Cosmetics.useItem(lp, event.getItemStack());
+                return;
+            }
             LobbyItems.Kind kind = LobbyItems.kind(event.getItemStack());
             if (kind == null) return;
             event.setCancelled(true);

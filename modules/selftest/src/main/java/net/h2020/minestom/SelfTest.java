@@ -238,6 +238,81 @@ public final class SelfTest {
                 + MapSelectorMenu.describe(catalog, "bedwars_eight_one", 0));
         System.out.println("[selftest] lobby menus: collectibleCategories=" + LobbyMenus.collectibleCategoryCount()
                 + " (expect 10)");
+
+        // collectibles / lobby-shop cosmetics: selections and purchases really apply their effects
+        Bot cosBot = new Bot("CosBot");
+        cosBot.spawn(Lobby.instance(), Lobby.spawn());
+        net.minestom.server.entity.Player cp = cosBot.entity();
+        Profiles.Profile cprof = Profiles.get(cp);
+        cprof.bwCoins = 5000;
+        cprof.swCoins = 5000;
+        cprof.real = false;
+        String rHat = Cosmetics.click(cp, "hat_gold");
+        boolean hatOn = cp.getInventory().getEquipment(net.minestom.server.entity.EquipmentSlot.HELMET, (byte) 0)
+                .material() == net.minestom.server.item.Material.GOLDEN_HELMET;
+        Cosmetics.click(cp, "pet_wolf");
+        net.minestom.server.entity.Entity petEnt = Cosmetics.companion(cp);
+        boolean petOk = petEnt != null && petEnt.getEntityType() == net.minestom.server.entity.EntityType.WOLF;
+        net.minestom.server.coordinate.Pos petBefore = petEnt == null ? null : petEnt.getPosition();
+        Cosmetics.click(cp, "particle_flame");
+        int psBefore = Cosmetics.particleSends();
+        Cosmetics.tick(cp);
+        boolean particles = Cosmetics.particleSends() > psBefore;
+        Cosmetics.click(cp, "morph_tiny");
+        double scale = cp.getAttribute(net.minestom.server.entity.attribute.Attribute.SCALE).getValue();
+        String rGadget = Cosmetics.click(cp, "gadget_firework");
+        net.minestom.server.item.ItemStack gadgetItem = cp.getInventory().getItemStack(5);
+        int guBefore = Cosmetics.gadgetUses();
+        Cosmetics.useItem(cp, gadgetItem);
+        boolean gadgetWorks = Cosmetics.isCosmeticItem(gadgetItem) && Cosmetics.gadgetUses() > guBefore;
+        int euBefore = Cosmetics.emoteUses();
+        Cosmetics.click(cp, "emote_wave");
+        boolean emoteWorks = Cosmetics.emoteUses() > euBefore;
+        Cosmetics.click(cp, "emote_wave");   // toggle off so the spray takes slot 6
+        String rSpray = Cosmetics.click(cp, "spray_heart");
+        int suBefore = Cosmetics.sprayUses();
+        net.minestom.server.item.ItemStack sprayItem = cp.getInventory().getItemStack(6);
+        Cosmetics.useItem(cp, sprayItem);
+        boolean sprayWorks = Cosmetics.sprayUses() > suBefore;
+        String rMystery = Cosmetics.openMysteryBox(cp, new java.util.Random(4));
+        boolean mystery = Cosmetics.unlockedCount(cp.getUuid()) >= 1;
+        String rSkin = Cosmetics.click(cp, "skin_zombie");
+        boolean skinOk = Cosmetics.shopkeeperType(java.util.List.of(cp.getUuid()))
+                == net.minestom.server.entity.EntityType.ZOMBIE;
+        Cosmetics.click(cp, "msg_gg");
+        String customKill = Cosmetics.killMessage(cp.getUuid(), "Bob", "Alice", false, false);
+        Cosmetics.click(cp, "kill_explosion");
+        int kfBefore = Cosmetics.killEffectsPlayed();
+        Cosmetics.killEffect(cp.getUuid(), Lobby.instance(), Lobby.spawn(), false);
+        boolean killFx = Cosmetics.killEffectsPlayed() > kfBefore;
+        Cosmetics.click(cp, "trail_flame");
+        int trBefore = Cosmetics.projectileTrailsStarted();
+        Bows.shoot(cp, 20);
+        boolean trailOk = Cosmetics.projectileTrailsStarted() > trBefore;
+        Cosmetics.click(cp, "bed_boom");
+        String customBed = Cosmetics.bedDestroyMessage(cp.getUuid(), "Alice", "red");
+        Cosmetics.click(cp, "victory_firework");
+        int vdBefore = Cosmetics.victoryDancesPlayed();
+        Cosmetics.victoryDance(cp);
+        boolean victoryFx = Cosmetics.victoryDancesPlayed() > vdBefore;
+        Cosmetics.click(cp, "perk_arrows");
+        net.minestom.server.inventory.PlayerInventory perkInv = new net.minestom.server.inventory.PlayerInventory();
+        String perkAdded = Cosmetics.applySkywarsPerk(perkInv, cp.getUuid());
+        Cosmetics.click(cp, "kit_knight");
+        boolean kitOk = SkywarsKits.selected(cp.getUuid()) == SkywarsKits.KNIGHT;
+        Cosmetics.click(cp, "cage_gold");
+        boolean cageOk = Cosmetics.cageBlock(cp.getUuid()).name().equals("minecraft:gold_block");
+        boolean catalogue = Cosmetics.itemsFor("hats").size() == 4 && Cosmetics.itemsFor("pets").size() == 3
+                && Cosmetics.itemsFor("sw_kits").size() == 5 && Cosmetics.categoryIds().size() == 21;
+        System.out.println("[selftest] cosmetics: hat=" + hatOn + " pet=" + petOk + " particles=" + particles
+                + " scale=" + scale + " gadget=" + gadgetWorks + " emote=" + emoteWorks + " spray=" + sprayWorks
+                + " mystery=" + mystery + " skin=" + skinOk + " killMsg=" + (customKill != null)
+                + " killFx=" + killFx + " trail=" + trailOk + " bedMsg=" + (customBed != null)
+                + " victory=" + victoryFx + " perk=" + perkAdded + " kit=" + kitOk + " cage=" + cageOk
+                + " catalogue=" + catalogue
+                + " (expect all true, 0.5, ARROW)");
+        Cosmetics.leaveLobby(cp);
+        cosBot.remove();
         System.out.println("[selftest] knockback 3-4 away: x=" + Math.round(kb.x() * 1000) / 1000.0
                 + " z=" + Math.round(kb.z() * 1000) / 1000.0 + " y=" + Math.round(kb.y() * 100) / 100.0
                 + " (expect 0.24, 0.32, 0.36)");

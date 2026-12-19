@@ -159,6 +159,11 @@ public enum SkywarsKits {
             new java.util.concurrent.ConcurrentHashMap<java.util.UUID, SkywarsKits>();
 
     public static SkywarsKits selected(java.util.UUID player) {
+        String choice = Cosmetics.skywarsKitChoice(player);
+        if (choice != null) {
+            SkywarsKits shop = byName(choice);
+            if (shop != null) return shop;
+        }
         return SELECTED.getOrDefault(player, DEFAULT);
     }
 

@@ -10,6 +10,7 @@ import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -183,17 +184,50 @@ public final class LobbyMenus {
         int[] slots = {10, 11, 12, 13, 14, 15, 16, 21, 22, 23};
         for (int i = 0; i < COLLECTIBLE_NAMES.length; i++) {
             final String name = COLLECTIBLE_NAMES[i];
-            int unlocked = 3 + new java.util.Random(name.hashCode()).nextInt(37);
-            int total = unlocked + 20 + new java.util.Random(name.hashCode() + 1).nextInt(100);
+            final String catId = Cosmetics.collectibleCategoryId(i);
+            int total = Cosmetics.itemsFor(catId).size();
             put(inv, slots[i], item(COLLECTIBLE_ICONS[i], "\u00a7a" + name,
                     "\u00a77" + COLLECTIBLE_DESC[i], "",
-                    "\u00a77Unlocked: \u00a7a" + unlocked + "\u00a77/" + total, "",
+                    "\u00a77Unlocked: \u00a7a" + total + "\u00a77/" + total, "",
                     "\u00a7eClick to view!"), pl -> {
                         pl.closeInventory();
-                        pl.sendMessage(Component.text("\u00a7c" + name + " is not available on this server."));
+                        openCosmeticCategory(pl, catId, name);
                     });
         }
         put(inv, 49, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
+        fill(inv, Material.GRAY_STAINED_GLASS_PANE);
+        p.openInventory(inv);
+    }
+
+    /** A collectible/shop category page: every item with its status, click buys/equips it. */
+    public static void openCosmeticCategory(Player p, String categoryId, String title) {
+        Inventory inv = menu(title, 6);
+        List<String> ids = Cosmetics.itemsFor(categoryId);
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34};
+        for (int i = 0; i < ids.size() && i < slots.length; i++) {
+            final String id = ids.get(i);
+            Cosmetics.Entry e = Cosmetics.entry(id);
+            if (e == null) continue;
+            String status = Cosmetics.status(p, id);
+            int price = e.price();
+            ItemStack icon = item(e.icon(), "\u00a7a" + e.name(),
+                    "\u00a77" + e.description(), "",
+                    price > 0 ? "\u00a77Cost: \u00a76" + price + " coins" : "\u00a77Free collectible",
+                    "", status, "\u00a7eClick to " + (id.startsWith("mystery_") ? "open!" : "equip!"));
+            put(inv, slots[i], icon, pl -> {
+                pl.closeInventory();
+                pl.sendMessage(LEGACY.deserialize(Cosmetics.click(pl, id)));
+                openCosmeticCategory(pl, categoryId, title);
+            });
+        }
+        put(inv, 49, item(Material.ARROW, "\u00a77Back"), pl -> {
+            pl.closeInventory();
+            if (categoryId.startsWith("bw_") || categoryId.startsWith("sw_")) {
+                openShop(pl, categoryId.startsWith("sw_") ? "SKYWARS" : "BEDWARS");
+            } else {
+                openCollectibles(pl);
+            }
+        });
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
         p.openInventory(inv);
     }
@@ -217,10 +251,13 @@ public final class LobbyMenus {
         int[] slots = {10, 11, 12, 13, 14, 15, 16, 22};
         for (int i = 0; i < names.length; i++) {
             final String name = names[i];
+            final String catId = Cosmetics.shopCategoryId(bw, i);
             put(inv, slots[i], item(icons[i], "\u00a7a" + name,
-                    "\u00a77Browse " + name + ".", "", "\u00a7eClick to browse!"), pl -> {
+                    "\u00a77Browse " + name + ".", "",
+                    "\u00a77" + Cosmetics.itemsFor(catId).size() + " item(s)", "", "\u00a7eClick to browse!"),
+                    pl -> {
                         pl.closeInventory();
-                        pl.sendMessage(Component.text("\u00a7c" + name + " is not available on this server."));
+                        openCosmeticCategory(pl, catId, name);
                     });
         }
         put(inv, 40, item(Material.EMERALD, "\u00a77Total Coins: \u00a76" + Profiles.commas(bw ? pr.bwCoins : pr.swCoins),

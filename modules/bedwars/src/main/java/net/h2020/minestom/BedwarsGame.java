@@ -233,18 +233,26 @@ public final class BedwarsGame implements LatticeGame {
         if (team == null) return false;
         boolean finalKill = !bedsAlive.contains(team);
         UUID killerId = recentAttacker(id);
-        String line = victim.getUsername() + "\u00a77 ";
+        String killerName = null;
         if (killerId != null) {
             Player killer = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(killerId);
-            String kn = killer == null ? "unknown" : killer.getUsername();
-            line += victim.getPosition().y() < 0 ? "was knocked into the void by " + kn + "\u00a77."
-                    : "was killed by " + kn + "\u00a77.";
-        } else if (victim.getPosition().y() < 0) {
-            line += "fell into the void.";
-        } else {
-            line += "died.";
+            killerName = killer == null ? "unknown" : killer.getUsername();
         }
-        if (finalKill) line += " \u00a7b\u00a7lFINAL KILL!";
+        boolean voidDeath = victim.getPosition().y() < 0;
+        String line = killerId == null ? null : Cosmetics.killMessage(killerId, victim.getUsername(), killerName,
+                finalKill, voidDeath);
+        if (line == null) {
+            line = victim.getUsername() + "\u00a77 ";
+            if (killerId != null) {
+                line += voidDeath ? "was knocked into the void by " + killerName + "\u00a77."
+                        : "was killed by " + killerName + "\u00a77.";
+            } else if (voidDeath) {
+                line += "fell into the void.";
+            } else {
+                line += "died.";
+            }
+            if (finalKill) line += " \u00a7b\u00a7lFINAL KILL!";
+        }
         broadcast(line);
         stats(id)[DEATHS]++;
         if (killerId != null) {
@@ -254,6 +262,7 @@ public final class BedwarsGame implements LatticeGame {
             if (finalKill) { kp.bwFinalKills++; kp.bwCoins += 20; kp.addBedwarsExp(10); }
             else { kp.bwKills++; kp.bwCoins += 10; kp.addBedwarsExp(5); }
             kp.addNetworkExp(finalKill ? 50 : 15);
+            Cosmetics.killEffect(killerId, arena.instance(), victim.getPosition(), finalKill);
         }
         lastAttacker.remove(id);
         lastAttackerTick.remove(id);
@@ -385,7 +394,10 @@ public final class BedwarsGame implements LatticeGame {
     private void spawnNpc(String team, String pointKey, NpcKind kind, String label) {
         double[] p = arena.map().point("team." + team + "." + pointKey);
         if (p == null) return;
-        Entity npc = new Entity(net.minestom.server.entity.EntityType.VILLAGER);
+        net.minestom.server.entity.EntityType type = kind == NpcKind.ITEM_SHOP
+                ? Cosmetics.shopkeeperType(teams.get(team))
+                : net.minestom.server.entity.EntityType.VILLAGER;
+        Entity npc = new Entity(type);
         npc.setNoGravity(true);
         npc.setHasPhysics(false);
         npc.setCustomName(net.kyori.adventure.text.Component.text(label));
@@ -396,6 +408,15 @@ public final class BedwarsGame implements LatticeGame {
 
     /** What a clicked entity is, or null when it is not one of this game's NPCs. */
     public NpcInfo npcInfo(Entity entity) { return entity == null ? null : npcs.get(entity); }
+
+    public Entity npcFor(String team, NpcKind kind) {
+        for (Map.Entry<Entity, NpcInfo> e : npcs.entrySet())
+            if (e.getValue().team().equals(team) && e.getValue().kind() == kind) return e.getKey();
+        return null;
+    }
+
+    /** Re-spawn the shopkeepers so the selected shopkeeper skins are picked up. */
+    public void refreshNpcs() { removeNpcs(); spawnNpcs(); }
 
     public int npcCount() { return npcs.size(); }
 
@@ -741,6 +762,7 @@ public final class BedwarsGame implements LatticeGame {
         if (team == null) return null;
         Pos spawn = teamSpawn(team);
         if (spawn != null) player.setInstance(arena.instance(), spawn);
+        refreshNpcs();
         showHologramsTo(player);
         return team;
     }
@@ -809,6 +831,7 @@ public final class BedwarsGame implements LatticeGame {
         state = State.PLAYING;
         countdown = 0;
         playStartTick = ticks;
+        refreshNpcs();
         // the spawn kit goes in when the game begins
         for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
             for (UUID id : e.getValue()) {
@@ -985,6 +1008,7 @@ public final class BedwarsGame implements LatticeGame {
                 pr.addBedwarsExp(Profiles.bedwarsWinExp(teams.size() > 4));
                 pr.addNetworkExp(250);
                 if (Math.random() < 0.15) pr.bwLootChests++;
+                Cosmetics.victoryDance(p);
             }
         }
         Profiles.save();

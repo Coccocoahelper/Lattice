@@ -181,7 +181,7 @@ public final class SkywarsGame implements LatticeGame {
         players.add(player);
         alive.add(player);
         Cage cage = new Cage(spawns.get(index), 1);              // solo cage; team cages are 2x2
-        cage.build(arena.instance(), net.minestom.server.instance.block.Block.GLASS);
+        cage.build(arena.instance(), Cosmetics.cageBlock(player));
         cages.add(cage);
         if (state == State.WAITING && alive.size() >= MIN_PLAYERS) { state = State.COUNTDOWN; countdown = COUNTDOWN_TICKS; }
         return index;
@@ -217,6 +217,9 @@ public final class SkywarsGame implements LatticeGame {
         pr.swTokens += insane ? 60 : 30;
         pr.addSkywarsExp(10);
         pr.addNetworkExp(250);
+        net.minestom.server.entity.Player wp = net.minestom.server.MinecraftServer.getConnectionManager()
+                .getOnlinePlayerByUuid(w);
+        if (wp != null) Cosmetics.victoryDance(wp);
         Profiles.save();
     }
 
@@ -244,12 +247,26 @@ public final class SkywarsGame implements LatticeGame {
         UUID id = victim.getUuid();
         if (state != State.PLAYING || !alive.contains(id)) return false;
         UUID killerId = recentAttacker(id);
-        String line = victim.getUsername() + "\u00a7e ";
+        String killerName = null;
         if (killerId != null) {
             Player killer = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(killerId);
-            String kn = killer == null ? "unknown" : killer.getUsername();
-            line += victim.getPosition().y() < 0 ? "was thrown into the void by " + kn + "\u00a7e."
-                    : "was slain by " + kn + "\u00a7e.";
+            killerName = killer == null ? "unknown" : killer.getUsername();
+        }
+        boolean voidDeath = victim.getPosition().y() < 0;
+        String line = killerId == null ? null : Cosmetics.killMessage(killerId, victim.getUsername(), killerName,
+                false, voidDeath);
+        if (line == null) {
+            line = victim.getUsername() + "\u00a7e ";
+            if (killerId != null) {
+                line += voidDeath ? "was thrown into the void by " + killerName + "\u00a7e."
+                        : "was slain by " + killerName + "\u00a7e.";
+            } else if (voidDeath) {
+                line += "fell into the void.";
+            } else {
+                line += "died.";
+            }
+        }
+        if (killerId != null) {
             kills.put(killerId, kills(killerId) + 1);
             Profiles.Profile kp = Profiles.get(killerId);
             kp.swKills++;
@@ -257,11 +274,8 @@ public final class SkywarsGame implements LatticeGame {
             kp.swTokens += 5;
             kp.addSkywarsExp(2);
             kp.addNetworkExp(15);
+            Cosmetics.killEffect(killerId, arena.instance(), victim.getPosition(), false);
             Profiles.save();
-        } else if (victim.getPosition().y() < 0) {
-            line += "fell into the void.";
-        } else {
-            line += "died.";
         }
         broadcast(line);
         lastAttacker.remove(id);
@@ -294,6 +308,7 @@ public final class SkywarsGame implements LatticeGame {
             p.setHealth(20f);
             p.setFood(20);
             SkywarsKits.selected(id).apply(p.getInventory(), insane);
+            Cosmetics.applySkywarsPerk(p.getInventory(), id);
         }
     }
 

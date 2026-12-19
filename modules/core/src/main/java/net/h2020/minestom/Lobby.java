@@ -39,6 +39,8 @@ public final class Lobby {
                 .repeat(TaskSchedule.tick(20)).schedule();
         MinecraftServer.getSchedulerManager().buildTask(Lobby::tickVoidGuard)
                 .repeat(TaskSchedule.tick(4)).schedule();
+        MinecraftServer.getSchedulerManager().buildTask(Cosmetics::tickAll)
+                .repeat(TaskSchedule.tick(5)).schedule();
     }
 
     public static InstanceContainer instance() { return lobby; }
@@ -73,6 +75,7 @@ public final class Lobby {
     /** Called when a player starts a game: the lobby board and hotbar give way to the game's own. */
     public static void enterGame(Player p) {
         LobbySidebar.hide(p);
+        Cosmetics.leaveLobby(p);
         p.getInventory().clear();
     }
 

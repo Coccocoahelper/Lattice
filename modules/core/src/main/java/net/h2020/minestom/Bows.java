@@ -31,6 +31,7 @@ public final class Bows {
         EntityProjectile arrow = new EntityProjectile(p, EntityType.ARROW);
         arrow.setInstance(p.getInstance(), eye);
         arrow.setVelocity(dir.mul(speed(useTicks)));
+        Cosmetics.trailArrow(arrow, p.getUuid());
         return arrow;
     }
 }

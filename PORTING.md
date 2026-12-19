@@ -144,6 +144,16 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     `Name: msg`, and the `/lobby` (`/l`, `/hub`), `/play <id>` (Bukkit aliases), `/spectate [player]`,
     `/playagain` commands. `Lobby.enterGame` clears the hotbar and lobby board when a game starts; `/lattice
     leave` uses the same return path. Disconnects leave the running Bed Wars/SkyWars/Duels/Practice game.
+  - **Cosmetics** (`Cosmetics`): collectibles and lobby-shop cosmetics with real effects, persisted under profile
+    data `cosmetics.<slot>` and `cosmetics.unlocked`. Collectibles: hats/clothing/banners worn in the lobby, pets
+    and mounts that follow the player, particle packs, a usable hotbar gadget, emote titles/particles, morph scale
+    and Mystery Vault boxes that unlock shop items or give coins. Bed Wars/SkyWars shop pages sell and equip
+    shopkeeper skins (NPC entity type), projectile trails (bow arrow trail), kill effects/glyphs, kill messages,
+    bed-destroy lines, victory dances, sprays, SkyWars kits/perks and cage blocks. Category pages show owned,
+    selected and price status; items are bought with Bed Wars or SkyWars coins. `Profiles` also persists the same
+    `profiles.yml` shape as main (rank/plus-color, levels, stats, lobby choices, plugin data) at
+    `run/plugins/Lattice/profiles.yml` (`-Dlattice.profiles`), with `/lattice rank <player> <rank> [pluscolor]` and
+    `/lattice level <player> <n>`; bots stay memory-only.
   - **Replay** (`modules/replay`):
     - `Recorder` — records every game in the core `Games` registry at 20 Hz into the same JSONL format (header with
       map/type/NPCs, frames with position/look/health/sneak/equipment delta flags, block place/break events, crash
@@ -318,6 +328,10 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   choice `Summer Bedwars Lobby 2025`, pick timestamp 1700000000000 and plugin data `bedwars.quickbuy` round-trips
   through `saveTo`/`readProfile` (`saved=true`); display `§bMVP§9+`, prefix `§b[MVP§9+§b] `, sidebar line
   `Rank: §bMVP§9+`; rank parsing handles `MVP++`, `vip+`, `default` and rejects unknown.
+- **Cosmetics**: selftest applies every effect path: hat gold helmet equipped, wolf pet companion spawned, particle
+  pack sends, tiny morph scale 0.5, gadget/emote/spray hotbar items usable, mystery box unlocks, zombie shopkeeper
+  selected, custom kill message, kill effect, bow trail, bed-destroy line, victory dance, SkyWars arrow perk adds
+  `ARROW`, Knight kit selection, golden cage block; 21 menu categories with 4 hats / 3 pets / 5 kits.
 - **Shop menu**: 6-row Bukkit layout: 54 slots, 8 tabs (Quick Buy first), 20 default Quick Buy items mapped,
   Blocks page 7 items, display slot restored. Quick Buy shift-click opens the add picker, setting slot 43 persists
   `WOOL` under `bedwars.quickbuy`, shift-click clears it, unknown names rejected and `fromStored` round-trips.
@@ -350,9 +364,8 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
    the two maps only share a name. Bed Wars Lighthouse is an 8-team map (bounds ±100, y 65) while Duels
    Lighthouse is a 106x30 bridge arena (bounds ±53, y 0..255) - loading one for the other puts players in a
    different world. Those 7 need captures of their own.
-2. **Collectibles/Shop** — the menus are stubs; cosmetic effects and game hooks are next.
-3. **Players** — scoreboard, chat formatting, the lobby, NPCs.
-4. **Remaining families** — SkyWars and Duels both have loop skeletons, but no loot, cages, chest refill or the
+2. **Players** — scoreboard, chat formatting, the lobby, NPCs.
+3. **Remaining families** — SkyWars and Duels both have loop skeletons, but no loot, cages, chest refill or the
    per-mode Duels rules yet. 144 of 240 skywars maps have out-of-range `island.N.cage` data (z ≈ 7.7e10, y = 260) from the earlier
    import, so `SkywarsGame` falls back to the centre of each island's bounds (sane on all 238 maps that have them).
 5. **Delete the Bukkit modules** as each is replaced.
