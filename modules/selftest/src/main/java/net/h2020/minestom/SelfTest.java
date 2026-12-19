@@ -217,6 +217,13 @@ public final class SelfTest {
         float trackedFall = FallDamage.track(fallU, true, 64);
         System.out.println("[selftest] fall tracking: 64->74->64 = " + trackedFall
                 + " repeatedLanding=" + FallDamage.track(fallU, true, 64) + " (expect 7.0, 0.0)");
+        System.out.println("[selftest] lobby items: visibility=" + LobbyItems.kind(LobbyItems.visibility(false))
+                + " compass=" + LobbyItems.kind(net.minestom.server.item.ItemStack.of(
+                        net.minestom.server.item.Material.COMPASS))
+                + " star=" + LobbyItems.kind(net.minestom.server.item.ItemStack.of(
+                        net.minestom.server.item.Material.NETHER_STAR))
+                + " sidebar=" + LobbySidebar.lines(5).size() + " lines, players='"
+                + LobbySidebar.lines(5).get(8) + "'");
         System.out.println("[selftest] knockback 3-4 away: x=" + Math.round(kb.x() * 1000) / 1000.0
                 + " z=" + Math.round(kb.z() * 1000) / 1000.0 + " y=" + Math.round(kb.y() * 100) / 100.0
                 + " (expect 0.24, 0.32, 0.36)");

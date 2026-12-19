@@ -75,9 +75,13 @@ public final class LatticeCommand extends Command {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
             Object g = games.gameAt(player.getInstance());
             if (g == null) { sender.sendMessage("You are not in a game."); return; }
-            if (g instanceof LatticeGame game) game.leave(player.getUuid());
-            player.setGameMode(net.minestom.server.entity.GameMode.SURVIVAL);
-            player.setInstance(lobbyInstance, lobbySpawn);
+            if (Lobby.spawn() != null) {
+                Lobby.send(player);
+            } else {
+                if (g instanceof LatticeGame game) game.leave(player.getUuid());
+                player.setGameMode(net.minestom.server.entity.GameMode.SURVIVAL);
+                player.setInstance(lobbyInstance, lobbySpawn);
+            }
             sender.sendMessage("Left the game.");
         }, ArgumentType.Literal("leave"));
 

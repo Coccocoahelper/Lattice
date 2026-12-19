@@ -1,0 +1,200 @@
+package net.h2020.minestom;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.minestom.server.entity.Player;
+import net.minestom.server.inventory.Inventory;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * The 2020 lobby chest menus: Game Menu (family picker), My Profile, Collectibles, Lobby Selector and the map
+ * selector entry. Each open inventory keeps its own slot-to-action map; the click listener in the bootstrap routes
+ * clicks here after the mode menu has had its turn.
+ */
+public final class LobbyMenus {
+
+    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
+    private static final Map<Inventory, Map<Integer, Action>> MENUS = new LinkedHashMap<Inventory, Map<Integer, Action>>();
+
+    private interface Action { void run(Player p); }
+
+    private LobbyMenus() { }
+
+    private static ItemStack item(Material m, String name, String... lore) {
+        ItemStack s = ItemStack.of(m).withCustomName(LEGACY.deserialize(name));
+        if (lore.length > 0) {
+            Component[] ls = new Component[lore.length];
+            for (int i = 0; i < lore.length; i++) ls[i] = LEGACY.deserialize(lore[i]);
+            s = s.withLore(ls);
+        }
+        return s;
+    }
+
+    private static Inventory menu(String title, int rows) {
+        InventoryType type = switch (rows) {
+            case 1 -> InventoryType.CHEST_1_ROW;
+            case 2 -> InventoryType.CHEST_2_ROW;
+            case 3 -> InventoryType.CHEST_3_ROW;
+            case 4 -> InventoryType.CHEST_4_ROW;
+            case 5 -> InventoryType.CHEST_5_ROW;
+            default -> InventoryType.CHEST_6_ROW;
+        };
+        Inventory inv = new Inventory(type, LEGACY.deserialize(title));
+        MENUS.put(inv, new LinkedHashMap<Integer, Action>());
+        return inv;
+    }
+
+    private static void put(Inventory inv, int slot, ItemStack item, Action action) {
+        inv.setItemStack(slot, item);
+        MENUS.get(inv).put(slot, action);
+    }
+
+    private static void fill(Inventory inv, Material pane) {
+        ItemStack glass = ItemStack.of(pane).withCustomName(Component.text(" "));
+        for (int i = 0; i < inv.getSize(); i++) if (inv.getItemStack(i).isAir()) inv.setItemStack(i, glass);
+    }
+
+    /** Handle a click in one of our menus. Returns true when the inventory was ours. */
+    public static boolean click(Player p, Inventory inv, int slot) {
+        Map<Integer, Action> actions = MENUS.remove(inv);
+        if (actions == null) return false;
+        Action a = actions.get(slot);
+        if (a != null) a.run(p);
+        return true;
+    }
+
+    public static boolean isMenu(Inventory inv) { return MENUS.containsKey(inv); }
+
+    public static void openGameMenu(Player p) {
+        Inventory inv = menu("\u00a78Game Menu", 6);
+        int players = MinecraftServerPlayers.online();
+        put(inv, 4, item(Material.PLAYER_HEAD, "\u00a7aHypixel Network",
+                "\u00a77Players online: \u00a7a" + players, "",
+                "\u00a77Select a game below to connect",
+                "\u00a77to its lobby!"), pl -> { });
+        put(inv, 11, item(Material.RED_BED, "\u00a7aBed Wars",
+                "\u00a78Team Survival", "",
+                "\u00a77Protect your bed and destroy the enemy beds.",
+                "\u00a77Upgrade yourself and your team by collecting",
+                "\u00a77Iron, Gold, Emerald, and Diamond from generators",
+                "\u00a77to access powerful upgrades.", "",
+                "\u00a7a\u25b8 Click to Connect",
+                "\u00a77" + GameModes.of("BEDWARS").size() + " modes available!"),
+                pl -> { pl.closeInventory(); pl.openInventory(ModeMenu.build("BEDWARS")); });
+        put(inv, 13, item(Material.ENDER_EYE, "\u00a7aSkyWars",
+                "\u00a78Solo/Team Survival", "",
+                "\u00a77Gather resources and equipment on your island",
+                "\u00a77in order to eliminate every other player.",
+                "\u00a77Go to the center island for special chests", "",
+                "\u00a7a\u25b8 Click to Connect",
+                "\u00a77" + GameModes.of("SKYWARS").size() + " modes available!"),
+                pl -> { pl.closeInventory(); pl.openInventory(ModeMenu.build("SKYWARS")); });
+        put(inv, 12, item(Material.IRON_SWORD, "\u00a7aPractice",
+                "\u00a78Mechanics", "",
+                "\u00a77Fireball jumping, deflecting, bridging,",
+                "\u00a77bed defence, block-ins and game sense.",
+                "\u00a77Drills, timed and recorded.", "",
+                "\u00a7a\u25b8 Click to Connect"), pl -> {
+                    pl.closeInventory();
+                    pl.openInventory(ModeMenu.build("PRACTICE"));
+                });
+        put(inv, 20, item(Material.FISHING_ROD, "\u00a7aDuels",
+                "\u00a781v1 Combat", "",
+                "\u00a77Fight your opponents in a variety of 1v1 modes,",
+                "\u00a77from classic to UHC, bow, sumo and The Bridge.", "",
+                "\u00a7a\u25b8 Click to Connect"), pl -> {
+                    pl.closeInventory();
+                    pl.openInventory(ModeMenu.build("DUELS"));
+                });
+        put(inv, 16, item(Material.WRITABLE_BOOK, "\u00a7aReplays",
+                "\u00a78Watch", "",
+                "\u00a77Replay recorded games: every bot",
+                "\u00a77match on the server is recorded.", "",
+                "\u00a7a\u25b8 Use /lattice replay list"), pl -> {
+                    pl.closeInventory();
+                    pl.sendMessage(Component.text("Use /lattice replay list to browse recorded games."));
+                });
+        put(inv, 49, item(Material.BOOKSHELF, "\u00a7aMain Lobby",
+                "\u00a77Return to the main lobby.", "",
+                "\u00a7a\u25b8 Click to Connect"), pl -> {
+                    pl.closeInventory();
+                    Lobby.send(pl);
+                });
+        fill(inv, Material.GRAY_STAINED_GLASS_PANE);
+        inv.setItemStack(4, item(Material.PLAYER_HEAD, "\u00a7aHypixel Network",
+                "\u00a77Players online: \u00a7a" + players, "",
+                "\u00a77Select a game below to connect",
+                "\u00a77to its lobby!"));
+        p.openInventory(inv);
+    }
+
+    public static void openProfile(Player p) {
+        Inventory inv = menu("My Profile", 6);
+        put(inv, 13, item(Material.PLAYER_HEAD, "\u00a7aCharacter Information",
+                "\u00a77Name: \u00a7a" + p.getUsername(),
+                "\u00a77Rank: \u00a77Default",
+                "\u00a77Achievement Points: \u00a7e0",
+                "\u00a77Network Level: \u00a7a1",
+                "",
+                "\u00a77Hypixel Level: \u00a7a1"), pl -> { });
+        put(inv, 49, item(Material.ARROW, "\u00a77Back"), pl -> {
+            pl.closeInventory();
+            openGameMenu(pl);
+        });
+        fill(inv, Material.GRAY_STAINED_GLASS_PANE);
+        p.openInventory(inv);
+    }
+
+    public static void openCollectibles(Player p) {
+        Inventory inv = menu("Collectibles", 4);
+        put(inv, 11, item(Material.FIREWORK_ROCKET, "\u00a7aCosmetic Effects",
+                "\u00a77Equip a cosmetic to show off in lobbies."), pl -> {
+                    pl.closeInventory();
+                    pl.sendMessage(Component.text("Cosmetics are not available yet."));
+                });
+        put(inv, 15, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
+        fill(inv, Material.GRAY_STAINED_GLASS_PANE);
+        p.openInventory(inv);
+    }
+
+    public static void openLobbySelector(Player p) {
+        Inventory inv = menu("Lobby Selector", 3);
+        put(inv, 11, item(Material.RED_TERRACOTTA, "\u00a7cLobby #1",
+                "\u00a77Players: " + MinecraftServerPlayers.lobby() + "/100", "",
+                "\u00a7cAlready connected!"), pl -> {
+                    pl.closeInventory();
+                    pl.sendMessage(Component.text("\u00a7cYou are already connected to this lobby!"));
+                });
+        put(inv, 15, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
+        fill(inv, Material.GRAY_STAINED_GLASS_PANE);
+        p.openInventory(inv);
+    }
+
+    public static void openMapSelector(Player p) {
+        Inventory inv = menu("\u00a78Map Selector", 3);
+        put(inv, 11, item(Material.ENDER_EYE, "\u00a7aSkyWars Maps",
+                "\u00a77Browse the SkyWars mode list."), pl -> {
+                    pl.closeInventory();
+                    pl.openInventory(ModeMenu.build("SKYWARS"));
+                });
+        put(inv, 13, item(Material.RED_BED, "\u00a7aBed Wars Maps",
+                "\u00a77Browse the Bed Wars mode list."), pl -> {
+                    pl.closeInventory();
+                    pl.openInventory(ModeMenu.build("BEDWARS"));
+                });
+        put(inv, 15, item(Material.IRON_SWORD, "\u00a7aDuels Maps",
+                "\u00a77Browse the Duels mode list."), pl -> {
+                    pl.closeInventory();
+                    pl.openInventory(ModeMenu.build("DUELS"));
+                });
+        put(inv, 22, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
+        fill(inv, Material.GRAY_STAINED_GLASS_PANE);
+        p.openInventory(inv);
+    }
+}

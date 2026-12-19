@@ -118,6 +118,14 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     event's position, since Minestom does not place it for us); in the lobby the event is cancelled.
   - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`, `/lattice play <map>`,
     `/lattice games`.
+  - Lobby experience — `LobbyItems` (the 2020 hotbar: game menu compass, profile head, shop emerald, map
+    selector, collectibles chest, visibility dye, lobby selector star) with `LobbyMenus` chest GUIs (Game Menu
+    routes to the family mode pickers; profile, collectibles, lobby selector, map selector), `LobbySidebar`
+    (main lobby board, refreshed every second), `LobbyVisibility` toggle, `Lobby` void guard (below spawn-25
+    teleports back and clears fall distance), Adventure mode + hotbar on join, per-world chat format
+    `Name: msg`, and the `/lobby` (`/l`, `/hub`), `/play <id>` (Bukkit aliases), `/spectate [player]`,
+    `/playagain` commands. `Lobby.enterGame` clears the hotbar and lobby board when a game starts; `/lattice
+    leave` uses the same return path.
   - **Replay** (`modules/replay`):
     - `Recorder` — records every game in the core `Games` registry at 20 Hz into the same JSONL format (header with
       map/type/NPCs, frames with position/look/health/sneak/equipment delta flags, block place/break events, crash
@@ -162,6 +170,8 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Lobby NPCs**: 2 portals spawn at the hub's own points (bedwars, skywars); a click opens the mode menu (27 slots,
   5 BedWars modes mapped, first `bedwars_duel`) and a pick starts a game.
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
+  Lobby hotbar kinds resolve (visibility/compass/star), the main board renders 11 lines with the live player
+  line (`Players: §a5`), the Game Menu routes through the family mode pickers, and chat/join is per world.
 - **Scoreboard**: `lines(game)` gives 14 lines (`Map: Lighthouse`, state, teams with bed status, `Beds left: n/8`)
   and the Minestom Sidebar builds the same 14 lines from them.
 - **Trap menu**: 27 slots with all 4 traps mapped.

@@ -37,9 +37,11 @@ public final class GameStart {
 
     /** Start the game for a mode on a random arena of its family that seats that team count. */
     public static String byMode(Games games, MapCatalog catalog, Player player, GameModes.Mode mode) {
+        Lobby.enterGame(player);
         if (mode.family().equalsIgnoreCase("PRACTICE")) {
             Launcher l = LAUNCHERS.get("PRACTICE");
             if (l == null) return "No game for family " + mode.family() + ".";
+            LastMode.record(player, mode);
             return l.startMode(games, player, mode);
         }
         List<MapInfo> fitting = new ArrayList<MapInfo>();
@@ -48,6 +50,7 @@ public final class GameStart {
         if (fitting.isEmpty()) return "No " + mode.family().toLowerCase() + " map for " + mode.id() + ".";
         MapInfo map = fitting.get(ThreadLocalRandom.current().nextInt(fitting.size()));
         boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");
+        LastMode.record(player, mode);
         return byMap(games, player, map, insane);
     }
 
@@ -55,6 +58,7 @@ public final class GameStart {
 
     /** Start the game a map belongs to and put the player on it. Returns the message to show them. */
     public static String byMap(Games games, Player player, MapInfo map, boolean insane) {
+        Lobby.enterGame(player);
         Launcher l = LAUNCHERS.get(map.family().toUpperCase(Locale.ROOT));
         if (l == null) return "No game for family " + map.family() + ".";
         return l.start(games, player, map, insane);

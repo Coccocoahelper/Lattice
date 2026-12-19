@@ -3,6 +3,7 @@ package net.h2020.minestom;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Player;
 import net.minestom.server.event.GlobalEventHandler;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
 import net.minestom.server.event.player.PlayerSpawnEvent;
@@ -78,6 +79,7 @@ public final class MinestomBootstrap {
 
         GlobalEventHandler events = MinecraftServer.getGlobalEventHandler();
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+        Lobby.init(lobby, spawn, games);
 
         // item pickup: Minestom never puts a walked-over ItemEntity into an inventory, so the server does
         MinecraftServer.getSchedulerManager().buildTask(() -> {
@@ -109,9 +111,14 @@ public final class MinestomBootstrap {
         events.addListener(PlayerSpawnEvent.class, event -> {
             FallDamage.reset(event.getPlayer().getUuid());
             if (!event.isFirstSpawn()) return;
-            event.getPlayer().teleport(spawn);
-            event.getPlayer().sendMessage(Component.text(
-                    "Lattice (Minestom port). " + catalog.size() + " maps loaded. Try /lattice maps bedwars"));
+            net.minestom.server.entity.Player p = event.getPlayer();
+            p.teleport(spawn);
+            p.setGameMode(net.minestom.server.entity.GameMode.ADVENTURE);
+            if (!Lobby.isBot(p)) {
+                Lobby.enter(p);
+                p.sendMessage(Component.text(
+                        "Lattice (Minestom port). " + catalog.size() + " maps loaded. Try /lattice maps bedwars"));
+            }
         });
 
         // fall damage: MinestomPvP's FALL feature calls Block.isAir(), gone in 26.4.1, so our own
@@ -144,15 +151,48 @@ public final class MinestomBootstrap {
         LatticeCommand command = new LatticeCommand(catalog, games, lobby, spawn);
         MinecraftServer.getCommandManager().register(command);
 
-        // a mode picked from a hub NPC's menu starts a game on a fitting arena
+        // a mode picked from a hub NPC's menu starts a game on a fitting arena; lobby menus route their clicks
         events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
-            GameModes.Mode mode = ModeMenu.modeAt(inv, event.getSlot());
-            if (mode == null) return;
-            event.getPlayer().closeInventory();
-            event.getPlayer().sendMessage(Component.text(
-                    GameStart.byMode(games, catalog, event.getPlayer(), mode)));
+            if (ModeMenu.isMenu(inv)) {
+                GameModes.Mode mode = ModeMenu.modeAt(inv, event.getSlot());
+                if (mode == null) return;
+                event.getPlayer().closeInventory();
+                Lobby.enterGame(event.getPlayer());
+                event.getPlayer().sendMessage(Component.text(
+                        GameStart.byMode(games, catalog, event.getPlayer(), mode)));
+                return;
+            }
+            if (LobbyMenus.isMenu(inv)) LobbyMenus.click(event.getPlayer(), inv, event.getSlot());
         });
+
+        // lobby hotbar: a right-click on one of the Bukkit lobby items opens its menu / toggles visibility
+        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
+            Player lp = event.getPlayer();
+            if (!Lobby.isInLobby(lp) || Lobby.isBot(lp)) return;
+            LobbyItems.Kind kind = LobbyItems.kind(event.getItemStack());
+            if (kind == null) return;
+            event.setCancelled(true);
+            switch (kind) {
+                case GAME_MENU -> LobbyMenus.openGameMenu(lp);
+                case PROFILE -> LobbyMenus.openProfile(lp);
+                case SHOP -> lp.sendMessage(Component.text(
+                        "\u00a77Open the shop in a game with /lattice shop."));
+                case MAP_SELECTOR -> LobbyMenus.openMapSelector(lp);
+                case COLLECTIBLES -> LobbyMenus.openCollectibles(lp);
+                case LOBBY_SELECTOR -> LobbyMenus.openLobbySelector(lp);
+                case VISIBILITY -> {
+                    boolean hidden = LobbyVisibility.toggle(lp.getUuid());
+                    lp.getInventory().setItemStack(7, LobbyItems.visibility(hidden));
+                    lp.sendMessage(Component.text(hidden
+                            ? "\u00a7cPlayers are now hidden from you."
+                            : "\u00a7aPlayers are now visible to you."));
+                    LobbyVisibility.apply(lp);
+                }
+            }
+        });
+
+        LobbyCommands.register(catalog, games);
 
         // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled
         events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {
