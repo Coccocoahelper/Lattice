@@ -1,0 +1,247 @@
+package net.h2020.minestom;
+
+import net.kyori.adventure.text.Component;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.command.builder.arguments.ArgumentType;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Player;
+import net.minestom.server.event.inventory.InventoryClickEvent;
+import net.minestom.server.event.player.PlayerBlockBreakEvent;
+import net.minestom.server.event.player.PlayerBlockInteractEvent;
+import net.minestom.server.event.player.PlayerBlockPlaceEvent;
+import net.minestom.server.event.player.PlayerDeathEvent;
+import net.minestom.server.event.player.PlayerHandAnimationEvent;
+import net.minestom.server.event.player.PlayerRespawnEvent;
+import net.minestom.server.event.player.PlayerUseItemEvent;
+import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.instance.block.Block;
+import net.minestom.server.inventory.Inventory;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+
+/** Bed Wars: game launcher, events, menus and commands. */
+public final class BedwarsModule implements LatticeModule {
+
+    @Override
+    public void install(LatticeContext ctx) {
+        final Games games = ctx.games();
+
+        GameStart.register("BEDWARS", new GameStart.Launcher() {
+            @Override public String start(Games g, Player player, MapInfo map, boolean insane) {
+                InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+                BedwarsGame game = new BedwarsGame(new Arena(map, instance, g.slimeRoot()));
+                g.add(instance, game);
+                game.start();
+                String team = game.join(player);
+                if (game.state() == BedwarsGame.State.WAITING) game.forceStart();
+                BedwarsScoreboard board = new BedwarsScoreboard(game);
+                board.show(player);
+                game.onSecond(board::update);
+                return "Playing " + map.family() + "/" + map.name() + " ("
+                        + (game.speed() == null ? "default" : game.speed().label()) + ") as " + team
+                        + ". " + game.forges().size() + " forge(s) running.";
+            }
+        });
+
+        // death: with a bed you respawn on your team spawn, without one you are out
+        ctx.events().addListener(PlayerDeathEvent.class, event -> {
+            Object game = games.gameAt(event.getPlayer().getInstance());
+            if (game instanceof BedwarsGame bw) bw.playerDied(event.getPlayer().getUuid());
+        });
+        ctx.events().addListener(PlayerRespawnEvent.class, event -> {
+            Object any = games.gameAt(event.getPlayer().getInstance());
+            Player p = event.getPlayer();
+            if (any instanceof BedwarsGame game) {
+                String team = game.teamOf(p.getUuid());
+                if (team == null) return;
+                if (game.isOut(p.getUuid())) p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+                else event.setRespawnPosition(game.teamSpawn(team));
+            }
+        });
+
+        // trap menu: a click queues the trap for the team and re-opens the refreshed menu
+        ctx.events().addListener(InventoryClickEvent.class, event -> {
+            if (!(event.getInventory() instanceof Inventory inv)) return;
+            TrapMenu.Entry entry = TrapMenu.entryAt(inv, event.getSlot());
+            if (entry == null) return;
+            int trapCost = entry.game().trapCost(entry.team());
+            Material gem = Material.DIAMOND;
+            event.getPlayer().closeInventory();
+            if (Shop.count(event.getPlayer().getInventory(), gem) < trapCost) {
+                event.getPlayer().sendMessage(Component.text("Not enough diamonds (" + trapCost + ")."));
+                return;
+            }
+            if (!entry.game().queueTrap(entry.team(), entry.trap())) {
+                event.getPlayer().sendMessage(Component.text("Trap queue is full."));
+                return;
+            }
+            Shop.remove(event.getPlayer().getInventory(), gem, trapCost);
+            event.getPlayer().openInventory(TrapMenu.build(entry.game(), entry.team()));
+        });
+
+        // team-upgrade menu: a click buys the next tier and shows the refreshed menu
+        ctx.events().addListener(InventoryClickEvent.class, event -> {
+            if (!(event.getInventory() instanceof Inventory inv)) return;
+            UpgradeMenu.Entry entry = UpgradeMenu.entryAt(inv, event.getSlot());
+            if (entry == null) return;
+            int cost = entry.game().nextUpgradeCost(entry.team(), entry.upgrade(), false);
+            Material diamond = Material.DIAMOND;
+            event.getPlayer().closeInventory();
+            if (cost < 0) { event.getPlayer().sendMessage(Component.text("Already maxed.")); return; }
+            if (Shop.count(event.getPlayer().getInventory(), diamond) < cost) {
+                event.getPlayer().sendMessage(Component.text("Not enough diamonds (" + cost + ")."));
+                return;
+            }
+            Shop.remove(event.getPlayer().getInventory(), diamond, cost);
+            entry.game().buyUpgrade(entry.team(), entry.upgrade());
+            event.getPlayer().openInventory(UpgradeMenu.build(entry.game(), entry.team()));
+        });
+
+        // the shop menu: a click on a category opens it; a click on an item buys it and the slot is put back
+        ctx.events().addListener(InventoryClickEvent.class, event -> {
+            if (!(event.getInventory() instanceof Inventory inv)) return;
+            ShopMenu.Page page = ShopMenu.pageOf(inv);
+            if (page == null) return;
+            Player p = event.getPlayer();
+            Inventory next = ShopMenu.click(p.getInstance(), p.getUuid(), p.getInventory(),
+                    page, event.getSlot(), msg -> p.sendMessage(Component.text(msg)));
+            if (next != null) p.openInventory(next);
+        });
+
+        // a sword swing at a fireball in front of the crosshair sends it back
+        ctx.events().addListener(PlayerHandAnimationEvent.class, event ->
+                FireballGadget.deflect(event.getPlayer()));
+
+        // consumables and Bed Wars gadgets
+        ctx.events().addListener(PlayerUseItemEvent.class, event -> {
+            Player p = event.getPlayer();
+            Material material = event.getItemStack().material();
+            Object g = games.gameAt(p.getInstance());
+            if (material == Material.MILK_BUCKET) {
+                if (g instanceof BedwarsGame bw) {
+                    bw.giveTrapImmunity(p.getUuid(), 20 * 30);
+                    consume(p);
+                    p.sendMessage(Component.text("Magic Milk: traps ignore you for 30 seconds."));
+                }
+                return;
+            }
+            if (material == Material.FIRE_CHARGE && g instanceof BedwarsGame) {
+                FireballGadget.launch(p);
+                consume(p);
+                return;
+            }
+            if (material == Material.EGG && g instanceof BedwarsGame ebw && ebw.teamOf(p.getUuid()) != null) {
+                BridgeEggGadget.launch(p, ebw.teamOf(p.getUuid()));
+                consume(p);
+                return;
+            }
+            if (material == Material.SNOWBALL && g instanceof BedwarsGame sbw && sbw.teamOf(p.getUuid()) != null) {
+                Pos spp = p.getPosition();
+                Pos seye = new Pos(spp.x(), spp.y() + p.getEyeHeight(), spp.z(), spp.yaw(), spp.pitch());
+                MobGadgets.throwBedbug(p.getInstance(), seye, spp.direction(), p, sbw, sbw.teamOf(p.getUuid()));
+                consume(p);
+                return;
+            }
+            if (material == Material.IRON_GOLEM_SPAWN_EGG && g instanceof BedwarsGame gbw
+                    && gbw.teamOf(p.getUuid()) != null) {
+                MobGadgets.spawnDreamDefender(p.getInstance(), p.getPosition(), gbw, gbw.teamOf(p.getUuid()));
+                consume(p);
+                return;
+            }
+            if (material == Material.CHEST && g instanceof BedwarsGame tbw && tbw.teamOf(p.getUuid()) != null) {
+                Pos tp = p.getPosition();
+                PopUpTowerGadget.build(p.getInstance(), tp.blockX(), tp.blockY(), tp.blockZ(),
+                        tbw.teamOf(p.getUuid()), tp.yaw());
+                consume(p);
+            }
+        });
+
+        // team chest: empty hand opens the team's chest, a held stack deposits, another team's chest refuses
+        ctx.events().addListener(PlayerBlockInteractEvent.class, event -> {
+            Block cb = event.getBlock();
+            if (cb == null) return;
+            String bn = cb.name();
+            if (!"minecraft:chest".equals(bn) && !"minecraft:trapped_chest".equals(bn)
+                    && !"minecraft:ender_chest".equals(bn)) return;
+            Player cp = event.getPlayer();
+            Object cg = games.gameAt(cp.getInstance());
+            if (!(cg instanceof BedwarsGame cbw)) return;
+            String cteam = cbw.teamOf(cp.getUuid());
+            if (cteam == null) return;
+            net.minestom.server.coordinate.BlockVec cpos = event.getBlockPosition();
+            String owner = cbw.teamAtBlock(cpos.blockX(), cpos.blockY(), cpos.blockZ());
+            if (owner != null && !owner.equals(cteam)) {
+                cp.sendMessage(Component.text("That chest belongs to " + owner + " Team."));
+                event.setCancelled(true);
+                return;
+            }
+            Inventory chest = cbw.teamChest(owner != null ? owner : cteam);
+            ItemStack held = cp.getInventory().getItemStack(cp.getHeldSlot());
+            if (held == null || held.isAir()) { cp.openInventory(chest); event.setCancelled(true); return; }
+            if (TeamChest.keep(held.material())) {
+                cp.sendMessage(Component.text("You keep your tools."));
+                event.setCancelled(true);
+                return;
+            }
+            ItemStack left = TeamChest.deposit(chest, held);
+            cp.getInventory().setItemStack(cp.getHeldSlot(),
+                    left.isAir() ? ItemStack.AIR : left);
+            cp.sendMessage(Component.text(TeamChest.line(held.material(), held.amount() - left.amount(),
+                    Shop.count(chest, held.material()), false)));
+            event.setCancelled(true);
+        });
+
+        // a placed sponge soaks up nearby water, then pops
+        ctx.events().addListener(PlayerBlockPlaceEvent.class, event -> {
+            if (games.gameAt(event.getInstance()) == null) return;
+            Block block = event.getBlock();
+            if (block != null && "minecraft:sponge".equals(block.name()))
+                SpongeGadget.start(event.getInstance(), event.getBlockPosition());
+        });
+
+        // breaking a team's bed takes that team's bed out of the game
+        ctx.events().addListener(PlayerBlockBreakEvent.class, event -> {
+            Object g = games.gameAt(event.getPlayer().getInstance());
+            if (!(g instanceof BedwarsGame game)) return;
+            net.minestom.server.coordinate.BlockVec pos = event.getBlockPosition();
+            String team = game.bedOwnerAt(pos.blockX(), pos.blockY(), pos.blockZ());
+            if (team != null && game.breakBed(team) != null) {
+                event.getPlayer().sendMessage(Component.text(team + "'s bed was destroyed."));
+            }
+        });
+
+        // /lattice upgrades - the team-upgrade menu for the Bed Wars game you are in
+        ctx.command().addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            Object g = games.gameAt(player.getInstance());
+            if (!(g instanceof BedwarsGame bw)) { sender.sendMessage("Not in a Bed Wars game."); return; }
+            String team = bw.teamOf(player.getUuid());
+            if (team == null) { sender.sendMessage("You are not on a team."); return; }
+            player.openInventory(UpgradeMenu.build(bw, team));
+        }, ArgumentType.Literal("upgrades"));
+
+        // /lattice traps - the trap menu for the Bed Wars game you are in
+        ctx.command().addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            Object g = games.gameAt(player.getInstance());
+            if (!(g instanceof BedwarsGame bw)) { sender.sendMessage("Not in a Bed Wars game."); return; }
+            String team = bw.teamOf(player.getUuid());
+            if (team == null) { sender.sendMessage("You are not on a team."); return; }
+            player.openInventory(TrapMenu.build(bw, team));
+        }, ArgumentType.Literal("traps"));
+
+        // /lattice shop - open the shop menu
+        ctx.command().addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            player.openInventory(ShopMenu.home());
+        }, ArgumentType.Literal("shop"));
+    }
+
+    /** Use one of the held item stack. */
+    private static void consume(Player p) {
+        int slot = p.getHeldSlot();
+        ItemStack st = p.getInventory().getItemStack(slot);
+        p.getInventory().setItemStack(slot, st.amount() > 1
+                ? st.withAmount(st.amount() - 1) : ItemStack.AIR);
+    }
+}

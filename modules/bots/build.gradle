@@ -5,26 +5,19 @@ version = '1.0.0'
 
 repositories {
     mavenCentral()
-    maven { url = 'https://repo.codemc.io/repository/nms/' }
-    maven { url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/' }
-    maven { url = 'https://oss.sonatype.org/content/repositories/snapshots' }
 }
 
 dependencies {
-    compileOnly 'org.spigotmc:spigot:1.8.8-R0.1-SNAPSHOT'
-    compileOnly project(':api')
+    implementation project(':core')
+    implementation project(':bedwars')
+    implementation project(':skywars')
+    implementation project(':duels')
+    implementation project(':practice')
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 8
+    options.release = 25
     options.encoding = 'UTF-8'
-    options.compilerArgs += ['-Xlint:-options']
 }
-
-dependencies {
-    testImplementation 'junit:junit:4.13.2'
-}
-
-test { useJUnit(); testLogging { events "passed", "failed"; exceptionFormat "short" } }
 
 jar { archiveFileName = 'lattice-bots.jar' }

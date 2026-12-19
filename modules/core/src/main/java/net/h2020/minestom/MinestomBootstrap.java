@@ -1,0 +1,234 @@
+package net.h2020.minestom;
+
+import net.kyori.adventure.text.Component;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.event.GlobalEventHandler;
+import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
+import net.minestom.server.event.player.PlayerSpawnEvent;
+import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.instance.block.Block;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.ServiceLoader;
+
+/**
+ * Entry point for the Minestom server.
+ *
+ * <p>This module is the core: it boots Minestom, loads the map metadata and the lobby, registers the shared
+ * commands and listeners, then discovers the feature modules (bedwars, skywars, duels, practice, bots, selftest)
+ * through {@link ServiceLoader}. The run task puts every module on the classpath.
+ *
+ * <p>Run it with {@code ./gradlew :core:runServer}. Memory is pinned low in the run task on purpose: this is
+ * meant to run beside other processes rather than take the machine.
+ */
+public final class MinestomBootstrap {
+
+    private static final int DEFAULT_PORT = 25565;
+    private static final double[] DEFAULT_SPAWN = {0.5, 64, 0.5, 0};
+    /** The main hub's spawn, from the hub the server shipped with (swofty_lobby_main). */
+    private static final double[] HUB_SPAWN = {-52.5, 97, 0.5, -90};
+
+    public static void main(String[] args) {
+        MinecraftServer server = MinecraftServer.init();
+
+        Path mapsDir = Path.of(System.getProperty("lattice.maps", "maps"));
+        MapCatalog catalog = new MapCatalog(mapsDir);
+        System.out.println("[lattice] maps loaded: " + catalog.size() + " from " + mapsDir.toAbsolutePath());
+
+        InstanceContainer lobby = MinecraftServer.getInstanceManager().createInstanceContainer();
+        java.nio.file.Path slimeRoot = java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds"));
+
+        // The main lobby is the real hub world when its slime capture is present; a flat floor is the fallback.
+        boolean lobbyWorld = false;
+        java.nio.file.Path lobbyFile = slimeRoot.resolve("swofty_lobby_main.swofty");
+        if (java.nio.file.Files.isRegularFile(lobbyFile)) {
+            try {
+                List<SlimeReader.Section> sections = SlimeReader.read(lobbyFile);
+                // the whole hub is 38x38 chunks (61 MB); the join view is what matters, so load around the spawn
+                SlimeWorldBuilder.Stats st = SlimeWorldBuilder.placeWithin(lobby, sections,
+                        Math.floorDiv(-53, 16), Math.floorDiv(1, 16), 3);
+                System.out.println("[lattice] main lobby: " + st.sections() + " of " + sections.size()
+                        + " sections around spawn, " + st.blocks() + " blocks");
+                lobbyWorld = true;
+            } catch (Exception e) {
+                System.out.println("[lattice] main lobby load failed: " + e);
+            }
+        }
+        if (!lobbyWorld) {
+            for (int x = -8; x <= 8; x++)
+                for (int z = -8; z <= 8; z++)
+                    lobby.setBlock(x, 63, z, Block.STONE);
+        }
+
+        double[] sp = spawnPoint(lobbyWorld);
+        if (lobbyWorld) {
+            // the hub's authored spawn floats a few blocks above the floor it was written for; stand on the floor
+            int bx = (int) Math.floor(sp[0]), bz = (int) Math.floor(sp[2]);
+            for (int yy = (int) Math.floor(sp[1]); yy > (int) Math.floor(sp[1]) - 12; yy--) {
+                if (!lobby.getBlock(bx, yy - 1, bz).air()) { sp[1] = yy; break; }
+            }
+        }
+        Pos spawn = new Pos(sp[0], sp[1], sp[2], (float) sp[3], 0f);
+        if (lobbyWorld)
+            System.out.println("[lattice] lobby spawn " + spawn.blockX() + "," + spawn.blockY() + "," + spawn.blockZ()
+                    + " standing on " + lobby.getBlock(spawn.blockX(), spawn.blockY() - 1, spawn.blockZ()).name());
+
+        GlobalEventHandler events = MinecraftServer.getGlobalEventHandler();
+
+        // item pickup: Minestom never puts a walked-over ItemEntity into an inventory, so the server does
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            for (net.minestom.server.entity.Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+                if (p.getInstance() == null) continue;
+                for (net.minestom.server.entity.Entity e
+                        : p.getInstance().getNearbyEntities(p.getPosition(), 1.5)) {
+                    if (!(e instanceof net.minestom.server.entity.ItemEntity item) || item.isRemoved()) continue;
+                    if (item.getTimeSinceSpawn() < item.getPickupDelay()) continue;   // the forge's 500 ms delay
+                    net.minestom.server.item.ItemStack st = item.getItemStack();
+                    if (st == null || st.isAir() || st.amount() <= 0) continue;
+                    if (p.getInventory().addItemStack(st)) item.remove();
+                }
+            }
+        }).repeat(net.minestom.server.timer.TaskSchedule.tick(4)).schedule();
+
+        // MinestomPvP: legacy (1.8) combat - weapons, armour, bows, projectiles, knockback, fall damage
+        io.github.togar2.pvp.MinestomPvP.init();
+        events.addChild(io.github.togar2.pvp.feature.CombatFeatures.legacyVanilla().createNode());
+
+        events.addListener(AsyncPlayerConfigurationEvent.class, event -> event.setSpawningInstance(lobby));
+        events.addListener(PlayerSpawnEvent.class, event -> {
+            if (!event.isFirstSpawn()) return;
+            event.getPlayer().teleport(spawn);
+            event.getPlayer().sendMessage(Component.text(
+                    "Lattice (Minestom port). " + catalog.size() + " maps loaded. Try /lattice maps bedwars"));
+        });
+
+        // the hub's own NPCs (lobby-npcs.yml); a click opens the family's mode picker
+        LobbyNpcs npcs = LobbyNpcs.spawn(lobby, Path.of(System.getProperty("lattice.npcs",
+                "run/plugins/Lattice/lobby-npcs.yml")),
+                LobbyNpcs.readSkinNames(Path.of(System.getProperty("lattice.config",
+                        "run/plugins/Lattice/config.yml"))));
+        System.out.println("[lattice] lobby NPCs: " + npcs.count());
+        events.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
+            String portal = npcs.portalOf(event.getTarget());
+            if (portal == null) return;
+            event.getPlayer().openInventory(ModeMenu.build(portal.toUpperCase(java.util.Locale.ROOT)));
+        });
+
+        Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+        LatticeCommand command = new LatticeCommand(catalog, games, lobby, spawn);
+        MinecraftServer.getCommandManager().register(command);
+
+        // a mode picked from a hub NPC's menu starts a game on a fitting arena
+        events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
+            if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
+            GameModes.Mode mode = ModeMenu.modeAt(inv, event.getSlot());
+            if (mode == null) return;
+            event.getPlayer().closeInventory();
+            event.getPlayer().sendMessage(Component.text(
+                    GameStart.byMode(games, catalog, event.getPlayer(), mode)));
+        });
+
+        // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled
+        events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {
+            net.minestom.server.item.Material m = event.getItemStack().material();
+            String fluid;
+            if (m == net.minestom.server.item.Material.WATER_BUCKET) fluid = "minecraft:water";
+            else if (m == net.minestom.server.item.Material.LAVA_BUCKET) fluid = "minecraft:lava";
+            else return;
+            if (games.gameAt(event.getPlayer().getInstance()) == null) return;
+            net.minestom.server.utils.Direction d = event.getBlockFace().toDirection();
+            net.minestom.server.coordinate.Point pos = event.getPosition()
+                    .add(d.normalX(), d.normalY(), d.normalZ());
+            event.getPlayer().getInstance().setBlock((int) Math.floor(pos.x()), (int) Math.floor(pos.y()),
+                    (int) Math.floor(pos.z()), net.minestom.server.instance.block.Block.fromKey(fluid));
+            event.getPlayer().getInventory().setItemStack(event.getPlayer().getHeldSlot(),
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.BUCKET));
+        });
+
+        // block placing: Minestom does not place the block for us, so a game instance gets it set here; the lobby
+        // has no building
+        events.addListener(net.minestom.server.event.player.PlayerBlockPlaceEvent.class, event -> {
+            if (games.gameAt(event.getInstance()) == null) { event.setCancelled(true); return; }
+            net.minestom.server.instance.block.Block block = event.getBlock();
+            if (block == null || block.air()) { event.setCancelled(true); return; }
+            // TNT does not stay a block: it is primed and goes off after the 52-tick fuse the Bukkit gadget uses
+            if ("minecraft:tnt".equals(block.name())) {
+                event.setCancelled(true);
+                net.minestom.server.coordinate.BlockVec pos = event.getBlockPosition();
+                net.minestom.server.coordinate.Vec center = new net.minestom.server.coordinate.Vec(
+                        pos.blockX() + 0.5, pos.blockY(), pos.blockZ() + 0.5);
+                net.minestom.server.instance.Instance inst = event.getInstance();
+                MinecraftServer.getSchedulerManager().buildTask(() -> ExplosionKnockback.apply(inst, center, 4.5))
+                        .delay(net.minestom.server.timer.TaskSchedule.tick(52)).schedule();
+                return;
+            }
+            event.getInstance().setBlock(event.getBlockPosition(), block);
+            event.setDoBlockUpdates(true);
+        });
+
+        // consumables: potions and the golden apple apply their effect when used
+        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event ->
+                ItemEffects.use(event.getPlayer(), event.getItemStack()));
+
+        // feature modules: bedwars, skywars, duels, practice, bots, selftest
+        List<LatticeModule> modules = new ArrayList<LatticeModule>();
+        for (LatticeModule m : ServiceLoader.load(LatticeModule.class)) modules.add(m);
+        LatticeContext ctx = new LatticeContext(catalog, games, lobby, spawn, events, command);
+        for (LatticeModule m : modules) m.install(ctx);
+        System.out.println("[lattice] modules: " + modules.size());
+
+        int port = port();
+        server.start("0.0.0.0", port);
+        System.out.println("[lattice] Minestom server listening on " + port);
+
+        // headless check of the ported loop: tick a game a fixed number of times and print what the forges made
+        for (LatticeModule m : modules) m.selfTest(catalog);
+    }
+
+    /** Port from -Dlattice.port, or 25565. */
+    private static int port() {
+        try { return Integer.parseInt(System.getProperty("lattice.port", String.valueOf(DEFAULT_PORT))); }
+        catch (NumberFormatException e) { return DEFAULT_PORT; }
+    }
+
+    /** Spawn from -Dlattice.spawn="x,y,z,yaw", the hub's own spawn when its world is loaded, or the default. */
+    private static double[] spawnPoint(boolean lobbyWorld) {
+        String raw = System.getProperty("lattice.spawn");
+        if (raw == null || raw.isBlank()) return lobbyWorld ? HUB_SPAWN : DEFAULT_SPAWN;
+        String[] parts = raw.split(",");
+        double[] out = DEFAULT_SPAWN.clone();
+        for (int i = 0; i < Math.min(parts.length, 4); i++) {
+            try { out[i] = Double.parseDouble(parts[i].trim()); } catch (NumberFormatException ignored) { }
+        }
+        return out;
+    }
+
+    /** 1.8 melee damage for the item in hand: swords 4-7, axes 3-6, fist 1. */
+    static float meleeDamage(net.minestom.server.item.ItemStack held) {
+        if (held == null) return 1f;
+        net.minestom.server.item.Material m = held.material();
+        if (m == net.minestom.server.item.Material.WOODEN_SWORD
+                || m == net.minestom.server.item.Material.GOLDEN_SWORD) return 4f;
+        if (m == net.minestom.server.item.Material.STONE_SWORD) return 5f;
+        if (m == net.minestom.server.item.Material.IRON_SWORD) return 6f;
+        if (m == net.minestom.server.item.Material.DIAMOND_SWORD) return 7f;
+        if (m == net.minestom.server.item.Material.WOODEN_AXE
+                || m == net.minestom.server.item.Material.GOLDEN_AXE) return 3f;
+        if (m == net.minestom.server.item.Material.STONE_AXE) return 4f;
+        if (m == net.minestom.server.item.Material.IRON_AXE) return 5f;
+        if (m == net.minestom.server.item.Material.DIAMOND_AXE) return 6f;
+        return 1f;
+    }
+
+    /** 1.8-ish knockback: horizontal 0.4 directly away from the attacker, 0.36 up. */
+    static net.minestom.server.coordinate.Vec knockback(net.minestom.server.coordinate.Pos attacker,
+                                                       net.minestom.server.coordinate.Pos victim) {
+        double dx = victim.x() - attacker.x(), dz = victim.z() - attacker.z();
+        double len = Math.hypot(dx, dz);
+        if (len < 1e-4) { dx = 0; dz = 1; len = 1; }
+        return new net.minestom.server.coordinate.Vec(dx / len * 0.4, 0.36, dz / len * 0.4);
+    }
+}

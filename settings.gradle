@@ -1,17 +1,19 @@
 rootProject.name = 'Hypixel2020'
 include 'api'
 project(':api').projectDir = file('modules/api')
-include 'bots'
-project(':bots').projectDir = file('modules/bots')
-include 'skywars'
-project(':skywars').projectDir = file('modules/skywars')
-include 'bedwars'
-project(':bedwars').projectDir = file('modules/bedwars')
 include 'replay'
 project(':replay').projectDir = file('modules/replay')
-include 'practice'
-project(':practice').projectDir = file('modules/practice')
+include 'core'
+project(':core').projectDir = file('modules/core')
+include 'bedwars'
+project(':bedwars').projectDir = file('modules/bedwars')
+include 'skywars'
+project(':skywars').projectDir = file('modules/skywars')
 include 'duels'
 project(':duels').projectDir = file('modules/duels')
-include 'minestom'
-project(':minestom').projectDir = file('modules/minestom')
+include 'practice'
+project(':practice').projectDir = file('modules/practice')
+include 'bots'
+project(':bots').projectDir = file('modules/bots')
+include 'selftest'
+project(':selftest').projectDir = file('modules/selftest')

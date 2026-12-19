@@ -1,0 +1,24 @@
+plugins { id 'java' }
+
+group = 'net.h2020'
+version = '1.0.0'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':core')
+    implementation project(':bedwars')
+    implementation project(':skywars')
+    implementation project(':duels')
+    implementation project(':practice')
+    implementation project(':bots')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+
+jar { archiveFileName = 'lattice-selftest.jar' }

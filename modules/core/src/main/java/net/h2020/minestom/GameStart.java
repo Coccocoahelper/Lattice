@@ -1,0 +1,62 @@
+package net.h2020.minestom;
+
+import net.minestom.server.entity.Player;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * Starting a game for a player: by a specific map, or by picking a random arena that fits a mode.
+ *
+ * <p>Shared by the console command and the NPC mode menu. Each game module registers a {@link Launcher} for its
+ * family; the core only knows the family name.
+ */
+public final class GameStart {
+
+    /** A family's game starter, supplied by the module that owns the game. */
+    public interface Launcher {
+        String start(Games games, Player player, MapInfo map, boolean insane);
+        default String startMode(Games games, Player player, GameModes.Mode mode) {
+            return "No game for family " + mode.family() + ".";
+        }
+    }
+
+    private static final Map<String, Launcher> LAUNCHERS = new LinkedHashMap<String, Launcher>();
+
+    private GameStart() { }
+
+    /** Register the launcher for a family (BEDWARS, SKYWARS, DUELS, PRACTICE). */
+    public static void register(String family, Launcher launcher) {
+        if (family == null || launcher == null) return;
+        LAUNCHERS.put(family.toUpperCase(Locale.ROOT), launcher);
+    }
+
+    /** Start the game for a mode on a random arena of its family that seats that team count. */
+    public static String byMode(Games games, MapCatalog catalog, Player player, GameModes.Mode mode) {
+        if (mode.family().equalsIgnoreCase("PRACTICE")) {
+            Launcher l = LAUNCHERS.get("PRACTICE");
+            if (l == null) return "No game for family " + mode.family() + ".";
+            return l.startMode(games, player, mode);
+        }
+        List<MapInfo> fitting = new ArrayList<MapInfo>();
+        for (MapInfo m : catalog.arenas(mode.family()))
+            if (m.teams().contains(mode.teams())) fitting.add(m);
+        if (fitting.isEmpty()) return "No " + mode.family().toLowerCase() + " map for " + mode.id() + ".";
+        MapInfo map = fitting.get(ThreadLocalRandom.current().nextInt(fitting.size()));
+        boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");
+        return byMap(games, player, map, insane);
+    }
+
+    public static String byMap(Games games, Player player, MapInfo map) { return byMap(games, player, map, false); }
+
+    /** Start the game a map belongs to and put the player on it. Returns the message to show them. */
+    public static String byMap(Games games, Player player, MapInfo map, boolean insane) {
+        Launcher l = LAUNCHERS.get(map.family().toUpperCase(Locale.ROOT));
+        if (l == null) return "No game for family " + map.family() + ".";
+        return l.start(games, player, map, insane);
+    }
+}
