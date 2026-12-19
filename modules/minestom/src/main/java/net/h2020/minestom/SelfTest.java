@@ -95,6 +95,8 @@ public final class SelfTest {
                 + " forgeInterval " + beforeForge + " -> " + afterForge);
         net.minestom.server.coordinate.Vec kb = MinestomBootstrap.knockback(
                 new net.minestom.server.coordinate.Pos(0, 64, 0), new net.minestom.server.coordinate.Pos(3, 64, 4));
+        System.out.println("[selftest] fluids: " + net.minestom.server.instance.block.Block.fromKey("minecraft:water").name()
+                + ", " + net.minestom.server.instance.block.Block.fromKey("minecraft:lava").name());
         System.out.println("[selftest] fall damage: 3 blocks=" + FallDamage.damageFor(3.0)
                 + " 4 blocks=" + FallDamage.damageFor(4.0) + " 10 blocks=" + FallDamage.damageFor(10.0)
                 + " (expect 0.0, 1.0, 7.0)");

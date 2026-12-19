@@ -136,6 +136,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0.
 - **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
+- **Buckets**: a water/lava bucket use in a game fills the face's neighbour block (Block.fromKey) and leaves an
+  empty bucket in hand; Minestom simulates no flow, so the source block stays put.
 - **Block placing**: listener added (needs a live client to exercise; compile + full selftest pass).
 - **Shop menu**: home page 7 categories, Blocks page 7 items, a taken display slot restored.
 - **Shop**: an inventory with 10 iron buying WOOL ends with 6 iron and 16 wool; a DIAMOND_SWORD with no emeralds is

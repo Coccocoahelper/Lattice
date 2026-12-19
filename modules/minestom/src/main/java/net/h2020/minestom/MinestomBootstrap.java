@@ -230,6 +230,23 @@ public final class MinestomBootstrap {
         events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event ->
                 ItemEffects.use(event.getPlayer(), event.getItemStack()));
 
+        // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled
+        events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {
+            net.minestom.server.item.Material m = event.getItemStack().material();
+            String fluid;
+            if (m == net.minestom.server.item.Material.WATER_BUCKET) fluid = "minecraft:water";
+            else if (m == net.minestom.server.item.Material.LAVA_BUCKET) fluid = "minecraft:lava";
+            else return;
+            if (games.gameAt(event.getPlayer().getInstance()) == null) return;
+            net.minestom.server.utils.Direction d = event.getBlockFace().toDirection();
+            net.minestom.server.coordinate.Point pos = event.getPosition()
+                    .add(d.normalX(), d.normalY(), d.normalZ());
+            event.getPlayer().getInstance().setBlock((int) Math.floor(pos.x()), (int) Math.floor(pos.y()),
+                    (int) Math.floor(pos.z()), net.minestom.server.instance.block.Block.fromKey(fluid));
+            event.getPlayer().getInventory().setItemStack(event.getPlayer().getHeldSlot(),
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.BUCKET));
+        });
+
         // block placing: Minestom does not place the block for us, so a game instance gets it set here; the lobby
         // has no building
         events.addListener(net.minestom.server.event.player.PlayerBlockPlaceEvent.class, event -> {
