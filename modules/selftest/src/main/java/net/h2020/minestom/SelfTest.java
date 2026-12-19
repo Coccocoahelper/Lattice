@@ -250,10 +250,18 @@ public final class SelfTest {
         String rHat = Cosmetics.click(cp, "hat_gold");
         boolean hatOn = cp.getInventory().getEquipment(net.minestom.server.entity.EquipmentSlot.HELMET, (byte) 0)
                 .material() == net.minestom.server.item.Material.GOLDEN_HELMET;
+        Cosmetics.click(cp, "banner_red");
+        boolean bannerNotHelmet = cp.getInventory().getEquipment(net.minestom.server.entity.EquipmentSlot.HELMET, (byte) 0)
+                .material() == net.minestom.server.item.Material.GOLDEN_HELMET;
         Cosmetics.click(cp, "pet_wolf");
         net.minestom.server.entity.Entity petEnt = Cosmetics.companion(cp);
         boolean petOk = petEnt != null && petEnt.getEntityType() == net.minestom.server.entity.EntityType.WOLF;
         net.minestom.server.coordinate.Pos petBefore = petEnt == null ? null : petEnt.getPosition();
+        Cosmetics.click(cp, "mount_horse");
+        net.minestom.server.entity.Entity mountEnt = Cosmetics.companion(cp);
+        boolean mountRidden = mountEnt != null
+                && mountEnt.getEntityType() == net.minestom.server.entity.EntityType.HORSE
+                && cp.getVehicle() == mountEnt && mountEnt.getPassengers().contains(cp);
         Cosmetics.click(cp, "particle_flame");
         int psBefore = Cosmetics.particleSends();
         Cosmetics.tick(cp);
@@ -304,7 +312,8 @@ public final class SelfTest {
         boolean cageOk = Cosmetics.cageBlock(cp.getUuid()).name().equals("minecraft:gold_block");
         boolean catalogue = Cosmetics.itemsFor("hats").size() == 4 && Cosmetics.itemsFor("pets").size() == 3
                 && Cosmetics.itemsFor("sw_kits").size() == 5 && Cosmetics.categoryIds().size() == 21;
-        System.out.println("[selftest] cosmetics: hat=" + hatOn + " pet=" + petOk + " particles=" + particles
+        System.out.println("[selftest] cosmetics: hat=" + hatOn + " bannerCape=" + bannerNotHelmet + " pet=" + petOk
+                + " mountRidden=" + mountRidden + " particles=" + particles
                 + " scale=" + scale + " gadget=" + gadgetWorks + " emote=" + emoteWorks + " spray=" + sprayWorks
                 + " mystery=" + mystery + " skin=" + skinOk + " killMsg=" + (customKill != null)
                 + " killFx=" + killFx + " trail=" + trailOk + " bedMsg=" + (customBed != null)

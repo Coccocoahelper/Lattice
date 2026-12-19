@@ -30,9 +30,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Collectibles and lobby-shop cosmetics with real effects: hats/clothing/banners/armour in lobby, pets and mounts
- * following the player, particle packs, usable gadgets/emotes/sprays, morph scale, and the game hooks (shopkeeper
- * skins, projectile trails, kill effects/messages, glyphs, bed-destroy lines, victory dances, SkyWars kits/perks/cages).
+ * Collectibles and lobby-shop cosmetics with real effects: hats/clothing/armour in lobby (banners stored but not
+ * worn as helmets), pets following the player and mounts ridden, particle packs, usable gadgets/emotes/sprays,
+ * morph scale, and the game hooks (shopkeeper skins, projectile trails, kill effects/messages, glyphs, bed-destroy
+ * lines, victory dances, SkyWars kits/perks/cages).
  *
  * <p>Selections are per-player profile plugin data under {@code cosmetics.<slot>}; shop unlocks live in
  * {@code cosmetics.unlocked}. Collectibles are always owned, shop items are bought with Bed Wars or SkyWars coins.
@@ -255,6 +256,9 @@ public final class Cosmetics {
             Profiles.save();
         }
         Profiles.setPlayerData(p, "cosmetics." + slot, id);
+        // one companion at a time: a mount is ridden, a pet follows, so picking one retires the other
+        if (slot.equals("mount")) Profiles.setPlayerData(p, "cosmetics.pet", null);
+        else if (slot.equals("pet")) Profiles.setPlayerData(p, "cosmetics.mount", null);
         applyLoadout(p);
         if (slot.equals("emote")) performEmote(p, id);
         return "\u00a7aEquipped " + e.name + "!";
@@ -276,13 +280,6 @@ public final class Cosmetics {
             case "hat_diamond" -> Material.DIAMOND_HELMET;
             case "hat_pumpkin" -> Material.CARVED_PUMPKIN;
             default -> null;
-        };
-        String banner = selected(p.getUuid(), "banner");
-        if (banner != null) helmet = switch (banner) {
-            case "banner_red" -> Material.RED_BANNER;
-            case "banner_blue" -> Material.BLUE_BANNER;
-            case "banner_green" -> Material.GREEN_BANNER;
-            default -> helmet;
         };
         String cloth = selected(p.getUuid(), "clothing");
         if (cloth != null) {
@@ -356,9 +353,16 @@ public final class Cosmetics {
         if (p == null) return;
         Entity c = COMPANIONS.remove(p.getUuid());
         COMPANION_IDS.remove(p.getUuid());
-        if (c != null && !c.isRemoved()) c.remove();
+        if (c != null) {
+            try { c.removePassenger(p); } catch (Throwable ignored) { }
+            if (!c.isRemoved()) c.remove();
+        }
         try { p.getAttribute(net.minestom.server.entity.attribute.Attribute.SCALE).setBaseValue(1.0); }
         catch (Throwable ignored) { }
+    }
+
+    private static boolean isMount(String id) {
+        return id != null && id.startsWith("mount_");
     }
 
     private static EntityType companionType(String id) {
@@ -373,21 +377,32 @@ public final class Cosmetics {
         };
     }
 
+    private static void dropCompanion(Player p) {
+        Entity old = COMPANIONS.remove(p.getUuid());
+        COMPANION_IDS.remove(p.getUuid());
+        if (old == null) return;
+        try { old.removePassenger(p); } catch (Throwable ignored) { }
+        if (!old.isRemoved()) old.remove();
+    }
+
     private static void updateCompanion(Player p) {
         String pet = selected(p.getUuid(), "pet");
         String mount = selected(p.getUuid(), "mount");
         String want = pet != null ? pet : mount;
         EntityType type = companionType(want);
         if (type == null || !Lobby.isInLobby(p)) {
-            Entity old = COMPANIONS.remove(p.getUuid());
-            COMPANION_IDS.remove(p.getUuid());
-            if (old != null && !old.isRemoved()) old.remove();
+            dropCompanion(p);
             return;
         }
         String cur = COMPANION_IDS.get(p.getUuid());
         Entity existing = COMPANIONS.get(p.getUuid());
-        if (existing != null && !existing.isRemoved() && want.equals(cur)) return;
-        if (existing != null && !existing.isRemoved()) existing.remove();
+        if (existing != null && !existing.isRemoved() && want.equals(cur)) {
+            if (isMount(want) && p.getVehicle() != existing) {
+                try { existing.addPassenger(p); } catch (Throwable ignored) { }
+            }
+            return;
+        }
+        dropCompanion(p);
         Entity e = new Entity(type);
         e.setNoGravity(true);
         try { e.setHasPhysics(false); } catch (Throwable ignored) { }
@@ -396,6 +411,9 @@ public final class Cosmetics {
         e.setInstance(p.getInstance(), companionSpot(p)).join();
         COMPANIONS.put(p.getUuid(), e);
         COMPANION_IDS.put(p.getUuid(), want);
+        if (isMount(want)) {
+            try { e.addPassenger(p); } catch (Throwable ignored) { }
+        }
     }
 
     private static Pos companionSpot(Player p) {
@@ -415,7 +433,13 @@ public final class Cosmetics {
         if (!Lobby.isInLobby(p)) return;
         Entity c = COMPANIONS.get(p.getUuid());
         if (c != null && !c.isRemoved()) {
-            try { c.teleport(companionSpot(p)); } catch (Throwable ignored) { }
+            if (isMount(COMPANION_IDS.get(p.getUuid()))) {
+                if (p.getVehicle() != c) {
+                    try { c.addPassenger(p); } catch (Throwable ignored) { }
+                }
+            } else {
+                try { c.teleport(companionSpot(p)); } catch (Throwable ignored) { }
+            }
         }
         String pack = selected(p.getUuid(), "particle");
         if (pack != null) {

@@ -155,15 +155,15 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     `bridgetech`, `help`. `BotRegistry` rolls new bots around the chosen average skill (`BotSkill.roll`); the
     profile menu opens the settings GUI through `LobbyMenus.setBotSettingsOpener`.
   - **Cosmetics** (`Cosmetics`): collectibles and lobby-shop cosmetics with real effects, persisted under profile
-    data `cosmetics.<slot>` and `cosmetics.unlocked`. Collectibles: hats/clothing/banners worn in the lobby, pets
-    and mounts that follow the player, particle packs, a usable hotbar gadget, emote titles/particles, morph scale
-    and Mystery Vault boxes that unlock shop items or give coins. Bed Wars/SkyWars shop pages sell and equip
-    shopkeeper skins (NPC entity type), projectile trails (bow arrow trail), kill effects/glyphs, kill messages,
-    bed-destroy lines, victory dances, sprays, SkyWars kits/perks and cage blocks. Category pages show owned,
-    selected and price status; items are bought with Bed Wars or SkyWars coins. `Profiles` also persists the same
-    `profiles.yml` shape as main (rank/plus-color, levels, stats, lobby choices, plugin data) at
-    `run/plugins/Lattice/profiles.yml` (`-Dlattice.profiles`), with `/lattice rank <player> <rank> [pluscolor]` and
-    `/lattice level <player> <n>`; bots stay memory-only.
+    data `cosmetics.<slot>` and `cosmetics.unlocked`. Collectibles: hats/clothing worn in the lobby (banners are
+    stored but not worn as helmets), pets that follow the player and mounts that are ridden, particle packs, a
+    usable hotbar gadget, emote titles/particles, morph scale and Mystery Vault boxes that unlock shop items or
+    give coins. Bed Wars/SkyWars shop pages sell and equip shopkeeper skins (NPC entity type), projectile trails
+    (bow arrow trail), kill effects/glyphs, kill messages, bed-destroy lines, victory dances, sprays, SkyWars
+    kits/perks and cage blocks. Category pages show owned, selected and price status; items are bought with Bed
+    Wars or SkyWars coins. `Profiles` also persists the same `profiles.yml` shape as main (rank/plus-color, levels,
+    stats, lobby choices, plugin data) at `run/plugins/Lattice/profiles.yml` (`-Dlattice.profiles`), with
+    `/lattice rank <player> <rank> [pluscolor]` and `/lattice level <player> <n>`; bots stay memory-only.
   - **Replay** (`modules/replay`):
     - `Recorder` — records every game in the core `Games` registry at 20 Hz into the same JSONL format (header with
       map/type/NPCs, frames with position/look/health/sneak/equipment delta flags, block place/break events, crash
@@ -338,7 +338,8 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   choice `Summer Bedwars Lobby 2025`, pick timestamp 1700000000000 and plugin data `bedwars.quickbuy` round-trips
   through `saveTo`/`readProfile` (`saved=true`); display `§bMVP§9+`, prefix `§b[MVP§9+§b] `, sidebar line
   `Rank: §bMVP§9+`; rank parsing handles `MVP++`, `vip+`, `default` and rejects unknown.
-- **Cosmetics**: selftest applies every effect path: hat gold helmet equipped, wolf pet companion spawned, particle
+- **Cosmetics**: selftest applies every effect path: hat gold helmet equipped, banner selected without replacing
+  the helmet, wolf pet companion spawned, horse mount ridden (`getVehicle` + passenger), particle
   pack sends, tiny morph scale 0.5, gadget/emote/spray hotbar items usable, mystery box unlocks, zombie shopkeeper
   selected, custom kill message, kill effect, bow trail, bed-destroy line, victory dance, SkyWars arrow perk adds
   `ARROW`, Knight kit selection, golden cage block; 21 menu categories with 4 hats / 3 pets / 5 kits.
