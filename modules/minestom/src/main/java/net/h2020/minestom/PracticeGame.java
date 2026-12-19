@@ -38,6 +38,8 @@ public final class PracticeGame {
     private final FireballJumpDrill fireballJump;
     /** The bow-aiming drill for practice_bow, else null. */
     private final BowDrill bow;
+    /** The fireball-deflect drill for practice_fireball, else null. */
+    private final FireballDrill fireballDrill;
 
     public PracticeGame(GameModes.Mode mode) {
         this.mode = mode;
@@ -47,21 +49,32 @@ public final class PracticeGame {
             bridging.build(instance);
             fireballJump = null;
             bow = null;
+            fireballDrill = null;
         } else if (mode.id().equals("practice_fireballjump")) {
             bridging = null;
             fireballJump = new FireballJumpDrill();
             fireballJump.build(instance);
             bow = null;
+            fireballDrill = null;
         } else if (mode.id().equals("practice_bow")) {
             bridging = null;
             fireballJump = null;
             bow = new BowDrill();
             bow.build(instance);
             spawn = bow.spawn();
+            fireballDrill = null;
+        } else if (mode.id().equals("practice_fireball")) {
+            bridging = null;
+            fireballJump = null;
+            bow = null;
+            fireballDrill = new FireballDrill();
+            fireballDrill.build(instance);
+            spawn = fireballDrill.spawn();
         } else {
             bridging = null;
             fireballJump = null;
             bow = null;
+            fireballDrill = null;
             // the drill's ground: a 9x9 stone platform in an empty world (the Bukkit PracticeArena's void world)
             for (int x = -4; x <= 4; x++)
                 for (int z = -4; z <= 4; z++)
@@ -75,6 +88,8 @@ public final class PracticeGame {
     public FireballJumpDrill fireballJump() { return fireballJump; }
     /** The bow-aiming drill this session runs, or null. */
     public BowDrill bow() { return bow; }
+    /** The fireball-deflect drill this session runs, or null. */
+    public FireballDrill fireballDrill() { return fireballDrill; }
 
     /** Start ticking the session. */
     public void start() {
@@ -128,6 +143,7 @@ public final class PracticeGame {
         if (bridging != null) bridging.applyKit(player.getInventory());
         if (fireballJump != null) fireballJump.applyKit(player.getInventory());
         if (bow != null) bow.applyKit(player.getInventory());
+        if (fireballDrill != null) fireballDrill.applyKit(player.getInventory());
         if (state == State.WAITING) state = State.PLAYING;
     }
 

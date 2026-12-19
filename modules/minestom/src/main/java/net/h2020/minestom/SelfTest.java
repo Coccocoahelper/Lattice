@@ -422,6 +422,18 @@ public final class SelfTest {
                 + (bbowEn == null ? 0 : bbowEn.level(net.minestom.server.item.enchant.Enchantment.INFINITY))
                 + " power=" + (bbowEn == null ? 0 : bbowEn.level(net.minestom.server.item.enchant.Enchantment.POWER))
                 + " arrows=" + bwkit2.getItemStack(1).amount());
+        PracticeGame fdg = new PracticeGame(GameModes.byId("practice_fireball"));
+        net.minestom.server.inventory.PlayerInventory fdkit =
+                new net.minestom.server.inventory.PlayerInventory();
+        fdg.fireballDrill().applyKit(fdkit);
+        net.minestom.server.item.ItemStack fdSword = fdkit.getItemStack(0);
+        net.minestom.server.item.component.EnchantmentList fdEn = fdSword.get(
+                net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        System.out.println("[selftest] fireball drill: pad=" + fdg.instance().getBlock(0, 64, 0).name()
+                + " launcher=" + fdg.instance().getBlock(0, 64, -26).name()
+                + " rim=" + fdg.instance().getBlock(0, 65, -17).name()
+                + " sword=" + fdSword.material().name() + " unbreaking="
+                + (fdEn == null ? 0 : fdEn.level(net.minestom.server.item.enchant.Enchantment.UNBREAKING)));
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_gamesense"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()
