@@ -1,0 +1,45 @@
+plugins { id 'java' }
+
+group = 'net.h2020'
+version = '1.0.0'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Minestom is the server library: transport, instances, entities and the command/event systems,
+    // with no Bukkit anywhere. Version suffix is the Minecraft version it targets.
+    implementation 'net.minestom:minestom:2026.12.17a-26.4.1'
+    runtimeOnly 'org.slf4j:slf4j-simple:2.0.20'
+    // YAML for the existing maps/<family>/<map>/map.yml metadata, which the port reuses as-is
+    implementation 'org.yaml:snakeyaml:2.3'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // Minestom 2026.12 requires Java 25; the Bukkit modules still target 8.
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('runServer', JavaExec) {
+    group = 'application'
+    description = 'Start the Minestom server'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'net.h2020.minestom.MinestomBootstrap'
+    // keep the footprint modest: this is meant to run beside other processes
+    jvmArgs '-Xmx256m', '-XX:MaxMetaspaceSize=128m'
+    workingDir = rootProject.projectDir
+    systemProperty 'lattice.port', project.findProperty('latticePort') ?: '25565'
+    systemProperty 'lattice.maps', project.findProperty('latticeMaps') ?: 'maps' 
+}
+
+jar {
+    archiveFileName = 'LatticeMinestom.jar'
+    manifest { attributes 'Main-Class': 'net.h2020.minestom.MinestomBootstrap' }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+}

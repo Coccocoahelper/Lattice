@@ -13,3 +13,5 @@ include 'practice'
 project(':practice').projectDir = file('modules/practice')
 include 'duels'
 project(':duels').projectDir = file('modules/duels')
+include 'minestom'
+project(':minestom').projectDir = file('modules/minestom')
