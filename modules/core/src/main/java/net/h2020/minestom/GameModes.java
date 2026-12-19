@@ -17,7 +17,7 @@ public final class GameModes {
         public int maxPlayers() { return teamSize * teams; }
     }
 
-    private static final List<Mode> MODES = List.of(
+    private static final List<Mode> MODES = new java.util.ArrayList<Mode>(List.of(
             new Mode("BEDWARS", "bedwars_duel", "Duel (1v1)", 1, 8),
             new Mode("BEDWARS", "bedwars_eight_one", "Solo", 1, 8),
             new Mode("BEDWARS", "bedwars_eight_two", "Doubles", 2, 8),
@@ -45,11 +45,18 @@ public final class GameModes {
             new Mode("PRACTICE", "practice_beddefence", "Bed Defence", 1, 1),
             new Mode("PRACTICE", "practice_blockin", "Block In", 1, 1),
             new Mode("PRACTICE", "practice_blockclutch", "Block Clutching", 1, 1)
-    );
+    ));
 
     private GameModes() { }
 
-    public static List<Mode> all() { return MODES; }
+    /** Register a runtime mode (the /h2020 addmode command). */
+    public static void register(Mode mode) {
+        if (mode == null || mode.id() == null) return;
+        MODES.removeIf(m -> m.id().equalsIgnoreCase(mode.id()));
+        MODES.add(mode);
+    }
+
+    public static List<Mode> all() { return new ArrayList<Mode>(MODES); }
 
     public static List<Mode> of(String family) {
         List<Mode> out = new ArrayList<Mode>();

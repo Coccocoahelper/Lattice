@@ -45,6 +45,7 @@ public final class Lobby {
 
     public static InstanceContainer instance() { return lobby; }
     public static Pos spawn() { return spawn; }
+    public static void setSpawn(Pos pos) { if (pos != null) spawn = pos; }
 
     public static boolean isBot(Player p) {
         return p == null || p.getPlayerConnection() instanceof FakeConnection;

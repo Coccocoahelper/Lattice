@@ -208,6 +208,25 @@ public final class BedwarsGame implements LatticeGame {
     public String id() { return id; }
     public String date() { return date; }
 
+    @Override public String gameId() { return id; }
+    @Override public String gameMap() { return arena.map().name(); }
+    @Override public String gameState() { return state.name(); }
+    @Override public int gamePlayerCount() { return totalPlayers(); }
+    @Override public net.minestom.server.instance.Instance instance() { return arena.instance(); }
+    @Override public boolean addPlayer(Player player) { return player != null && join(player) != null; }
+
+    @Override public void shutdown() {
+        if (finished) return;
+        finished = true;
+        if (state != State.ENDING) setState(State.ENDING);
+        if (task != null) { task.cancel(); task = null; }
+        removeNpcs();
+        removeHolograms();
+        health.clear();
+        for (Player p : new ArrayList<Player>(gamePlayers())) if (!Lobby.isBot(p)) Lobby.send(p);
+        LIVE.remove(this);
+    }
+
     /** The waiting-lobby point from map.yml, or 40 blocks over mid when the map has none. */
     public Pos waitingLobbyPos() {
         double[] w = arena.map().point("waiting.lobby");

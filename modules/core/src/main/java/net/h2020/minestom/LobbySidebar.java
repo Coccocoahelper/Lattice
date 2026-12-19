@@ -77,4 +77,9 @@ public final class LobbySidebar {
     }
 
     public static void refreshDate() { date = new SimpleDateFormat("MM/dd/yy").format(new Date()); }
+
+    /** Use an explicit MM/dd/yy scoreboard date (the /h2020 date command). */
+    public static void setDateText(String text) {
+        date = text == null || text.isBlank() ? new SimpleDateFormat("MM/dd/yy").format(new Date()) : text;
+    }
 }

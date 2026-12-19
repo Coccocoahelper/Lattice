@@ -426,24 +426,17 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     look-at-nearest-player and anchor refresh; BedwarsTools service methods (teamChest, testDeposit, generators,
     tower, reload, applySprint) implemented.
 - **Bed Wars remaining Minestom limits** (documented, not closed):
-  - The API game events `GameKillEvent`/`GameBedBreakEvent`/`GameStateChangeEvent` are still not emitted by the
-    Minestom Bed Wars game; stats/profile writes happen directly in `BedwarsGame`.
-  - No player drop-item event exists in this Minestom build, so dropping the kit sword/compass/armour or dropping
-    while spectating cannot be cancelled.
-  - NPC head tracking aims at the nearest player only (Bukkit sends per-viewer head rotation packets).
-  - Fireball deflection cannot reassign the projectile's shooter (no `EntityProjectile.setShooter`), so a
-    deflected fireball's kill is credited to the original thrower.
-  - Ghosts/spectators use Minestom adventure-invisible and SPECTATOR mode instead of Bukkit's per-player
-    hide/show pairs; spectators are not hidden from living players the way Bukkit hides them.
-  - TNT/fireball explosions deal no direct explosion damage through Bukkit's damage pipeline; they apply the
-    Hypixel knockback and break placed blocks, but only players hit later by knockback/fall/other causes take damage.
+  - No player drop-item event exists in this Minestom build (checked: no `PlayerDropItemEvent`/`EntityDropItemEvent`/`BlockDropItemEvent`), so dropping the kit sword/compass/armour or dropping while spectating cannot be cancelled.
+  - TNT/fireball explosions deal no direct explosion damage through Bukkit's damage pipeline; they apply the Hypixel knockback and break placed blocks, but only players hit later by knockback/fall/other causes take damage.
   - Bedbug/Dream Defender use a 10-tick step toward the nearest enemy instead of pathfinding/target AI.
-  - Team chest is opened with the empty hand (Minestom's interaction) instead of Bukkit's punch; the shared
-    inventory and deposit rules match.
-  - `/h2020` admin commands are not ported to the Minestom core command surface; `BedwarsTools.placeCheck` has no
-    block position in the shared API signature, so the service reports that instead of testing a position.
-  - BelowNameHealth raw scoreboard packets compile and pass headless the same way as sidebars, but live client
-    rendering was not exercised (no client in selftest).
+  - Team chest is opened with the empty hand (Minestom's interaction) instead of Bukkit's punch; the shared inventory and deposit rules match, and selftest covers empty-hand open plus held-stack deposit through `PlayerBlockInteractEvent`.
+  - `/h2020` is ported with the feasible surface: help, games, create/addmode/start/end/watch/join, bots/fill (via bots-module hooks), replay/train hooks, teamchest/gens/testdeposit/placecheck/tower, reload, date, messages, sidebar, modes, maplist, genspeed/forgespeed, statsprobe, quickbuy, lobbychoose/lobbyprobe, rank/level, setspawn (in-memory, not persisted), ping/pingselftest, cheaters/fillspeed/background, reload. Not ported because the Minestom server has no Bukkit map/editor/NMS layer: `edit`, `islandcolors`, `setpoi`, `teamshift`, `mapimport`/`mapimportdir`, `maptag`/`tags`, `slimeimport`, `convert`, `waitingbox`, `blockat`, `slimeprobe`, `npcprobe`, `arena`, `spar`, `menuprobe`, `settingsprobe`, `fastboard`, `playagainprobe`; `npc` placement (no hub NPC manager), `build` (no lobby build mode) and `private`/`joincode` (no queue filler or private codes) also report not ported. `setspawn` updates the running lobby spawn only.
+  - BelowNameHealth raw scoreboard packets compile and pass headless the same way as sidebars, but live client rendering was not exercised (no client in selftest).
+- **Bed Wars parity pass 2 (minestom branch)**:
+  - API game events: `GameEvents` dispatches the shared `GameKillEvent`/`GameBedBreakEvent`/`GameStateChangeEvent` from `BedwarsGame`; `StatsListener` (api module `CoreApiModule`) applies kills/final kills/bed breaks/wins/coins/XP and diamond/emerald pickup XP to `Profiles` instead of direct writes in the game. `GameStateChangeEvent` fires null->WAITING, WAITING->STARTING, STARTING->PLAYING, PLAYING->ENDING and countdown cancel STARTING->WAITING.
+  - Deflected fireball credit: fireballs carry a `bw_fireball_owner` UUID tag set at launch and reassigned on deflect; damage resolution (`BedwarsGame.creditedAttacker`, used by the damage listener and `recordDamageEvent`) credits the current owner/deflector (selftest: launch owner=thrower, deflect owner=deflector, credited=deflector).
+  - Per-player ghost/spectator visibility: `BedwarsGame` applies a persistent per-player viewable rule (`Entity.updateViewableRule`/`updateViewerRule`) plus viewer reconciliation, hiding ghosts/spectators from living players while spectators see each other and restoring visibility on respawn (selftest: visible before, hidden as ghost, shown on respawn, hidden as spectator).
+  - NPC look-at now sends per-viewer `EntityRotationPacket` + `EntityHeadLookPacket` for every player in the instance; `BedwarsGame.npcLookAngles` is selftested with two viewers at opposite sides (yaw 0 and -90) and the 10-block fallback.
 
 ### Not yet (the next steps, in order)
 
@@ -560,7 +553,8 @@ Stubs and limits:
 - WorldView drops the 1.8 NMS section cache and exact collision-box reader; block classification uses the material
   table and compat blocks. Block data returns 0 except the slab top bit.
 - BedwarsView.isPlaced returns true, so placement protection is not enforced; SkywarsView.chestLooted returns false;
-  GameKillEvent and GameStateChangeEvent are not generated by the Minestom games yet.
+  the shared API game events are now emitted by BedWars on `GameEvents`, but the bots module's separate AI event
+  copy is not bridged to them yet.
 - AIListener handlers without a Minestom event equivalent (pickup, inventory open, fishing, projectile launch,
   explosion, item consume, bow shoot, changed world, teleport) compile but do not receive events.
 - Compat ItemStack enchantments are read as level lookups but not written back to Minestom items; potions decode

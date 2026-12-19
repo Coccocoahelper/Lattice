@@ -364,6 +364,72 @@ public final class BotsModule implements LatticeModule {
         // /lattice bot help
         ctx.command().addSyntax((sender, context) -> run(sender, () -> help(sender)),
                 ArgumentType.Literal("bot"), ArgumentType.Literal("help"));
+
+        // /h2020 bots and /h2020 fill hooks (admin command lives in the api module)
+        net.h2020.api.core.AdminHooks.register("h2020.bots", (sender, args) -> {
+            adminBots(sender, args);
+            return true;
+        });
+        net.h2020.api.core.AdminHooks.register("h2020.fill", (sender, args) -> {
+            adminFill(ctx, sender, args);
+            return true;
+        });
+    }
+
+    private static final List<Bot> ADMIN_LOBBY_BOTS = new ArrayList<Bot>();
+
+    private static void adminBots(CommandSender sender, String[] args) {
+        if (args.length < 2) { sender.sendMessage("\u00a7c/h2020 bots <n> [main|bedwars|skywars]"); return; }
+        int n;
+        try { n = Math.max(0, Integer.parseInt(args[1])); }
+        catch (NumberFormatException e) { sender.sendMessage("\u00a7cBots must be a number."); return; }
+        ADMIN_LOBBY_BOTS.removeIf(Bot::removed);
+        while (ADMIN_LOBBY_BOTS.size() < n && Lobby.instance() != null && Lobby.spawn() != null) {
+            Bot b = BotRegistry.spawn(Lobby.instance(), Lobby.spawn());
+            ADMIN_LOBBY_BOTS.add(b);
+        }
+        while (ADMIN_LOBBY_BOTS.size() > n) {
+            Bot b = ADMIN_LOBBY_BOTS.remove(ADMIN_LOBBY_BOTS.size() - 1);
+            BotRegistry.remove(b);
+        }
+        sender.sendMessage("\u00a7aLobby main: " + ADMIN_LOBBY_BOTS.size() + " bots (target " + n + ").");
+    }
+
+    private static void adminFill(LatticeContext ctx, CommandSender sender, String[] args) {
+        if (args.length < 2) { sender.sendMessage("\u00a7c/h2020 fill <type> [count]"); return; }
+        GameModes.Mode mode = GameModes.byId(args[1]);
+        if (mode == null) { sender.sendMessage("\u00a7cUnknown type " + args[1] + "."); return; }
+        MapInfo map = null;
+        if (!mode.family().equalsIgnoreCase("PRACTICE")) {
+            List<MapInfo> fitting = new ArrayList<MapInfo>();
+            for (MapInfo m : ctx.catalog().arenas(mode.family())) {
+                if (m.isLobby()) continue;
+                if (m.teams().isEmpty() || m.teams().contains(mode.teams())) fitting.add(m);
+            }
+            if (fitting.isEmpty())
+                for (MapInfo m : ctx.catalog().arenas(mode.family())) if (!m.isLobby()) fitting.add(m);
+            if (fitting.isEmpty()) { sender.sendMessage("\u00a7cCould not create a " + mode.id() + " game."); return; }
+            map = fitting.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(fitting.size()));
+        }
+        Object created = GameStart.create(ctx.games(), map, mode);
+        if (!(created instanceof LatticeGame lg)) {
+            sender.sendMessage("\u00a7cCould not create a " + mode.id() + " game."); return;
+        }
+        int cap = Math.max(1, mode.maxPlayers());
+        int want;
+        try { want = args.length >= 3 ? Math.max(1, Integer.parseInt(args[2])) : cap; }
+        catch (NumberFormatException e) { want = cap; }
+        int added = 0;
+        while (added < want && lg.gamePlayerCount() < cap && lg.instance() != null) {
+            Bot b = BotRegistry.spawn(lg.instance(), new net.minestom.server.coordinate.Pos(0, 64, 0));
+            if (!lg.addPlayer(b.entity())) {
+                BotRegistry.remove(b);
+                break;
+            }
+            added++;
+        }
+        sender.sendMessage("\u00a7aAdded " + added + " bots to " + lg.gameId() + " (" + lg.gameMap() + ", "
+                + lg.gamePlayerCount() + "/" + cap + ").");
     }
 
     private static void run(CommandSender sender, Runnable body) {

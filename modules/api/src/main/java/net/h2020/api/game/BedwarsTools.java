@@ -12,6 +12,10 @@ import java.util.List;
 public interface BedwarsTools {
     void teamChest(CommandSender sender, Player asPlayerOrNull);
     void placeCheck(CommandSender sender, Block block);
+    /** Same check with the block position, so the Bed Wars region rules can be tested from /h2020 placecheck. */
+    default void placeCheck(CommandSender sender, Block block, net.minestom.server.coordinate.BlockVec pos) {
+        placeCheck(sender, block);
+    }
     void testDeposit(CommandSender sender, Player player, boolean enderChest);
     void generators(CommandSender sender, Player asPlayerOrNull);
     void tower(CommandSender sender, Pos at);

@@ -34,8 +34,16 @@ public final class BedwarsToolsImpl implements BedwarsTools {
     }
 
     @Override public void placeCheck(CommandSender sender, Block block) {
-        // the shared API carries no block position, so there is nothing to test against the arena regions
-        sender.sendMessage("\u00a7cplaceCheck needs a block position; use the in-game placement test.");
+        // retained for callers that only have the block material; position-aware callers use the overload
+        sender.sendMessage("\u00a7cplaceCheck needs a block position; use /h2020 placecheck <x> <y> <z>.");
+    }
+
+    @Override public void placeCheck(CommandSender sender, Block block, net.minestom.server.coordinate.BlockVec pos) {
+        Player player = sender instanceof Player p ? p : null;
+        BedwarsGame g = BedwarsGame.liveFor(player);
+        if (g == null) { sender.sendMessage("\u00a7cNo bedwars game."); return; }
+        String deny = g.placeDenial(player, pos, block == null ? Block.STONE : block);
+        sender.sendMessage(deny == null ? "\u00a7aplacement allowed" : "\u00a7cdenied: " + deny);
     }
 
     @Override public void testDeposit(CommandSender sender, Player player, boolean enderChest) {

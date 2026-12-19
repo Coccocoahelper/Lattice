@@ -111,6 +111,29 @@ public final class SkywarsGame implements LatticeGame {
     public Arena arena() { return arena; }
     public boolean insane() { return insane; }
     public State state() { return state; }
+    @Override public String gameId() {
+        return "sw_" + Integer.toString(System.identityHashCode(this) & 0xfffff, 36);
+    }
+    @Override public String gameMap() { return arena.map().name(); }
+    @Override public String gameState() { return state.name(); }
+    @Override public int gamePlayerCount() { return players.size(); }
+    @Override public net.minestom.server.instance.Instance instance() { return arena.instance(); }
+    @Override public boolean addPlayer(Player p) {
+        if (p == null) return false;
+        int i = join(p.getUuid());
+        if (i < 0) return false;
+        Pos spawn = spawnFor(p.getUuid());
+        if (spawn != null) p.setInstance(arena.instance(), spawn);
+        return true;
+    }
+    @Override public void shutdown() {
+        stop();
+        state = State.ENDING;
+        finished = true;
+        if (doomDragon != null && !doomDragon.isRemoved()) { doomDragon.remove(); doomDragon = null; }
+        for (Player p : new ArrayList<Player>(arena.instance().getPlayers()))
+            if (!Lobby.isBot(p)) Lobby.send(p);
+    }
     public void onSecond(Runnable r) { this.secondHook = r; }
     public int ticks() { return ticks; }
     public int countdown() { return countdown; }

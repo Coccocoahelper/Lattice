@@ -1406,6 +1406,52 @@ public final class SelfTest {
             boxB.remove();
         }
 
+        boolean adminBots = cm.execute(console, "h2020 bots 0").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        Games registry = Games.current();
+        java.util.Set<String> idsBefore = new java.util.LinkedHashSet<String>();
+        if (registry != null) for (Object o : registry.all())
+            if (o instanceof LatticeGame lg) idsBefore.add(lg.gameId());
+        boolean adminHelp = cm.execute(console, "h2020 help").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean adminModes = cm.execute(console, "h2020 modes").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean adminGens = cm.execute(console, "h2020 genspeed").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean adminMessages = cm.execute(console, "h2020 messages").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean adminSidebar = cm.execute(console, "h2020 sidebar list").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean adminCreate = cm.execute(console, "h2020 create bedwars_eight_one Lighthouse").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        String newId = null;
+        if (registry != null) for (Object o : registry.all())
+            if (o instanceof LatticeGame lg && !idsBefore.contains(lg.gameId())) newId = lg.gameId();
+        boolean adminStart = newId != null && cm.execute(console, "h2020 start " + newId).getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        LatticeGame created = newId == null || registry == null ? null
+                : (registry.byId(newId) instanceof LatticeGame lg ? lg : null);
+        boolean createdPlaying = created != null && "PLAYING".equals(created.gameState());
+        boolean adminEnd = newId != null && cm.execute(console, "h2020 end " + newId).getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean endedGone = newId != null && registry != null && registry.byId(newId) == null;
+        boolean adminTeamchest = cm.execute(console, "h2020 teamchest").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean adminPlace = cm.execute(console, "h2020 placecheck 0 200 0").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean adminDate = cm.execute(console, "h2020 date 07/14/20").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && LobbySidebar.lines(1).get(0).contains("07/14/20");
+        boolean adminAddmode = cm.execute(console, "h2020 addmode testmode BEDWARS 2 2").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && GameModes.byId("testmode") != null;
+        System.out.println("[selftest] h2020 admin: help=" + adminHelp + " modes=" + adminModes
+                + " genspeed=" + adminGens + " messages=" + adminMessages + " sidebar=" + adminSidebar
+                + " create=" + adminCreate + " start=" + adminStart + " playing=" + createdPlaying
+                + " end=" + adminEnd + " removed=" + endedGone + " teamchest=" + adminTeamchest
+                + " placecheck=" + adminPlace + " date=" + adminDate + " addmode=" + adminAddmode
+                + " botsHook=" + adminBots + " (expect all true)");
+
         // replay module: legacy id mapping, JSONL parse/verify, menu and a real playback tick against a fake player
         net.h2020.replay.ReplaySelfTest.run();
 

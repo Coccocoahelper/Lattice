@@ -64,6 +64,33 @@ public final class DuelsGame implements LatticeGame {
     public DuelsModes.Mode mode() { return mode; }
     public Arena arena() { return arena; }
     public DuelsModes.Mode modeRaw() { return mode; }
+    @Override public String gameId() {
+        return "duels_" + Integer.toString(System.identityHashCode(this) & 0xfffff, 36);
+    }
+    @Override public String gameMap() { return arena.map().name(); }
+    @Override public String gameState() { return state.name(); }
+    @Override public int gamePlayerCount() { return (slots[0] != null ? 1 : 0) + (slots[1] != null ? 1 : 0); }
+    @Override public net.minestom.server.instance.Instance instance() { return arena.instance(); }
+    @Override public Pos spectatorSpawn() { return spawnA; }
+    @Override public boolean addPlayer(net.minestom.server.entity.Player p) {
+        if (p == null) return false;
+        int s = join(p.getUuid());
+        if (s < 0) return false;
+        Pos spawn = spawnFor(p.getUuid());
+        if (spawn != null) p.setInstance(arena.instance(), spawn);
+        return true;
+    }
+    @Override public void shutdown() {
+        stop();
+        state = State.ENDING;
+        finished = true;
+        for (int i = 0; i < 2; i++) {
+            if (slots[i] == null) continue;
+            net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
+                    .getOnlinePlayerByUuid(slots[i]);
+            if (p != null && !Lobby.isBot(p)) Lobby.send(p);
+        }
+    }
     private int playingTicks;
     /** NoDebuff: when the border started closing (in playing ticks), and how wide it is now. */
     private int borderStart = -1;

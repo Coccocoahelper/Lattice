@@ -9,6 +9,7 @@ repositories {
 
 dependencies {
     implementation project(':core')
+    implementation project(':api')
     implementation project(':bedwars')
     implementation project(':skywars')
     implementation project(':duels')

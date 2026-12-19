@@ -30,6 +30,12 @@ public final class PracticeModule implements LatticeModule {
                 return "Practice: " + mode.displayName()
                         + " - started. Use /lobby to leave.";
             }
+            @Override public Object createGame(Games g, MapInfo map, GameModes.Mode mode) {
+                PracticeGame game = new PracticeGame(mode);
+                g.add(game.instance(), game);
+                game.start();
+                return game;
+            }
         });
 
         // a disconnecting player leaves their practice session

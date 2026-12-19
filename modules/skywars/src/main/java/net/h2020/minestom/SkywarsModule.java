@@ -39,6 +39,14 @@ public final class SkywarsModule implements LatticeModule {
                 game.onSecond(board::update);
                 return "Playing " + map.family() + "/" + map.name() + " on island " + i + ".";
             }
+            @Override public Object createGame(Games g, MapInfo map, GameModes.Mode mode) {
+                InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+                SkywarsGame game = new SkywarsGame(new Arena(map, instance, g.slimeRoot()),
+                        mode != null && mode.id().contains("insane"));
+                g.add(instance, game);
+                game.start();
+                return game;
+            }
         });
 
         ctx.events().addListener(PlayerDeathEvent.class, event -> {

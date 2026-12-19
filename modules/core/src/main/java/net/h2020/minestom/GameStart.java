@@ -26,6 +26,8 @@ public final class GameStart {
         default String startMode(Games games, Player player, GameModes.Mode mode) {
             return "No game for family " + mode.family() + ".";
         }
+        /** Create a waiting game on a map without assigning a player (for /h2020 create). */
+        default Object createGame(Games games, MapInfo map, GameModes.Mode mode) { return null; }
     }
 
     private static final Map<String, Launcher> LAUNCHERS = new LinkedHashMap<String, Launcher>();
@@ -55,6 +57,14 @@ public final class GameStart {
         boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");
         LastMode.record(player, mode);
         return l.startWithMode(games, player, map, insane, mode);
+    }
+
+    /** Create a waiting game for a mode on a map, through the family launcher. */
+    public static Object create(Games games, MapInfo map, GameModes.Mode mode) {
+        if (games == null || mode == null) return null;
+        String family = (map == null ? mode.family() : map.family()).toUpperCase(Locale.ROOT);
+        Launcher l = LAUNCHERS.get(family);
+        return l == null ? null : l.createGame(games, map, mode);
     }
 
     public static String byMap(Games games, Player player, MapInfo map) { return byMap(games, player, map, false); }

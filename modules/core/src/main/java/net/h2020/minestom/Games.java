@@ -33,10 +33,14 @@ public final class Games {
 
     private final Map<InstanceContainer, Object> running = new LinkedHashMap<InstanceContainer, Object>();
     private final Path slimeRoot;
+    private static volatile Games current;
 
-    public Games(Path slimeRoot) { this.slimeRoot = slimeRoot; }
+    public Games(Path slimeRoot) { this.slimeRoot = slimeRoot; current = this; }
 
     public Path slimeRoot() { return slimeRoot; }
+
+    /** The Games registry created at boot, for commands and selftests. */
+    public static Games current() { return current; }
 
     /** Record a running game on its instance. */
     public void add(InstanceContainer instance, Object game) {
@@ -55,6 +59,27 @@ public final class Games {
     }
 
     public Collection<Object> all() { return new ArrayList<Object>(running.values()); }
+
+    /** Look up a running game by its admin id. */
+    public Object byId(String id) {
+        if (id == null) return null;
+        for (Object g : running.values()) {
+            if (g instanceof LatticeGame lg && id.equalsIgnoreCase(lg.gameId())) return g;
+        }
+        return null;
+    }
+
+    /** Remove a finished game from the running map. */
+    public void remove(Object game) {
+        if (game == null) return;
+        running.entrySet().removeIf(e -> {
+            if (e.getValue() == game) {
+                synchronized (LIVE) { LIVE.remove(e.getKey()); }
+                return true;
+            }
+            return false;
+        });
+    }
 
     /** Snapshot of instance -> game, for modules that need the world and the game together (replay recording). */
     public Map<InstanceContainer, Object> entries() { return new LinkedHashMap<InstanceContainer, Object>(running); }

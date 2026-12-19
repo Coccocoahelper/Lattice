@@ -11,6 +11,22 @@ public interface LatticeGame {
     /** Family tag ("BEDWARS", "SKYWARS", ...), for listeners that only see a LatticeGame. */
     default String family() { return ""; }
 
+    /** Short admin id for /h2020 games/create/start/end. */
+    default String gameId() {
+        return Integer.toString(System.identityHashCode(this) & 0xfffff, 36);
+    }
+    default String gameMap() { return ""; }
+    default String gameState() { return ""; }
+    default int gamePlayerCount() { return 0; }
+    default net.minestom.server.instance.Instance instance() { return null; }
+    default net.minestom.server.coordinate.Pos spectatorSpawn() { return null; }
+    /** Add a player to a waiting/running game for admin commands. */
+    default boolean addPlayer(net.minestom.server.entity.Player player) { return false; }
+    /** Skip the countdown for admin start. */
+    default void forceStart() { }
+    /** End the game immediately and send its players to the lobby. */
+    default void shutdown() { }
+
     /** Take a player out of the game. */
     void leave(UUID player);
 

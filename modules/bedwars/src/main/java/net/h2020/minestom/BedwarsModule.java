@@ -61,6 +61,14 @@ public final class BedwarsModule implements LatticeModule {
                         + (game.speed() == null ? "default" : game.speed().label()) + ") as " + team
                         + ". " + game.forges().size() + " forge(s) running.";
             }
+            @Override public Object createGame(Games g, MapInfo map, GameModes.Mode mode) {
+                InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+                BedwarsGame game = new BedwarsGame(new Arena(map, instance, g.slimeRoot()));
+                if (mode != null) game.setModeId(mode.id());
+                g.add(instance, game);
+                game.start();
+                return game;
+            }
         });
 
         // death: record the kill/death, then a bed respawns after the 5 s delay (ghost in the meantime); without a

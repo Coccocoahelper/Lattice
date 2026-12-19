@@ -10,5 +10,6 @@ public final class CoreApiModule implements LatticeModule {
     @Override
     public void install(LatticeContext ctx) {
         StatsListener.install();
+        AdminCommand.install(ctx);
     }
 }
