@@ -103,6 +103,9 @@ public final class SelfTest {
         net.minestom.server.coordinate.Vec explAt = ExplosionKnockback.velocity(
                 new net.minestom.server.coordinate.Vec(0, 0, 0),
                 new net.minestom.server.coordinate.Vec(0, 0.6, 0), 4.5);
+        System.out.println("[selftest] bridge egg: aquaWool=" + TeamColors.wool("aqua").name()
+                + " gate=" + BridgeEggGadget.trailPlaces(2.0, 5) + "," + BridgeEggGadget.trailPlaces(2.5, 5)
+                + "," + BridgeEggGadget.trailPlaces(10, 41) + " (expect light_blue_wool, false,true,false)");
         net.minestom.server.coordinate.Vec eye0 = new net.minestom.server.coordinate.Vec(0, 0, 0);
         net.minestom.server.coordinate.Vec look0 = new net.minestom.server.coordinate.Vec(1, 0, 0);
         System.out.println("[selftest] deflect cone: front=" + FireballGadget.inFront(eye0, look0,

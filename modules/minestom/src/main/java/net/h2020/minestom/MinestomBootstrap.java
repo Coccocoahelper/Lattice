@@ -254,6 +254,18 @@ public final class MinestomBootstrap {
                         ? fst.withAmount(fst.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
                 return;
             }
+            if (event.getItemStack().material() == net.minestom.server.item.Material.EGG) {
+                net.minestom.server.entity.Player ep = event.getPlayer();
+                Object eg = games.gameAt(ep.getInstance());
+                if (eg instanceof BedwarsGame ebw && ebw.teamOf(ep.getUuid()) != null) {
+                    BridgeEggGadget.launch(ep, ebw.teamOf(ep.getUuid()));
+                    int eslot = ep.getHeldSlot();
+                    net.minestom.server.item.ItemStack est = ep.getInventory().getItemStack(eslot);
+                    ep.getInventory().setItemStack(eslot, est.amount() > 1
+                            ? est.withAmount(est.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
+                    return;
+                }
+            }
             ItemEffects.use(event.getPlayer(), event.getItemStack());
         });
 
