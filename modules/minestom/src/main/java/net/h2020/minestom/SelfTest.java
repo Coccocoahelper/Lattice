@@ -371,6 +371,14 @@ public final class SelfTest {
                 + bd.nearFinish(new net.minestom.server.coordinate.Pos(0, 64, 0))
                 + " farBlock=" + bdi.getBlock(11, 64, 0).name()
                 + " marker=" + bdi.getBlock(11, 65, 0).name() + " grow=" + bd.grow());
+        PracticeGame bpg = new PracticeGame(GameModes.byId("practice_bridge"));
+        net.minestom.server.inventory.PlayerInventory bkit =
+                new net.minestom.server.inventory.PlayerInventory();
+        bpg.bridging().applyKit(bkit);
+        System.out.println("[selftest] practice bridge: bridging=" + (bpg.bridging() != null)
+                + " endBlock=" + bpg.instance().getBlock(11, 64, 0).name()
+                + " kit0=" + bkit.getItemStack(0).material().name() + "x" + bkit.getItemStack(0).amount()
+                + " kit1=" + bkit.getItemStack(1).material().name());
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bow"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()

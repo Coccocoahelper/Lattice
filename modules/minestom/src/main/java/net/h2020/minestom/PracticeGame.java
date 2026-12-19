@@ -32,14 +32,26 @@ public final class PracticeGame {
     private int playingTicks;
     private net.minestom.server.timer.Task task;
 
+    /** The bridging drill when this session is one of the two bridging modes, else null. */
+    private final BridgingDrill bridging;
+
     public PracticeGame(GameModes.Mode mode) {
         this.mode = mode;
         this.instance = MinecraftServer.getInstanceManager().createInstanceContainer();
-        // the drill's ground: a 9x9 stone platform in an empty world (the Bukkit PracticeArena's void world)
-        for (int x = -4; x <= 4; x++)
-            for (int z = -4; z <= 4; z++)
-                instance.setBlock(x, 64, z, Block.STONE);
+        if (mode.id().equals("practice_bridge") || mode.id().equals("practice_bridge_diagonal")) {
+            bridging = new BridgingDrill(mode.id().endsWith("diagonal"));
+            bridging.build(instance);
+        } else {
+            bridging = null;
+            // the drill's ground: a 9x9 stone platform in an empty world (the Bukkit PracticeArena's void world)
+            for (int x = -4; x <= 4; x++)
+                for (int z = -4; z <= 4; z++)
+                    instance.setBlock(x, 64, z, Block.STONE);
+        }
     }
+
+    /** The bridging drill this session runs, or null for the placeholder platform. */
+    public BridgingDrill bridging() { return bridging; }
 
     /** Start ticking the session. */
     public void start() {
@@ -60,6 +72,7 @@ public final class PracticeGame {
     public void join(Player player) {
         players.add(player.getUuid());
         player.setInstance(instance, spawn);
+        if (bridging != null) bridging.applyKit(player.getInventory());
         if (state == State.WAITING) state = State.PLAYING;
     }
 

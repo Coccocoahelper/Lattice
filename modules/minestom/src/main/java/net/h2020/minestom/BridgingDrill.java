@@ -67,4 +67,12 @@ public final class BridgingDrill {
         length = Math.min(MAX_LENGTH, length + GROWTH);
         return length;
     }
+
+    /** The drill kit: 128 sandstone to bridge with and a wooden pickaxe, the Bukkit kit(). */
+    public void applyKit(net.minestom.server.inventory.PlayerInventory inv) {
+        inv.setItemStack(0, net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.SANDSTONE, 128));
+        inv.setItemStack(1, net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.WOODEN_PICKAXE));
+    }
 }
