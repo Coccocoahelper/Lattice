@@ -94,6 +94,7 @@ public final class MinestomBootstrap {
                 for (net.minestom.server.entity.Entity e
                         : p.getInstance().getNearbyEntities(p.getPosition(), 1.5)) {
                     if (!(e instanceof net.minestom.server.entity.ItemEntity item) || item.isRemoved()) continue;
+                    if (item.getTimeSinceSpawn() < item.getPickupDelay()) continue;   // the forge's 500 ms delay
                     net.minestom.server.item.ItemStack st = item.getItemStack();
                     if (st == null || st.isAir() || st.amount() <= 0) continue;
                     if (p.getInventory().addItemStack(st)) item.remove();
