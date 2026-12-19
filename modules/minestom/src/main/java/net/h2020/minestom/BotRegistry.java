@@ -19,6 +19,7 @@ public final class BotRegistry {
     public static Bot spawn(Instance instance, Pos at) {
         Bot b = Bot.random(RND);
         b.spawn(instance, at);
+        b.setBrain(new WanderBrain(new Random(), 0.25, 20));
         ALL.add(b);
         return b;
     }
