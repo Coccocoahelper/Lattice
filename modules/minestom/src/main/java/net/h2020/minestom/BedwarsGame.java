@@ -36,6 +36,11 @@ public final class BedwarsGame {
     /** Team name -> the players on it. Insertion ordered so the map's own team order is kept. */
     private final Map<String, List<UUID>> teams = new LinkedHashMap<String, List<UUID>>();
 
+    /** Team -> the block its bed sits on (map.yml's first team.X.bed point). */
+    private final Map<String, Pos> beds = new LinkedHashMap<String, Pos>();
+    private final java.util.Set<String> bedsAlive = new java.util.LinkedHashSet<String>();
+    private final java.util.Set<String> eliminated = new java.util.LinkedHashSet<String>();
+
     private State state = State.WAITING;
     private int countdown;
     private Task task;
@@ -55,6 +60,11 @@ public final class BedwarsGame {
         }
         for (String team : colours) {
             teams.put(team, new ArrayList<UUID>());
+            double[] bed = arena.map().point("team." + team + ".bed");
+            if (bed != null) {
+                beds.put(team, new Pos(bed[0], bed[1], bed[2]));
+                bedsAlive.add(team);
+            }
             double[] g = arena.map().point("team." + team + ".generator");
             if (g == null) {
                 double[] spawn = arena.map().point("team." + team + ".spawn");
@@ -72,6 +82,44 @@ public final class BedwarsGame {
     public State state() { return state; }
     public int countdown() { return countdown; }
     public int ticks() { return ticks; }
+
+    /** The team whose bed is at this block, or null. */
+    public String bedOwnerAt(int x, int y, int z) {
+        for (Map.Entry<String, Pos> e : beds.entrySet()) {
+            Pos p = e.getValue();
+            if ((int) Math.floor(p.x()) == x && (int) Math.floor(p.y()) == y && (int) Math.floor(p.z()) == z)
+                return e.getKey();
+        }
+        return null;
+    }
+
+    /**
+     * A bed was destroyed. Returns the team that lost it, or null when that block was not a bed (or its bed was
+     * already gone). A team whose bed is gone can no longer respawn: {@link #eliminated} takes the team out once its
+     * last player is off the field.
+     */
+    public String breakBed(String team) {
+        if (team == null || !bedsAlive.remove(team)) return null;
+        if (teams.getOrDefault(team, java.util.Collections.emptyList()).isEmpty()) eliminated.add(team);
+        return team;
+    }
+
+    /** Teams still in the game. */
+    public java.util.Set<String> aliveTeams() {
+        java.util.Set<String> out = new java.util.LinkedHashSet<String>();
+        for (String t : teams.keySet()) if (!eliminated.contains(t)) out.add(t);
+        return out;
+    }
+
+    public boolean hasBed(String team) { return bedsAlive.contains(team); }
+    public int bedsAlive() { return bedsAlive.size(); }
+    public boolean eliminated(String team) { return eliminated.contains(team); }
+
+    /** The winning team when exactly one is left, or null while the game is still on. */
+    public String winner() {
+        java.util.Set<String> alive = aliveTeams();
+        return alive.size() == 1 ? alive.iterator().next() : null;
+    }
 
     /** The team with the fewest players, first in map order on a tie. */
     public String nextTeam() {
@@ -110,8 +158,18 @@ public final class BedwarsGame {
         return new Pos(p[0], p[1], p[2], (float) p[3], 0f);
     }
 
+    /**
+     * Take a player off the field.
+     *
+     * <p>If that was the last player of a team whose bed is already gone, the team is out - the same rule that runs
+     * when a bed breaks. Without the check here, the last player of a bedless team could leave and the team would
+     * still count as alive, so a game could never reach a winner.
+     */
     public void leave(UUID player) {
-        for (List<UUID> list : teams.values()) list.remove(player);
+        for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
+            if (!e.getValue().remove(player)) continue;
+            if (e.getValue().isEmpty() && !bedsAlive.contains(e.getKey())) eliminated.add(e.getKey());
+        }
     }
 
     public int totalPlayers() {
@@ -157,7 +215,8 @@ public final class BedwarsGame {
         StringBuilder sb = new StringBuilder();
         sb.append(arena.map().name()).append(" [").append(speed == null ? "default" : speed.label())
           .append("] ").append(state).append(" ticks=").append(ticks)
-          .append(" players=").append(totalPlayers()).append(" forges=").append(forges.size());
+          .append(" players=").append(totalPlayers()).append(" forges=").append(forges.size())
+          .append(" beds=").append(bedsAlive.size()).append("/").append(beds.size());
         for (TeamForge f : forges) sb.append("  ").append(f.team()).append("=").append(f.ironProduced());
         return sb.toString();
     }

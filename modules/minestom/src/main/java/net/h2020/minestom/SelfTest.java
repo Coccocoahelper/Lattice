@@ -43,6 +43,19 @@ public final class SelfTest {
         int total = 0;
         for (TeamForge f : game.forges()) total += f.ironProduced();
         System.out.println("[selftest] report: " + game.report());
+        // beds and win detection: break every bed but one and the survivor is the winner
+        java.util.List<String> all = new java.util.ArrayList<String>(game.teams().keySet());
+        String keep = all.get(all.size() - 1);
+        int broke = 0;
+        for (String team : all) {
+            if (team.equals(keep)) continue;
+            if (game.breakBed(team) != null) broke++;
+            // a bedless team with players is still alive; take its players off the field as well
+            for (java.util.UUID id : new java.util.ArrayList<java.util.UUID>(game.teams().get(team))) game.leave(id);
+        }
+        System.out.println("[selftest] beds: " + game.bedsAlive() + "/" + all.size() + " left after breaking "
+                + broke + " -> alive=" + game.aliveTeams() + " winner=" + game.winner() + " (expected " + keep + ")");
+
         // geometry probe: what is under and at the first team spawn
         net.minestom.server.coordinate.Pos sp = arena.defaultSpawn();
         int bx = (int) Math.floor(sp.x()), by = (int) Math.floor(sp.y()), bz = (int) Math.floor(sp.z());

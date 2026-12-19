@@ -20,8 +20,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     it declares, at the map's own coordinates and yaw.
   - `TeamForge` / `BedwarsGame` — the forge loop and the phases: one forge per team, ticked every server tick,
     dropping iron (and gold at 6× the interval) at the map's authored speed; waiting → countdown (300 ticks) →
-    playing; balanced team assignment onto the emptiest team. `Games` owns the running games; `/lattice play <map>`
-    starts one and puts you on a team spawn.
+    playing; balanced team assignment onto the emptiest team; beds from map.yml with break → elimination → winner.
+    `Games` owns the running games; `/lattice play <map>` starts one and puts you on a team spawn; breaking a bed
+    block fires the bed logic.
   - `SelfTest` — headless check: ticks a game a fixed number of times and prints what the forges made
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
   - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`, `/lattice play <map>`,
@@ -42,6 +43,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Phases**: three test joins landed on aqua, blue and gray (emptiest team each time), the countdown of 300 ticks
   ran down to PLAYING exactly on tick 300, and the following 300 playing ticks produced 20 ingots a forge
   (300/30×2) — the forges only tick while a game is playing.
+- **Beds / winner**: breaking 7 of Acropolis's 8 beds and taking their players off the field leaves
+  `alive=[yellow] winner=yellow`; a bedless team with no players left is out.
 - **World loading**: Acropolis loads from its slime capture — 328 sections, 140,238 blocks, no unmapped legacy ids
   and no unknown modern names. The first team spawn sits on sandstone with stone below it, i.e. the blocks line up
   with the map's own spawn coordinates. 641 of 648 maps have a capture (the 7 missing are the duplicate names).

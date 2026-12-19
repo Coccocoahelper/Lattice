@@ -56,6 +56,17 @@ public final class MinestomBootstrap {
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
         MinecraftServer.getCommandManager().register(new LatticeCommand(catalog, games));
 
+        // breaking a team's bed takes that team's bed out of the game; the game decides whether that eliminates them
+        events.addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
+            BedwarsGame game = games.byInstance(event.getPlayer().getInstance());
+            if (game == null) return;
+            net.minestom.server.coordinate.BlockVec pos = event.getBlockPosition();
+            String team = game.bedOwnerAt(pos.blockX(), pos.blockY(), pos.blockZ());
+            if (team != null && game.breakBed(team) != null) {
+                event.getPlayer().sendMessage(Component.text(team + "'s bed was destroyed."));
+            }
+        });
+
         int port = port();
         server.start("0.0.0.0", port);
         System.out.println("[lattice] Minestom server listening on " + port);

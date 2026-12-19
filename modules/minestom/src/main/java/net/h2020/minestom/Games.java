@@ -28,6 +28,11 @@ public final class Games {
 
     public BedwarsGame byInstance(InstanceContainer instance) { return byInstance.get(instance); }
 
+    /** The game running on this instance, whatever concrete type the caller holds. */
+    public BedwarsGame byInstance(net.minestom.server.instance.Instance instance) {
+        return instance instanceof InstanceContainer c ? byInstance.get(c) : null;
+    }
+
     public List<BedwarsGame> all() { return new ArrayList<BedwarsGame>(byInstance.values()); }
 
     public int size() { return byInstance.size(); }
