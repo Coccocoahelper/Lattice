@@ -30,7 +30,17 @@ public final class SelfTest {
 
         Arena arena = new Arena(map, MinecraftServer.getInstanceManager().createInstanceContainer(),
                 java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+        // put a chest on the first team's island so the "PUNCH TO / DEPOSIT" labels have something to stand over
+        net.minestom.server.coordinate.Pos firstSpawn = arena.defaultSpawn();
+        int chestX = (int) Math.floor(firstSpawn.x()) + 1, chestY = (int) Math.floor(firstSpawn.y()),
+                chestZ = (int) Math.floor(firstSpawn.z());
+        arena.instance().setBlock(chestX, chestY, chestZ, net.minestom.server.instance.block.Block.CHEST);
         BedwarsGame game = new BedwarsGame(arena);
+        System.out.println("[selftest] bedwars holograms: chestLabels=" + game.chestLabelCount()
+                + " lines=" + game.hologramLineCount() + " (expect chestLabels>=1)");
+        MidGenerator firstGen = game.midGenerators().isEmpty() ? null : game.midGenerators().get(0);
+        System.out.println("[selftest] generator holo: lines="
+                + (firstGen == null ? "none" : firstGen.holoLines().toString()) + " (expect 3 lines)");
 
         // phase + team checks, all headless: join enough players to trigger the countdown, then run it out
         java.util.UUID[] ids = {java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), java.util.UUID.randomUUID()};
@@ -168,8 +178,8 @@ public final class SelfTest {
         cbot.controller().openShopMenu();
         boolean menuHolder = cbot.player().getOpenInventory().getTopInventory().getHolder()
                 instanceof net.h2020.minestom.ai.api.gui.Menu;
-        cbot.controller().clickWindow(10, 0, 0);   // Blocks category
-        cbot.controller().clickWindow(0, 0, 0);    // WOOL: 4 iron -> 16 wool
+        cbot.controller().clickWindow(1, 0, 0);   // Blocks tab (Bukkit layout: tabs 0..7)
+        cbot.controller().clickWindow(19, 0, 0);   // WOOL: 4 iron -> 16 wool (first item slot is 19)
         int ironLeft = Shop.count(cbot.entity().getInventory(), net.minestom.server.item.Material.IRON_INGOT);
         int wool = Shop.count(cbot.entity().getInventory(), net.minestom.server.item.Material.WHITE_WOOL);
         cbot.controller().closeWindow();
@@ -353,6 +363,33 @@ public final class SelfTest {
             System.out.println("[selftest] death: team=" + ta + " canRespawn(with bed)=" + respawnWithBed
                     + " afterBedBreak=" + respawnAfterBreak + " playerDied->respawn=" + respawn
                     + " out=" + g2.isOut(pa) + " teamEliminated=" + g2.eliminated(ta));
+
+            // respawn delay + titles: a death with a bed alive is a ghost for 5 s, then back on the team spawn
+            Arena a2r = new Arena(light, MinecraftServer.getInstanceManager().createInstanceContainer(),
+                    java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+            BedwarsGame gr = new BedwarsGame(a2r);
+            Bot respBot = new Bot("RespawnBot");
+            respBot.spawn(a2r.instance(), a2r.defaultSpawn());
+            String rteam = gr.join(respBot.uuid());
+            gr.forceStart();
+            gr.handleDeath(respBot.entity());
+            boolean respawningNow = gr.respawning(respBot.uuid());
+            int secsAtDeath = gr.respawnSecondsLeft(respBot.uuid());
+            gr.enterGhost(respBot.entity());
+            String[] ghostTitle = Titles.last(respBot.uuid());
+            boolean ghostFlying = respBot.entity().isFlying() && respBot.entity().isInvisible();
+            for (int i = 0; i < 80; i++) gr.tick();
+            int secsAt1s = gr.respawnSecondsLeft(respBot.uuid());
+            boolean stillGhost = gr.respawning(respBot.uuid());
+            for (int i = 0; i < 20; i++) gr.tick();
+            boolean back = !gr.respawning(respBot.uuid());
+            String[] backTitle = Titles.last(respBot.uuid());
+            System.out.println("[selftest] respawn: ghost=" + respawningNow + " secs=" + secsAtDeath
+                    + " ghostTitle='" + (ghostTitle == null ? "null" : ghostTitle[0] + "|" + ghostTitle[1]) + "'"
+                    + " flying=" + ghostFlying + " at1s=" + secsAt1s + "," + stillGhost + " back=" + back
+                    + " backTitle='" + (backTitle == null ? "null" : backTitle[0]) + "' team=" + rteam
+                    + " (expect true, 5, YOU DIED!, true, 1,true, true, RESPAWNED!)");
+            respBot.remove();
         }
 
         // event timeline + mid generators on the light Lighthouse game: 6 min upgrades diamond to II,
@@ -391,11 +428,13 @@ public final class SelfTest {
                     MinecraftServer.getInstanceManager().createInstanceContainer();
             gi.setBlock(0, 63, 0, net.minestom.server.instance.block.Block.STONE);
             MidGenerator solo = new MidGenerator(MidGenerator.Kind.DIAMOND, new net.minestom.server.coordinate.Pos(0, 64, 0), false);
+            solo.attach(gi);
             for (int i = 0; i < 30 * 5; i++) solo.second(gi);
             int capItems = solo.present(gi);
             solo.setTier(3);
             System.out.println("[selftest] generator cap: items=" + capItems + " tier=" + solo.tier()
-                    + " secondsLeft=" + solo.secondsLeft() + " (expect 4, 3, <=12)");
+                    + " secondsLeft=" + solo.secondsLeft() + " holo=" + solo.holoLines()
+                    + " (expect 4, 3, <=12, Tier III)");
 
             // build rules + shop NPCs: height/floor/region denials, placed-block tracking, 2 NPCs per team
             Bot placeBot = new Bot("PlaceBot");
@@ -473,17 +512,49 @@ public final class SelfTest {
         boolean unaffordable = Shop.buy(inv, ShopItem.DIAMOND_SWORD);
         System.out.println("[selftest] shop: DIAMOND_SWORD with no emeralds -> " + unaffordable + " (expect false)");
 
-        // shop menu: home page categories, a category page's items, and a taken display slot put back
+        // shop menu: Bukkit layout - 8 tabs on row 0, separator row 9..17 (selected tab lime), items in SLOTS 19..43
         net.minestom.server.inventory.Inventory shopHome = ShopMenu.home();
-        int homeCats = ShopMenu.pageOf(shopHome).categories.size();
+        ShopMenu.Page homePage = ShopMenu.pageOf(shopHome);
+        int homeCats = homePage.categories.size();
         net.minestom.server.inventory.Inventory blocksPage = ShopMenu.category(ShopCategory.BLOCKS);
         ShopMenu.Page blocksPageP = ShopMenu.pageOf(blocksPage);
         int blocksItems = blocksPageP.items.size();
-        blocksPage.setItemStack(0, net.minestom.server.item.ItemStack.AIR);
-        ShopMenu.restore(blocksPageP, 0);
-        boolean shopRestored = blocksPage.getItemStack(0).material() != net.minestom.server.item.Material.AIR;
-        System.out.println("[selftest] shop menu: home=" + homeCats + " categories, blocks=" + blocksItems
-                + " items, restored=" + shopRestored);
+        blocksPage.setItemStack(19, net.minestom.server.item.ItemStack.AIR);
+        ShopMenu.restore(blocksPageP, 19);
+        boolean shopRestored = blocksPage.getItemStack(19).material() != net.minestom.server.item.Material.AIR;
+        System.out.println("[selftest] shop menu: size=" + shopHome.getSize() + " tabs=" + homeCats
+                + " quickItems=" + homePage.quickIndex.size() + " blocks=" + blocksItems
+                + " firstSlot=" + ShopMenu.SLOTS[0] + " restored=" + shopRestored
+                + " (expect 54, 8, 20, 7, 19, true)");
+
+        // quick buy layout: shift-click from a category opens the slot picker, set at slot 43, shift-click removes
+        java.util.UUID quickId = java.util.UUID.randomUUID();
+        net.minestom.server.inventory.Inventory catForAdd = ShopMenu.category(ShopCategory.BLOCKS);
+        StringBuilder qbReply = new StringBuilder();
+        net.minestom.server.inventory.Inventory addPage = ShopMenu.click(arena.instance(), quickId,
+                new net.minestom.server.inventory.PlayerInventory(), ShopMenu.pageOf(catForAdd),
+                ShopMenu.SLOTS[0], net.minestom.server.inventory.click.ClickType.SHIFT_CLICK,
+                qbReply::append);
+        boolean addOpened = addPage != null && ShopMenu.pageOf(addPage).addPage;
+        net.minestom.server.inventory.Inventory afterSet = ShopMenu.click(arena.instance(), quickId,
+                new net.minestom.server.inventory.PlayerInventory(), ShopMenu.pageOf(addPage),
+                ShopMenu.SLOTS[20], net.minestom.server.inventory.click.ClickType.LEFT_CLICK, qbReply::append);
+        ShopItem setItem = ShopMenu.quickBuy(quickId)[20];
+        String storedLayout = Profiles.playerData(quickId, ShopMenu.QUICK_BUY_KEY);
+        net.minestom.server.inventory.Inventory afterRemove = ShopMenu.click(arena.instance(), quickId,
+                new net.minestom.server.inventory.PlayerInventory(), ShopMenu.pageOf(afterSet),
+                ShopMenu.SLOTS[20], net.minestom.server.inventory.click.ClickType.SHIFT_CLICK, qbReply::append);
+        ShopItem removedItem = ShopMenu.quickBuy(quickId)[20];
+        String badLayout = ShopMenu.setLayoutNames(java.util.UUID.randomUUID(),
+                java.util.Arrays.asList("WOOL", "NOT_AN_ITEM"));
+        boolean namesOk = ShopMenu.setLayoutNames(quickId,
+                java.util.Arrays.asList("wool", "iron_sword", "fireball")) == null;
+        ShopItem[] reloaded = ShopMenu.fromStored(storedLayout);
+        System.out.println("[selftest] quick buy: addPage=" + addOpened + " set=" + setItem
+                + " storedHas=" + (storedLayout != null && storedLayout.contains("WOOL"))
+                + " removed=" + removedItem + " invalidRejected=" + (badLayout != null)
+                + " names=" + namesOk + " roundTrip=" + (reloaded != null && reloaded[0] == ShopItem.WOOL)
+                + " (expect true, WOOL, true, null, true, true, true)");
 
         // skywars kits: every kit has contents, and insane changes some of them
         System.out.println("[selftest] skywars kits: " + SkywarsKits.values().length

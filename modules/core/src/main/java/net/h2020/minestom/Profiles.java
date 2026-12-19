@@ -25,6 +25,10 @@ public final class Profiles {
 
         public volatile int bwStar, bwExp, bwCoins, bwKills, bwFinalKills, bwWins, bwBedsBroken, bwLootChests;
         public volatile int swLevel = 1, swExp, swExpProgressPct, swCoins, swSouls, swTokens, swKills, swWins;
+        /** Plugin-owned per-player data, keyed by namespace (for example "bedwars.quickbuy"). */
+        public final Map<String, String> pluginData = new ConcurrentHashMap<String, String>();
+        /** True once a real (non-bot) player has used this profile; only real profiles are written to disk. */
+        public volatile boolean real;
 
         Profile(UUID uuid, String name) {
             this.uuid = uuid;
@@ -76,7 +80,39 @@ public final class Profiles {
     public static Profile get(Player p) {
         Profile pr = get(p.getUuid());
         pr.name = p.getUsername();
+        if (!Lobby.isBot(p)) pr.real = true;
         return pr;
+    }
+
+    /** Plugin-owned value for this player, or null. */
+    public static String playerData(java.util.UUID id, String namespace) {
+        return namespace == null ? null : get(id).pluginData.get(namespace);
+    }
+
+    public static String playerData(Player p, String namespace) {
+        return namespace == null ? null : get(p).pluginData.get(namespace);
+    }
+
+    public static void setPlayerData(java.util.UUID id, String namespace, String value) {
+        if (namespace == null) return;
+        Profile pr = get(id);
+        if (value == null) pr.pluginData.remove(namespace);
+        else pr.pluginData.put(namespace, value);
+        save();
+    }
+
+    public static void setPlayerData(Player p, String namespace, String value) {
+        if (namespace == null) return;
+        Profile pr = get(p);
+        pr.real = true;
+        if (value == null) pr.pluginData.remove(namespace);
+        else pr.pluginData.put(namespace, value);
+        save();
+    }
+
+    /** Flush profiles to their YAML store. No-op until {@link #init(java.nio.file.Path)} is called. */
+    public static void save() {
+        // persistence lands with the YAML store; session profiles work without it
     }
 
     /** Hypixel's per-level SkyWars XP table; 5000 from level 20 onward. */

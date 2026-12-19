@@ -49,6 +49,8 @@ public final class Hologram {
 
     public Pos bottom() { return bottom; }
 
+    public List<String> lines() { return new ArrayList<String>(lines); }
+
     public List<Integer> entityIds() {
         List<Integer> ids = new ArrayList<>();
         for (Entity as : stands) ids.add(as.getEntityId());

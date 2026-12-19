@@ -91,9 +91,11 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   - `GameModes` — the BedWars, SkyWars and Duels queue modes with ids, display names, team size and team count (ported
     from the Bukkit `GameType`; Duels modes not yet).
   - `ShopItem` / `Shop` / `ShopMenu` / `ShopCategory` — the Bed Wars shop: the 2020 catalogue (ported from the
-    Bukkit enum), the purchase rule (pay the currency, get the item; an unaffordable buy changes nothing) and a
-    two-level chest menu (`/lattice shop`): home page of 7 categories, a page per category with its items; a click
-    buys an item and the slot is restored after every click.
+    Bukkit enum), the purchase rule (pay the currency, get the item; an unaffordable buy changes nothing) and the
+    Bukkit chest layout: 8 category tabs on row 0, the separator row 9..17 with the selected tab highlighted, and
+    the 21 item slots (19..25/28..34/37..43). Quick Buy is the player's persisted 21-slot layout (namespace
+    `bedwars.quickbuy` in the profile), shift-click on a category item opens the "Adding to Quick Buy..." picker and
+    shift-click on a Quick Buy slot clears it.
   - `ItemEffects` — consumables: potions map their type to an effect/amplifier/duration (Swiftness -> Speed 3:00,
     Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption; wired to
     `PlayerUseItemEvent`.
@@ -312,7 +314,15 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Buckets**: a water/lava bucket use in a game fills the face's neighbour block (Block.fromKey) and leaves an
   empty bucket in hand; Minestom simulates no flow, so the source block stays put.
 - **Block placing**: listener added (needs a live client to exercise; compile + full selftest pass).
-- **Shop menu**: home page 7 categories, Blocks page 7 items, a taken display slot restored.
+- **Shop menu**: 6-row Bukkit layout: 54 slots, 8 tabs (Quick Buy first), 20 default Quick Buy items mapped,
+  Blocks page 7 items, display slot restored. Quick Buy shift-click opens the add picker, setting slot 43 persists
+  `WOOL` under `bedwars.quickbuy`, shift-click clears it, unknown names rejected and `fromStored` round-trips.
+- **Bed Wars respawn**: a death with a bed alive enters ghost (adventure, flying, invisible at spectator spawn),
+  shows `YOU DIED!` / `You will respawn in 5 seconds!`, counts down to 1 s, then respawns on the team spawn with a
+  fresh kit and the `RESPAWNED!` title; a bedless death is a spectator with `YOU DIED!` / `You are now a spectator!`.
+- **Bed Wars holograms**: chest labels `PUNCH TO` / `DEPOSIT` over the island chests (selftest: 1 label / 26 total
+  lines on Lighthouse), and three mid-generator lines `Tier I/II/III`, `Diamond`/`Emerald`, `Spawns in N seconds!`
+  that update as the tier/timer change (cap test shows `Tier III` and `Spawns in 12 seconds!`).
 - **Shop**: an inventory with 10 iron buying WOOL ends with 6 iron and 16 wool; a DIAMOND_SWORD with no emeralds is
   refused; the menu is 54 slots with all 35 catalogue items mapped and a taken display slot is put back.
 - **Death / respawn**: canRespawn true with a bed, false once the bed is gone; a bedless player who dies is out and
@@ -336,7 +346,8 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
    the two maps only share a name. Bed Wars Lighthouse is an 8-team map (bounds ±100, y 65) while Duels
    Lighthouse is a 106x30 bridge arena (bounds ±53, y 0..255) - loading one for the other puts players in a
    different world. Those 7 need captures of their own.
-2. **Shop menu** — the catalogue and the purchase rule are in; the chest GUI and the quick-buy layout are not.
+2. **Profiles** — stats are in memory for the session; YAML persistence, ranks and lobby choices are next.
+3. **Collectibles/Shop** — the menus are stubs; cosmetic effects and game hooks are next.
 3. **Players** — scoreboard, chat formatting, the lobby, NPCs.
 4. **Remaining families** — SkyWars and Duels both have loop skeletons, but no loot, cages, chest refill or the
    per-mode Duels rules yet. 144 of 240 skywars maps have out-of-range `island.N.cage` data (z ≈ 7.7e10, y = 260) from the earlier

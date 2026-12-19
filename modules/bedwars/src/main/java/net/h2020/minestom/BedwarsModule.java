@@ -53,12 +53,16 @@ public final class BedwarsModule implements LatticeModule {
             }
         });
 
-        // death: record the kill/death, then with a bed respawn on the team spawn, without one you are out
+        // death: record the kill/death, then a bed respawns after the 5 s delay (ghost in the meantime); without a
+        // bed the player is out and becomes a spectator. No vanilla death screen, like Hypixel.
         ctx.events().addListener(PlayerDeathEvent.class, event -> {
             Object game = games.gameAt(event.getPlayer().getInstance());
             if (game instanceof BedwarsGame bw) {
+                Player dead = event.getPlayer();
                 event.setChatMessage(Component.empty());
-                bw.handleDeath(event.getPlayer());
+                dead.setEnableRespawnScreen(false);
+                bw.handleDeath(dead);
+                dead.respawn();
             }
         });
         // damage tracking: remember the last enemy player to hit each victim for kill credit
@@ -115,9 +119,16 @@ public final class BedwarsModule implements LatticeModule {
             Player p = event.getPlayer();
             if (any instanceof BedwarsGame game) {
                 String team = game.teamOf(p.getUuid());
-                if (game.isOut(p.getUuid()) || team == null) {
+                if (game.respawning(p.getUuid())) {
+                    event.setRespawnPosition(game.spectatorSpawn());
+                    game.enterGhost(p);
+                    String[] title = Titles.death(game.respawnSecondsLeft(p.getUuid()));
+                    Titles.show(p, title[0], title[1], 0, 30, 0);
+                } else if (game.isOut(p.getUuid()) || team == null) {
                     p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
                     giveSpectatorItems(p);
+                    String[] title = Titles.spectator();
+                    Titles.show(p, title[0], title[1], 0, 60, 20);
                 } else {
                     event.setRespawnPosition(game.teamSpawn(team));
                     p.getInventory().clear();
@@ -125,6 +136,8 @@ public final class BedwarsModule implements LatticeModule {
                     net.minestom.server.potion.Potion haste =
                             BedwarsGame.hastePotion(game.upgradeLevel(team, Upgrades.HASTE));
                     if (haste != null) p.addEffect(haste);
+                    String[] title = Titles.respawned();
+                    Titles.show(p, title[0], title[1], 0, 30, 10);
                 }
             }
         });
@@ -137,7 +150,7 @@ public final class BedwarsModule implements LatticeModule {
             if (info == null) return;
             Player p = event.getPlayer();
             if (info.kind() == BedwarsGame.NpcKind.ITEM_SHOP) {
-                p.openInventory(ShopMenu.home());
+                p.openInventory(ShopMenu.home(p));
             } else {
                 String team = bw.teamOf(p.getUuid());
                 if (team != null) p.openInventory(UpgradeMenu.build(bw, team));
@@ -190,7 +203,7 @@ public final class BedwarsModule implements LatticeModule {
             if (page == null) return;
             Player p = event.getPlayer();
             Inventory next = ShopMenu.click(p.getInstance(), p.getUuid(), p.getInventory(),
-                    page, event.getSlot(), msg -> p.sendMessage(Component.text(msg)));
+                    page, event.getSlot(), event.getClickType(), msg -> p.sendMessage(Component.text(msg)));
             if (next != null) p.openInventory(next);
         });
 
@@ -360,7 +373,7 @@ public final class BedwarsModule implements LatticeModule {
         // /lattice shop - open the shop menu
         ctx.command().addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
-            player.openInventory(ShopMenu.home());
+            player.openInventory(ShopMenu.home(player));
         }, ArgumentType.Literal("shop"));
     }
 
