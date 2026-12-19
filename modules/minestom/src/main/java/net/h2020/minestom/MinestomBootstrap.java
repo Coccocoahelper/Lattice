@@ -222,6 +222,10 @@ public final class MinestomBootstrap {
                     : "Not enough " + item.currency.name().toLowerCase() + " for " + ShopMenu.pretty(item)));
         });
 
+        // a sword swing at a fireball in front of the crosshair sends it back (Bed Wars fireball deflection)
+        events.addListener(net.minestom.server.event.player.PlayerHandAnimationEvent.class, event ->
+                FireballGadget.deflect(event.getPlayer()));
+
         // fall damage: Minestom keeps no fall distance, so the move listener tracks the peak and damages on landing
         events.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event ->
                 FallDamage.onMove(event.getPlayer(), event.isOnGround(), event.getNewPosition()));

@@ -18,6 +18,15 @@ public final class FireballGadget {
 
     /** 26.872 blocks per second, per tick - the same constant the Bukkit gadget uses. */
     public static final double SPEED = 26.872 / 20.0;
+    /** Deflection reach and cone (the Bukkit deflect check: 3.4 blocks, normalised dot >= 0.55). */
+    public static final double DEFLECT_RANGE = 3.4;
+    public static final double DEFLECT_DOT = 0.55;
+    public static final long DEFLECT_COOLDOWN_MS = 400;
+    /** Live fireballs, for deflection. */
+    private static final java.util.Map<java.util.UUID, EntityProjectile> LIVE =
+            new java.util.concurrent.ConcurrentHashMap<java.util.UUID, EntityProjectile>();
+    private static final java.util.Map<java.util.UUID, Long> DEFLECT_AT =
+            new java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long>();
 
     private FireballGadget() { }
 
@@ -39,12 +48,59 @@ public final class FireballGadget {
         EntityProjectile f = new EntityProjectile(shooter, EntityType.FIREBALL);
         f.setInstance(instance, eye);
         f.setVelocity(v);
+        LIVE.put(f.getUuid(), f);
         Task[] hold = new Task[1];
         hold[0] = MinecraftServer.getSchedulerManager().buildTask(() -> {
-            if (f.isRemoved()) { hold[0].cancel(); return; }
+            if (f.isRemoved()) { LIVE.remove(f.getUuid()); hold[0].cancel(); return; }
             Vec held = flightVelocity(f.getVelocity());
             if (held != null) f.setVelocity(held);
         }).repeat(TaskSchedule.tick(1)).schedule();
         return f;
+    }
+
+    /** The Bukkit deflect test: inside range and inside the crosshair cone (normalised dot >= 0.55). */
+    public static boolean inFront(Vec eye, Vec look, Vec target, double maxDist) {
+        double dx = target.x() - eye.x(), dy = target.y() - eye.y(), dz = target.z() - eye.z();
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d < 1.0E-4 || d > maxDist) return false;
+        double ll = Math.sqrt(look.x() * look.x() + look.y() * look.y() + look.z() * look.z());
+        if (ll < 1.0E-6) return false;
+        return (dx * look.x() + dy * look.y() + dz * look.z()) / (d * ll) >= DEFLECT_DOT;
+    }
+
+    /**
+     * A sword swing: deflect the closest live fireball in front of the crosshair, sending it back along the
+     * hitter's look direction and nudging it 0.6 blocks out so it does not go off on the hitter.
+     *
+     * @return true when a fireball was deflected
+     */
+    public static boolean deflect(Player p) {
+        if (LIVE.isEmpty()) return false;
+        Pos pp = p.getPosition();
+        Vec look = pp.direction();
+        Vec eye = new Vec(pp.x(), pp.y() + p.getEyeHeight(), pp.z());
+        long now = System.currentTimeMillis();
+        EntityProjectile best = null;
+        double bd = DEFLECT_RANGE;
+        for (EntityProjectile f : LIVE.values()) {
+            if (f == null || f.isRemoved() || f.getInstance() != p.getInstance()) continue;
+            Long last = DEFLECT_AT.get(f.getUuid());
+            if (last != null && now - last < DEFLECT_COOLDOWN_MS) continue;
+            Pos fp = f.getPosition();
+            Vec at = new Vec(fp.x(), fp.y(), fp.z());
+            double dx = at.x() - eye.x(), dy = at.y() - eye.y(), dz = at.z() - eye.z();
+            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d > bd || !inFront(eye, look, at, DEFLECT_RANGE)) continue;
+            bd = d;
+            best = f;
+        }
+        if (best == null) return false;
+        Vec v = flightVelocity(look);
+        if (v == null) return false;
+        double ll = Math.sqrt(look.x() * look.x() + look.y() * look.y() + look.z() * look.z());
+        best.setVelocity(v);
+        best.teleport(best.getPosition().add(look.x() / ll * 0.6, look.y() / ll * 0.6, look.z() / ll * 0.6));
+        DEFLECT_AT.put(best.getUuid(), now);
+        return true;
     }
 }

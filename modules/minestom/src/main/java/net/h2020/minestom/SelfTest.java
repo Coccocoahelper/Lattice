@@ -103,6 +103,17 @@ public final class SelfTest {
         net.minestom.server.coordinate.Vec explAt = ExplosionKnockback.velocity(
                 new net.minestom.server.coordinate.Vec(0, 0, 0),
                 new net.minestom.server.coordinate.Vec(0, 0.6, 0), 4.5);
+        net.minestom.server.coordinate.Vec eye0 = new net.minestom.server.coordinate.Vec(0, 0, 0);
+        net.minestom.server.coordinate.Vec look0 = new net.minestom.server.coordinate.Vec(1, 0, 0);
+        System.out.println("[selftest] deflect cone: front=" + FireballGadget.inFront(eye0, look0,
+                new net.minestom.server.coordinate.Vec(2, 0, 0), 3.4)
+                + " diag=" + FireballGadget.inFront(eye0, look0,
+                new net.minestom.server.coordinate.Vec(2, 2, 0), 3.4)
+                + " behind=" + FireballGadget.inFront(eye0, look0,
+                new net.minestom.server.coordinate.Vec(-2, 0, 0), 3.4)
+                + " far=" + FireballGadget.inFront(eye0, look0,
+                new net.minestom.server.coordinate.Vec(5, 0, 0), 3.4)
+                + " (expect true, true, false, false)");
         net.minestom.server.coordinate.Vec fb = FireballGadget.flightVelocity(
                 new net.minestom.server.coordinate.Vec(3, 4, 0));
         System.out.println("[selftest] fireball velocity: " + Math.round(fb.x() * 1000) / 1000.0 + ", "
