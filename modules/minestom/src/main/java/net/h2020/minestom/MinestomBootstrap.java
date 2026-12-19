@@ -92,7 +92,9 @@ public final class MinestomBootstrap {
 
         // the hub's own NPCs (lobby-npcs.yml); a click says how to start a game for now
         LobbyNpcs npcs = LobbyNpcs.spawn(lobby, Path.of(System.getProperty("lattice.npcs",
-                "run/plugins/Lattice/lobby-npcs.yml")));
+                "run/plugins/Lattice/lobby-npcs.yml")),
+                LobbyNpcs.readSkinNames(Path.of(System.getProperty("lattice.config",
+                        "run/plugins/Lattice/config.yml"))));
         System.out.println("[lattice] lobby NPCs: " + npcs.count());
         events.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
             String portal = npcs.portalOf(event.getTarget());

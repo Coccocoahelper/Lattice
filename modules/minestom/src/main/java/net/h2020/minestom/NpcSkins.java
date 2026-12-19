@@ -13,6 +13,9 @@ public final class NpcSkins {
 
     private static PlayerSkin cached;
     private static boolean tried;
+    /** One fetched skin per configured username. */
+    private static final java.util.Map<String, PlayerSkin> BY_NAME =
+            new java.util.concurrent.ConcurrentHashMap<String, PlayerSkin>();
 
     private NpcSkins() { }
 
@@ -25,5 +28,23 @@ public final class NpcSkins {
             cached = null;
         }
         return cached;
+    }
+
+    /**
+     * The skin for a configured username (the Bukkit npc-skins values are player names), fetched once per name
+     * from the session server; blank or failed falls back to the default skin.
+     */
+    public static PlayerSkin skinFor(String username) {
+        if (username == null || username.trim().isEmpty()) return defaultSkin();
+        String u = username.trim();
+        PlayerSkin s = BY_NAME.get(u);
+        if (s != null) return s;
+        try {
+            s = PlayerSkin.fromUsername(u);
+        } catch (Throwable ignored) {
+            s = null;
+        }
+        if (s != null) BY_NAME.put(u, s);
+        return s != null ? s : defaultSkin();
     }
 }

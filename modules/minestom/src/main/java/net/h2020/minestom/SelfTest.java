@@ -415,6 +415,8 @@ public final class SelfTest {
         net.minestom.server.item.ItemStack bbow = bwkit2.getItemStack(0);
         net.minestom.server.item.component.EnchantmentList bbowEn = bbow.get(
                 net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        System.out.println("[selftest] npc skin names: " + LobbyNpcs.readSkinNames(
+                java.nio.file.Path.of("run/plugins/Lattice/config.yml")).keySet());
         net.minestom.server.entity.PlayerSkin npcSkin = NpcSkins.defaultSkin();
         System.out.println("[selftest] npc skin: fetched=" + (npcSkin != null) + " texturesLength="
                 + (npcSkin == null ? -1 : npcSkin.textures().length())

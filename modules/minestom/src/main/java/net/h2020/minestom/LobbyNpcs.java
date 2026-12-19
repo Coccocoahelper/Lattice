@@ -30,7 +30,10 @@ public final class LobbyNpcs {
     private LobbyNpcs() { }
 
     /** Spawn the hub NPCs from a lobby-npcs.yml; returns an empty set when the file is missing. */
-    public static LobbyNpcs spawn(InstanceContainer lobby, Path file) {
+    public static LobbyNpcs spawn(InstanceContainer lobby, Path file) { return spawn(lobby, file, null); }
+
+    /** The same, with per-family skin usernames from the config's npc-skins section. */
+    public static LobbyNpcs spawn(InstanceContainer lobby, Path file, java.util.Map<String, String> skinNames) {
         LobbyNpcs out = new LobbyNpcs();
         if (file == null || !Files.isRegularFile(file)) return out;
         try {
@@ -54,7 +57,8 @@ public final class LobbyNpcs {
                 String display = Character.toUpperCase(e.getKey().charAt(0))
                         + e.getKey().substring(1).toLowerCase(java.util.Locale.ROOT);
                 Bot npc = new Bot(display);
-                net.minestom.server.entity.PlayerSkin skin = NpcSkins.defaultSkin();
+                String skinUser = skinNames == null ? null : skinNames.get(e.getKey().toLowerCase(java.util.Locale.ROOT));
+                net.minestom.server.entity.PlayerSkin skin = NpcSkins.skinFor(skinUser);
                 if (skin != null) npc.player().setSkin(skin);
                 npc.player().setCustomName(Component.text(
                         e.getKey().toUpperCase(java.util.Locale.ROOT), NamedTextColor.GREEN));
@@ -72,4 +76,25 @@ public final class LobbyNpcs {
 
     public List<Entity> all() { return spawned; }
     public int count() { return spawned.size(); }
+
+    /** Read the config's npc-skins section (family -> username) from config.yml; empty when missing. */
+    public static java.util.Map<String, String> readSkinNames(Path configFile) {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<String, String>();
+        if (configFile == null || !Files.isRegularFile(configFile)) return out;
+        try {
+            Object rootObj = new Yaml().load(Files.newBufferedReader(configFile));
+            if (!(rootObj instanceof Map)) return out;
+            @SuppressWarnings("unchecked")
+            Map<String, Object> root = (Map<String, Object>) rootObj;
+            Object skins = root.get("npc-skins");
+            if (skins == null && root.get("core") instanceof Map<?, ?> coreMap) skins = coreMap.get("npc-skins");
+            if (skins instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> m = (Map<String, Object>) skins;
+                for (Map.Entry<String, Object> e : m.entrySet())
+                    if (e.getValue() != null) out.put(e.getKey().toLowerCase(java.util.Locale.ROOT), String.valueOf(e.getValue()));
+            }
+        } catch (IOException ignored) { }
+        return out;
+    }
 }
