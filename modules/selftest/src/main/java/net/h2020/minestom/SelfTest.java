@@ -181,10 +181,10 @@ public final class SelfTest {
         cbot.controller().clickWindow(1, 0, 0);   // Blocks tab (Bukkit layout: tabs 0..7)
         cbot.controller().clickWindow(19, 0, 0);   // WOOL: 4 iron -> 16 wool (first item slot is 19)
         int ironLeft = Shop.count(cbot.entity().getInventory(), net.minestom.server.item.Material.IRON_INGOT);
-        int wool = Shop.count(cbot.entity().getInventory(), net.minestom.server.item.Material.WHITE_WOOL);
+        int wool = Shop.count(cbot.entity().getInventory(), TeamColors.wool(cteam));
         cbot.controller().closeWindow();
         System.out.println("[selftest] bot shop click: menu=" + menuHolder + " iron=" + ironLeft
-                + " wool=" + wool + " (expect true, 6, 16)");
+                + " wool=" + wool + " team=" + cteam + " (expect true, 6, 16)");
         arena.instance().setBlock(cx, cy, cz, saved);
         game.leave(cbot.uuid());
         cbot.remove();
@@ -651,6 +651,47 @@ public final class SelfTest {
                 + " (expect true, 6, 16)");
         boolean unaffordable = Shop.buy(inv, ShopItem.DIAMOND_SWORD);
         System.out.println("[selftest] shop: DIAMOND_SWORD with no emeralds -> " + unaffordable + " (expect false)");
+
+        // exact deliveries of the Bukkit shop: team colours, unbreakable enchanted bows, potion effects, KB stick
+        net.minestom.server.item.ItemStack dWool = Shop.deliver(ShopItem.WOOL, "aqua", 0);
+        net.minestom.server.item.ItemStack dClay = Shop.deliver(ShopItem.HARDENED_CLAY, "aqua", 0);
+        net.minestom.server.item.ItemStack dGlass = Shop.deliver(ShopItem.BLAST_PROOF_GLASS, "red", 0);
+        net.minestom.server.item.ItemStack dPower = Shop.deliver(ShopItem.POWER_BOW, "red", 0);
+        net.minestom.server.item.ItemStack dPunch = Shop.deliver(ShopItem.PUNCH_BOW, "red", 0);
+        net.minestom.server.item.ItemStack dStick = Shop.deliver(ShopItem.KNOCKBACK_STICK, "red", 0);
+        net.minestom.server.item.ItemStack dSword = Shop.deliver(ShopItem.DIAMOND_SWORD, "red", 2);
+        net.minestom.server.item.ItemStack dSpeed = Shop.deliver(ShopItem.SPEED_POTION, "red", 0);
+        net.minestom.server.item.ItemStack dJump = Shop.deliver(ShopItem.JUMP_POTION, "red", 0);
+        net.minestom.server.item.ItemStack dInvis = Shop.deliver(ShopItem.INVISIBILITY_POTION, "red", 0);
+        var powerEn = dPower.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        var punchEn = dPunch.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        var stickEn = dStick.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        var swordEn = dSword.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        var speedPc = dSpeed.get(net.minestom.server.component.DataComponents.POTION_CONTENTS);
+        var jumpPc = dJump.get(net.minestom.server.component.DataComponents.POTION_CONTENTS);
+        var invisPc = dInvis.get(net.minestom.server.component.DataComponents.POTION_CONTENTS);
+        var speedEff = speedPc == null || speedPc.customEffects().isEmpty() ? null : speedPc.customEffects().get(0);
+        var jumpEff = jumpPc == null || jumpPc.customEffects().isEmpty() ? null : jumpPc.customEffects().get(0);
+        var invisEff = invisPc == null || invisPc.customEffects().isEmpty() ? null : invisPc.customEffects().get(0);
+        boolean powerUnbreak = dPower.get(net.minestom.server.component.DataComponents.UNBREAKABLE) != null;
+        String speedName = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(dSpeed.get(net.minestom.server.component.DataComponents.CUSTOM_NAME));
+        System.out.println("[selftest] shop delivery: wool=" + dWool.material().name() + "x" + dWool.amount()
+                + " clay=" + dClay.material().name() + "x" + dClay.amount()
+                + " glass=" + dGlass.material().name() + "x" + dGlass.amount()
+                + " power=" + (powerEn == null ? -1 : powerEn.level(net.minestom.server.item.enchant.Enchantment.POWER))
+                + " punch=" + (punchEn == null ? -1 : punchEn.level(net.minestom.server.item.enchant.Enchantment.PUNCH))
+                + " unbreakable=" + powerUnbreak
+                + " stickKb=" + (stickEn == null ? -1 : stickEn.level(net.minestom.server.item.enchant.Enchantment.KNOCKBACK))
+                + " swordSharp=" + (swordEn == null ? -1 : swordEn.level(net.minestom.server.item.enchant.Enchantment.SHARPNESS))
+                + " speed=" + (speedEff == null ? "null" : speedEff.id().key().asString() + ":" + speedEff.amplifier()
+                        + ":" + speedEff.duration())
+                + " jump=" + (jumpEff == null ? "null" : jumpEff.id().key().asString() + ":" + jumpEff.amplifier()
+                        + ":" + jumpEff.duration())
+                + " invis=" + (invisEff == null ? "null" : invisEff.id().key().asString() + ":" + invisEff.amplifier()
+                        + ":" + invisEff.duration())
+                + " name='" + speedName + "'"
+                + " (expect minecraft:light_blue_wool x16, light_blue_terracotta, red_stained_glass x4, 1, 1, true, 1, 2, speed:1:900, jump_boost:4:900, invisibility:0:600, Speed II Potion (45 seconds))");
 
         // shop menu: Bukkit layout - 8 tabs on row 0, separator row 9..17 (selected tab lime), items in SLOTS 19..43
         net.minestom.server.inventory.Inventory shopHome = ShopMenu.home();

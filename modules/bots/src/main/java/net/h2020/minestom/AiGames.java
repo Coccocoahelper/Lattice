@@ -206,7 +206,7 @@ public final class AiGames {
             if (p == null || item == null) return false;
             ShopItem si;
             try { si = ShopItem.valueOf(item.name()); } catch (Exception e) { return false; }
-            return Shop.buy(p.raw().getInventory(), si);
+            return Shop.purchase(g, p.getUniqueId(), p.raw().getInventory(), si) == null;
         }
         @Override public boolean canAfford(Player p, BedwarsShopItem item) {
             if (p == null || item == null) return false;

@@ -84,6 +84,10 @@ public final class BedwarsGame implements LatticeGame {
 
     /** Per-player tool tiers: index 0 = pickaxe tier, 1 = axe tier (0 = none, 1..4 = the ToolTiers entry). */
     private final Map<UUID, int[]> toolTiers = new LinkedHashMap<UUID, int[]>();
+    /** Per-player permanent armour tier: 0 leather, 1 chainmail, 2 iron, 3 diamond. */
+    private final Map<UUID, Integer> armorTiers = new LinkedHashMap<UUID, Integer>();
+    /** Players who own permanent shears. */
+    private final java.util.Set<UUID> shearsOwned = new java.util.LinkedHashSet<UUID>();
 
     /** Per-team enemies currently inside that team's base, for the "fires on entry" rule. */
     private final Map<String, java.util.Set<UUID>> intruders = new LinkedHashMap<String, java.util.Set<UUID>>();
@@ -603,6 +607,30 @@ public final class BedwarsGame implements LatticeGame {
         if (tier <= 0) return null;
         return (pickaxe ? ToolTiers.PICKAXES : ToolTiers.AXES)[Math.min(tier, pickaxe
                 ? ToolTiers.PICKAXES.length : ToolTiers.AXES.length) - 1];
+    }
+
+    /** A player's permanent armour tier: 0 leather, 1 chainmail, 2 iron, 3 diamond. */
+    public int armorTier(UUID player) {
+        Integer t = armorTiers.get(player);
+        return t == null ? 0 : t;
+    }
+
+    /** Buy the next permanent armour tier; returns the new tier, or -1 when already at diamond. */
+    public int buyArmor(UUID player) {
+        int cur = armorTier(player);
+        if (cur >= 3) return -1;
+        armorTiers.put(player, cur + 1);
+        return cur + 1;
+    }
+
+    /** True when the player owns the permanent shears. */
+    public boolean ownsShears(UUID player) { return shearsOwned.contains(player); }
+
+    /** Buy permanent shears; returns false when already owned. */
+    public boolean buyShears(UUID player) {
+        if (shearsOwned.contains(player)) return false;
+        shearsOwned.add(player);
+        return true;
     }
 
     /** How many tiers of an upgrade a team has, 0 when none. */

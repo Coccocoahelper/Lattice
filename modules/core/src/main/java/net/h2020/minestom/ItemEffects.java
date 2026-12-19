@@ -33,6 +33,11 @@ public final class ItemEffects {
         if (m == Material.POTION || m == Material.SPLASH_POTION) {
             PotionContents pc = item.get(DataComponents.POTION_CONTENTS);
             if (pc == null) return false;
+            if (pc.customEffects() != null && !pc.customEffects().isEmpty()) {
+                for (net.minestom.server.potion.CustomPotionEffect e : pc.customEffects())
+                    player.addEffect(new Potion(e.id(), e.amplifier(), e.duration()));
+                return true;
+            }
             Potion p = potionFor(pc.potion());
             if (p == null) return false;
             player.addEffect(p);

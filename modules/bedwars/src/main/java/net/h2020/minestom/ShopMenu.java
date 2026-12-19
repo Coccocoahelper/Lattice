@@ -336,12 +336,16 @@ public final class ShopMenu {
             }
             return addQuickBuy(playerId, item);
         }
-        if (item == ShopItem.PICKAXE || item == ShopItem.AXE) {
-            buyTool(instance, playerId, playerInventory, item, reply);
+        BedwarsGame bw = Games.gameAtInstance(instance) instanceof BedwarsGame g ? g : null;
+        if (Shop.owned(bw, playerId, item)) {
+            reply.accept("You already have this!");
+            return page(playerId, page.category == null ? ShopCategory.QUICK_BUY : page.category);
+        }
+        String problem = Shop.purchase(bw, playerId, playerInventory, item);
+        if (bw == null && problem != null) {
+            reply.accept("Not enough " + item.currency.name().toLowerCase(Locale.ROOT) + " for " + pretty(item));
         } else {
-            boolean ok = Shop.buy(playerInventory, item);
-            reply.accept(ok ? "Bought " + pretty(item)
-                    : "Not enough " + item.currency.name().toLowerCase(Locale.ROOT) + " for " + pretty(item));
+            reply.accept(problem == null ? "Bought " + pretty(item) : problem);
         }
         return page(playerId, page.category == null ? ShopCategory.QUICK_BUY : page.category);
     }
@@ -349,29 +353,13 @@ public final class ShopMenu {
     // buying a pickaxe or axe walks the ToolTiers ladder for that player instead of handing over a flat item
     private static void buyTool(Instance instance, UUID playerId, AbstractInventory inventory,
                                 ShopItem item, Consumer<String> reply) {
-        boolean pick = item == ShopItem.PICKAXE;
-        Object g = Games.gameAtInstance(instance);
-        if (!(g instanceof BedwarsGame bw)) {
+        BedwarsGame bw = Games.gameAtInstance(instance) instanceof BedwarsGame g ? g : null;
+        if (bw == null) {
             reply.accept("Tools are bought in a Bed Wars game.");
             return;
         }
-        int max = pick ? ToolTiers.PICKAXES.length : ToolTiers.AXES.length;
-        if (bw.toolTier(playerId, pick) >= max) {
-            reply.accept("Already at the top tier.");
-            return;
-        }
-        Material currency = item.currency.material;
-        if (Shop.count(inventory, currency) < item.cost) {
-            reply.accept("Not enough " + item.currency.name().toLowerCase(Locale.ROOT) + " for " + pretty(item));
-            return;
-        }
-        Shop.remove(inventory, currency, item.cost);
-        bw.buyTool(playerId, pick);
-        ToolTiers.Tier tier = bw.tool(playerId, pick);
-        String team = bw.teamOf(playerId);
-        int sharp = team == null ? 0 : bw.upgradeLevel(team, Upgrades.SHARPNESS);
-        inventory.addItemStack(ToolTiers.build(tier, sharp));
-        reply.accept("Bought " + tier.name());
+        String problem = Shop.purchase(bw, playerId, inventory, item);
+        reply.accept(problem == null ? "Bought " + pretty(item) : problem);
     }
 
     /** WOOL -> "Wool", IRON_SWORD -> "Iron Sword". */

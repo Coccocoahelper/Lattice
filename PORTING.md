@@ -93,9 +93,11 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   - `ShopItem` / `Shop` / `ShopMenu` / `ShopCategory` — the Bed Wars shop: the 2020 catalogue (ported from the
     Bukkit enum), the purchase rule (pay the currency, get the item; an unaffordable buy changes nothing) and the
     Bukkit chest layout: 8 category tabs on row 0, the separator row 9..17 with the selected tab highlighted, and
-    the 21 item slots (19..25/28..34/37..43). Quick Buy is the player's persisted 21-slot layout (namespace
-    `bedwars.quickbuy` in the profile), shift-click on a category item opens the "Adding to Quick Buy..." picker and
-    shift-click on a Quick Buy slot clears it.
+    the 21 item slots (19..25/28..34/37..43). Deliveries match Bukkit `ShopCatalog.give`: team-coloured wool,
+    hardened clay and blast-proof glass, unbreakable enchanted bows and swords, the Knockback I stick, custom
+    potion effects/names/lore, named utility items, permanent armour tiers and shears. Quick Buy is the player's
+    persisted 21-slot layout (namespace `bedwars.quickbuy` in the profile), shift-click on a category item opens
+    the "Adding to Quick Buy..." picker and shift-click on a Quick Buy slot clears it.
   - `ItemEffects` — consumables: potions map their type to an effect/amplifier/duration (Swiftness -> Speed 3:00,
     Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption; wired to
     `PlayerUseItemEvent`.
@@ -357,6 +359,11 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   that update as the tier/timer change (cap test shows `Tier III` and `Spawns in 12 seconds!`).
 - **Shop**: an inventory with 10 iron buying WOOL ends with 6 iron and 16 wool; a DIAMOND_SWORD with no emeralds is
   refused; the menu is 54 slots with all 35 catalogue items mapped and a taken display slot is put back.
+- **Shop delivery**: aqua WOOL -> `light_blue_wool` x16, HARDENED_CLAY -> `light_blue_terracotta` x16, red
+  BLAST_PROOF_GLASS -> `red_stained_glass` x4; POWER_BOW/PUNCH_BOW unbreakable with Power I/Punch I; KNOCKBACK_STICK
+  Knockback I; sharpness carried onto bought swords; SPEED/JUMP/INVISIBILITY potions carry Speed II 900t,
+  Jump Boost V 900t and Invisibility 600t custom effects, custom names and lore; the bot shop click buys the
+  team's coloured wool (aqua, 16).
 - **Death / respawn**: canRespawn true with a bed, false once the bed is gone; a bedless player who dies is out and
   their team is eliminated.
 - **Beds / winner**: breaking 7 of Acropolis's 8 beds and taking their players off the field leaves
