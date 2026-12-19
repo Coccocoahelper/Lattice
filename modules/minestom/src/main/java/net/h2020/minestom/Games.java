@@ -1,39 +1,77 @@
 package net.h2020.minestom;
 
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.InstanceContainer;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The games running on this process, keyed by the instance each one owns. */
+/**
+ * The games running on this process, keyed by the instance each one owns.
+ *
+ * <p>One map family, one game class: Bed Wars, SkyWars and Duels each run on their own instances, and a caller that
+ * only has an {@link Instance} asks {@link #gameAt} and switches on what it gets back.
+ */
 public final class Games {
 
-    private final Map<InstanceContainer, BedwarsGame> byInstance = new LinkedHashMap<InstanceContainer, BedwarsGame>();
-    private final java.nio.file.Path slimeRoot;
+    private final Map<InstanceContainer, BedwarsGame> bedwars = new LinkedHashMap<InstanceContainer, BedwarsGame>();
+    private final Map<InstanceContainer, SkywarsGame> skywars = new LinkedHashMap<InstanceContainer, SkywarsGame>();
+    private final Map<InstanceContainer, DuelsGame> duels = new LinkedHashMap<InstanceContainer, DuelsGame>();
+    private final Path slimeRoot;
 
-    public Games(java.nio.file.Path slimeRoot) { this.slimeRoot = slimeRoot; }
+    public Games(Path slimeRoot) { this.slimeRoot = slimeRoot; }
 
-    /** Create a game on a fresh instance for this map. */
-    public BedwarsGame play(MapInfo map) {
+    public BedwarsGame playBedwars(MapInfo map) {
         InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
-        Arena arena = new Arena(map, instance, slimeRoot);
-        BedwarsGame game = new BedwarsGame(arena);
-        byInstance.put(instance, game);
+        BedwarsGame game = new BedwarsGame(new Arena(map, instance, slimeRoot));
+        bedwars.put(instance, game);
         game.start();
         return game;
     }
 
-    public BedwarsGame byInstance(InstanceContainer instance) { return byInstance.get(instance); }
-
-    /** The game running on this instance, whatever concrete type the caller holds. */
-    public BedwarsGame byInstance(net.minestom.server.instance.Instance instance) {
-        return instance instanceof InstanceContainer c ? byInstance.get(c) : null;
+    public SkywarsGame playSkywars(MapInfo map) {
+        InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        SkywarsGame game = new SkywarsGame(new Arena(map, instance, slimeRoot));
+        skywars.put(instance, game);
+        game.start();
+        return game;
     }
 
-    public List<BedwarsGame> all() { return new ArrayList<BedwarsGame>(byInstance.values()); }
+    public DuelsGame playDuels(MapInfo map) {
+        InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        DuelsGame game = new DuelsGame(new Arena(map, instance, slimeRoot));
+        duels.put(instance, game);
+        game.start();
+        return game;
+    }
 
-    public int size() { return byInstance.size(); }
+    /** The Bed Wars game on this instance, or null. */
+    public BedwarsGame byInstance(InstanceContainer instance) { return bedwars.get(instance); }
+    public BedwarsGame byInstance(Instance instance) {
+        return instance instanceof InstanceContainer c ? bedwars.get(c) : null;
+    }
+
+    /** Any game running on this instance, whichever family it belongs to. */
+    public Object gameAt(Instance instance) {
+        if (!(instance instanceof InstanceContainer c)) return null;
+        BedwarsGame b = bedwars.get(c);
+        if (b != null) return b;
+        SkywarsGame s = skywars.get(c);
+        if (s != null) return s;
+        return duels.get(c);
+    }
+
+    public List<Object> all() {
+        List<Object> out = new ArrayList<Object>();
+        out.addAll(bedwars.values());
+        out.addAll(skywars.values());
+        out.addAll(duels.values());
+        return out;
+    }
+
+    public int size() { return bedwars.size() + skywars.size() + duels.size(); }
 }

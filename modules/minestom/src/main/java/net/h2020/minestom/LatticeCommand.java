@@ -56,19 +56,39 @@ public final class LatticeCommand extends Command {
                     + "t, slow " + GeneratorSpeed.SLOW.ironPerDrop + " per " + GeneratorSpeed.SLOW.ironTicksSmall + "t.");
         }, ArgumentType.Literal("genspeed"), ArgumentType.Word("family"));
 
-        // /lattice play <map> - build an arena from the map's metadata and stand the caller on a team spawn
+        // /lattice play <map> - build the arena for the map's family and put the caller on a spawn
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
             MapInfo map = catalog.resolve(context.get("map"));
             if (map == null) { sender.sendMessage("No map named " + context.get("map") + "."); return; }
             if (map.isLobby()) { sender.sendMessage(map.name() + " is a lobby, not an arena."); return; }
-            BedwarsGame game = games.play(map);
-            game.join(player);
-            // a lone caller has nobody to wait for: start the game so the forges run
-            if (game.state() == BedwarsGame.State.WAITING) game.forceStart();
-            player.sendMessage(Component.text("Playing " + map.family() + "/" + map.name() + " ("
-                    + (game.speed() == null ? "default" : game.speed().label()) + "). "
-                    + game.forges().size() + " forge(s) running."));
+
+            switch (map.family().toUpperCase(java.util.Locale.ROOT)) {
+                case "BEDWARS" -> {
+                    BedwarsGame g = games.playBedwars(map);
+                    String team = g.join(player);
+                    if (g.state() == BedwarsGame.State.WAITING) g.forceStart();   // a lone caller has nobody to wait for
+                    sender.sendMessage("Playing " + map.family() + "/" + map.name() + " (" +
+                            (g.speed() == null ? "default" : g.speed().label()) + ") as " + team
+                            + ". " + g.forges().size() + " forge(s) running.");
+                }
+                case "SKYWARS" -> {
+                    SkywarsGame g = games.playSkywars(map);
+                    int i = g.join(player.getUuid());
+                    if (i < 0) { sender.sendMessage(map.name() + " has no free island spawn."); return; }
+                    player.setInstance(g.arena().instance(), g.spawnFor(player.getUuid()));
+                    g.forceStart();
+                    sender.sendMessage("Playing " + map.family() + "/" + map.name() + " on island " + i + ".");
+                }
+                case "DUELS" -> {
+                    DuelsGame g = games.playDuels(map);
+                    int slot = g.join(player.getUuid());
+                    if (slot < 0) { sender.sendMessage(map.name() + " is full."); return; }
+                    player.setInstance(g.arena().instance(), g.spawnFor(player.getUuid()));
+                    sender.sendMessage("Playing " + map.family() + "/" + map.name() + " in slot " + slot + ".");
+                }
+                default -> sender.sendMessage("No game for family " + map.family() + ".");
+            }
         }, ArgumentType.Literal("play"), ArgumentType.Word("map"));
 
         // /lattice shop - open the shop menu
@@ -89,7 +109,11 @@ public final class LatticeCommand extends Command {
         // /lattice games - what is running and how much iron each forge has produced
         addSyntax((sender, context) -> {
             if (games.size() == 0) { sender.sendMessage("No games running."); return; }
-            for (BedwarsGame g : games.all()) sender.sendMessage(g.report());
+            for (Object g : games.all()) {
+                if (g instanceof BedwarsGame bw) sender.sendMessage(bw.report());
+                else if (g instanceof SkywarsGame sw) sender.sendMessage(sw.report());
+                else if (g instanceof DuelsGame dg) sender.sendMessage(dg.report());
+            }
         }, ArgumentType.Literal("games"));
     }
 }

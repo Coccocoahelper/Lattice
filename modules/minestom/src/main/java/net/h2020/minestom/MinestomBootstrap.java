@@ -58,18 +58,29 @@ public final class MinestomBootstrap {
 
         // death: with a bed you respawn on your team spawn, without one you are out
         events.addListener(net.minestom.server.event.player.PlayerDeathEvent.class, event -> {
-            BedwarsGame game = games.byInstance(event.getPlayer().getInstance());
-            if (game != null) game.playerDied(event.getPlayer().getUuid());
+            Object game = games.gameAt(event.getPlayer().getInstance());
+            if (game instanceof BedwarsGame bw) bw.playerDied(event.getPlayer().getUuid());
+            else if (game instanceof SkywarsGame sw) sw.playerDied(event.getPlayer().getUuid());
+            else if (game instanceof DuelsGame dg) dg.playerDied(event.getPlayer().getUuid());
         });
         events.addListener(net.minestom.server.event.player.PlayerRespawnEvent.class, event -> {
-            BedwarsGame game = games.byInstance(event.getPlayer().getInstance());
-            if (game == null) return;
-            String team = game.teamOf(event.getPlayer().getUuid());
-            if (team == null) return;
-            if (game.isOut(event.getPlayer().getUuid())) {
-                event.getPlayer().setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
-            } else {
-                event.setRespawnPosition(game.teamSpawn(team));
+            Object any = games.gameAt(event.getPlayer().getInstance());
+            net.minestom.server.entity.Player p = event.getPlayer();
+
+            if (any instanceof BedwarsGame game) {
+                String team = game.teamOf(p.getUuid());
+                if (team == null) return;
+                if (game.isOut(p.getUuid())) p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+                else event.setRespawnPosition(game.teamSpawn(team));
+            } else if (any instanceof SkywarsGame sw) {
+                // alive -> back on their island; out -> spectator
+                if (sw.alive().contains(p.getUuid()) && sw.spawnFor(p.getUuid()) != null)
+                    event.setRespawnPosition(sw.spawnFor(p.getUuid()));
+                else p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+            } else if (any instanceof DuelsGame dg) {
+                if (dg.state() != DuelsGame.State.ENDING && dg.spawnFor(p.getUuid()) != null)
+                    event.setRespawnPosition(dg.spawnFor(p.getUuid()));
+                else p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
             }
         });
 
