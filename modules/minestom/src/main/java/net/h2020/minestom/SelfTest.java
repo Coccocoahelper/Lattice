@@ -97,6 +97,18 @@ public final class SelfTest {
                 new net.minestom.server.coordinate.Pos(0, 64, 0), new net.minestom.server.coordinate.Pos(3, 64, 4));
         System.out.println("[selftest] fluids: " + net.minestom.server.instance.block.Block.fromKey("minecraft:water").name()
                 + ", " + net.minestom.server.instance.block.Block.fromKey("minecraft:lava").name());
+        net.minestom.server.coordinate.Vec expl = ExplosionKnockback.velocity(
+                new net.minestom.server.coordinate.Vec(0, 0, 0),
+                new net.minestom.server.coordinate.Vec(2, 0.6, 0), 4.5);
+        net.minestom.server.coordinate.Vec explAt = ExplosionKnockback.velocity(
+                new net.minestom.server.coordinate.Vec(0, 0, 0),
+                new net.minestom.server.coordinate.Vec(0, 0.6, 0), 4.5);
+        System.out.println("[selftest] explosion knockback: half=" + (expl == null ? "null"
+                : Math.round(expl.x() * 1000) / 1000.0 + "," + Math.round(expl.y() * 1000) / 1000.0)
+                + " center=" + (explAt == null ? "null" : explAt.x() + "," + explAt.y() + "," + explAt.z())
+                + " outside=" + ExplosionKnockback.velocity(new net.minestom.server.coordinate.Vec(0, 0, 0),
+                        new net.minestom.server.coordinate.Vec(5, 0.6, 0), 4.5));
+
         System.out.println("[selftest] fall damage: 3 blocks=" + FallDamage.damageFor(3.0)
                 + " 4 blocks=" + FallDamage.damageFor(4.0) + " 10 blocks=" + FallDamage.damageFor(10.0)
                 + " (expect 0.0, 1.0, 7.0)");

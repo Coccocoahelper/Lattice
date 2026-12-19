@@ -267,6 +267,17 @@ public final class MinestomBootstrap {
             if (games.gameAt(event.getInstance()) == null) { event.setCancelled(true); return; }
             net.minestom.server.instance.block.Block block = event.getBlock();
             if (block == null || block.air()) { event.setCancelled(true); return; }
+            // TNT does not stay a block: it is primed and goes off after the 52-tick fuse the Bukkit gadget uses
+            if ("minecraft:tnt".equals(block.name())) {
+                event.setCancelled(true);
+                net.minestom.server.coordinate.BlockVec pos = event.getBlockPosition();
+                net.minestom.server.coordinate.Vec center = new net.minestom.server.coordinate.Vec(
+                        pos.blockX() + 0.5, pos.blockY(), pos.blockZ() + 0.5);
+                net.minestom.server.instance.Instance inst = event.getInstance();
+                MinecraftServer.getSchedulerManager().buildTask(() -> ExplosionKnockback.apply(inst, center, 4.5))
+                        .delay(net.minestom.server.timer.TaskSchedule.tick(52)).schedule();
+                return;
+            }
             event.getInstance().setBlock(event.getBlockPosition(), block);
             event.setDoBlockUpdates(true);
         });

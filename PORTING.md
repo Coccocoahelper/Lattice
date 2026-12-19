@@ -64,6 +64,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   - `ItemEffects` — consumables: potions map their type to an effect/amplifier/duration (Swiftness -> Speed 3:00,
     Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption; wired to
     `PlayerUseItemEvent`.
+  - `ExplosionKnockback` — the TNT/fireball knockback: radius 4.5 (TNT) or 3.5 (fireball), falls off with
+    distance; TNT placed in a game is primed instead of placed and goes off after the 52-tick fuse.
   - `FallDamage` — Minestom keeps no fall distance, so a move listener tracks the peak y while airborne and
     damages on landing: no damage to 3 blocks, then one point per block.
   - PvP knockback — 0.4 horizontal directly away from the attacker, 0.36 up, applied with the damage.
@@ -138,6 +140,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0.
 - **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
+- **Explosion knockback**: a point 2,0.6 from centre in a 4.5 radius gets 0.693/0.719; 5 blocks out is null.
 - **Emerald forge**: a level-3 forge (Molten Forge) ticked 2000 times drops 1 emerald (every 60 iron intervals,
   not multiplied by the forge multiplier - the Bukkit rule).
 - **Leave**: `/lattice leave` exists; a duels leave gives the opponent the duel and frees the slot
