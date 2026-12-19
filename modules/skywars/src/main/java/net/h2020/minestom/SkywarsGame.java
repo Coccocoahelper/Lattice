@@ -198,9 +198,25 @@ public final class SkywarsGame implements LatticeGame {
         if (state == State.PLAYING && alive.size() <= 1) {
             state = State.ENDING;
             endAt = ticks + 10 * 20L;
+            awardWinner();
             return true;
         }
         return false;
+    }
+
+    private boolean awarded;
+
+    /** Award the last player standing their SkyWars win stats. */
+    private void awardWinner() {
+        if (awarded || alive.size() != 1) return;
+        awarded = true;
+        UUID w = alive.iterator().next();
+        Profiles.Profile pr = Profiles.get(w);
+        pr.swWins++;
+        pr.swCoins += insane ? 100 : 50;
+        pr.swTokens += insane ? 60 : 30;
+        pr.addSkywarsExp(10);
+        pr.addNetworkExp(250);
     }
 
     /** A player left: out of the game, and the last one alive wins exactly as on a death. */
@@ -234,6 +250,12 @@ public final class SkywarsGame implements LatticeGame {
             line += victim.getPosition().y() < 0 ? "was thrown into the void by " + kn + "\u00a7e."
                     : "was slain by " + kn + "\u00a7e.";
             kills.put(killerId, kills(killerId) + 1);
+            Profiles.Profile kp = Profiles.get(killerId);
+            kp.swKills++;
+            kp.swCoins += insane ? 25 : 10;
+            kp.swTokens += 5;
+            kp.addSkywarsExp(2);
+            kp.addNetworkExp(15);
         } else if (victim.getPosition().y() < 0) {
             line += "fell into the void.";
         } else {

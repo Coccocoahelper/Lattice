@@ -132,7 +132,13 @@ public final class BedwarsGame implements LatticeGame {
         return stats.computeIfAbsent(player, k -> new int[4]);
     }
 
-    public void creditBed(UUID player) { stats(player)[BEDS_BROKEN]++; }
+    public void creditBed(UUID player) {
+        stats(player)[BEDS_BROKEN]++;
+        Profiles.Profile pr = Profiles.get(player);
+        pr.bwBedsBroken++;
+        pr.bwCoins += 20;
+        pr.addBedwarsExp(15);
+    }
 
     /** Remember who last hit a victim (10 s combat tag). */
     public void recordDamage(Player victim, Entity attacker) {
@@ -178,6 +184,10 @@ public final class BedwarsGame implements LatticeGame {
         if (killerId != null) {
             int[] ks = stats(killerId);
             if (finalKill) ks[FINAL_KILLS]++; else ks[KILLS]++;
+            Profiles.Profile kp = Profiles.get(killerId);
+            if (finalKill) { kp.bwFinalKills++; kp.bwCoins += 20; kp.addBedwarsExp(10); }
+            else { kp.bwKills++; kp.bwCoins += 10; kp.addBedwarsExp(5); }
+            kp.addNetworkExp(finalKill ? 50 : 15);
         }
         lastAttacker.remove(id);
         lastAttackerTick.remove(id);
@@ -770,6 +780,14 @@ public final class BedwarsGame implements LatticeGame {
             p.sendMessage(net.kyori.adventure.text.Component.text(won
                     ? "\u00a7a\u00a7lVICTORY!" : "\u00a7c\u00a7lGAME OVER!"));
             if (mode != null) LastMode.record(p, mode);
+            if (won) {
+                Profiles.Profile pr = Profiles.get(p);
+                pr.bwWins++;
+                pr.bwCoins += 100;
+                pr.addBedwarsExp(Profiles.bedwarsWinExp(teams.size() > 4));
+                pr.addNetworkExp(250);
+                if (Math.random() < 0.15) pr.bwLootChests++;
+            }
         }
     }
 

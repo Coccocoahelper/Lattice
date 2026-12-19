@@ -11,60 +11,70 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
-/** Main lobby sidebar, ported from the Bukkit {@code LobbySidebars} main layout. */
+/** Main lobby sidebar, ported from the Bukkit {@code LobbySidebars} main layout, one board per viewer. */
 public final class LobbySidebar {
 
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
-    private static final Sidebar SIDEBAR = new Sidebar(
-            Component.text("HYPIXEL", NamedTextColor.YELLOW, TextDecoration.BOLD));
-    private static final List<String> IDS = new ArrayList<String>();
+    private static final Map<UUID, Sidebar> SIDEBARS = new ConcurrentHashMap<UUID, Sidebar>();
+    private static final Map<UUID, List<String>> IDS = new ConcurrentHashMap<UUID, List<String>>();
     private static String date = new SimpleDateFormat("MM/dd/yy").format(new Date());
     private static int online;
-    private static boolean rendered;
 
     private LobbySidebar() { }
 
-    /** The board's lines for a lobby with this many players, in order. */
+    /** The board's lines for the default profile and this many players. */
     public static List<String> lines(int players) {
+        return lines(new Profiles.Profile(new UUID(0, 0), ""), players);
+    }
+
+    public static List<String> lines(Profiles.Profile pr, int players) {
         List<String> l = new ArrayList<String>();
         l.add("\u00a77" + date + " \u00a78m1A");
         l.add("");
         l.add("Rank: \u00a77Default");
-        l.add("Achievement Points: \u00a7e0");
-        l.add("Guild: \u00a77None");
+        l.add("Achievement Points: \u00a7e" + Profiles.commas(pr.achievementPoints));
+        l.add("Guild: " + (pr.guild == null ? "\u00a77None" : "\u00a7b" + pr.guild));
         l.add("");
-        l.add("Hypixel Level: \u00a7a1");
-        l.add("Lobby: \u00a7a#1");
+        l.add("Hypixel Level: \u00a7a" + pr.networkLevel);
+        l.add("Lobby: \u00a7a#" + pr.lobbyNumber);
         l.add("Players: \u00a7a" + players);
         l.add("");
         l.add("\u00a7ewww.hypixel.net");
         return l;
     }
 
-    public static void update(int players) { online = players; render(); }
+    public static void update(int players) { online = players; }
 
-    private static synchronized void render() {
-        for (String id : IDS) SIDEBAR.removeLine(id);
-        IDS.clear();
-        List<String> ls = lines(online);
+    public static synchronized void show(Player p) {
+        Sidebar sb = SIDEBARS.computeIfAbsent(p.getUuid(), k -> new Sidebar(
+                Component.text("HYPIXEL", NamedTextColor.YELLOW, TextDecoration.BOLD)));
+        List<String> ids = IDS.computeIfAbsent(p.getUuid(), k -> new ArrayList<String>());
+        for (String id : ids) sb.removeLine(id);
+        ids.clear();
+        List<String> ls = lines(Profiles.get(p), online);
         int score = ls.size();
         for (int i = 0; i < ls.size(); i++) {
             String id = "lobby" + i;
-            SIDEBAR.createLine(new Sidebar.ScoreboardLine(id, LEGACY.deserialize(ls.get(i)), score - i));
-            IDS.add(id);
+            sb.createLine(new Sidebar.ScoreboardLine(id, LEGACY.deserialize(ls.get(i)), score - i));
+            ids.add(id);
         }
-        rendered = true;
+        sb.addViewer(p);
     }
 
-    public static void show(Player p) {
-        if (!rendered) render();
-        SIDEBAR.addViewer(p);
+    public static synchronized void hide(Player p) {
+        Sidebar sb = SIDEBARS.remove(p.getUuid());
+        IDS.remove(p.getUuid());
+        if (sb != null) sb.removeViewer(p);
     }
 
-    public static void hide(Player p) { SIDEBAR.removeViewer(p); }
-
-    public static Sidebar sidebar() { return SIDEBAR; }
+    public static Sidebar sidebar() {
+        for (Sidebar sb : SIDEBARS.values()) return sb;
+        return null;
+    }
 
     public static void refreshDate() { date = new SimpleDateFormat("MM/dd/yy").format(new Date()); }
 }

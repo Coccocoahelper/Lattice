@@ -447,6 +447,14 @@ public final class SelfTest {
                     + " beds=" + ks[BedwarsGame.BEDS_BROKEN] + " victimDeaths=" + vs[BedwarsGame.DEATHS]
                     + " victimOut=" + gt.isOut(victimBot.uuid())
                     + " (expect false, 1, 0, 1, 1, true)");
+            Profiles.Profile kprof = Profiles.get(killerBot.uuid());
+            System.out.println("[selftest] profile stats: bwFinalKills=" + kprof.bwFinalKills
+                    + " bwBeds=" + kprof.bwBedsBroken + " bwCoins=" + kprof.bwCoins
+                    + " bwExp=" + kprof.bwExp + " networkXp=" + Math.round(kprof.levelProgress * 1000)
+                    + " (expect 1, 1, 40, 25)");
+            LobbySidebar.update(7);
+            System.out.println("[selftest] lobby sidebar profile: level=" + kprof.networkLevel
+                    + " line=" + LobbySidebar.lines(kprof, 7).get(8));
             killerBot.remove();
             victimBot.remove();
         }

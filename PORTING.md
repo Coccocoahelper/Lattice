@@ -132,9 +132,12 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     `/lattice games`.
   - Lobby experience — `LobbyItems` (the 2020 hotbar: game menu compass, profile head, shop emerald, map
     selector, collectibles chest, visibility dye, lobby selector star) with `LobbyMenus` chest GUIs (Game Menu
-    routes to the family mode pickers; profile, collectibles, lobby selector), `MapSelectorMenu` (8-mode top row,
+    routes to the family mode pickers; profile now shows the session `Profiles` stats; collectibles, lobby
+    selector), `MapSelectorMenu` (8-mode top row,
     28-map paginated grid, select + Play/prev/next/close, 115 Solo Bed Wars maps over 5 pages), `LobbySidebar`
-    (main lobby board, refreshed every second), `LobbyVisibility` toggle, `Lobby` void guard (below spawn-25
+    (main lobby board, per-player, refreshed every second), `Profiles` (network level/XP with the Hypixel 10k +
+    2.5k curve, Bed Wars star/XP rollover and coins/kills/finals/wins/beds, SkyWars level table/kills/wins/coins/
+    tokens, fed from game kills, bed breaks and wins), `LobbyVisibility` toggle, `Lobby` void guard (below spawn-25
     teleports back and clears fall distance), Adventure mode + hotbar on join, per-world chat format
     `Name: msg`, and the `/lobby` (`/l`, `/hub`), `/play <id>` (Bukkit aliases), `/spectate [player]`,
     `/playagain` commands. `Lobby.enterGame` clears the hotbar and lobby board when a game starts; `/lattice
@@ -199,7 +202,8 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Bed Wars combat/chat**: damage attribution (10 s tag) -> kill/final-kill credit, death/final-kill broadcasts,
   per-player kill/final-kill/bed/death stats (`bedwars death stats: respawn=false killerFinalKills=1 ...`); team
   chat in Doubles/3s/4s, `!` shout with 60 s cooldown, spectator chat channel; mode id now reaches the game from
-  the mode menu (`GameStart.Launcher.startWithMode`).
+  the mode menu (`GameStart.Launcher.startWithMode`). Profile stats after one final kill + one bed break:
+  `bwFinalKills=1 bwBeds=1 bwCoins=40 bwExp=25`; lobby board profile line uses the online count.
 - **Trap menu**: 27 slots with all 4 traps mapped.
 - **Traps**: costs 1 then 2 by queue depth, a fourth rejected at the 3-queue cap, popping returns the first bought.
 - **Upgrade menu**: 27 slots with all 6 upgrades mapped; the upgrade and trap menus charge diamonds through
