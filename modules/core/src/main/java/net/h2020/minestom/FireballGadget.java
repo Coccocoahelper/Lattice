@@ -24,6 +24,8 @@ public final class FireballGadget {
     public static final long DEFLECT_COOLDOWN_MS = 400;
     /** Ticks before the same player may launch another fireball again (Bukkit 500 ms cooldown). */
     public static final long FIREBALL_COOLDOWN_MS = 500;
+    /** Tag holding the player credited for a fireball (reassigned on a deflect). */
+    public static final String OWNER_TAG = "bw_fireball_owner";
     private static final java.util.Map<java.util.UUID, Long> LAST_LAUNCH =
             new java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long>();
     /** Live fireballs, for deflection. */
@@ -54,6 +56,7 @@ public final class FireballGadget {
         Pos p = shooter.getPosition();
         Pos eye = new Pos(p.x(), p.y() + shooter.getEyeHeight(), p.z(), p.yaw(), p.pitch());
         EntityProjectile f = new EntityProjectile(shooter, EntityType.FIREBALL);
+        f.setTag(net.minestom.server.tag.Tag.UUID(OWNER_TAG), shooter.getUuid());
         f.setInstance(instance, eye);
         f.setVelocity(v);
         LIVE.put(f.getUuid(), f);
@@ -87,6 +90,13 @@ public final class FireballGadget {
             if (held != null) f.setVelocity(held);
         }).repeat(TaskSchedule.tick(1)).schedule();
         return f;
+    }
+
+    /** The player currently credited for a fireball, or null. Deflect reassigns this tag. */
+    public static java.util.UUID owner(net.minestom.server.entity.Entity projectile) {
+        if (projectile == null) return null;
+        try { return projectile.getTag(net.minestom.server.tag.Tag.UUID(OWNER_TAG)); }
+        catch (Throwable ignored) { return null; }
     }
 
     /** The Bukkit deflect test: inside range and inside the crosshair cone (normalised dot >= 0.55). */
@@ -130,6 +140,7 @@ public final class FireballGadget {
         if (v == null) return false;
         double ll = Math.sqrt(look.x() * look.x() + look.y() * look.y() + look.z() * look.z());
         best.setVelocity(v);
+        best.setTag(net.minestom.server.tag.Tag.UUID(OWNER_TAG), p.getUuid());
         best.teleport(best.getPosition().add(look.x() / ll * 0.6, look.y() / ll * 0.6, look.z() / ll * 0.6));
         DEFLECT_AT.put(best.getUuid(), now);
         try {

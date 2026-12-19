@@ -196,6 +196,34 @@ public final class SelfTest {
         cbot.controller().closeWindow();
         System.out.println("[selftest] bot shop click: menu=" + menuHolder + " iron=" + ironLeft
                 + " wool=" + wool + " team=" + cteam + " (expect true, 6, 16)");
+        // team chest opening: empty-hand block interaction opens the shared inventory, a held stack deposits
+        cbot.entity().closeInventory();
+        cbot.entity().getInventory().clear();
+        realChest.clear();
+        net.minestom.server.event.player.PlayerBlockInteractEvent chestOpen =
+                new net.minestom.server.event.player.PlayerBlockInteractEvent(cbot.entity(),
+                        net.minestom.server.entity.PlayerHand.MAIN, arena.instance(),
+                        net.minestom.server.instance.block.Block.CHEST,
+                        new net.minestom.server.coordinate.BlockVec(cx, cy, cz),
+                        new net.minestom.server.coordinate.Vec(cx + 0.5, cy + 0.5, cz + 0.5),
+                        net.minestom.server.instance.block.BlockFace.NORTH);
+        MinecraftServer.getGlobalEventHandler().call(chestOpen);
+        boolean chestOpened = cbot.entity().getOpenInventory() == realChest;
+        cbot.entity().closeInventory();
+        cbot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.GOLD_INGOT, 12));
+        net.minestom.server.event.player.PlayerBlockInteractEvent chestDeposit =
+                new net.minestom.server.event.player.PlayerBlockInteractEvent(cbot.entity(),
+                        net.minestom.server.entity.PlayerHand.MAIN, arena.instance(),
+                        net.minestom.server.instance.block.Block.CHEST,
+                        new net.minestom.server.coordinate.BlockVec(cx, cy, cz),
+                        new net.minestom.server.coordinate.Vec(cx + 0.5, cy + 0.5, cz + 0.5),
+                        net.minestom.server.instance.block.BlockFace.NORTH);
+        MinecraftServer.getGlobalEventHandler().call(chestDeposit);
+        int chestDeposited = Shop.count(realChest, net.minestom.server.item.Material.GOLD_INGOT);
+        boolean chestHandEmpty = cbot.entity().getInventory().getItemStack(0).isAir();
+        System.out.println("[selftest] team chest open: opened=" + chestOpened + " deposited="
+                + chestDeposited + " handEmpty=" + chestHandEmpty + " (expect true, 12, true)");
         arena.instance().setBlock(cx, cy, cz, saved);
         game.leave(cbot.uuid());
         cbot.remove();
@@ -223,6 +251,28 @@ public final class SelfTest {
                 + Math.round(fb.y() * 1000) / 1000.0 + " speed="
                 + Math.round(Math.sqrt(fb.x() * fb.x() + fb.y() * fb.y()) * 1000) / 1000.0
                 + " (expect 0.806, 1.075, 1.344)");
+        Bot fbShooter = new Bot("FbShooter");
+        fbShooter.spawn(game.arena().instance(), game.teamSpawn(upTeam));
+        Bot fbDeflector = new Bot("FbDeflector");
+        fbDeflector.spawn(game.arena().instance(), game.teamSpawn(upTeam));
+        net.minestom.server.entity.EntityProjectile fbProj = FireballGadget.launch(fbShooter.entity());
+        boolean fbOwnerShooter = fbProj != null && fbShooter.uuid().equals(FireballGadget.owner(fbProj));
+        net.minestom.server.coordinate.Pos dpos = fbDeflector.entity().getPosition();
+        net.minestom.server.coordinate.Vec dlook = dpos.direction();
+        net.minestom.server.coordinate.Pos fbPos = new net.minestom.server.coordinate.Pos(
+                dpos.x() + dlook.x() * 2, dpos.y() + fbDeflector.entity().getEyeHeight() + dlook.y() * 2,
+                dpos.z() + dlook.z() * 2);
+        if (fbProj != null) fbProj.teleport(fbPos).join();
+        boolean fbDeflected = FireballGadget.deflect(fbDeflector.entity());
+        boolean fbOwnerDeflector = fbProj != null && fbDeflector.uuid().equals(FireballGadget.owner(fbProj));
+        net.minestom.server.entity.Player fbCredited = fbProj == null ? null : game.creditedAttacker(fbProj);
+        boolean fbCreditOk = fbCredited != null && fbDeflector.uuid().equals(fbCredited.getUuid());
+        System.out.println("[selftest] fireball deflect credit: ownerShooter=" + fbOwnerShooter
+                + " deflected=" + fbDeflected + " ownerDeflector=" + fbOwnerDeflector
+                + " credited=" + fbCreditOk + " (expect true,true,true,true)");
+        if (fbProj != null) fbProj.remove();
+        fbShooter.remove();
+        fbDeflector.remove();
         System.out.println("[selftest] explosion knockback: half=" + (expl == null ? "null"
                 : Math.round(expl.x() * 1000) / 1000.0 + "," + Math.round(expl.y() * 1000) / 1000.0)
                 + " center=" + (explAt == null ? "null" : explAt.x() + "," + explAt.y() + "," + explAt.z())
@@ -515,9 +565,17 @@ public final class SelfTest {
             BedwarsGame gr = new BedwarsGame(a2r);
             Bot respBot = new Bot("RespawnBot");
             respBot.spawn(a2r.instance(), a2r.defaultSpawn());
+            Bot ghostWatcher = new Bot("GhostWatcher");
+            ghostWatcher.spawn(a2r.instance(), a2r.defaultSpawn());
+            gr.join(ghostWatcher.uuid());
             String rteam = gr.join(respBot.uuid());
+            respBot.entity().addViewer(ghostWatcher.entity());
+            ghostWatcher.entity().addViewer(respBot.entity());
+            boolean visibleBefore = respBot.entity().getViewers().contains(ghostWatcher.entity());
             gr.forceStart();
             gr.handleDeath(respBot.entity());
+            boolean ghostHidden = !respBot.entity().getViewers().contains(ghostWatcher.entity());
+            boolean watcherVisibleToGhost = ghostWatcher.entity().getViewers().contains(respBot.entity());
             boolean respawningNow = gr.respawning(respBot.uuid());
             int secsAtDeath = gr.respawnSecondsLeft(respBot.uuid());
             gr.enterGhost(respBot.entity());
@@ -529,11 +587,18 @@ public final class SelfTest {
             for (int i = 0; i < 20; i++) gr.tick();
             boolean back = !gr.respawning(respBot.uuid());
             String[] backTitle = Titles.last(respBot.uuid());
+            boolean shownBack = respBot.entity().getViewers().contains(ghostWatcher.entity());
+            gr.breakBed(rteam);
+            gr.handleDeath(respBot.entity());
+            boolean spectatorHidden = !respBot.entity().getViewers().contains(ghostWatcher.entity());
             System.out.println("[selftest] respawn: ghost=" + respawningNow + " secs=" + secsAtDeath
                     + " ghostTitle='" + (ghostTitle == null ? "null" : ghostTitle[0] + "|" + ghostTitle[1]) + "'"
                     + " flying=" + ghostFlying + " at1s=" + secsAt1s + "," + stillGhost + " back=" + back
                     + " backTitle='" + (backTitle == null ? "null" : backTitle[0]) + "' team=" + rteam
-                    + " (expect true, 5, YOU DIED!, true, 1,true, true, RESPAWNED!)");
+                    + " vis=" + visibleBefore + "," + ghostHidden + "," + watcherVisibleToGhost + ","
+                    + shownBack + "," + spectatorHidden
+                    + " (expect true, 5, YOU DIED!, true, 1,true, true, RESPAWNED!, true,true,true,true,true)");
+            ghostWatcher.remove();
             respBot.remove();
         }
 
@@ -613,6 +678,16 @@ public final class SelfTest {
                     + " protected=" + (protectedDeny != null) + " openAllowed=" + (openDeny == null)
                     + " placedBreak=" + placedBroken + " afterBreak=" + breakAfter
                     + " npcs=" + gt.npcCount() + " (expect true,true,true,true,true,false,16)");
+            net.minestom.server.coordinate.Pos npcBasePos = new net.minestom.server.coordinate.Pos(0, 64, 0, 0, 0);
+            float[] npcLookA = BedwarsGame.npcLookAngles(npcBasePos,
+                    new net.minestom.server.coordinate.Pos(0, 65.62, 5));
+            float[] npcLookB = BedwarsGame.npcLookAngles(npcBasePos,
+                    new net.minestom.server.coordinate.Pos(5, 65.62, 0));
+            float[] npcLookFar = BedwarsGame.npcLookAngles(npcBasePos,
+                    new net.minestom.server.coordinate.Pos(0, 65.62, 20));
+            System.out.println("[selftest] npc per-view look: yawA=" + Math.round(npcLookA[0]) + " yawB="
+                    + Math.round(npcLookB[0]) + " farYaw=" + Math.round(npcLookFar[0])
+                    + " (expect 0, -90, 0)");
             gt.removeNpcs();
             placeBot.remove();
 

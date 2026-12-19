@@ -109,6 +109,9 @@ public final class BedwarsGame implements LatticeGame {
     private final java.util.Set<UUID> shearsOwned = new java.util.LinkedHashSet<UUID>();
     /** Players whose armour is currently hidden from other viewers because they are invisible. */
     private final java.util.Set<UUID> invisArmorHidden = new java.util.LinkedHashSet<UUID>();
+    /** Per-player ghost/spectator visibility: hidden from everyone except the listed viewers. */
+    private final java.util.Set<UUID> hiddenFromAll = new java.util.LinkedHashSet<UUID>();
+    private final Map<UUID, java.util.Set<UUID>> visibleExceptions = new LinkedHashMap<UUID, java.util.Set<UUID>>();
 
     /** Per-team enemies currently inside that team's base, for the "fires on entry" rule. */
     private final Map<String, java.util.Set<UUID>> intruders = new LinkedHashMap<String, java.util.Set<UUID>>();
@@ -368,10 +371,18 @@ public final class BedwarsGame implements LatticeGame {
         if (attacker instanceof Player a) {
             recordDamage(victim, a);
         } else if (attacker != null) {
-            UUID owner = attacker.getTag(net.minestom.server.tag.Tag.UUID("bw_owner"));
-            if (owner != null) ownerPlayer = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(owner);
+            ownerPlayer = creditedAttacker(attacker);
             if (ownerPlayer != null) recordDamage(victim, ownerPlayer);
         }
+    }
+
+    /** Resolve the player credited for a damage source: direct player, mob owner, or fireball owner/deflector. */
+    public Player creditedAttacker(Entity attacker) {
+        if (attacker instanceof Player p) return p;
+        if (attacker == null) return null;
+        UUID owner = FireballGadget.owner(attacker);
+        if (owner == null) owner = attacker.getTag(net.minestom.server.tag.Tag.UUID("bw_owner"));
+        return playerById(owner);
     }
 
     /** Remember who last hit a victim (10 s combat tag). */
@@ -515,10 +526,70 @@ public final class BedwarsGame implements LatticeGame {
         p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
         p.setAllowFlying(false);
         p.setFlying(false);
+        hideFromEveryone(p);
+        // spectators see each other, living players do not see spectators (Bukkit makeSpectator)
+        for (Player o : arena.instance().getPlayers()) {
+            if (o == p) continue;
+            if (isOut(o.getUuid()) || teamOf(o.getUuid()) == null) {
+                visibleExceptions.computeIfAbsent(p.getUuid(), k -> new java.util.LinkedHashSet<UUID>())
+                        .add(o.getUuid());
+                visibleExceptions.computeIfAbsent(o.getUuid(), k -> new java.util.LinkedHashSet<UUID>())
+                        .add(p.getUuid());
+                applyVisibility(o);
+            }
+        }
+        applyVisibility(p);
         Pos sp = spectatorSpawn();
         if (p.getInstance() != arena.instance()) p.setInstance(arena.instance(), sp);
         else p.teleport(sp);
         giveSpectatorItems(p);
+    }
+
+    private boolean visibleTo(UUID target, UUID viewer) {
+        if (!hiddenFromAll.contains(target)) return true;
+        java.util.Set<UUID> allowed = visibleExceptions.get(target);
+        return allowed != null && allowed.contains(viewer);
+    }
+
+    /** Apply the per-player viewable rule and reconcile the entity's current viewers on both sides. */
+    private void applyVisibility(Player target) {
+        if (target == null) return;
+        try {
+            target.updateViewableRule(viewer -> viewer != null && viewer != target
+                    && visibleTo(target.getUuid(), viewer.getUuid()));
+            target.updateViewerRule();
+            if (target.getInstance() == null) return;
+            for (Player viewer : new ArrayList<Player>(target.getInstance().getPlayers())) {
+                if (viewer == target) continue;
+                boolean visible = visibleTo(target.getUuid(), viewer.getUuid());
+                boolean current = target.getViewers().contains(viewer);
+                if (visible && !current) target.addViewer(viewer);
+                else if (!visible && current) target.removeViewer(viewer);
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private void hideFromEveryone(Player p) {
+        hiddenFromAll.add(p.getUuid());
+        visibleExceptions.remove(p.getUuid());
+        for (java.util.Set<UUID> allowed : visibleExceptions.values()) allowed.remove(p.getUuid());
+        applyVisibility(p);
+        for (Player o : arena.instance().getPlayers()) {
+            if (o == p) continue;
+            if (hiddenFromAll.contains(o.getUuid())) applyVisibility(o);
+        }
+    }
+
+    private void showToEveryone(Player p) {
+        hiddenFromAll.remove(p.getUuid());
+        visibleExceptions.remove(p.getUuid());
+        for (java.util.Map.Entry<UUID, java.util.Set<UUID>> e : visibleExceptions.entrySet()) {
+            if (e.getValue().remove(p.getUuid())) {
+                Player target = playerById(e.getKey());
+                if (target != null) applyVisibility(target);
+            }
+        }
+        applyVisibility(p);
     }
 
     /** The spectator hotbar: Teleporter compass, Play Again paper and Return to Lobby bed. */
@@ -661,6 +732,7 @@ public final class BedwarsGame implements LatticeGame {
         BedwarsKits.apply(this, team, id, p.getInventory());
         net.minestom.server.potion.Potion haste = hastePotion(upgradeLevel(team, Upgrades.HASTE));
         if (haste != null) p.addEffect(haste);
+        showToEveryone(p);
         String[] title = Titles.respawned();
         Titles.show(p, title[0], title[1], 0, 30, 10);
         p.sendMessage(net.kyori.adventure.text.Component.text("\u00a7eYou have respawned!"));
@@ -694,6 +766,7 @@ public final class BedwarsGame implements LatticeGame {
         p.setAllowFlying(true);
         p.setFlying(true);
         p.setInvisible(true);
+        hideFromEveryone(p);
         p.setHealth(20f);
         p.setFood(20);
         Pos sp = spectatorSpawn();
@@ -738,28 +811,36 @@ public final class BedwarsGame implements LatticeGame {
         for (Player viewer : gamePlayers()) { top.show(viewer); click.show(viewer); }
     }
 
-    /** Keep the NPCs looking at the nearest player within 10 blocks (Bukkit ShopNpc.lookAt). */
+    /** Per-viewer head angles for an NPC at base looking at a player's eye point; base facing beyond 10 blocks. */
+    public static float[] npcLookAngles(Pos base, Pos targetEye) {
+        double dx = targetEye.x() - base.x();
+        double dy = targetEye.y() - (base.y() + 1.62);
+        double dz = targetEye.z() - base.z();
+        if (dx * dx + dy * dy + dz * dz > 100.0) return new float[]{base.yaw(), 0f};
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        return new float[]{yaw, pitch};
+    }
+
+    /**
+     * Keep each NPC looking at every nearby player at once: modern clients accept per-player entity rotation
+     * packets, which is the Minestom equivalent of Bukkit's per-viewer head rotation packets.
+     */
     private void updateNpcLook() {
         for (Map.Entry<Entity, Pos> e : npcBase.entrySet()) {
             Entity npc = e.getKey();
             if (npc.isRemoved()) continue;
             Pos at = e.getValue();
-            Player best = null;
-            double bestD = 100;
-            for (Player p : gamePlayers()) {
-                double d = p.getPosition().distance(at);
-                if (d < bestD) { bestD = d; best = p; }
+            for (Player p : arena.instance().getPlayers()) {
+                Pos target = p.getPosition().add(0, p.getEyeHeight(), 0);
+                float[] look = npcLookAngles(at, target);
+                try {
+                    p.sendPacket(new net.minestom.server.network.packet.server.play.EntityRotationPacket(
+                            npc.getEntityId(), look[0], look[1], true));
+                    p.sendPacket(new net.minestom.server.network.packet.server.play.EntityHeadLookPacket(
+                            npc.getEntityId(), look[0]));
+                } catch (Throwable ignored) { }
             }
-            if (best == null) {
-                npc.setView(at.yaw(), 0f);
-                continue;
-            }
-            Pos eye = at.add(0, 1.62, 0);
-            Pos target = best.getPosition().add(0, best.getEyeHeight(), 0);
-            double dx = target.x() - eye.x(), dy = target.y() - eye.y(), dz = target.z() - eye.z();
-            float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-            float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
-            npc.setView(yaw, pitch);
         }
     }
 
@@ -1431,6 +1512,10 @@ public final class BedwarsGame implements LatticeGame {
         }
         refreshNpcs();
         showHologramsTo(player);
+        showToEveryone(player);
+        for (Player o : arena.instance().getPlayers()) {
+            if (o != player && hiddenFromAll.contains(o.getUuid())) applyVisibility(o);
+        }
         return team;
     }
 

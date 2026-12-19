@@ -96,9 +96,8 @@ public final class BedwarsModule implements LatticeModule {
                 if (src instanceof Player) attacker = src;
             }
             if (!(attacker instanceof Player) && attacker != null) {
-                UUID ownerTag = attacker.getTag(net.minestom.server.tag.Tag.UUID("bw_owner"));
-                if (ownerTag != null) attacker = net.minestom.server.MinecraftServer.getConnectionManager()
-                        .getOnlinePlayerByUuid(ownerTag);
+                Player credited = bw.creditedAttacker(attacker);
+                if (credited != null) attacker = credited;
             }
             if (attacker instanceof Player a) {
                 String vt = bw.teamOf(victim.getUuid()), at = bw.teamOf(a.getUuid());
