@@ -138,6 +138,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0.
 - **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
+- **Emerald forge**: a level-3 forge (Molten Forge) ticked 2000 times drops 1 emerald (every 60 iron intervals,
+  not multiplied by the forge multiplier - the Bukkit rule).
 - **Leave**: `/lattice leave` exists; a duels leave gives the opponent the duel and frees the slot
   (winnerIsOpponent=true, slot0=null).
 - **Buckets**: a water/lava bucket use in a game fills the face's neighbour block (Block.fromKey) and leaves an

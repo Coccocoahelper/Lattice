@@ -27,7 +27,9 @@ public final class TeamForge {
     private final GeneratorSpeed speed;
     private final boolean bigMode;
 
-    private double ironProgress, goldProgress;
+    private static final int EMERALD_CAP = 4;
+
+    private double ironProgress, goldProgress, emeraldProgress;
     private int level;
 
     /** Ingots produced since the forge started, counted in ingots rather than drops. */
@@ -65,6 +67,8 @@ public final class TeamForge {
         int ironTicks = speed.ironTicks(bigMode);
         ironProgress += m / ironTicks;
         goldProgress += m / (ironTicks * 6.0);
+        // Molten Forge (level 3+) also produces emeralds, every 60 iron intervals
+        if (level >= 3) emeraldProgress += 1.0 / (ironTicks * 60.0);
 
         if (ironProgress >= 1) {
             ironProgress -= 1;
@@ -75,6 +79,10 @@ public final class TeamForge {
         if (goldProgress >= 1) {
             goldProgress -= 1;
             drop(Material.GOLD_INGOT, 1, 16);
+        }
+        if (emeraldProgress >= 1) {
+            emeraldProgress -= 1;
+            drop(Material.EMERALD, 1, EMERALD_CAP);
         }
     }
 

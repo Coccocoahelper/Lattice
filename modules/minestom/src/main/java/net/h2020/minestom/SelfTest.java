@@ -132,6 +132,20 @@ public final class SelfTest {
         java.util.UUID tierPlayer = java.util.UUID.randomUUID();
         game.buyTool(tierPlayer, true);
         game.buyTool(tierPlayer, true);        // Iron Pickaxe (tier 2)
+        net.minestom.server.coordinate.Pos sp0 = game.teamSpawn(upTeam);
+        net.minestom.server.coordinate.Pos fpos = new net.minestom.server.coordinate.Pos(
+                sp0.x(), sp0.y() + 30, sp0.z());
+        TeamForge f3 = new TeamForge(game.arena().instance(), "test", fpos, GeneratorSpeed.MEDIUM, false);
+        f3.setLevel(3);
+        for (int i = 0; i < 2000; i++) f3.tick();
+        int em = 0;
+        for (net.minestom.server.entity.Entity e : game.arena().instance().getNearbyEntities(fpos, 2.0)) {
+            if (e instanceof net.minestom.server.entity.ItemEntity it
+                    && it.getItemStack().material() == net.minestom.server.item.Material.EMERALD)
+                em += it.getItemStack().amount();
+        }
+        System.out.println("[selftest] emerald forge: level 3 emeralds=" + em + " (expect 1)");
+
         net.minestom.server.inventory.PlayerInventory bwInv = new net.minestom.server.inventory.PlayerInventory();
         BedwarsKits.apply(game, upTeam, tierPlayer, bwInv);
         System.out.println("[selftest] bedwars tool kit: slot1=" + bwInv.getItemStack(1).material().name()
