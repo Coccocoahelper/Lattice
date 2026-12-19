@@ -73,4 +73,53 @@ public final class BowDrill {
     }
 
     public int targetCount() { return targets.size(); }
+
+    /** {hits, shots, longest, band0..band3} per player. */
+    private final java.util.Map<java.util.UUID, int[]> score =
+            new java.util.LinkedHashMap<java.util.UUID, int[]>();
+
+    public int[] score(java.util.UUID id) { return score.computeIfAbsent(id, k -> new int[7]); }
+
+    /** A shot fired (counted on the draw, so misses cost accuracy). */
+    public void onShoot(java.util.UUID id) { score(id)[1]++; }
+
+    /** The range band an arrow's x is closest to, within 4 blocks of a plinth, or -1. */
+    static int bandOf(double x) {
+        double ax = Math.abs(x);
+        int best = -1;
+        double bestDiff = Double.MAX_VALUE;
+        for (int i = 0; i < RANGES.length; i++) {
+            double d = Math.abs(RANGES[i] - ax);
+            if (d < bestDiff && d <= 4) { bestDiff = d; best = i; }
+        }
+        return best;
+    }
+
+    /**
+     * An arrow hit a target: count the hit, the longest shot and the band it came from; the target steps back (its
+     * bot is removed).
+     *
+     * @return true when the index was one of the four targets
+     */
+    public boolean onArrowHit(java.util.UUID shooter, int targetIndex, double arrowX, double arrowZ, double dist) {
+        if (targetIndex < 0 || targetIndex >= RANGES.length) return false;
+        int[] s = score(shooter);
+        s[0]++;
+        if (dist > s[2]) s[2] = (int) Math.round(dist);
+        int band = bandOf(arrowX);
+        if (band >= 0) s[3 + band]++;
+        if (targetIndex < targets.size()) {
+            Bot hit = targets.get(targetIndex);
+            hit.remove();
+            targets.remove(targetIndex);
+        }
+        return true;
+    }
+
+    public String hud(java.util.UUID id) {
+        int[] s = score(id);
+        double acc = s[1] == 0 ? 0 : 100.0 * s[0] / s[1];
+        return "Bow | hits " + s[0] + "/" + s[1] + " (" + Math.round(acc) + "%) | longest " + s[2] + " | bands "
+                + s[3] + "/" + s[4] + "/" + s[5] + "/" + s[6];
+    }
 }

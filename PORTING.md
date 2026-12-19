@@ -174,6 +174,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **NPC skin**: the cached Mojang fetch returns a 408-char texture and is applied to the NPC bots.
 - **Bots**: a Bot is a real Minestom Player on a FakeConnection; spawn() places it in the instance (selftest:
   inInstance=true, alive=true). Lobby NPCs are now player-type NPCs, and the bow drill spawns 4 bot targets.
+- **Bow scoring**: two shots and one hit on the 26-block target gives "hits 1/2 (50%) | longest 26 | bands
+  0/0/1/0".
 - **Bow drill**: obsidian plinth at 10,64,0, sandstone pad, stone-brick rim, bow with Infinity 1 / Power 1, 1 arrow.
 - **Fireball jump scoring**: throw at tick 100, landing at tick 160 gives one crossing worth 3000 ms, one
   boost, and a second tick standing on the landing does not score again.
