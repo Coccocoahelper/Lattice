@@ -47,6 +47,10 @@ public final class BedwarsGame {
     private final Map<String, java.util.EnumMap<Upgrades, Integer>> upgradeLevels =
             new LinkedHashMap<String, java.util.EnumMap<Upgrades, Integer>>();
 
+    /** Per-team shared chests: the inventory a team's chest block opens. */
+    private final Map<String, net.minestom.server.inventory.Inventory> teamChests =
+            new LinkedHashMap<String, net.minestom.server.inventory.Inventory>();
+
     /** Per-player tool tiers: index 0 = pickaxe tier, 1 = axe tier (0 = none, 1..4 = the ToolTiers entry). */
     private final Map<UUID, int[]> toolTiers = new LinkedHashMap<UUID, int[]>();
 
@@ -136,6 +140,20 @@ public final class BedwarsGame {
     public int bedsTotal() { return beds.size(); }
     public int bedsAlive() { return bedsAlive.size(); }
     public boolean eliminated(String team) { return eliminated.contains(team); }
+
+    /** The team's shared chest inventory, created on first use. */
+    public net.minestom.server.inventory.Inventory teamChest(String team) {
+        return teamChests.computeIfAbsent(team, k -> new net.minestom.server.inventory.Inventory(
+                net.minestom.server.inventory.InventoryType.CHEST_3_ROW,
+                net.kyori.adventure.text.Component.text(k + " Team Chest")));
+    }
+
+    /** Which team's island a block position is on, or null when it is on none. */
+    public String teamAtBlock(int x, int y, int z) {
+        Pos at = new Pos(x, y, z);
+        for (String t : teams.keySet()) if (inBase(t, at)) return t;
+        return null;
+    }
 
     /** The team a player is on, or null. */
     public String teamOf(UUID player) {

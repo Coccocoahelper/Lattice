@@ -121,6 +121,13 @@ public final class SelfTest {
                 + " swordKept=" + TeamChest.keep(net.minestom.server.item.Material.IRON_SWORD)
                 + " woolKept=" + TeamChest.keep(net.minestom.server.item.Material.WHITE_WOOL)
                 + " line=" + TeamChest.line(net.minestom.server.item.Material.IRON_INGOT, 16, 64, false));
+        net.minestom.server.inventory.Inventory tci = game.teamChest(upTeam);
+        net.minestom.server.item.ItemStack tciLeft = TeamChest.deposit(tci,
+                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 16));
+        net.minestom.server.coordinate.Pos bedP2 = game.bedPos(upTeam);
+        System.out.println("[selftest] team chest inventory: leftoverAir=" + tciLeft.isAir() + " iron="
+                + Shop.count(tci, net.minestom.server.item.Material.IRON_INGOT) + " teamAtBed="
+                + game.teamAtBlock((int) bedP2.x(), (int) bedP2.y(), (int) bedP2.z()));
         System.out.println("[selftest] popup tower: cells=" + towerCells.size() + " roofGapOpen=" + roofGap
                 + " (expect 35, true)");
         System.out.println("[selftest] sponge radius: run0=" + SpongeGadget.radiusFor(0) + " run3="

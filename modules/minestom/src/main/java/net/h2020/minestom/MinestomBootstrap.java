@@ -310,6 +310,42 @@ public final class MinestomBootstrap {
             ItemEffects.use(event.getPlayer(), event.getItemStack());
         });
 
+        // team chest: right-clicking a chest in a Bed Wars game - empty hand opens the team's chest, a held
+        // stack deposits into it, and a chest on another team's island refuses
+        events.addListener(net.minestom.server.event.player.PlayerBlockInteractEvent.class, event -> {
+            net.minestom.server.instance.block.Block cb = event.getBlock();
+            if (cb == null) return;
+            String bn = cb.name();
+            if (!"minecraft:chest".equals(bn) && !"minecraft:trapped_chest".equals(bn)
+                    && !"minecraft:ender_chest".equals(bn)) return;
+            net.minestom.server.entity.Player cp = event.getPlayer();
+            Object cg = games.gameAt(cp.getInstance());
+            if (!(cg instanceof BedwarsGame cbw)) return;
+            String cteam = cbw.teamOf(cp.getUuid());
+            if (cteam == null) return;
+            net.minestom.server.coordinate.BlockVec cpos = event.getBlockPosition();
+            String owner = cbw.teamAtBlock(cpos.blockX(), cpos.blockY(), cpos.blockZ());
+            if (owner != null && !owner.equals(cteam)) {
+                cp.sendMessage(Component.text("That chest belongs to " + owner + " Team."));
+                event.setCancelled(true);
+                return;
+            }
+            net.minestom.server.inventory.Inventory chest = cbw.teamChest(owner != null ? owner : cteam);
+            net.minestom.server.item.ItemStack held = cp.getInventory().getItemStack(cp.getHeldSlot());
+            if (held == null || held.isAir()) { cp.openInventory(chest); event.setCancelled(true); return; }
+            if (TeamChest.keep(held.material())) {
+                cp.sendMessage(Component.text("You keep your tools."));
+                event.setCancelled(true);
+                return;
+            }
+            net.minestom.server.item.ItemStack left = TeamChest.deposit(chest, held);
+            cp.getInventory().setItemStack(cp.getHeldSlot(),
+                    left.isAir() ? net.minestom.server.item.ItemStack.AIR : left);
+            cp.sendMessage(Component.text(TeamChest.line(held.material(), held.amount() - left.amount(),
+                    Shop.count(chest, held.material()), false)));
+            event.setCancelled(true);
+        });
+
         // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled
         events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {
             net.minestom.server.item.Material m = event.getItemStack().material();
