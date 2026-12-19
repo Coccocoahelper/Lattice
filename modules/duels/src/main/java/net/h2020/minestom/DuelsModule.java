@@ -2,13 +2,24 @@ package net.h2020.minestom;
 
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.command.builder.Command;
+import net.minestom.server.command.builder.arguments.ArgumentType;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.entity.EntityAttackEvent;
+import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerRespawnEvent;
 import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.timer.TaskSchedule;
 
-/** Duels: game launcher, death/respawn rules and Boxing hit counting. */
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+
+/** Duels: launcher, /duel command, damage rules, kits/effects and Boxing hit counting. */
 public final class DuelsModule implements LatticeModule {
 
     @Override
@@ -17,23 +28,21 @@ public final class DuelsModule implements LatticeModule {
 
         GameStart.register("DUELS", new GameStart.Launcher() {
             @Override public String start(Games g, Player player, MapInfo map, boolean insane) {
-                InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
-                DuelsGame game = new DuelsGame(new Arena(map, instance, g.slimeRoot()));
-                g.add(instance, game);
-                game.start();
-                int slot = game.join(player.getUuid());
-                if (slot < 0) return map.name() + " is full.";
-                player.setInstance(game.arena().instance(), game.spawnFor(player.getUuid()));
-                DuelsScoreboard board = new DuelsScoreboard(game);
-                board.show(player);
-                game.onSecond(board::update);
-                return "Playing " + map.family() + "/" + map.name() + " in slot " + slot + ".";
+                return startDuel(g, map, player, null, DuelsModes.CLASSIC);
+            }
+            @Override public String startWithMode(Games g, Player player, MapInfo map, boolean insane,
+                                                  GameModes.Mode mode) {
+                DuelsModes.Mode dm = DuelsModes.byId(mode.id());
+                return startDuel(g, map, player, null, dm == null ? DuelsModes.CLASSIC : dm);
             }
         });
 
         ctx.events().addListener(PlayerDeathEvent.class, event -> {
             Object game = games.gameAt(event.getPlayer().getInstance());
-            if (game instanceof DuelsGame dg) dg.playerDied(event.getPlayer().getUuid());
+            if (game instanceof DuelsGame dg) {
+                event.setChatMessage(Component.empty());
+                dg.playerDied(event.getPlayer().getUuid());
+            }
         });
         ctx.events().addListener(PlayerRespawnEvent.class, event -> {
             Object any = games.gameAt(event.getPlayer().getInstance());
@@ -42,6 +51,37 @@ public final class DuelsModule implements LatticeModule {
                 if (dg.state() != DuelsGame.State.ENDING && dg.spawnFor(p.getUuid()) != null)
                     event.setRespawnPosition(dg.spawnFor(p.getUuid()));
                 else p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+            }
+        });
+
+        // damage rules: no damage outside a live round, no melee in Bow, no fall damage in Sumo, and Boxing/Sumo
+        // hits keep their knockback/hurt flash but restore health next tick (the Bukkit DuelsListener rules)
+        final Map<UUID, Float> healthBefore = new ConcurrentHashMap<UUID, Float>();
+        ctx.events().addListener(EntityDamageEvent.class, event -> {
+            if (!(event.getEntity() instanceof Player victim)) return;
+            Object game = games.gameAt(victim.getInstance());
+            if (!(game instanceof DuelsGame dg)) return;
+            if (dg.state() != DuelsGame.State.PLAYING) { event.setCancelled(true); return; }
+            var dmg = event.getDamage();
+            if (dg.mode().rangedOnly() && dmg.getAttacker() instanceof Player && dmg.getSource() instanceof Player) {
+                event.setCancelled(true);
+                return;
+            }
+            if (dg.mode().sumo() && dmg.getType().name().contains("fall")) {
+                event.setCancelled(true);
+                return;
+            }
+            if (dg.noHealthLoss() && dmg.getAttacker() instanceof Player) {
+                float hp = victim.getHealth();
+                if (dmg.getAmount() >= hp) dmg.setAmount(Math.max(0.5f, hp - 1f));
+                healthBefore.put(victim.getUuid(), hp);
+                MinecraftServer.getSchedulerManager().buildTask(() -> {
+                    Float before = healthBefore.remove(victim.getUuid());
+                    if (before == null || victim.isRemoved() || victim.getHealth() <= 0) return;
+                    Object gg = games.gameAt(victim.getInstance());
+                    if (gg instanceof DuelsGame d2 && d2.state() != DuelsGame.State.ENDING)
+                        victim.setHealth(Math.min(before, 20f));
+                }).delay(TaskSchedule.tick(1)).schedule();
             }
         });
 
@@ -54,5 +94,103 @@ public final class DuelsModule implements LatticeModule {
             if (dg.onHit(attacker.getUuid(), victim.getUuid()))
                 attacker.sendMessage(Component.text("You won the duel on hits."));
         });
+
+        // /duel <player> [mode]  |  /duel <mode>  |  /duel (mode menu)
+        Command duel = new Command("duel");
+        duel.setDefaultExecutor((sender, context) -> {
+            if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }
+            p.openInventory(ModeMenu.build("DUELS"));
+        });
+        duel.addSyntax((sender, context) -> {
+            if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }
+            String first = context.get("a");
+            DuelsModes.Mode mode = DuelsModes.byId(first);
+            Player target = findPlayer(first);
+            if (mode != null) { duelMode(ctx, games, p, null, mode); return; }
+            if (target == null) {
+                p.sendMessage(Component.text("\u00a7cNo player called " + first + ", and no mode by that name."));
+                p.sendMessage(Component.text("\u00a77Modes: " + modeList()));
+                return;
+            }
+            duelMode(ctx, games, p, target, DuelsModes.CLASSIC);
+        }, ArgumentType.Word("a"));
+        duel.addSyntax((sender, context) -> {
+            if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }
+            String first = context.get("a"), second = context.get("b");
+            DuelsModes.Mode mode = DuelsModes.byId(first);
+            Player target = findPlayer(first);
+            if (mode != null) {
+                Player other = findPlayer(second);
+                duelMode(ctx, games, p, other, mode);
+                return;
+            }
+            if (target == null) {
+                p.sendMessage(Component.text("\u00a7cNo player called " + first + "."));
+                return;
+            }
+            DuelsModes.Mode m2 = DuelsModes.byId(second);
+            if (m2 == null) {
+                p.sendMessage(Component.text("\u00a7cUnknown mode: " + second + ". Modes: " + modeList()));
+                return;
+            }
+            duelMode(ctx, games, p, target, m2);
+        }, ArgumentType.Word("a"), ArgumentType.Word("b"));
+        MinecraftServer.getCommandManager().register(duel);
+    }
+
+    private static Player findPlayer(String name) {
+        for (Player o : MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (o.getUsername().equalsIgnoreCase(name)) return o;
+        return null;
+    }
+
+    private static String modeList() {
+        StringBuilder b = new StringBuilder();
+        for (DuelsModes.Mode m : DuelsModes.ALL) {
+            if (b.length() > 0) b.append(", ");
+            b.append(m.display());
+        }
+        return b.toString();
+    }
+
+    private static void duelMode(LatticeContext ctx, Games games, Player p, Player target, DuelsModes.Mode mode) {
+        if (target != null && target != p) {
+            if (games.gameAt(target.getInstance()) instanceof DuelsGame) {
+                p.sendMessage(Component.text("\u00a7c" + target.getUsername() + " is already in a duel."));
+                return;
+            }
+        }
+        List<MapInfo> maps = new ArrayList<MapInfo>();
+        for (MapInfo m : ctx.catalog().arenas("DUELS")) if (m.teams().contains(2) || m.teams().isEmpty()) maps.add(m);
+        if (maps.isEmpty()) maps.addAll(ctx.catalog().arenas("DUELS"));
+        if (maps.isEmpty()) { p.sendMessage(Component.text("\u00a7cNo Duels maps available.")); return; }
+        MapInfo map = maps.get(ThreadLocalRandom.current().nextInt(maps.size()));
+        Lobby.enterGame(p);
+        if (target != null && target != p) Lobby.enterGame(target);
+        p.sendMessage(Component.text(startDuel(games, map, p, target == p ? null : target, mode)));
+        if (target != null && target != p)
+            target.sendMessage(Component.text("\u00a7e" + p.getUsername() + " challenged you to a "
+                    + mode.display() + " duel!"));
+    }
+
+    private static String startDuel(Games g, MapInfo map, Player first, Player second, DuelsModes.Mode mode) {
+        InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        DuelsGame game = new DuelsGame(new Arena(map, instance, g.slimeRoot()), mode);
+        g.add(instance, game);
+        game.start();
+        int slot = game.join(first.getUuid());
+        if (slot < 0) return map.name() + " is full.";
+        first.setInstance(game.arena().instance(), game.spawnFor(first.getUuid()));
+        DuelsScoreboard board = new DuelsScoreboard(game);
+        board.show(first);
+        game.onSecond(board::update);
+        if (second != null && second != first) {
+            int s2 = game.join(second.getUuid());
+            if (s2 >= 0) {
+                second.setInstance(game.arena().instance(), game.spawnFor(second.getUuid()));
+                board.show(second);
+            }
+        }
+        return "Playing " + map.family() + "/" + map.name() + " (" + mode.display() + ") in slot " + slot + ".";
     }
 }

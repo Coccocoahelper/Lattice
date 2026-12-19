@@ -79,7 +79,10 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     kits) behind `/kit` and `/kit <name>`, remembered per player.
   - `DuelsGame` / `DuelsModes` — Duels: two slots on `duel.spawn.a` / `duel.spawn.b`, countdown, a death decides
     it; the eight modes' rules as data (win type, Boxing hit targets, border time, round length, UHC, ranged-only,
-    sumo), the round timer (a round that runs out is a draw) and Boxing hit counting (target, mercy lead).
+    sumo), the round timer (a round that runs out is a draw) and Boxing hit counting (target, mercy lead);
+    `/duel` (`<player> [mode]`, `<mode>`, or the mode menu), the selected mode id reaching the game from the mode
+    menu, Boxing Speed II (`DuelsKits.applyEffects`), Boxing/Sumo hunger pin and hit-health restore, Bow melee
+    cancellation, Sumo fall-damage cancellation, hit-credit rules and a 5 s end screen back to the lobby.
   - `LobbyNpcs` — the hub's game portals from `lobby-npcs.yml` (bedwars, skywars), spawned as named entities.
   - `ModeMenu` + `GameStart` — a click on a portal opens that family's mode picker (one item per mode); picking
     one starts a game on a random arena that fits the mode. `/lattice play <map>` goes through `GameStart` too.
@@ -215,7 +218,9 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Duels Boxing**: 50 hits without reply ends it (mercy); 99-99 then one more ends it at the 100-hit target.
 - **Duels rules**: 8 modes with Boxing 100 hits / 50 mercy, Sumo KNOCKBACK, UHC true; a Sumo round ticked to 120 s
   ends ENDING with no winner (draw).
-- **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
+- **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner. Mode lookup by
+  display name works (`Sumo -> duels_sumo`), Boxing adds Speed II (amp 1), hunger pin is on for Boxing and off
+  for Classic.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`. Kit selector holds 11 kits, selection persists (`selected=KNIGHT`); at 900 s the
   Doom dragon is alive, an enemy hit then death gives 1 kill, ends the game, `alive=1 state=ENDING`.

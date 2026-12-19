@@ -859,6 +859,23 @@ public final class SelfTest {
             endedAtTarget = gTarget.onHit(bt1, bt2);
             System.out.println("[selftest] duels boxing target: ended=" + endedAtTarget + " hits=" + gTarget.hits(bt1)
                     + "-" + gTarget.hits(bt2) + " winnerFirst=" + bt1.equals(gTarget.winner()) + " (expect true, 100-99, true)");
+
+            // mode lookup, Boxing Speed II effect and the hunger pin flag
+            Bot boxA = new Bot("BoxA"), boxB = new Bot("BoxB");
+            boxA.spawn(a4.instance(), new net.minestom.server.coordinate.Pos(0, 64, 0));
+            boxB.spawn(a4.instance(), new net.minestom.server.coordinate.Pos(0, 64, 0));
+            DuelsGame gBox = new DuelsGame(a4, DuelsModes.BOXING);
+            gBox.join(boxA.uuid()); gBox.join(boxB.uuid()); gBox.forceStart();
+            DuelsKits.applyEffects(DuelsModes.BOXING, boxA.entity());
+            net.minestom.server.potion.TimedPotion tpSpeed = boxA.entity().getEffect(
+                    net.minestom.server.potion.PotionEffect.SPEED);
+            int speedAmp = tpSpeed == null ? -1 : tpSpeed.potion().amplifier();
+            System.out.println("[selftest] duels mode/effects: Sumo=" + DuelsModes.byId("Sumo").id()
+                    + " boxingSpeed=" + speedAmp + " hungerBoxing=" + gBox.keepsHungerFull()
+                    + " hungerClassic=" + new DuelsGame(a4, DuelsModes.CLASSIC).keepsHungerFull()
+                    + " (expect duels_sumo, 1, true, false)");
+            boxA.remove();
+            boxB.remove();
         }
 
         // replay module: legacy id mapping, JSONL parse/verify, menu and a real playback tick against a fake player

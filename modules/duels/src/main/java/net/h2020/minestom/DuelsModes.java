@@ -37,7 +37,9 @@ public final class DuelsModes {
 
     public static Mode byId(String id) {
         if (id == null) return null;
-        for (Mode m : ALL) if (m.id().equalsIgnoreCase(id) || m.id().equalsIgnoreCase("duels_" + id)) return m;
+        for (Mode m : ALL)
+            if (m.id().equalsIgnoreCase(id) || m.id().equalsIgnoreCase("duels_" + id)
+                    || m.display().equalsIgnoreCase(id)) return m;
         return null;
     }
 }

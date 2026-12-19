@@ -32,6 +32,8 @@ public final class DuelsGame implements LatticeGame {
     private final java.util.Map<UUID, Integer> hits = new java.util.HashMap<UUID, Integer>();
     private int countdown;
     private int ticks;
+    private long endAt = -1;
+    private boolean finished;
     private Task task;
 
     public DuelsGame(Arena arena) { this(arena, DuelsModes.CLASSIC); }
@@ -48,8 +50,20 @@ public final class DuelsGame implements LatticeGame {
         return p == null ? fallback : new Pos(p[0], p[1], p[2], (float) p[3], 0f);
     }
 
-    public Arena arena() { return arena; }
+    /** Boxing and Sumo keep a full hunger bar (no food in the kit). */
+    public boolean keepsHungerFull() {
+        return mode.win() == DuelsModes.Win.HITS || mode.sumo();
+    }
+
+    public boolean roundLive() { return state == State.PLAYING; }
+
+    public boolean noHealthLoss() {
+        return mode.win() == DuelsModes.Win.HITS || mode.sumo();
+    }
+
     public DuelsModes.Mode mode() { return mode; }
+    public Arena arena() { return arena; }
+    public DuelsModes.Mode modeRaw() { return mode; }
     private int playingTicks;
     /** NoDebuff: when the border started closing (in playing ticks), and how wide it is now. */
     private int borderStart = -1;
@@ -102,6 +116,7 @@ public final class DuelsGame implements LatticeGame {
         if (mine >= mode.hitTarget() || mine - theirs >= mode.mercy()) {
             winner = attacker;
             state = State.ENDING;
+            endAt = ticks + 5 * 20L;
             return true;
         }
         return false;
@@ -118,6 +133,7 @@ public final class DuelsGame implements LatticeGame {
         if (state != State.PLAYING || slotOf(player) < 0) return false;
         winner = opponentOf(player);
         state = State.ENDING;
+        endAt = ticks + 5 * 20L;
         return true;
     }
 
@@ -126,6 +142,7 @@ public final class DuelsGame implements LatticeGame {
         if (state != State.PLAYING || slotOf(player) < 0) return false;
         state = State.ENDING;
         winner = opponentOf(player);
+        endAt = ticks + 5 * 20L;
         return true;
     }
 
@@ -167,7 +184,12 @@ public final class DuelsGame implements LatticeGame {
             if (slots[i] == null) continue;
             net.minestom.server.entity.Player p = net.minestom.server.MinecraftServer.getConnectionManager()
                     .getOnlinePlayerByUuid(slots[i]);
-            if (p != null) DuelsKits.apply(mode, p.getInventory());
+            if (p == null) continue;
+            p.getInventory().clear();
+            p.setHealth(20f);
+            p.setFood(20);
+            DuelsKits.apply(mode, p.getInventory());
+            DuelsKits.applyEffects(mode, p);
         }
     }
 
@@ -180,8 +202,20 @@ public final class DuelsGame implements LatticeGame {
         ticks++;
         if (secondHook != null && ticks % 20 == 0) secondHook.run();
         if (state == State.COUNTDOWN && --countdown <= 0) forceStart();
+        if (state == State.ENDING) {
+            if (!finished && endAt > 0 && ticks >= endAt) finishOnce();
+            return;
+        }
         if (state != State.PLAYING) return;
         playingTicks++;
+        if (keepsHungerFull() && ticks % 20 == 0) {
+            for (int i = 0; i < 2; i++) {
+                if (slots[i] == null) continue;
+                net.minestom.server.entity.Player p = net.minestom.server.MinecraftServer.getConnectionManager()
+                        .getOnlinePlayerByUuid(slots[i]);
+                if (p != null) { p.setFood(20); p.setFoodSaturation(5f); }
+            }
+        }
         if (mode.win() == DuelsModes.Win.BORDER) tickBorder();
         // below y=0 is out of the world: in Sumo that is the whole game, and it loses the duel in every mode
         for (int i = 0; i < 2; i++) {
@@ -191,7 +225,19 @@ public final class DuelsGame implements LatticeGame {
             if (p != null && p.getPosition().y() < 0 && fell(slots[i])) return;
         }
         // a round that runs out is a draw - nobody wins, the duel simply ends
-        if (playingTicks / 20 >= mode.roundSeconds()) state = State.ENDING;
+        if (playingTicks / 20 >= mode.roundSeconds()) {
+            state = State.ENDING;
+            endAt = ticks + 5 * 20L;
+        }
+    }
+
+    private void finishOnce() {
+        finished = true;
+        for (int i = 0; i < 2; i++) {
+            if (slots[i] == null) continue;
+            net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(slots[i]);
+            if (p != null && !Lobby.isBot(p)) Lobby.send(p);
+        }
     }
 
     public void stop() { if (task != null) { task.cancel(); task = null; } }

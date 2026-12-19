@@ -22,6 +22,16 @@ public final class DuelsKits {
 
     private DuelsKits() { }
 
+    /** Mode effects kept up for the whole duel: Boxing's permanent Speed II. */
+    public static void applyEffects(DuelsModes.Mode mode, net.minestom.server.entity.Player p) {
+        if (p == null) return;
+        if ("duels_boxing".equals(mode.id())) {
+            p.removeEffect(net.minestom.server.potion.PotionEffect.SPEED);
+            p.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.SPEED,
+                    1, 20 * 60 * 600));
+        }
+    }
+
     /** Fill an inventory for this mode, clearing whatever was there. */
     public static void apply(DuelsModes.Mode mode, PlayerInventory inv) {
         inv.clear();
