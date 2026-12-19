@@ -63,6 +63,12 @@ public final class PracticeGame {
         if (state == State.WAITING) state = State.PLAYING;
     }
 
+    /** A player left the session; an empty session is over. */
+    public void leave(UUID player) {
+        players.remove(player);
+        if (players.isEmpty()) state = State.ENDING;
+    }
+
     public GameModes.Mode mode() { return mode; }
     public InstanceContainer instance() { return instance; }
     public Pos spawn() { return spawn; }

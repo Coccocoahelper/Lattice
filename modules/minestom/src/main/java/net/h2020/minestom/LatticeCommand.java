@@ -16,8 +16,15 @@ import java.util.List;
  */
 public final class LatticeCommand extends Command {
 
-    public LatticeCommand(final MapCatalog catalog, final Games games) {
+    private final net.minestom.server.instance.InstanceContainer lobbyInstance;
+    private final net.minestom.server.coordinate.Pos lobbySpawn;
+
+    public LatticeCommand(final MapCatalog catalog, final Games games,
+                          final net.minestom.server.instance.InstanceContainer lobby,
+                          final net.minestom.server.coordinate.Pos lobbySpawn) {
         super("lattice");
+        this.lobbyInstance = lobby;
+        this.lobbySpawn = lobbySpawn;
 
         setDefaultExecutor((sender, context) -> sender.sendMessage(
                 "Lattice (Minestom). " + catalog.size() + " maps loaded, " + games.size() + " game(s) running. "
@@ -84,6 +91,20 @@ public final class LatticeCommand extends Command {
             if (team == null) { sender.sendMessage("You are not on a team."); return; }
             player.openInventory(TrapMenu.build(bw, team));
         }, ArgumentType.Literal("traps"));
+
+        // /lattice leave - leave the game you are in and go back to the main lobby
+        addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            Object g = games.gameAt(player.getInstance());
+            if (g == null) { sender.sendMessage("You are not in a game."); return; }
+            if (g instanceof BedwarsGame bw) bw.leave(player.getUuid());
+            else if (g instanceof SkywarsGame sw) sw.leave(player.getUuid());
+            else if (g instanceof DuelsGame dg) dg.leave(player.getUuid());
+            else if (g instanceof PracticeGame pg) pg.leave(player.getUuid());
+            player.setGameMode(net.minestom.server.entity.GameMode.SURVIVAL);
+            player.setInstance(lobbyInstance, lobbySpawn);
+            sender.sendMessage("Left the game.");
+        }, ArgumentType.Literal("leave"));
 
         // /lattice shop - open the shop menu
         addSyntax((sender, context) -> {

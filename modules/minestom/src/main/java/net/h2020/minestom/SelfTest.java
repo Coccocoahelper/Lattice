@@ -337,6 +337,12 @@ public final class SelfTest {
             for (int i = 0; i < 120 * 20; i++) g4b.tick();
             System.out.println("[selftest] duels round timer: state=" + g4b.state() + " winner=" + g4b.winner());
             System.out.println("[selftest] duels sidebar lines: " + DuelsScoreboard.lines(g4b));
+            java.util.UUID lv1 = java.util.UUID.randomUUID(), lv2 = java.util.UUID.randomUUID();
+            DuelsGame gLeave = new DuelsGame(a4, DuelsModes.CLASSIC);
+            gLeave.join(lv1); gLeave.join(lv2); gLeave.forceStart();
+            gLeave.leave(lv1);
+            System.out.println("[selftest] duels leave: winnerIsOpponent=" + lv2.equals(gLeave.winner())
+                    + " slot0=" + gLeave.slot(0));
 
             // duels kit: classic fills the hotbar and the armour slots
             net.minestom.server.inventory.PlayerInventory kit = new net.minestom.server.inventory.PlayerInventory();

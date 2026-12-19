@@ -129,6 +129,12 @@ public final class DuelsGame {
         return true;
     }
 
+    /** A player left: the opponent takes the duel, and the slot is freed. */
+    public void leave(UUID player) {
+        if (state == State.PLAYING) playerDied(player);
+        for (int i = 0; i < 2; i++) if (player != null && player.equals(slots[i])) slots[i] = null;
+    }
+
     /** The opponent of the given player, or null. */
     public UUID opponentOf(UUID player) {
         int s = slotOf(player);

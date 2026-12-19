@@ -96,7 +96,7 @@ public final class MinestomBootstrap {
         });
 
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
-        MinecraftServer.getCommandManager().register(new LatticeCommand(catalog, games));
+        MinecraftServer.getCommandManager().register(new LatticeCommand(catalog, games, lobby, spawn));
 
         // death: with a bed you respawn on your team spawn, without one you are out
         events.addListener(net.minestom.server.event.player.PlayerDeathEvent.class, event -> {

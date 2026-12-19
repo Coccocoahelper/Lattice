@@ -131,6 +131,9 @@ public final class SkywarsGame {
         return false;
     }
 
+    /** A player left: out of the game, and the last one alive wins exactly as on a death. */
+    public void leave(UUID player) { playerDied(player); }
+
     public UUID winner() {
         return alive.size() == 1 ? alive.iterator().next() : null;
     }
