@@ -424,6 +424,8 @@ public final class SelfTest {
         bwg.bow().onShoot(bowU);
         bwg.bow().onShoot(bowU);
         boolean bowHit = bwg.bow().onArrowHit(bowU, 2, 26.3, 0, 26.0);
+        System.out.println("[selftest] bow power: full=" + Bows.speed(20) + " half=" + Bows.power(10)
+                + " tap=" + Bows.power(1) + " (expect 3.0, 0.5, 0.15)");
         System.out.println("[selftest] bow scoring: hit=" + bowHit + " hud=" + bwg.bow().hud(bowU)
                 + " (expect hit=true, hits 1/2 (50%), longest 26, bands 0/0/1/0)");
         System.out.println("[selftest] bow drill: plinth=" + bwg.instance().getBlock(10, 64, 0).name()

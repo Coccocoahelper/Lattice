@@ -231,6 +231,12 @@ public final class MinestomBootstrap {
                     : "Not enough " + item.currency.name().toLowerCase() + " for " + ShopMenu.pretty(item)));
         });
 
+        // bows: Minestom does not spawn the arrow when a draw finishes, so the server fires it
+        events.addListener(net.minestom.server.event.item.PlayerFinishItemUseEvent.class, event -> {
+            if (event.getItemStack().material() == net.minestom.server.item.Material.BOW)
+                Bows.shoot(event.getPlayer(), event.getUseDuration());
+        });
+
         // a sword swing at a fireball in front of the crosshair sends it back (Bed Wars fireball deflection)
         events.addListener(net.minestom.server.event.player.PlayerHandAnimationEvent.class, event ->
                 FireballGadget.deflect(event.getPlayer()));
