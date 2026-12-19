@@ -1,24 +1,32 @@
 package net.h2020.minestom;
 
+import net.minestom.server.item.Material;
+
 /**
  * Team upgrades (diamond-priced), ported from the Bukkit {@code Upgrade} enum: the same ids, names, descriptions,
- * tier counts and small/big pricing (3s/4s costs more).
+ * icons, tier counts and small/big pricing (3s/4s costs more).
  */
 public enum Upgrades {
 
-    SHARPNESS("sharpness", "Sharpened Swords", "Your team permanently gains Sharpness I on all swords and axes!",
+    SHARPNESS("sharpness", "Sharpened Swords", Material.IRON_SWORD,
+            "Your team permanently gains Sharpness I on all swords and axes!",
             new int[]{4}, new int[]{8}, new String[]{"Sharpness I"}),
-    PROTECTION("protection", "Reinforced Armor", "Your team permanently gains Protection on all armor pieces!",
+    PROTECTION("protection", "Reinforced Armor", Material.IRON_CHESTPLATE,
+            "Your team permanently gains Protection on all armor pieces!",
             new int[]{2, 4, 8, 16}, new int[]{5, 10, 20, 30},
             new String[]{"Protection I", "Protection II", "Protection III", "Protection IV"}),
-    HASTE("haste", "Maniac Miner", "All players on your team permanently gain Haste.",
+    HASTE("haste", "Maniac Miner", Material.GOLDEN_PICKAXE,
+            "All players on your team permanently gain Haste.",
             new int[]{2, 4}, new int[]{4, 6}, new String[]{"Haste I", "Haste II"}),
-    FORGE("forge", "Forge", "Upgrade resource spawning on your island.",
+    FORGE("forge", "Forge", Material.FURNACE,
+            "Upgrade resource spawning on your island.",
             new int[]{2, 4, 6, 8}, new int[]{4, 8, 12, 16},
             new String[]{"+50% Resources", "+100% Resources", "Spawn emeralds", "+200% Resources"}),
-    HEAL_POOL("heal_pool", "Heal Pool", "Creates a Regeneration field around your base!",
+    HEAL_POOL("heal_pool", "Heal Pool", Material.BEACON,
+            "Creates a Regeneration field around your base!",
             new int[]{1}, new int[]{3}, new String[]{"Heal Pool"}),
-    DRAGON_BUFF("dragon_buff", "Dragon Buff", "Your team will have 2 dragons instead of 1 during deathmatch!",
+    DRAGON_BUFF("dragon_buff", "Dragon Buff", Material.DRAGON_EGG,
+            "Your team will have 2 dragons instead of 1 during deathmatch!",
             new int[]{5}, new int[]{5}, new String[]{"Dragon Buff"});
 
     /** The forge tier names, in order. */
@@ -26,12 +34,14 @@ public enum Upgrades {
 
     public final String id;
     public final String displayName;
+    public final Material icon;
     public final String description;
     private final int[] smallCosts, bigCosts;
     public final String[] tierNames;
 
-    Upgrades(String id, String displayName, String description, int[] smallCosts, int[] bigCosts, String[] tierNames) {
-        this.id = id; this.displayName = displayName; this.description = description;
+    Upgrades(String id, String displayName, Material icon, String description,
+             int[] smallCosts, int[] bigCosts, String[] tierNames) {
+        this.id = id; this.displayName = displayName; this.icon = icon; this.description = description;
         this.smallCosts = smallCosts; this.bigCosts = bigCosts; this.tierNames = tierNames;
     }
 

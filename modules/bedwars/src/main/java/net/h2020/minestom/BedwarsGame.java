@@ -310,8 +310,8 @@ public final class BedwarsGame implements LatticeGame {
     }
 
     private void beginRespawn(UUID id) {
-        respawnAt.put(id, ticks + RESPAWN_SECONDS * 20);
-        lastRespawnSecond.put(id, RESPAWN_SECONDS);
+        respawnAt.put(id, ticks + BedwarsSettings.get().efRespawnSeconds() * 20);
+        lastRespawnSecond.put(id, BedwarsSettings.get().efRespawnSeconds());
     }
 
     /** True while this player is waiting out their respawn delay. */
@@ -665,6 +665,104 @@ public final class BedwarsGame implements LatticeGame {
         return level;
     }
 
+    /** The trap queued in a given slot (0-based), or null. */
+    public Traps trapAt(String team, int index) {
+        java.util.List<Traps> q = trapQueues.get(team);
+        return q == null || index < 0 || index >= q.size() ? null : q.get(index);
+    }
+
+    /** Apply a purchased upgrade to the team immediately and announce it, like Bukkit BedwarsGame.onUpgrade. */
+    public void onUpgrade(String team, Upgrades upgrade, Player buyer) {
+        int level = upgradeLevel(team, upgrade);
+        if (upgrade == Upgrades.FORGE)
+            for (TeamForge f : forges) if (f.team().equals(team)) f.setLevel(level);
+        for (UUID id : teams.getOrDefault(team, java.util.Collections.<UUID>emptyList())) {
+            Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+            if (p == null) continue;
+            normalizeInventory(p);
+            applyTeamEffects(p);
+        }
+        if (buyer != null)
+            broadcastTeam(team, "\u00a7a" + buyer.getUsername() + " purchased \u00a76"
+                    + upgrade.purchaseName(level));
+    }
+
+    public void broadcastTeam(String team, String msg) {
+        for (UUID id : teams.getOrDefault(team, java.util.Collections.<UUID>emptyList())) {
+            Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+            if (p != null) p.sendMessage(net.kyori.adventure.text.Component.text(msg));
+        }
+    }
+
+    /** Keeps the inventory Hypixel-consistent: wooden sword fallback, sharpness on swords/axes, armor. */
+    public void normalizeInventory(Player p) {
+        if (p == null) return;
+        String team = teamOf(p.getUuid());
+        if (team == null || isOut(p.getUuid())) return;
+        int sharp = upgradeLevel(team, Upgrades.SHARPNESS);
+        net.minestom.server.inventory.PlayerInventory inv = p.getInventory();
+        boolean anySword = false, betterSword = false;
+        int woodSlot = -1;
+        net.minestom.server.item.ItemStack[] stacks = inv.getItemStacks();
+        for (int i = 0; i < stacks.length; i++) {
+            net.minestom.server.item.ItemStack s = stacks[i];
+            if (s == null || s.isAir()) continue;
+            net.minestom.server.item.Material m = s.material();
+            boolean sword = isSword(m);
+            if (sword) {
+                anySword = true;
+                if (m == net.minestom.server.item.Material.WOODEN_SWORD) woodSlot = i;
+                else betterSword = true;
+            }
+            if (sharp > 0 && (sword || isAxe(m))) {
+                net.minestom.server.item.component.EnchantmentList cur =
+                        s.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+                int have = cur == null ? 0 : cur.level(net.minestom.server.item.enchant.Enchantment.SHARPNESS);
+                if (have < sharp) {
+                    int level = sharp;
+                    net.minestom.server.item.ItemStack out = s.with(
+                            net.minestom.server.component.DataComponents.ENCHANTMENTS,
+                            (cur == null ? net.minestom.server.item.component.EnchantmentList.EMPTY : cur)
+                                    .with(net.minestom.server.item.enchant.Enchantment.SHARPNESS, level));
+                    inv.setItemStack(i, out);
+                }
+            }
+        }
+        if (!anySword) {
+            inv.addItemStack(Shop.sword(net.minestom.server.item.Material.WOODEN_SWORD, sharp));
+        } else if (betterSword && woodSlot >= 0) {
+            inv.setItemStack(woodSlot, net.minestom.server.item.ItemStack.AIR);
+        }
+        BedwarsKits.applyArmor(this, team, p.getUuid(), inv);
+    }
+
+    /** Refresh a player's Maniac Miner Haste to the team's current tier. */
+    public void applyTeamEffects(Player p) {
+        if (p == null) return;
+        String team = teamOf(p.getUuid());
+        if (team == null || isOut(p.getUuid())) return;
+        int level = upgradeLevel(team, Upgrades.HASTE);
+        if (level <= 0) return;
+        for (net.minestom.server.potion.TimedPotion eff : new ArrayList<>(p.getActiveEffects())) {
+            if (eff.potion().effect() == net.minestom.server.potion.PotionEffect.HASTE
+                    && eff.potion().amplifier() == Math.min(level, 2) - 1
+                    && eff.potion().duration() == net.minestom.server.potion.Potion.INFINITE_DURATION) return;
+        }
+        p.addEffect(hastePotion(level));
+    }
+
+    private static boolean isSword(net.minestom.server.item.Material m) {
+        return m == net.minestom.server.item.Material.WOODEN_SWORD
+                || m == net.minestom.server.item.Material.STONE_SWORD
+                || m == net.minestom.server.item.Material.IRON_SWORD
+                || m == net.minestom.server.item.Material.DIAMOND_SWORD
+                || m == net.minestom.server.item.Material.GOLDEN_SWORD;
+    }
+
+    private static boolean isAxe(net.minestom.server.item.Material m) {
+        return m.name().endsWith("_axe");
+    }
+
     /** Maniac Miner's Haste: tier 1 = Haste I, tier 2 = Haste II, permanent. Null at level 0. */
     static net.minestom.server.potion.Potion hastePotion(int level) {
         if (level <= 0) return null;
@@ -812,7 +910,7 @@ public final class BedwarsGame implements LatticeGame {
         String team = nextTeam();
         if (team == null) return null;
         teams.get(team).add(player);
-        if (state == State.WAITING && totalPlayers() >= MIN_PLAYERS) beginCountdown();
+        if (state == State.WAITING && totalPlayers() >= minPlayers()) beginCountdown();
         return team;
     }
 
@@ -837,7 +935,8 @@ public final class BedwarsGame implements LatticeGame {
         if (c == null) c = teamSpawn(team);
         if (c == null) return false;
         double dx = l.x() - c.x(), dz = l.z() - c.z();
-        return dx * dx + dz * dz <= 12 * 12 && Math.abs(l.y() - c.y()) <= 10;
+        int r = BedwarsSettings.get().islandRadius;
+        return dx * dx + dz * dz <= r * r && Math.abs(l.y() - c.y()) <= 10;
     }
 
     /** Heal Pool: a team with the upgrade regenerates while inside its base. Called once a second. */
@@ -880,9 +979,49 @@ public final class BedwarsGame implements LatticeGame {
         return n;
     }
 
+    private int eventTime(int i) { return (int) Math.round(EVENT_TIMES[i] * BedwarsSettings.get().efTimelineScale()); }
+
+    /** True for 3v3v3v3 / 4v4v4v4 pricing (the maps with four teams or fewer). */
+    public boolean bigMode() { return teams.size() <= 4; }
+
+    /** Players needed before the countdown starts: the configured minimum or Hypixel's half-lobby rule. */
+    public int minPlayers() {
+        BedwarsSettings s = BedwarsSettings.get();
+        int cap = maxPlayers();
+        if (s.minPlayers > 0) return Math.min(s.minPlayers, cap);
+        if (modeId != null) return Math.max(2, cap / 2);
+        return MIN_PLAYERS;
+    }
+
+    /** The mode's player cap (or the map's team count when no mode is set). */
+    public int maxPlayers() {
+        if (modeId != null) {
+            GameModes.Mode m = GameModes.byId(modeId);
+            if (m != null) return m.maxPlayers();
+        }
+        return Math.max(1, teams.size());
+    }
+
     private void beginCountdown() {
+        BedwarsSettings s = BedwarsSettings.get();
         state = State.COUNTDOWN;
-        countdown = COUNTDOWN_TICKS;
+        int seconds = totalPlayers() >= maxPlayers() ? s.efFullCountdown() : s.efCountdown();
+        countdown = Math.max(1, seconds) * 20;
+        announceCountdown();
+    }
+
+    private void announceCountdown() {
+        int secs = Math.max(0, (int) Math.ceil(countdown / 20.0));
+        if (secs == 20 || secs == 15 || secs == 10 || secs <= 5) {
+            String col = secs > 10 ? "\u00a7e" : secs > 5 ? "\u00a76" : "\u00a7c";
+            broadcast("\u00a7eThe game starts in " + col + secs + "\u00a7e"
+                    + (secs == 1 ? " second!" : " seconds!"));
+            for (Player p : gamePlayers()) BedwarsSounds.play(p, BedwarsSounds.NOTE_STICKS);
+        }
+        if (secs == 10 || secs <= 5) {
+            String col = secs == 10 ? "\u00a7a" : secs > 3 ? "\u00a7e" : "\u00a7c";
+            for (Player p : gamePlayers()) Titles.show(p, col + secs, "", 0, 25, 5);
+        }
     }
 
     /** Skip the countdown (used by /lattice start and by the headless test). */
@@ -923,6 +1062,7 @@ public final class BedwarsGame implements LatticeGame {
         if (secondHook != null && ticks % 20 == 0) secondHook.run();
         if (state == State.COUNTDOWN) {
             if (--countdown <= 0) forceStart();
+            else if (countdown % 20 == 0) announceCountdown();
         }
         if (state == State.PLAYING) {
             for (TeamForge f : forges) f.tick();
@@ -975,14 +1115,14 @@ public final class BedwarsGame implements LatticeGame {
 
     public int nextEventSeconds() {
         if (state != State.PLAYING || nextEvent >= EVENT_TIMES.length) return 0;
-        return (int) Math.max(0, EVENT_TIMES[nextEvent] - elapsedSeconds());
+        return (int) Math.max(0, eventTime(nextEvent) - elapsedSeconds());
     }
 
     public int nextEventIndex() { return nextEvent; }
     public boolean championIs(String team) { return champion != null && champion.equals(team); }
 
     private void timeline() {
-        while (nextEvent < EVENT_TIMES.length && elapsedSeconds() >= EVENT_TIMES[nextEvent]) {
+        while (nextEvent < EVENT_TIMES.length && elapsedSeconds() >= eventTime(nextEvent)) {
             int ev = nextEvent++;
             switch (ev) {
                 case 0 -> upgradeGenerators(MidGenerator.Kind.DIAMOND, 2);
@@ -1052,7 +1192,7 @@ public final class BedwarsGame implements LatticeGame {
         if (state == State.ENDING) return;
         champion = winnerTeam;
         state = State.ENDING;
-        endAt = ticks + 10 * 20L;
+        endAt = ticks + BedwarsSettings.get().efEndSeconds() * 20L;
         dragons.clear();
         GameModes.Mode mode = GameModes.byId(teams.size() <= 4 ? "bedwars_four_four" : "bedwars_eight_one");
         for (Player p : gamePlayers()) {

@@ -152,58 +152,137 @@ public final class BedwarsModule implements LatticeModule {
             }
         });
 
-        // shopkeepers: right-click the team's Item Shop or Team Upgrades villager
+        // shopkeepers: right-click the team's Item Shop or Team Upgrades villager (playing players only)
         ctx.events().addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
             Object g = games.gameAt(event.getTarget().getInstance());
             if (!(g instanceof BedwarsGame bw)) return;
             BedwarsGame.NpcInfo info = bw.npcInfo(event.getTarget());
             if (info == null) return;
             Player p = event.getPlayer();
+            String pteam = bw.teamOf(p.getUuid());
+            if (bw.state() != BedwarsGame.State.PLAYING || pteam == null || bw.isOut(p.getUuid())) return;
             if (info.kind() == BedwarsGame.NpcKind.ITEM_SHOP) {
                 p.openInventory(ShopMenu.home(p));
             } else {
-                String team = bw.teamOf(p.getUuid());
-                if (team != null) p.openInventory(UpgradeMenu.build(bw, team));
+                p.openInventory(UpgradeShopMenu.build(bw, pteam,
+                        Shop.count(p.getInventory(), Material.DIAMOND)));
             }
         });
 
-        // trap menu: a click queues the trap for the team and re-opens the refreshed menu
+        // combined Upgrades & Traps menu (Bukkit UpgradeShop): upgrades, traps and the trap queue
+        ctx.events().addListener(InventoryClickEvent.class, event -> {
+            if (!(event.getInventory() instanceof Inventory inv)) return;
+            UpgradeShopMenu.Entry entry = UpgradeShopMenu.entryAt(inv, event.getSlot());
+            if (entry == null) return;
+            Player p = event.getPlayer();
+            BedwarsGame game = entry.game();
+            String team = entry.team();
+            event.getPlayer().closeInventory();
+            int diamonds = Shop.count(p.getInventory(), Material.DIAMOND);
+            if (entry.upgrade() != null) {
+                Upgrades u = entry.upgrade();
+                int lvl = game.upgradeLevel(team, u);
+                if (lvl >= u.maxLevel()) {
+                    p.sendMessage(Component.text("\u00a7cYou already unlocked this upgrade!"));
+                    BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                    return;
+                }
+                int cost = u.cost(lvl + 1, game.bigMode());
+                if (diamonds < cost) {
+                    p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
+                            + (cost - diamonds) + " more!"));
+                    BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                    return;
+                }
+                Shop.remove(p.getInventory(), Material.DIAMOND, cost);
+                game.buyUpgrade(team, u);
+                game.onUpgrade(team, u, p);
+                BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
+                p.openInventory(UpgradeShopMenu.build(game, team,
+                        Shop.count(p.getInventory(), Material.DIAMOND)));
+                return;
+            }
+            Traps t = entry.trap();
+            if (t == null) return;
+            int queued = game.queuedTraps(team);
+            if (queued >= Traps.MAX_QUEUE) {
+                p.sendMessage(Component.text("\u00a7cTrap queue full!"));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                return;
+            }
+            int cost = Traps.cost(queued);
+            if (diamonds < cost) {
+                p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
+                        + (cost - diamonds) + " more!"));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                return;
+            }
+            Shop.remove(p.getInventory(), Material.DIAMOND, cost);
+            game.queueTrap(team, t);
+            game.broadcastTeam(team, "\u00a7a" + p.getUsername() + " purchased \u00a76" + t.displayName);
+            BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
+            p.openInventory(UpgradeShopMenu.build(game, team,
+                    Shop.count(p.getInventory(), Material.DIAMOND)));
+        });
+
+        // trap menu (legacy /lattice traps): a click queues the trap for the team and re-opens the refreshed menu
         ctx.events().addListener(InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof Inventory inv)) return;
             if (SpectatorMenu.isMenu(inv)) { SpectatorMenu.click(event.getPlayer(), inv, event.getSlot()); return; }
             TrapMenu.Entry entry = TrapMenu.entryAt(inv, event.getSlot());
             if (entry == null) return;
-            int trapCost = entry.game().trapCost(entry.team());
+            Player p = event.getPlayer();
+            BedwarsGame game = entry.game();
+            String team = entry.team();
+            int trapCost = game.trapCost(team);
             Material gem = Material.DIAMOND;
-            event.getPlayer().closeInventory();
-            if (Shop.count(event.getPlayer().getInventory(), gem) < trapCost) {
-                event.getPlayer().sendMessage(Component.text("Not enough diamonds (" + trapCost + ")."));
+            p.closeInventory();
+            if (game.queuedTraps(team) >= Traps.MAX_QUEUE) {
+                p.sendMessage(Component.text("\u00a7cTrap queue full!"));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
                 return;
             }
-            if (!entry.game().queueTrap(entry.team(), entry.trap())) {
-                event.getPlayer().sendMessage(Component.text("Trap queue is full."));
+            if (Shop.count(p.getInventory(), gem) < trapCost) {
+                p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
+                        + (trapCost - Shop.count(p.getInventory(), gem)) + " more!"));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
                 return;
             }
-            Shop.remove(event.getPlayer().getInventory(), gem, trapCost);
-            event.getPlayer().openInventory(TrapMenu.build(entry.game(), entry.team()));
+            Shop.remove(p.getInventory(), gem, trapCost);
+            game.queueTrap(team, entry.trap());
+            game.broadcastTeam(team, "\u00a7a" + p.getUsername() + " purchased \u00a76"
+                    + entry.trap().displayName);
+            BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
+            p.openInventory(TrapMenu.build(game, team, Shop.count(p.getInventory(), gem)));
         });
 
-        // team-upgrade menu: a click buys the next tier and shows the refreshed menu
+        // team-upgrade menu (legacy /lattice upgrades): a click buys the next tier and shows the refreshed menu
         ctx.events().addListener(InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof Inventory inv)) return;
             UpgradeMenu.Entry entry = UpgradeMenu.entryAt(inv, event.getSlot());
             if (entry == null) return;
-            int cost = entry.game().nextUpgradeCost(entry.team(), entry.upgrade(), false);
+            BedwarsGame game = entry.game();
+            String team = entry.team();
+            int cost = entry.upgrade().cost(game.upgradeLevel(team, entry.upgrade()) + 1, game.bigMode());
             Material diamond = Material.DIAMOND;
+            Player p = event.getPlayer();
             event.getPlayer().closeInventory();
-            if (cost < 0) { event.getPlayer().sendMessage(Component.text("Already maxed.")); return; }
-            if (Shop.count(event.getPlayer().getInventory(), diamond) < cost) {
-                event.getPlayer().sendMessage(Component.text("Not enough diamonds (" + cost + ")."));
+            if (game.nextUpgradeCost(team, entry.upgrade(), game.bigMode()) < 0) {
+                p.sendMessage(Component.text("\u00a7cYou already unlocked this upgrade!"));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
                 return;
             }
-            Shop.remove(event.getPlayer().getInventory(), diamond, cost);
-            entry.game().buyUpgrade(entry.team(), entry.upgrade());
-            event.getPlayer().openInventory(UpgradeMenu.build(entry.game(), entry.team()));
+            if (Shop.count(p.getInventory(), diamond) < cost) {
+                p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
+                        + (cost - Shop.count(p.getInventory(), diamond)) + " more!"));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                return;
+            }
+            Shop.remove(p.getInventory(), diamond, cost);
+            game.buyUpgrade(team, entry.upgrade());
+            game.onUpgrade(team, entry.upgrade(), p);
+            BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
+            p.openInventory(UpgradeMenu.build(game, team, Shop.count(p.getInventory(), diamond)));
         });
 
         // the shop menu: a click on a category opens it; a click on an item buys it and the slot is put back
@@ -368,17 +447,19 @@ public final class BedwarsModule implements LatticeModule {
             if (!(g instanceof BedwarsGame bw)) { sender.sendMessage("Not in a Bed Wars game."); return; }
             String team = bw.teamOf(player.getUuid());
             if (team == null) { sender.sendMessage("You are not on a team."); return; }
-            player.openInventory(UpgradeMenu.build(bw, team));
+            player.openInventory(UpgradeShopMenu.build(bw, team,
+                    Shop.count(player.getInventory(), Material.DIAMOND)));
         }, ArgumentType.Literal("upgrades"));
 
-        // /lattice traps - the trap menu for the Bed Wars game you are in
+        // /lattice traps - the combined Upgrades & Traps menu for the Bed Wars game you are in
         ctx.command().addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
             Object g = games.gameAt(player.getInstance());
             if (!(g instanceof BedwarsGame bw)) { sender.sendMessage("Not in a Bed Wars game."); return; }
             String team = bw.teamOf(player.getUuid());
             if (team == null) { sender.sendMessage("You are not on a team."); return; }
-            player.openInventory(TrapMenu.build(bw, team));
+            player.openInventory(UpgradeShopMenu.build(bw, team,
+                    Shop.count(player.getInventory(), Material.DIAMOND)));
         }, ArgumentType.Literal("traps"));
 
         // /shout <message> - team-mode shout with the same 60 s cooldown as the ! chat prefix

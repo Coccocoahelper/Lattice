@@ -263,24 +263,29 @@ public final class ShopMenu {
     }
 
     private static ItemStack icon(ShopItem item, boolean quickBuyPage) {
+        return icon(item, quickBuyPage, false);
+    }
+
+    private static ItemStack icon(ShopItem item, boolean quickBuyPage, boolean bigMode) {
         String costColor = switch (item.currency) {
             case IRON -> "\u00a7f";
             case GOLD -> "\u00a76";
             case DIAMOND -> "\u00a7b";
             default -> "\u00a72";
         };
-        String cost = costColor + item.cost + " " + item.currency.name().charAt(0)
-                + item.currency.name().substring(1).toLowerCase(Locale.ROOT)
-                + (item.currency != ShopItem.Currency.IRON ? (item.cost == 1 ? "" : "s") : "");
+        int cost = item.price(bigMode);
+        String costText = costColor + cost + " " + Shop.currencyName(item.currency.material, cost);
         List<Component> lore = new ArrayList<Component>();
-        lore.add(Component.text("\u00a77Cost: " + cost));
-        lore.add(Component.text("\u00a77Amount: \u00a7f" + item.amount));
-        lore.add(Component.text(""));
+        lore.add(Component.text("\u00a77Cost: " + costText));
+        if (!item.description.isEmpty()) {
+            lore.add(Component.text("\u00a77" + item.description));
+            lore.add(Component.text(""));
+        }
         lore.add(Component.text(quickBuyPage ? "\u00a7bSneak Click to remove from Quick Buy"
                 : "\u00a7bSneak Click to add to Quick Buy"));
         lore.add(Component.text("\u00a7eClick to purchase!"));
         return ItemStack.of(item.material, 1)
-                .withCustomName(Component.text("\u00a7a" + pretty(item)))
+                .withCustomName(Component.text("\u00a7a" + item.displayName))
                 .withLore(lore);
     }
 
@@ -337,15 +342,20 @@ public final class ShopMenu {
             return addQuickBuy(playerId, item);
         }
         BedwarsGame bw = Games.gameAtInstance(instance) instanceof BedwarsGame g ? g : null;
+        net.minestom.server.entity.Player online =
+                net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(playerId);
         if (Shop.owned(bw, playerId, item)) {
-            reply.accept("You already have this!");
+            reply.accept("\u00a7cYou already have this!");
+            if (online != null) BedwarsSounds.play(online, BedwarsSounds.ENDERMAN_TELEPORT);
             return page(playerId, page.category == null ? ShopCategory.QUICK_BUY : page.category);
         }
         String problem = Shop.purchase(bw, playerId, playerInventory, item);
-        if (bw == null && problem != null) {
-            reply.accept("Not enough " + item.currency.name().toLowerCase(Locale.ROOT) + " for " + pretty(item));
+        if (problem == null) {
+            reply.accept("\u00a7aYou purchased \u00a76" + item.displayName + "\u00a7a!");
+            if (online != null) BedwarsSounds.play(online, BedwarsSounds.NOTE_PLING);
         } else {
-            reply.accept(problem == null ? "Bought " + pretty(item) : problem);
+            reply.accept(problem);
+            if (online != null) BedwarsSounds.play(online, BedwarsSounds.ENDERMAN_TELEPORT);
         }
         return page(playerId, page.category == null ? ShopCategory.QUICK_BUY : page.category);
     }

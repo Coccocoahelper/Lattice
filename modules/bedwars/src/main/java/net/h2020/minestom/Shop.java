@@ -46,16 +46,41 @@ public final class Shop {
      * colour, no Sharpness).
      */
     public static boolean buy(AbstractInventory inventory, ShopItem item) {
-        return buy(inventory, item, null, 0);
+        return buy(inventory, item, null, 0, false);
     }
 
     /** Buy one purchase for a team: team-coloured blocks and the team's Sharpness on swords. */
     public static boolean buy(AbstractInventory inventory, ShopItem item, String team, int sharpness) {
+        return buy(inventory, item, team, sharpness, false);
+    }
+
+    public static boolean buy(AbstractInventory inventory, ShopItem item, String team, int sharpness, boolean bigMode) {
         Material currency = item.currency.material;
-        if (count(inventory, currency) < item.cost) return false;
-        remove(inventory, currency, item.cost);
+        int cost = item.price(bigMode);
+        if (count(inventory, currency) < cost) return false;
+        remove(inventory, currency, cost);
         inventory.addItemStack(deliver(item, team, sharpness));
         return true;
+    }
+
+    /** Material of a currency symbol. */
+    public static Material material(ShopItem.Currency c) { return c.material; }
+
+    public static Material material(ToolTiers.Currency c) {
+        return switch (c) {
+            case IRON -> Material.IRON_INGOT;
+            case GOLD -> Material.GOLD_INGOT;
+            case DIAMOND -> Material.DIAMOND;
+            case EMERALD -> Material.EMERALD;
+        };
+    }
+
+    /** "Iron", "Gold", "Diamond"/"Diamonds", "Emerald"/"Emeralds". */
+    public static String currencyName(Material currency, int amount) {
+        if (currency == Material.IRON_INGOT) return "Iron";
+        if (currency == Material.GOLD_INGOT) return "Gold";
+        if (currency == Material.DIAMOND) return amount == 1 ? "Diamond" : "Diamonds";
+        return amount == 1 ? "Emerald" : "Emeralds";
     }
 
     /** Take {@code amount} of a material out of the inventory, stack by stack. */
@@ -81,28 +106,37 @@ public final class Shop {
     public static String purchase(BedwarsGame game, UUID playerId, AbstractInventory inventory, ShopItem item) {
         if (game == null) {
             if (buy(inventory, item)) return null;
-            return "Not enough " + item.currency.name().toLowerCase(java.util.Locale.ROOT) + " for " + item.name();
+            return "§cYou don't have enough " + currencyName(item.currency.material, 2) + "! Need "
+                    + item.cost + " more!";
         }
         String team = game.teamOf(playerId);
         int sharpness = team == null ? 0 : game.upgradeLevel(team, Upgrades.SHARPNESS);
+        boolean big = game.bigMode();
         Material currency = item.currency.material;
-        String notEnough = "Not enough " + item.currency.name().toLowerCase(java.util.Locale.ROOT) + " for " + item.name();
         if (item == ShopItem.PICKAXE || item == ShopItem.AXE) {
             boolean pick = item == ShopItem.PICKAXE;
-            int max = pick ? ToolTiers.PICKAXES.length : ToolTiers.AXES.length;
-            if (game.toolTier(playerId, pick) >= max) return "Already at the top tier.";
-            if (count(inventory, currency) < item.cost) return notEnough;
-            remove(inventory, currency, item.cost);
+            int curTier = game.toolTier(playerId, pick);
+            ToolTiers.Tier[] ladder = pick ? ToolTiers.PICKAXES : ToolTiers.AXES;
+            if (curTier >= ladder.length) return "§cYou already have this!";
+            ToolTiers.Tier next = ladder[curTier];
+            Material toolCurrency = material(next.currency());
+            if (count(inventory, toolCurrency) < next.cost())
+                return "§cYou don't have enough " + currencyName(toolCurrency, 2) + "! Need "
+                        + (next.cost() - count(inventory, toolCurrency)) + " more!";
+            remove(inventory, toolCurrency, next.cost());
             game.buyTool(playerId, pick);
             ToolTiers.Tier tier = game.tool(playerId, pick);
             replaceTool(inventory, ToolTiers.build(tier, sharpness), pick);
             return null;
         }
+        int cost = item.price(big);
+        String notEnough = "§cYou don't have enough " + currencyName(currency, 2) + "! Need "
+                + Math.max(0, cost - count(inventory, currency)) + " more!";
         if (item == ShopItem.CHAINMAIL_ARMOR || item == ShopItem.IRON_ARMOR || item == ShopItem.DIAMOND_ARMOR) {
             int target = item == ShopItem.CHAINMAIL_ARMOR ? 1 : item == ShopItem.IRON_ARMOR ? 2 : 3;
-            if (game.armorTier(playerId) >= target) return "You already have this!";
-            if (count(inventory, currency) < item.cost) return notEnough;
-            remove(inventory, currency, item.cost);
+            if (game.armorTier(playerId) >= target) return "§cYou already have this!";
+            if (count(inventory, currency) < cost) return notEnough;
+            remove(inventory, currency, cost);
             game.buyArmor(playerId);
             net.minestom.server.entity.Player p =
                     net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(playerId);
@@ -112,15 +146,15 @@ public final class Shop {
             return null;
         }
         if (item == ShopItem.SHEARS) {
-            if (game.ownsShears(playerId)) return "You already have this!";
-            if (count(inventory, currency) < item.cost) return notEnough;
-            remove(inventory, currency, item.cost);
+            if (game.ownsShears(playerId)) return "§cYou already have this!";
+            if (count(inventory, currency) < cost) return notEnough;
+            remove(inventory, currency, cost);
             game.buyShears(playerId);
             inventory.addItemStack(deliver(item, team, sharpness));
             return null;
         }
-        if (count(inventory, currency) < item.cost) return notEnough;
-        remove(inventory, currency, item.cost);
+        if (count(inventory, currency) < cost) return notEnough;
+        remove(inventory, currency, cost);
         ItemStack stack = deliver(item, team, sharpness);
         if (item == ShopItem.STONE_SWORD || item == ShopItem.IRON_SWORD || item == ShopItem.DIAMOND_SWORD) {
             int woodSlot = -1;
