@@ -186,6 +186,21 @@ public final class PracticeGame {
     public void tick() {
         ticks++;
         if (state == State.PLAYING) playingTicks++;
+        if (bow != null && state == State.PLAYING) {
+            // real arrows (MinestomPvP's legacy bow) that reach a standing bot target count as hits
+            for (net.minestom.server.entity.Entity e
+                    : new java.util.ArrayList<net.minestom.server.entity.Entity>(instance.getEntities())) {
+                if (!(e instanceof io.github.togar2.pvp.entity.projectile.AbstractArrow arrow)) continue;
+                if (!(arrow.getShooter() instanceof net.minestom.server.entity.Player shooter)) continue;
+                if (!players.contains(shooter.getUuid())) continue;
+                Pos ap = arrow.getPosition();
+                int idx = bow.targetIndexNear(ap.x(), ap.y(), ap.z());
+                if (idx < 0) continue;
+                double dist = ap.distance(shooter.getPosition());
+                bow.onArrowHit(shooter.getUuid(), idx, ap.x(), ap.z(), dist);
+                arrow.remove();
+            }
+        }
         if (blockClutch != null && state == State.PLAYING) {
             java.util.List<net.minestom.server.entity.Player> alive =
                     new java.util.ArrayList<net.minestom.server.entity.Player>();

@@ -55,24 +55,41 @@ public final class BowDrill {
     }
 
     /** The four bot targets, one per plinth (Bukkit spawned fake players here). */
-    private final java.util.List<Bot> targets = new java.util.ArrayList<Bot>();
+    private final Bot[] targets = new Bot[RANGES.length];
 
     /** Spawn a bot on each plinth: a player-type target that arrows and the combat code can see. */
     public void spawnTargets(Instance instance) {
         despawnTargets();
-        for (int range : RANGES) {
-            Bot t = new Bot("Target" + range);
-            t.spawn(instance, new Pos(range + 0.5, 65, 0.5, 180f, 0f));
-            targets.add(t);
+        for (int i = 0; i < RANGES.length; i++) {
+            Bot t = new Bot("Target" + RANGES[i]);
+            t.spawn(instance, new Pos(RANGES[i] + 0.5, 65, 0.5, 180f, 0f));
+            targets[i] = t;
         }
     }
 
     public void despawnTargets() {
-        for (Bot b : targets) b.remove();
-        targets.clear();
+        for (int i = 0; i < targets.length; i++) {
+            if (targets[i] != null) targets[i].remove();
+            targets[i] = null;
+        }
     }
 
-    public int targetCount() { return targets.size(); }
+    public int targetCount() {
+        int n = 0;
+        for (Bot b : targets) if (b != null) n++;
+        return n;
+    }
+
+    /** The index of the standing target nearest a point (within 1.3 blocks), or -1. */
+    public int targetIndexNear(double x, double y, double z) {
+        for (int i = 0; i < targets.length; i++) {
+            if (targets[i] == null) continue;
+            Pos p = targets[i].player().getPosition();
+            double dx = p.x() - x, dy = p.y() - y, dz = p.z() - z;
+            if (dx * dx + dy * dy + dz * dz <= 1.3 * 1.3) return i;
+        }
+        return -1;
+    }
 
     /** {hits, shots, longest, band0..band3} per player. */
     private final java.util.Map<java.util.UUID, int[]> score =
@@ -108,10 +125,9 @@ public final class BowDrill {
         if (dist > s[2]) s[2] = (int) Math.round(dist);
         int band = bandOf(arrowX);
         if (band >= 0) s[3 + band]++;
-        if (targetIndex < targets.size()) {
-            Bot hit = targets.get(targetIndex);
-            hit.remove();
-            targets.remove(targetIndex);
+        if (targetIndex >= 0 && targetIndex < targets.length && targets[targetIndex] != null) {
+            targets[targetIndex].remove();
+            targets[targetIndex] = null;
         }
         return true;
     }
