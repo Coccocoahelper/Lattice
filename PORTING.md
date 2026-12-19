@@ -25,8 +25,10 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     block fires the bed logic.
   - `SelfTest` — headless check: ticks a game a fixed number of times and prints what the forges made
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
-  - `ShopItem` / `Shop` — the Bed Wars shop catalogue (2020 prices, ported from the Bukkit enum) and the purchase
-    rule: pay the currency, get the item; an unaffordable buy changes nothing. No menu yet.
+  - `ShopItem` / `Shop` / `ShopMenu` — the Bed Wars shop: the 2020 catalogue (ported from the Bukkit enum), the
+    purchase rule (pay the currency, get the item; an unaffordable buy changes nothing) and a chest menu (`/lattice
+    shop`) where a click buys the item in that slot. The click event is not cancellable in this Minestom version, so
+    the slot is restored after every click.
   - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`, `/lattice play <map>`,
     `/lattice games`.
 - **Build**: `./gradlew :minestom:runServer -PlatticePort=25580`. Compiles and boots; verified loading 641 maps and
@@ -45,8 +47,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Phases**: three test joins landed on aqua, blue and gray (emptiest team each time), the countdown of 300 ticks
   ran down to PLAYING exactly on tick 300, and the following 300 playing ticks produced 20 ingots a forge
   (300/30×2) — the forges only tick while a game is playing.
-- **Shop rule**: an inventory with 10 iron buying WOOL ends with 6 iron and 16 wool; a DIAMOND_SWORD with no
-  emeralds is refused and changes nothing.
+- **Shop**: an inventory with 10 iron buying WOOL ends with 6 iron and 16 wool; a DIAMOND_SWORD with no emeralds is
+  refused; the menu is 54 slots with all 35 catalogue items mapped and a taken display slot is put back.
 - **Death / respawn**: canRespawn true with a bed, false once the bed is gone; a bedless player who dies is out and
   their team is eliminated.
 - **Beds / winner**: breaking 7 of Acropolis's 8 beds and taking their players off the field leaves

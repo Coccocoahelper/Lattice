@@ -73,6 +73,19 @@ public final class MinestomBootstrap {
             }
         });
 
+        // the shop menu: a click buys the item at that slot, and the slot is put back (the event is not cancellable)
+        events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
+            if (event.getInventory() != ShopMenu.inventory()) return;
+            int slot = event.getSlot();
+            ShopMenu.restore(slot);
+            ShopItem item = ShopMenu.itemAt(slot);
+            if (item == null) return;
+            boolean ok = Shop.buy(event.getPlayer().getInventory(), item);
+            event.getPlayer().sendMessage(Component.text(ok
+                    ? "Bought " + ShopMenu.pretty(item)
+                    : "Not enough " + item.currency.name().toLowerCase() + " for " + ShopMenu.pretty(item)));
+        });
+
         // breaking a team's bed takes that team's bed out of the game; the game decides whether that eliminates them
         events.addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
             BedwarsGame game = games.byInstance(event.getPlayer().getInstance());

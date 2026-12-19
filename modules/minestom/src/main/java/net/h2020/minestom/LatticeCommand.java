@@ -71,6 +71,12 @@ public final class LatticeCommand extends Command {
                     + game.forges().size() + " forge(s) running."));
         }, ArgumentType.Literal("play"), ArgumentType.Word("map"));
 
+        // /lattice shop - open the shop menu
+        addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            player.openInventory(ShopMenu.inventory());
+        }, ArgumentType.Literal("shop"));
+
         // /lattice games - what is running and how much iron each forge has produced
         addSyntax((sender, context) -> {
             if (games.size() == 0) { sender.sendMessage("No games running."); return; }
