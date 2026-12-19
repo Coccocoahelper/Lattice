@@ -472,6 +472,14 @@ public final class SelfTest {
                 + " kit0=" + bikit.getItemStack(0).material().name() + "x" + bikit.getItemStack(0).amount()
                 + " kit1=" + bikit.getItemStack(1).material().name()
                 + " kit2=" + bikit.getItemStack(2).material().name());
+        BlockInDrill bid = new BlockInDrill();
+        java.util.UUID bu = java.util.UUID.randomUUID();
+        bid.onBreak(bu, 0, 67, 0, 100);
+        int openAfterBreak = bid.holesOpen(bu);
+        long sealed = bid.onPlace(bu, 0, 67, 0, 160);
+        System.out.println("[selftest] block in scoring: openAfterBreak=" + openAfterBreak + " sealedMs=" + sealed
+                + " completed=" + bid.completed(bu) + " best=" + bid.bestMs(bu) + " hud=" + bid.hud(bu)
+                + " (expect 1, 3000, 1, 3000)");
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()

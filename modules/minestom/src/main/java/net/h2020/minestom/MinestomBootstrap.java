@@ -393,12 +393,30 @@ public final class MinestomBootstrap {
             // a block placed in a bridging drill counts toward that player's crossing
             if (games.gameAt(event.getInstance()) instanceof PracticeGame prg && prg.bridging() != null)
                 prg.bridging().blocksPlaced(event.getPlayer().getUuid());
+            // a block placed into the block-in drill's hole: sealing the last cell finishes the run
+            if (games.gameAt(event.getInstance()) instanceof PracticeGame prg
+                    && prg.blockIn() != null) {
+                net.minestom.server.coordinate.BlockVec pv = event.getBlockPosition();
+                long ms = prg.blockIn().onPlace(event.getPlayer().getUuid(), pv.blockX(), pv.blockY(), pv.blockZ(),
+                        prg.ticks());
+                if (ms >= 0) event.getPlayer().sendMessage(Component.text(
+                        "Sealed in " + ms + " ms! " + prg.blockIn().hud(event.getPlayer().getUuid())));
+            }
         });
 
         // breaking a team's bed takes that team's bed out of the game; the game decides whether that eliminates them
         events.addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
             BedwarsGame game = games.byInstance(event.getPlayer().getInstance());
-            if (game == null) return;
+            if (game == null) {
+                // a block broken out of the block-in drill's defence opens the hole and starts the clock
+                if (games.gameAt(event.getPlayer().getInstance()) instanceof PracticeGame prg
+                        && prg.blockIn() != null) {
+                    net.minestom.server.coordinate.BlockVec pv = event.getBlockPosition();
+                    prg.blockIn().onBreak(event.getPlayer().getUuid(), pv.blockX(), pv.blockY(), pv.blockZ(),
+                            prg.ticks());
+                }
+                return;
+            }
             net.minestom.server.coordinate.BlockVec pos = event.getBlockPosition();
             String team = game.bedOwnerAt(pos.blockX(), pos.blockY(), pos.blockZ());
             if (team != null && game.breakBed(team) != null) {

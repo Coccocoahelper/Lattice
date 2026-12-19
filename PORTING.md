@@ -154,6 +154,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   players in base once a second. Note the team spawn is ~14.5 blocks from the bed, outside the 12-block
   `island-radius` (the same in the Bukkit fallback), so the base circle is around the bed.
 - **Maniac Miner**: tier 2 -> haste amp 1 with infinite duration when `forceStart` hands out the kit; tier 0 -> none.
+- **Block in scoring**: break a defence cell at tick 100, seal it at tick 160 -> 1 hole open after the break,
+  sealed in 3000 ms, completed=1, best=3000.
 - **Block in**: sandstone platform, white wool defence cell at (0,67,0), red bed, kit white wool x32 / oak planks /
   iron pickaxe.
 - **Block clutch**: sandstone at y 71 and 70, edge block at (-8,71,4), kit white wool x64 + sandstone.

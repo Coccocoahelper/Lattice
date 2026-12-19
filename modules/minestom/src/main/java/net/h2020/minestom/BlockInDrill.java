@@ -51,4 +51,58 @@ public final class BlockInDrill {
         inv.setItemStack(1, ItemStack.of(Material.OAK_PLANKS, 32));
         inv.setItemStack(2, ItemStack.of(Material.IRON_PICKAXE));
     }
+
+    /** Per-player broken hole cells, the tick the run started, best time and completions. */
+    private final java.util.Map<java.util.UUID, java.util.Set<String>> holes =
+            new java.util.LinkedHashMap<java.util.UUID, java.util.Set<String>>();
+    private final java.util.Map<java.util.UUID, Integer> startTick =
+            new java.util.LinkedHashMap<java.util.UUID, Integer>();
+    private final java.util.Map<java.util.UUID, Long> bestMs = new java.util.LinkedHashMap<java.util.UUID, Long>();
+    private final java.util.Map<java.util.UUID, Integer> completed =
+            new java.util.LinkedHashMap<java.util.UUID, Integer>();
+
+    /** True inside the defence's box around the bed (the Bukkit inDefence check). */
+    static boolean inDefence(int x, int y, int z) {
+        return x >= BED_X - 3 && x <= BED_X + 5 && z >= BED_Z - 3 && z <= BED_Z + 3
+                && y >= BED_Y && y <= BED_Y + 3;
+    }
+
+    /** A block broken out of the defence opens the hole; the first one starts the clock. */
+    public void onBreak(java.util.UUID id, int x, int y, int z, int nowTick) {
+        if (!inDefence(x, y, z)) return;
+        holes.computeIfAbsent(id, k -> new java.util.LinkedHashSet<String>()).add(x + "," + y + "," + z);
+        startTick.putIfAbsent(id, nowTick);
+    }
+
+    /**
+     * A block placed: if it fills a hole cell, count it. When the last hole cell is sealed the run is done.
+     *
+     * @return the run's time in ms when this placement completed the seal, else -1
+     */
+    public long onPlace(java.util.UUID id, int x, int y, int z, int nowTick) {
+        java.util.Set<String> h = holes.get(id);
+        if (h == null || h.isEmpty()) return -1;
+        if (!h.remove(x + "," + y + "," + z)) return -1;
+        if (!h.isEmpty()) return -1;
+        Integer st = startTick.remove(id);
+        long ms = st == null ? 0L : (long) (nowTick - st) * 50L;
+        Long prev = bestMs.get(id);
+        if (prev == null || ms < prev) bestMs.put(id, ms);
+        completed.merge(id, 1, Integer::sum);
+        return ms;
+    }
+
+    public int holesOpen(java.util.UUID id) {
+        java.util.Set<String> h = holes.get(id);
+        return h == null ? 0 : h.size();
+    }
+
+    public int completed(java.util.UUID id) { return completed.getOrDefault(id, 0); }
+    public long bestMs(java.util.UUID id) { return bestMs.getOrDefault(id, 0L); }
+
+    /** The HUD line: holes open, completions, best time. */
+    public String hud(java.util.UUID id) {
+        return "Block in | " + holesOpen(id) + " holes open | " + completed(id) + " done | Best "
+                + (bestMs(id) == 0 ? "-" : bestMs(id) + "ms");
+    }
 }
