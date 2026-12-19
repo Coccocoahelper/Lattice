@@ -53,17 +53,35 @@ public final class TeamChest {
         return left == null ? ItemStack.AIR : left;
     }
 
-    /** Hypixel's deposit line: "Deposited x16 Iron Ingots into Team Chest! (64 Total)". */
+    /** Hypixel's deposit line: "§7Deposited §fx16 Iron Ingots §7into §bTeam Chest§7! §8(64 Total)". */
     static String line(Material m, int amount, int total, boolean ender) {
         String name;
+        String col;
         boolean plural;
-        if (m == Material.IRON_INGOT) { name = "Iron Ingot"; plural = true; }
-        else if (m == Material.GOLD_INGOT) { name = "Gold Ingot"; plural = true; }
-        else if (m == Material.DIAMOND) { name = "Diamond"; plural = true; }
-        else if (m == Material.EMERALD) { name = "Emerald"; plural = true; }
-        else { name = pretty(m); plural = false; }   // everything else is a mass noun: "16 Wool", never "Wools"
-        return "Deposited x" + amount + " " + name + (plural && amount != 1 ? "s" : "")
-                + " into " + (ender ? "Ender Chest" : "Team Chest") + "! (" + total + " Total)";
+        if (m == Material.IRON_INGOT) { name = "Iron Ingot"; col = "\u00a7f"; plural = true; }
+        else if (m == Material.GOLD_INGOT) { name = "Gold Ingot"; col = "\u00a76"; plural = true; }
+        else if (m == Material.DIAMOND) { name = "Diamond"; col = "\u00a7b"; plural = true; }
+        else if (m == Material.EMERALD) { name = "Emerald"; col = "\u00a7a"; plural = true; }
+        else {
+            name = m.name().endsWith("_wool") ? woolName(m) : pretty(m);
+            col = "\u00a7e";
+            plural = false;
+        }
+        return "\u00a77Deposited " + col + "x" + amount + " " + name + (plural && amount != 1 ? "s" : "")
+                + " \u00a77into " + (ender ? "\u00a75Ender Chest" : "\u00a7bTeam Chest")
+                + "\u00a77! \u00a78(" + total + " Total)";
+    }
+
+    private static String woolName(Material m) {
+        String raw = m.name().toLowerCase(java.util.Locale.ROOT).replace("_wool", "");
+        String[] parts = raw.split("_");
+        StringBuilder sb = new StringBuilder();
+        for (String w : parts) {
+            if (w.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+        }
+        return sb + " Wool";
     }
 
     private static String pretty(Material m) {

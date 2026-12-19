@@ -22,6 +22,14 @@ public final class BedwarsSettings {
     public double timelineScale = 1.0;
     public int islandRadius = 12;
     public boolean sprint;
+    /** The fake 2020 scoreboard date from core.date, or today's MM/dd/yy when unset. */
+    public String coreDate = "";
+
+    public String dateText() {
+        if (coreDate != null && !coreDate.trim().isEmpty() && !coreDate.trim().equalsIgnoreCase("today"))
+            return coreDate.trim();
+        return new java.text.SimpleDateFormat("MM/dd/yy").format(new java.util.Date());
+    }
 
     public void applySprint(boolean on) { sprint = on; }
     public int efCountdown() { return sprint ? 2 : countdown; }
@@ -52,6 +60,8 @@ public final class BedwarsSettings {
         try {
             Object root = new Yaml().load(Files.newBufferedReader(config));
             if (!(root instanceof Map<?, ?> m)) return s;
+            if (m.get("core") instanceof Map<?, ?> core && core.get("date") != null)
+                s.coreDate = String.valueOf(core.get("date"));
             if (!(m.get("bedwars") instanceof Map<?, ?> c)) return s;
             s.minPlayers = Math.max(0, intVal(c.get("min-players"), s.minPlayers));
             s.countdown = Math.max(1, intVal(c.get("countdown"), s.countdown));

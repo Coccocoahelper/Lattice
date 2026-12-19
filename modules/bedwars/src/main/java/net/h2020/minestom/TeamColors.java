@@ -68,6 +68,38 @@ public final class TeamColors {
         };
     }
 
+    /** Legacy chat colour for a team name ("red" -> "§c"). */
+    public static String chat(String team) {
+        return switch (key(team)) {
+            case "RED" -> "\u00a7c";
+            case "BLUE" -> "\u00a79";
+            case "GREEN" -> "\u00a7a";
+            case "YELLOW" -> "\u00a7e";
+            case "AQUA" -> "\u00a7b";
+            case "WHITE" -> "\u00a7f";
+            case "PINK" -> "\u00a7d";
+            case "GRAY" -> "\u00a77";
+            default -> "\u00a7f";
+        };
+    }
+
+    /** Team display name ("red" -> "Red"). */
+    public static String displayName(String team) {
+        if (team == null || team.isEmpty()) return "";
+        return Character.toUpperCase(team.charAt(0)) + team.substring(1).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** "§cRed" (Bukkit BwTeam.coloredName). */
+    public static String coloredName(String team) {
+        return chat(team) + displayName(team);
+    }
+
+    /** The team letter tag used on the scoreboard and above names ("§cR"). */
+    public static String letterTag(String team) {
+        return chat(team) + (team == null || team.isEmpty() ? "?"
+                : team.substring(0, 1).toUpperCase(java.util.Locale.ROOT));
+    }
+
     private static String key(String team) {
         return team == null ? "" : team.toUpperCase(java.util.Locale.ROOT);
     }

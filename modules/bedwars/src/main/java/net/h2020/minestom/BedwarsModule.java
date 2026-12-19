@@ -75,13 +75,13 @@ public final class BedwarsModule implements LatticeModule {
                 dead.respawn();
             }
         });
-        // damage tracking: remember the last enemy player to hit each victim for kill credit
+        // damage tracking: remember the last hit kind and the enemy player attacker for kill credit
         ctx.events().addListener(net.minestom.server.event.entity.EntityDamageEvent.class, event -> {
             if (!(event.getEntity() instanceof net.minestom.server.entity.LivingEntity le)) return;
             if (!(le instanceof Player victim)) return;
             Object game = games.gameAt(victim.getInstance());
             if (!(game instanceof BedwarsGame bw)) return;
-            bw.recordDamage(victim, event.getDamage().getAttacker());
+            bw.recordDamageEvent(victim, event.getDamage());
         });
 
         // in-game chat: spectator channel, team chat, "!" shout with a 60 s cooldown (Bukkit BedwarsGame.chat)
@@ -90,10 +90,18 @@ public final class BedwarsModule implements LatticeModule {
             Player p = event.getPlayer();
             Object og = games.gameAt(p.getInstance());
             if (!(og instanceof BedwarsGame bw)) return;
+            if (bw.state() != BedwarsGame.State.PLAYING && bw.state() != BedwarsGame.State.ENDING) return;
             String msg = event.getRawMessage();
-            if (bw.state() == BedwarsGame.State.PLAYING && bw.isOut(p.getUuid())) {
-                event.setFormattedMessage(Component.text("\u00a77[SPECTATOR] " + p.getUsername() + ": " + msg));
-                event.getRecipients().removeIf(r -> games.gameAt(r.getInstance()) != bw || !bw.isOut(r.getUuid()));
+            if (msg == null || msg.trim().isEmpty()) return;
+            String name = BedwarsGame.rankName(p);
+            boolean ranked = false;
+            try { ranked = Profiles.get(p).rank != Rank.NONE; } catch (Throwable ignored) { }
+            String sep = (ranked ? "\u00a7f" : "\u00a77") + ": ";
+            String team = bw.teamOf(p.getUuid());
+            if (bw.state() == BedwarsGame.State.PLAYING && (bw.isOut(p.getUuid()) || team == null)) {
+                event.setFormattedMessage(Component.text("\u00a77[SPECTATOR] " + name + sep + msg));
+                event.getRecipients().removeIf(r -> games.gameAt(r.getInstance()) != bw
+                        || (!bw.isOut(r.getUuid()) && bw.teamOf(r.getUuid()) != null));
                 return;
             }
             if (bw.state() == BedwarsGame.State.PLAYING && !bw.soloMode()) {
@@ -102,22 +110,24 @@ public final class BedwarsModule implements LatticeModule {
                     Long last = shoutCooldown.get(p.getUuid());
                     if (last != null && now - last < 60000L) {
                         event.setCancelled(true);
-                        p.sendMessage(Component.text("\u00a7cYou can shout again in "
-                                + ((60000L - (now - last) + 999L) / 1000L) + " seconds."));
+                        p.sendMessage(Component.text("\u00a7cYou must wait \u00a7e"
+                                + ((60000L - (now - last) + 999L) / 1000L)
+                                + "\u00a7c seconds until you can use /shout again!"));
                         return;
                     }
                     shoutCooldown.put(p.getUuid(), now);
-                    String team = bw.teamOf(p.getUuid());
-                    event.setFormattedMessage(Component.text("\u00a76[SHOUT] \u00a7" + teamTag(team)
-                            + p.getUsername() + "\u00a77: " + msg.substring(1).trim()));
-                    event.getRecipients().removeIf(r -> r.getInstance() != p.getInstance());
+                    event.setFormattedMessage(Component.text("\u00a76[SHOUT] " + teamTag(team)
+                            + name + sep + msg.substring(1).trim()));
+                    event.getRecipients().removeIf(r -> games.gameAt(r.getInstance()) != bw);
                     return;
                 }
-                String team = bw.teamOf(p.getUuid());
-                event.setFormattedMessage(Component.text("\u00a79[TEAM] " + p.getUsername() + "\u00a77: " + msg));
-                event.getRecipients().removeIf(r -> r.getInstance() != p.getInstance()
+                event.setFormattedMessage(Component.text("\u00a79[TEAM] " + name + sep + msg));
+                event.getRecipients().removeIf(r -> games.gameAt(r.getInstance()) != bw
                         || team == null || !team.equals(bw.teamOf(r.getUuid())));
+                return;
             }
+            event.setFormattedMessage(Component.text(teamTag(team) + name + sep + msg));
+            event.getRecipients().removeIf(r -> games.gameAt(r.getInstance()) != bw);
         });
         // a disconnecting player leaves their team, so elimination/win checks still run
         ctx.events().addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
@@ -132,20 +142,15 @@ public final class BedwarsModule implements LatticeModule {
                 if (game.respawning(p.getUuid())) {
                     event.setRespawnPosition(game.spectatorSpawn());
                     game.enterGhost(p);
-                    String[] title = Titles.death(game.respawnSecondsLeft(p.getUuid()));
-                    Titles.show(p, title[0], title[1], 0, 30, 0);
                 } else if (game.isOut(p.getUuid()) || team == null) {
-                    p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
-                    giveSpectatorItems(p);
+                    game.makeSpectator(p);
                     String[] title = Titles.spectator();
                     Titles.show(p, title[0], title[1], 0, 60, 20);
                 } else {
                     event.setRespawnPosition(game.teamSpawn(team));
                     p.getInventory().clear();
                     BedwarsKits.apply(game, team, p.getUuid(), p.getInventory());
-                    net.minestom.server.potion.Potion haste =
-                            BedwarsGame.hastePotion(game.upgradeLevel(team, Upgrades.HASTE));
-                    if (haste != null) p.addEffect(haste);
+                    game.applyTeamEffects(p);
                     String[] title = Titles.respawned();
                     Titles.show(p, title[0], title[1], 0, 30, 10);
                 }
@@ -311,23 +316,24 @@ public final class BedwarsModule implements LatticeModule {
                     event.setCancelled(true);
                     return;
                 }
-                if (material == Material.PAPER) {
-                    GameModes.Mode mode = LastMode.of(p);
-                    if (mode == null) mode = GameModes.byId("bedwars_eight_one");
-                    p.closeInventory();
-                    Lobby.enterGame(p);
-                    p.sendMessage(Component.text(GameStart.byMode(games, ctx.catalog(), p, mode)));
-                    return;
-                }
                 if (material == Material.RED_BED) {
                     Lobby.send(p);
                     return;
                 }
             }
+            if (material == Material.PAPER && g instanceof BedwarsGame) {
+                GameModes.Mode mode = LastMode.of(p);
+                if (mode == null) mode = GameModes.byId("bedwars_eight_one");
+                p.closeInventory();
+                Lobby.enterGame(p);
+                p.sendMessage(Component.text(GameStart.byMode(games, ctx.catalog(), p, mode)));
+                return;
+            }
             if (material == Material.MILK_BUCKET) {
                 if (g instanceof BedwarsGame bw) {
                     bw.giveTrapImmunity(p.getUuid(), 20 * 30);
                     consume(p);
+                    BedwarsSounds.play(p, BedwarsSounds.BURP);
                     p.sendMessage(Component.text("Magic Milk: traps ignore you for 30 seconds."));
                 }
                 return;
@@ -376,25 +382,40 @@ public final class BedwarsModule implements LatticeModule {
             String cteam = cbw.teamOf(cp.getUuid());
             if (cteam == null) return;
             net.minestom.server.coordinate.BlockVec cpos = event.getBlockPosition();
+            boolean ender = "minecraft:ender_chest".equals(bn);
             String owner = cbw.teamAtBlock(cpos.blockX(), cpos.blockY(), cpos.blockZ());
-            if (owner != null && !owner.equals(cteam)) {
-                cp.sendMessage(Component.text("That chest belongs to " + owner + " Team."));
+            if (!ender && owner != null && !owner.equals(cteam)) {
+                cp.sendMessage(Component.text("\u00a7cThat chest belongs to "
+                        + TeamColors.coloredName(owner) + " Team\u00a7c."));
                 event.setCancelled(true);
                 return;
             }
-            Inventory chest = cbw.teamChest(owner != null ? owner : cteam);
+            Inventory chest = ender ? cbw.enderChest(cp.getUuid()) : cbw.teamChest(owner != null ? owner : cteam);
             ItemStack held = cp.getInventory().getItemStack(cp.getHeldSlot());
             if (held == null || held.isAir()) { cp.openInventory(chest); event.setCancelled(true); return; }
             if (TeamChest.keep(held.material())) {
-                cp.sendMessage(Component.text("You keep your tools."));
+                cp.sendMessage(Component.text("\u00a7cYou keep your tools and armour."));
                 event.setCancelled(true);
                 return;
             }
+            int had = held.amount();
             ItemStack left = TeamChest.deposit(chest, held);
-            cp.getInventory().setItemStack(cp.getHeldSlot(),
-                    left.isAir() ? ItemStack.AIR : left);
-            cp.sendMessage(Component.text(TeamChest.line(held.material(), held.amount() - left.amount(),
-                    Shop.count(chest, held.material()), false)));
+            int leftAmount = left == null || left.isAir() ? 0 : left.amount();
+            int moved = had - leftAmount;
+            if (moved <= 0) {
+                cp.sendMessage(Component.text("\u00a7cNo room in the "
+                        + (ender ? "ender chest" : "team chest") + "."));
+            } else {
+                cp.getInventory().setItemStack(cp.getHeldSlot(), leftAmount == 0 ? ItemStack.AIR : left);
+                String line = TeamChest.line(held.material(), moved,
+                        Shop.count(chest, held.material()), ender);
+                if (leftAmount == 0) {
+                    cp.sendMessage(Component.text(line));
+                    BedwarsSounds.play(cp, ender ? BedwarsSounds.PORTAL_TRAVEL : BedwarsSounds.CHEST_OPEN);
+                } else {
+                    cp.sendMessage(Component.text(line + "\u00a77 (" + leftAmount + " left in hand)"));
+                }
+            }
             event.setCancelled(true);
         });
 
@@ -424,11 +445,9 @@ public final class BedwarsModule implements LatticeModule {
                     p.sendMessage(Component.text("\u00a7cYou can't destroy your own bed!"));
                     return;
                 }
-                if (game.breakBed(team) != null) {
+                String broken = game.breakBed(team, p);
+                if (broken != null) {
                     game.creditBed(p.getUuid());
-                    String custom = Cosmetics.bedDestroyMessage(p.getUuid(), p.getUsername(), team);
-                    p.sendMessage(Component.text(custom != null ? custom : "\u00a7f\u00a7lBED DESTRUCTION > \u00a7f"
-                            + team + " Team \u00a77bed was destroyed by " + p.getUsername() + "\u00a77!"));
                 }
                 return;
             }
@@ -486,18 +505,18 @@ public final class BedwarsModule implements LatticeModule {
 
     private static void shout(Games games, Player p, String msg, java.util.Map<UUID, Long> cooldown) {
         Object g = games.gameAt(p.getInstance());
-        if (!(g instanceof BedwarsGame bw)) { p.sendMessage(Component.text("\u00a7cYou can only use /shout in a game.")); return; }
+        if (!(g instanceof BedwarsGame bw)) { p.sendMessage(Component.text("\u00a7cYou can only use /shout in a Bed Wars game!")); return; }
         if (bw.state() != BedwarsGame.State.PLAYING) {
-            p.sendMessage(Component.text("\u00a7cYou can only use /shout during a game."));
+            p.sendMessage(Component.text("\u00a7cYou can only use /shout during a game!"));
             return;
         }
         if (bw.soloMode()) {
-            p.sendMessage(Component.text("\u00a7cYou can't use /shout in this mode."));
+            p.sendMessage(Component.text("\u00a7cYou can't use /shout in Solo mode!"));
             return;
         }
         String team = bw.teamOf(p.getUuid());
         if (team == null || bw.isOut(p.getUuid())) {
-            p.sendMessage(Component.text("\u00a7cSpectators can't use /shout."));
+            p.sendMessage(Component.text("\u00a7cYou can't use /shout while spectating!"));
             return;
         }
         if (msg == null || msg.isBlank()) {
@@ -508,11 +527,15 @@ public final class BedwarsModule implements LatticeModule {
         Long last = cooldown.get(p.getUuid());
         long left = last == null ? 0 : 60000L - (now - last);
         if (left > 0) {
-            p.sendMessage(Component.text("\u00a7cYou must wait " + ((left + 999) / 1000) + " seconds."));
+            p.sendMessage(Component.text("\u00a7cYou must wait \u00a7e" + ((left + 999) / 1000)
+                    + "\u00a7c seconds until you can use /shout again!"));
             return;
         }
         cooldown.put(p.getUuid(), now);
-        String line = "\u00a76[SHOUT] \u00a7" + teamTag(team) + p.getUsername() + "\u00a77: " + msg.trim();
+        boolean ranked = false;
+        try { ranked = Profiles.get(p).rank != Rank.NONE; } catch (Throwable ignored) { }
+        String sep = (ranked ? "\u00a7f" : "\u00a77") + ": ";
+        String line = "\u00a76[SHOUT] " + teamTag(team) + BedwarsGame.rankName(p) + sep + msg.trim();
         for (Player o : MinecraftServer.getConnectionManager().getOnlinePlayers())
             if (o.getInstance() == bw.arena().instance() && !Lobby.isBot(o))
                 o.sendMessage(Component.text(line));
