@@ -74,7 +74,8 @@ public final class UpgradeMenu {
         else lore.add(Component.text("You don't have enough Diamonds!", NamedTextColor.RED));
         return ItemStack.of(u.icon, Math.max(1, Math.min(level + 1, u.maxLevel())))
                 .withCustomName(Component.text(name, (maxed || afford) ? NamedTextColor.GREEN : NamedTextColor.RED))
-                .withLore(lore);
+                .withLore(lore)
+                .with(net.minestom.server.component.DataComponents.ENCHANTMENT_GLINT_OVERRIDE, level > 0);
     }
 
     public static String diamonds(int n) {
@@ -87,6 +88,8 @@ public final class UpgradeMenu {
 
 
     /** The upgrade at a clicked slot of one of our menus, or null. */
+    public static boolean isMenu(Inventory inv) { return inv != null && MENUS.containsKey(inv); }
+
     public static Entry entryAt(Inventory inv, int slot) {
         Map<Integer, Entry> at = MENUS.get(inv);
         return at == null ? null : at.get(slot);

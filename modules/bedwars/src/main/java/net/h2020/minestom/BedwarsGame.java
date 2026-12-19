@@ -257,6 +257,11 @@ public final class BedwarsGame implements LatticeGame {
                 net.kyori.adventure.text.Component.text("Ender Chest")));
     }
 
+    /** True when the inventory is this player's shared ender chest. */
+    public boolean isEnderChest(UUID player, net.minestom.server.inventory.Inventory inv) {
+        return player != null && inv != null && enderChests.get(player) == inv;
+    }
+
     private void buildMidGenerators() {
         boolean big = teams.size() <= 4;
         for (double[] p : arena.map().pointsOf("gen.diamond")) {
@@ -537,14 +542,15 @@ public final class BedwarsGame implements LatticeGame {
         }
     }
 
-    /** Out-of-the-game spectator look: spectator mode at the spectator spawn with the Teleporter hotbar. */
+    /** Out-of-the-game spectator look: flying invisible adventure at the spectator spawn with the hotbar usable. */
     public void makeSpectator(Player p) {
         if (p == null) return;
         p.closeInventory();
         p.getInventory().clear();
-        p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
-        p.setAllowFlying(false);
-        p.setFlying(false);
+        p.setGameMode(net.minestom.server.entity.GameMode.ADVENTURE);
+        p.setAllowFlying(true);
+        p.setFlying(true);
+        p.setInvisible(true);
         hideFromEveryone(p);
         // spectators see each other, living players do not see spectators (Bukkit makeSpectator)
         for (Player o : arena.instance().getPlayers()) {
@@ -1869,7 +1875,7 @@ public final class BedwarsGame implements LatticeGame {
                         String[] title = Titles.death(respawnSecondsLeft(id));
                         Titles.show(p, title[0], title[1], 0, 30, 0);
                     } else {
-                        p.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+                        makeSpectator(p);
                         String[] title = Titles.spectator();
                         Titles.show(p, title[0], title[1], 0, 60, 20);
                     }
@@ -1979,17 +1985,14 @@ public final class BedwarsGame implements LatticeGame {
         setState(State.ENDING);
         endAt = ticks + BedwarsSettings.get().efEndSeconds() * 20L;
         dragons.clear();
-        GameModes.Mode mode = GameModes.byId(teams.size() <= 4 ? "bedwars_four_four" : "bedwars_eight_one");
+        GameModes.Mode mode = modeId != null ? GameModes.byId(modeId) : null;
+        if (mode == null) mode = GameModes.byId(teams.size() <= 4 ? "bedwars_four_four" : "bedwars_eight_one");
         sendEndSummary();
         for (Player p : gamePlayers()) {
             if (Lobby.isBot(p)) continue;
             boolean won = winnerTeam != null && winnerTeam.equals(teamOf(p.getUuid()));
             if (mode != null) LastMode.record(p, mode);
-            p.getInventory().setItemStack(8, net.minestom.server.item.ItemStack.of(
-                            net.minestom.server.item.Material.PAPER)
-                    .withCustomName(net.kyori.adventure.text.Component.text("\u00a7aPlay Again"))
-                    .withLore(net.kyori.adventure.text.Component.text(
-                            "\u00a77Click to queue for another game")));
+            net.h2020.api.core.PlayAgain.giveItem(p);
             if (won) {
                 Titles.show(p, "\u00a76\u00a7lVICTORY!", "", 5, 80, 20);
                 Cosmetics.victoryDance(p);
@@ -1997,8 +2000,7 @@ public final class BedwarsGame implements LatticeGame {
                 Titles.show(p, "\u00a7c\u00a7lGAME OVER!", "", 5, 80, 20);
             }
             sendRewards(p, won);
-            p.sendMessage(net.kyori.adventure.text.Component.text((won ? "\u00a7aYou won!" : "\u00a7cYou lost!")
-                    + " \u00a7eWant to play again? \u00a7b\u00a7lClick here!"));
+            net.h2020.api.core.PlayAgain.sendPrompt(p, won, true);
         }
     }
 

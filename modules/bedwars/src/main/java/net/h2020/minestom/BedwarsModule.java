@@ -243,136 +243,62 @@ public final class BedwarsModule implements LatticeModule {
             }
         });
 
-        // combined Upgrades & Traps menu (Bukkit UpgradeShop): upgrades, traps and the trap queue
-        ctx.events().addListener(InventoryClickEvent.class, event -> {
-            if (!(event.getInventory() instanceof Inventory inv)) return;
-            UpgradeShopMenu.Entry entry = UpgradeShopMenu.entryAt(inv, event.getSlot());
-            if (entry == null) return;
+        // Bed Wars menus cancel every click before the window moves items; the post-click InventoryClickEvent
+        // cannot cancel in Minestom. Also enforces the ender chest's first-tier tool rule (Bukkit onClick).
+        ctx.events().addListener(net.minestom.server.event.inventory.InventoryPreClickEvent.class, event -> {
             Player p = event.getPlayer();
-            BedwarsGame game = entry.game();
-            String team = entry.team();
-            event.getPlayer().closeInventory();
-            int diamonds = Shop.count(p.getInventory(), Material.DIAMOND);
-            if (entry.upgrade() != null) {
-                Upgrades u = entry.upgrade();
-                int lvl = game.upgradeLevel(team, u);
-                if (lvl >= u.maxLevel()) {
-                    p.sendMessage(Component.text("\u00a7cYou already unlocked this upgrade!"));
-                    BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
-                    return;
+            if (p == null) return;
+            net.minestom.server.inventory.AbstractInventory clicked = event.getInventory();
+            net.minestom.server.inventory.AbstractInventory open = p.getOpenInventory();
+            boolean clickedMenu = clicked instanceof Inventory ci && isBedwarsMenu(ci);
+            Inventory top = open instanceof Inventory oi ? oi : null;
+            boolean topMenu = top != null && isBedwarsMenu(top);
+            if (clickedMenu || topMenu) {
+                event.setCancelled(true);
+                if (clickedMenu) {
+                    Inventory inv = (Inventory) clicked;
+                    int slot = event.getSlot();
+                    net.minestom.server.inventory.click.ClickType clickType = clickType(event.getClick());
+                    if (slot >= 0 && slot < inv.getSize()) {
+                        MinecraftServer.getSchedulerManager().buildTask(() -> {
+                            if (p.isRemoved()) return;
+                            if (p.getOpenInventory() != inv) return;
+                            handleBedwarsMenuClick(p, inv, slot, clickType);
+                        }).delay(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
+                    }
                 }
-                int cost = u.cost(lvl + 1, game.bigMode());
-                if (diamonds < cost) {
-                    p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
-                            + (cost - diamonds) + " more!"));
-                    BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
-                    return;
-                }
-                Shop.remove(p.getInventory(), Material.DIAMOND, cost);
-                game.buyUpgrade(team, u);
-                game.onUpgrade(team, u, p);
-                BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
-                p.openInventory(UpgradeShopMenu.build(game, team,
-                        Shop.count(p.getInventory(), Material.DIAMOND)));
                 return;
             }
-            Traps t = entry.trap();
-            if (t == null) return;
-            int queued = game.queuedTraps(team);
-            if (queued >= Traps.MAX_QUEUE) {
-                p.sendMessage(Component.text("\u00a7cTrap queue full!"));
-                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+            Object g = Games.gameAtInstance(p.getInstance());
+            if (!(g instanceof BedwarsGame bw)) return;
+            Inventory ender = top;
+            if (!bw.isEnderChest(p.getUuid(), ender)) return;
+            if (bw.state() != BedwarsGame.State.PLAYING || bw.teamOf(p.getUuid()) == null
+                    || bw.isOut(p.getUuid())) {
+                event.setCancelled(true);
                 return;
             }
-            int cost = Traps.cost(queued);
-            if (diamonds < cost) {
-                p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
-                        + (cost - diamonds) + " more!"));
-                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
-                return;
+            boolean clickedTop = clicked == ender;
+            net.minestom.server.inventory.click.Click c = unwrapClick(event.getClick());
+            boolean shift = c instanceof net.minestom.server.inventory.click.Click.LeftShift
+                    || c instanceof net.minestom.server.inventory.click.Click.RightShift;
+            ItemStack moving = null;
+            if (shift && !clickedTop) moving = event.getClickedItem();
+            else if (clickedTop) moving = p.getInventory().getCursorItem();
+            if (isTierOneTool(moving)) {
+                event.setCancelled(true);
+                p.sendMessage(Component.text("\u00a7cThe first-tier tool stays in your inventory."));
             }
-            Shop.remove(p.getInventory(), Material.DIAMOND, cost);
-            game.queueTrap(team, t);
-            game.broadcastTeam(team, "\u00a7a" + p.getUsername() + " purchased \u00a76" + t.displayName);
-            BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
-            p.openInventory(UpgradeShopMenu.build(game, team,
-                    Shop.count(p.getInventory(), Material.DIAMOND)));
-        });
-
-        // trap menu (legacy /lattice traps): a click queues the trap for the team and re-opens the refreshed menu
-        ctx.events().addListener(InventoryClickEvent.class, event -> {
-            if (!(event.getInventory() instanceof Inventory inv)) return;
-            if (SpectatorMenu.isMenu(inv)) { SpectatorMenu.click(event.getPlayer(), inv, event.getSlot()); return; }
-            TrapMenu.Entry entry = TrapMenu.entryAt(inv, event.getSlot());
-            if (entry == null) return;
-            Player p = event.getPlayer();
-            BedwarsGame game = entry.game();
-            String team = entry.team();
-            int trapCost = game.trapCost(team);
-            Material gem = Material.DIAMOND;
-            p.closeInventory();
-            if (game.queuedTraps(team) >= Traps.MAX_QUEUE) {
-                p.sendMessage(Component.text("\u00a7cTrap queue full!"));
-                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
-                return;
-            }
-            if (Shop.count(p.getInventory(), gem) < trapCost) {
-                p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
-                        + (trapCost - Shop.count(p.getInventory(), gem)) + " more!"));
-                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
-                return;
-            }
-            Shop.remove(p.getInventory(), gem, trapCost);
-            game.queueTrap(team, entry.trap());
-            game.broadcastTeam(team, "\u00a7a" + p.getUsername() + " purchased \u00a76"
-                    + entry.trap().displayName);
-            BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
-            p.openInventory(TrapMenu.build(game, team, Shop.count(p.getInventory(), gem)));
-        });
-
-        // team-upgrade menu (legacy /lattice upgrades): a click buys the next tier and shows the refreshed menu
-        ctx.events().addListener(InventoryClickEvent.class, event -> {
-            if (!(event.getInventory() instanceof Inventory inv)) return;
-            UpgradeMenu.Entry entry = UpgradeMenu.entryAt(inv, event.getSlot());
-            if (entry == null) return;
-            BedwarsGame game = entry.game();
-            String team = entry.team();
-            int cost = entry.upgrade().cost(game.upgradeLevel(team, entry.upgrade()) + 1, game.bigMode());
-            Material diamond = Material.DIAMOND;
-            Player p = event.getPlayer();
-            event.getPlayer().closeInventory();
-            if (game.nextUpgradeCost(team, entry.upgrade(), game.bigMode()) < 0) {
-                p.sendMessage(Component.text("\u00a7cYou already unlocked this upgrade!"));
-                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
-                return;
-            }
-            if (Shop.count(p.getInventory(), diamond) < cost) {
-                p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
-                        + (cost - Shop.count(p.getInventory(), diamond)) + " more!"));
-                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
-                return;
-            }
-            Shop.remove(p.getInventory(), diamond, cost);
-            game.buyUpgrade(team, entry.upgrade());
-            game.onUpgrade(team, entry.upgrade(), p);
-            BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
-            p.openInventory(UpgradeMenu.build(game, team, Shop.count(p.getInventory(), diamond)));
-        });
-
-        // the shop menu: a click on a category opens it; a click on an item buys it and the slot is put back
-        ctx.events().addListener(InventoryClickEvent.class, event -> {
-            if (!(event.getInventory() instanceof Inventory inv)) return;
-            ShopMenu.Page page = ShopMenu.pageOf(inv);
-            if (page == null) return;
-            Player p = event.getPlayer();
-            Inventory next = ShopMenu.click(p.getInstance(), p.getUuid(), p.getInventory(),
-                    page, event.getSlot(), event.getClickType(), msg -> p.sendMessage(Component.text(msg)));
-            if (next != null) p.openInventory(next);
         });
 
         // a sword swing at a fireball in front of the crosshair sends it back
-        ctx.events().addListener(PlayerHandAnimationEvent.class, event ->
-                FireballGadget.deflect(event.getPlayer()));
+        ctx.events().addListener(PlayerHandAnimationEvent.class, event -> {
+            Player p = event.getPlayer();
+            Object g = Games.gameAtInstance(p.getInstance());
+            if (!(g instanceof BedwarsGame bw) || bw.state() != BedwarsGame.State.PLAYING
+                    || bw.teamOf(p.getUuid()) == null || bw.isOut(p.getUuid())) return;
+            FireballGadget.deflect(p);
+        });
 
         // consumables and Bed Wars gadgets
         ctx.events().addListener(PlayerUseItemEvent.class, event -> {
@@ -449,11 +375,11 @@ public final class BedwarsModule implements LatticeModule {
         // team chest: empty hand opens the team's chest, a held stack deposits, another team's chest refuses.
         // Bukkit drives this from a punch (LEFT_CLICK_BLOCK), so the left-click digging start is handled too.
         ctx.events().addListener(PlayerBlockInteractEvent.class, event -> {
-            handleTeamChest(event.getPlayer(), event.getBlock(), event.getBlockPosition(),
+            handleTeamChest(event.getPlayer(), event.getBlock(), event.getBlockPosition(), false,
                     () -> event.setCancelled(true));
         });
         ctx.events().addListener(PlayerStartDiggingEvent.class, event -> {
-            handleTeamChest(event.getPlayer(), event.getBlock(), event.getBlockPosition(),
+            handleTeamChest(event.getPlayer(), event.getBlock(), event.getBlockPosition(), true,
                     () -> event.setCancelled(true));
         });
 
@@ -576,6 +502,150 @@ public final class BedwarsModule implements LatticeModule {
                 o.sendMessage(Component.text(line));
     }
 
+    private static boolean isBedwarsMenu(Inventory inv) {
+        return inv != null && (ShopMenu.pageOf(inv) != null || UpgradeShopMenu.isMenu(inv)
+                || TrapMenu.isMenu(inv) || UpgradeMenu.isMenu(inv) || SpectatorMenu.isMenu(inv));
+    }
+
+    private static net.minestom.server.inventory.click.Click unwrapClick(
+            net.minestom.server.inventory.click.Click c) {
+        return c;
+    }
+
+    private static net.minestom.server.inventory.click.ClickType clickType(
+            net.minestom.server.inventory.click.Click c) {
+        c = unwrapClick(c);
+        if (c instanceof net.minestom.server.inventory.click.Click.LeftShift
+                || c instanceof net.minestom.server.inventory.click.Click.RightShift)
+            return net.minestom.server.inventory.click.ClickType.SHIFT_CLICK;
+        if (c instanceof net.minestom.server.inventory.click.Click.Right
+                || c instanceof net.minestom.server.inventory.click.Click.RightDrag)
+            return net.minestom.server.inventory.click.ClickType.RIGHT_CLICK;
+        if (c instanceof net.minestom.server.inventory.click.Click.Double)
+            return net.minestom.server.inventory.click.ClickType.DOUBLE_CLICK;
+        return net.minestom.server.inventory.click.ClickType.LEFT_CLICK;
+    }
+
+    private static boolean isTierOneTool(ItemStack i) {
+        if (i == null || i.isAir()) return false;
+        Material m = i.material();
+        return m == Material.WOODEN_SWORD || m == Material.WOODEN_PICKAXE || m == Material.WOODEN_AXE;
+    }
+
+    /** Handle a click on one of the Bed Wars menus after the pre-click event cancelled the window move. */
+    private static void handleBedwarsMenuClick(Player p, Inventory inv, int slot,
+                                               net.minestom.server.inventory.click.ClickType clickType) {
+        ShopMenu.Page page = ShopMenu.pageOf(inv);
+        if (page != null) {
+            Inventory next = ShopMenu.click(p.getInstance(), p.getUuid(), p.getInventory(),
+                    page, slot, clickType, msg -> p.sendMessage(Component.text(msg)));
+            if (next != null) p.openInventory(next);
+            return;
+        }
+        if (SpectatorMenu.isMenu(inv)) { SpectatorMenu.click(p, inv, slot); return; }
+        UpgradeShopMenu.Entry ue = UpgradeShopMenu.entryAt(inv, slot);
+        if (ue != null) {
+            BedwarsGame game = ue.game();
+            String team = ue.team();
+            p.closeInventory();
+            int diamonds = Shop.count(p.getInventory(), Material.DIAMOND);
+            if (ue.upgrade() != null) {
+                Upgrades u = ue.upgrade();
+                int lvl = game.upgradeLevel(team, u);
+                if (lvl >= u.maxLevel()) {
+                    p.sendMessage(Component.text("\u00a7cYou already unlocked this upgrade!"));
+                    BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                    return;
+                }
+                int cost = u.cost(lvl + 1, game.bigMode());
+                if (diamonds < cost) {
+                    p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
+                            + (cost - diamonds) + " more!"));
+                    BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                    return;
+                }
+                Shop.remove(p.getInventory(), Material.DIAMOND, cost);
+                game.buyUpgrade(team, u);
+                game.onUpgrade(team, u, p);
+                BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
+                p.openInventory(UpgradeShopMenu.build(game, team,
+                        Shop.count(p.getInventory(), Material.DIAMOND)));
+                return;
+            }
+            Traps t = ue.trap();
+            if (t == null) return;
+            int queued = game.queuedTraps(team);
+            if (queued >= Traps.MAX_QUEUE) {
+                p.sendMessage(Component.text("\u00a7cTrap queue full!"));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                return;
+            }
+            int cost = Traps.cost(queued);
+            if (diamonds < cost) {
+                p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
+                        + (cost - diamonds) + " more!"));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                return;
+            }
+            Shop.remove(p.getInventory(), Material.DIAMOND, cost);
+            game.queueTrap(team, t);
+            game.broadcastTeam(team, "\u00a7a" + p.getUsername() + " purchased \u00a76" + t.displayName);
+            BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
+            p.openInventory(UpgradeShopMenu.build(game, team,
+                    Shop.count(p.getInventory(), Material.DIAMOND)));
+            return;
+        }
+        TrapMenu.Entry te = TrapMenu.entryAt(inv, slot);
+        if (te != null) {
+            BedwarsGame game = te.game();
+            String team = te.team();
+            int trapCost = game.trapCost(team);
+            p.closeInventory();
+            if (game.queuedTraps(team) >= Traps.MAX_QUEUE) {
+                p.sendMessage(Component.text("\u00a7cTrap queue full!"));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                return;
+            }
+            if (Shop.count(p.getInventory(), Material.DIAMOND) < trapCost) {
+                p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
+                        + (trapCost - Shop.count(p.getInventory(), Material.DIAMOND)) + " more!"));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+                return;
+            }
+            Shop.remove(p.getInventory(), Material.DIAMOND, trapCost);
+            game.queueTrap(team, te.trap());
+            game.broadcastTeam(team, "\u00a7a" + p.getUsername() + " purchased \u00a76"
+                    + te.trap().displayName);
+            BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
+            p.openInventory(TrapMenu.build(game, team,
+                    Shop.count(p.getInventory(), Material.DIAMOND)));
+            return;
+        }
+        UpgradeMenu.Entry me = UpgradeMenu.entryAt(inv, slot);
+        if (me == null) return;
+        BedwarsGame game = me.game();
+        String team = me.team();
+        int cost = me.upgrade().cost(game.upgradeLevel(team, me.upgrade()) + 1, game.bigMode());
+        p.closeInventory();
+        if (game.nextUpgradeCost(team, me.upgrade(), game.bigMode()) < 0) {
+            p.sendMessage(Component.text("\u00a7cYou already unlocked this upgrade!"));
+            BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+            return;
+        }
+        if (Shop.count(p.getInventory(), Material.DIAMOND) < cost) {
+            p.sendMessage(Component.text("\u00a7cYou don't have enough Diamonds! Need "
+                    + (cost - Shop.count(p.getInventory(), Material.DIAMOND)) + " more!"));
+            BedwarsSounds.play(p, BedwarsSounds.ENDERMAN_TELEPORT);
+            return;
+        }
+        Shop.remove(p.getInventory(), Material.DIAMOND, cost);
+        game.buyUpgrade(team, me.upgrade());
+        game.onUpgrade(team, me.upgrade(), p);
+        BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
+        p.openInventory(UpgradeMenu.build(game, team,
+                Shop.count(p.getInventory(), Material.DIAMOND)));
+    }
+
     /** Use one of the held item stack. */
     private static void consume(Player p) {
         int slot = p.getHeldSlot();
@@ -586,7 +656,7 @@ public final class BedwarsModule implements LatticeModule {
 
     /** Team chest rules shared by right-click interaction and the Bukkit-style punch (left click). */
     private static void handleTeamChest(Player cp, Block cb, net.minestom.server.coordinate.BlockVec cpos,
-                                        Runnable cancel) {
+                                        boolean punch, Runnable cancel) {
         if (cb == null) return;
         String bn = cb.name();
         if (!"minecraft:chest".equals(bn) && !"minecraft:trapped_chest".equals(bn)
@@ -604,6 +674,7 @@ public final class BedwarsModule implements LatticeModule {
             return;
         }
         Inventory chest = ender ? cbw.enderChest(cp.getUuid()) : cbw.teamChest(owner != null ? owner : cteam);
+        if (!punch) { cp.openInventory(chest); cancel.run(); return; }
         ItemStack held = cp.getInventory().getItemStack(cp.getHeldSlot());
         if (held == null || held.isAir()) { cp.openInventory(chest); cancel.run(); return; }
         if (TeamChest.keep(held.material())) {

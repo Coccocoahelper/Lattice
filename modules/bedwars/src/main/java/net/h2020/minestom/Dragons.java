@@ -51,7 +51,7 @@ final class Dragons {
                 mid.z() + random.nextInt(41) - 20);
         Entity d = new Entity(EntityType.ENDER_DRAGON);
         d.setNoGravity(true);
-        d.setCustomName(Component.text(team + " Dragon"));
+        d.setCustomName(Component.text(TeamColors.coloredName(team) + " Dragon"));
         d.setCustomNameVisible(false);
         d.setInstance(g.arena().instance(), at);
         dragons.put(d, new Dragon(d, team, random.nextDouble() * Math.PI * 2));

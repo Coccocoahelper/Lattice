@@ -71,6 +71,8 @@ public final class UpgradeShopMenu {
         return inv;
     }
 
+    public static boolean isMenu(Inventory inv) { return inv != null && MENUS.containsKey(inv); }
+
     public static Entry entryAt(Inventory inv, int slot) {
         Map<Integer, Entry> at = MENUS.get(inv);
         return at == null ? null : at.get(slot);

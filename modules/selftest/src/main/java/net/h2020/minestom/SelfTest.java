@@ -196,7 +196,7 @@ public final class SelfTest {
         cbot.controller().closeWindow();
         System.out.println("[selftest] bot shop click: menu=" + menuHolder + " iron=" + ironLeft
                 + " wool=" + wool + " team=" + cteam + " (expect true, 6, 16)");
-        // team chest opening: empty-hand block interaction opens the shared inventory, a held stack deposits
+        // team chest opening: right-click opens the shared inventory (even with a stack held, like Bukkit)
         cbot.entity().closeInventory();
         cbot.entity().getInventory().clear();
         realChest.clear();
@@ -212,18 +212,20 @@ public final class SelfTest {
         cbot.entity().closeInventory();
         cbot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
                 net.minestom.server.item.Material.GOLD_INGOT, 12));
-        net.minestom.server.event.player.PlayerBlockInteractEvent chestDeposit =
+        net.minestom.server.event.player.PlayerBlockInteractEvent chestRightHeld =
                 new net.minestom.server.event.player.PlayerBlockInteractEvent(cbot.entity(),
                         net.minestom.server.entity.PlayerHand.MAIN, arena.instance(),
                         net.minestom.server.instance.block.Block.CHEST,
                         new net.minestom.server.coordinate.BlockVec(cx, cy, cz),
                         new net.minestom.server.coordinate.Vec(cx + 0.5, cy + 0.5, cz + 0.5),
                         net.minestom.server.instance.block.BlockFace.NORTH);
-        MinecraftServer.getGlobalEventHandler().call(chestDeposit);
-        int chestDeposited = Shop.count(realChest, net.minestom.server.item.Material.GOLD_INGOT);
-        boolean chestHandEmpty = cbot.entity().getInventory().getItemStack(0).isAir();
-        System.out.println("[selftest] team chest open: opened=" + chestOpened + " deposited="
-                + chestDeposited + " handEmpty=" + chestHandEmpty + " (expect true, 12, true)");
+        MinecraftServer.getGlobalEventHandler().call(chestRightHeld);
+        boolean rightOpenedWithHeld = cbot.entity().getOpenInventory() == realChest;
+        int rightDeposited = Shop.count(realChest, net.minestom.server.item.Material.GOLD_INGOT);
+        boolean rightHandKept = cbot.entity().getInventory().getItemStack(0).amount() == 12;
+        System.out.println("[selftest] team chest open: opened=" + chestOpened + " rightHeldOpens="
+                + rightOpenedWithHeld + " deposited=" + rightDeposited + " handKept=" + rightHandKept
+                + " (expect true, true, 0, true)");
         // punch (left click) drives the same rules as Bukkit: empty hand opens, held stack deposits
         cbot.entity().closeInventory();
         cbot.entity().getInventory().clear();
@@ -249,6 +251,28 @@ public final class SelfTest {
         System.out.println("[selftest] team chest punch: opened=" + punchOpened + " deposited="
                 + punchDeposited + " handEmpty=" + punchHandEmpty + " cancelled=" + punchDeposit.isCancelled()
                 + " (expect true, 12, true, true)");
+        // ender chest rejects the first-tier tool, and Bed Wars menus cancel moves in the pre-click event
+        net.minestom.server.inventory.Inventory enderTest = game.enderChest(cbot.uuid());
+        cbot.entity().getInventory().setCursorItem(
+                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.WOODEN_SWORD));
+        cbot.entity().openInventory(enderTest);
+        net.minestom.server.event.inventory.InventoryPreClickEvent enderClick =
+                new net.minestom.server.event.inventory.InventoryPreClickEvent(enderTest, cbot.entity(),
+                        new net.minestom.server.inventory.click.Click.Left(0));
+        MinecraftServer.getGlobalEventHandler().call(enderClick);
+        boolean enderBlocked = enderClick.isCancelled() && enderTest.getItemStack(0).isAir();
+        cbot.entity().getInventory().setCursorItem(net.minestom.server.item.ItemStack.AIR);
+        cbot.entity().closeInventory();
+        net.minestom.server.inventory.Inventory menuTest = UpgradeMenu.build(game, cteam);
+        cbot.entity().openInventory(menuTest);
+        net.minestom.server.event.inventory.InventoryPreClickEvent bwMenuClick =
+                new net.minestom.server.event.inventory.InventoryPreClickEvent(menuTest, cbot.entity(),
+                        new net.minestom.server.inventory.click.Click.Left(10));
+        MinecraftServer.getGlobalEventHandler().call(bwMenuClick);
+        boolean bwMenuCancelled = bwMenuClick.isCancelled();
+        cbot.entity().closeInventory();
+        System.out.println("[selftest] chest/menu clicks: enderBlocked=" + enderBlocked
+                + " menuCancelled=" + bwMenuCancelled + " (expect true, true)");
         arena.instance().setBlock(cx, cy, cz, saved);
         game.leave(cbot.uuid());
         cbot.remove();
@@ -616,6 +640,9 @@ public final class SelfTest {
             gr.breakBed(rteam);
             gr.handleDeath(respBot.entity());
             boolean spectatorHidden = !respBot.entity().getViewers().contains(ghostWatcher.entity());
+            boolean spectatorAdventure = respBot.entity().getGameMode()
+                    == net.minestom.server.entity.GameMode.ADVENTURE
+                    && respBot.entity().isFlying() && respBot.entity().isInvisible();
             System.out.println("[selftest] respawn: ghost=" + respawningNow + " secs=" + secsAtDeath
                     + " ghostTitle='" + (ghostTitle == null ? "null" : ghostTitle[0] + "|" + ghostTitle[1]) + "'"
                     + " flying=" + ghostFlying + " at1s=" + secsAt1s + "," + stillGhost + " back=" + back
@@ -623,6 +650,8 @@ public final class SelfTest {
                     + " vis=" + visibleBefore + "," + ghostHidden + "," + watcherVisibleToGhost + ","
                     + shownBack + "," + spectatorHidden
                     + " (expect true, 5, YOU DIED!, true, 1,true, true, RESPAWNED!, true,true,true,true,true)");
+            System.out.println("[selftest] spectator mode: adventureFlying=" + spectatorAdventure
+                    + " (expect true)");
             ghostWatcher.remove();
             respBot.remove();
         }

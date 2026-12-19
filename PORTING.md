@@ -108,9 +108,10 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     not the Bukkit pathfinding. The shop's Dream Defender was a snowball and is now an iron golem spawn egg,
     like the Bukkit catalogue's spawn egg.
   - `TeamChest` — the deposit rules: swords/tools/shears/compass/armour are kept, everything else deposits into the
-    chest, and Hypixel's deposit line is reproduced exactly. Wired to a right-click on a chest block in a game
-    (Bukkit punches it): empty hand opens the team's shared 27-slot chest, a held stack deposits, a chest on
-    another team's island (inBase) refuses. BedwarsGame.teamChest(team) / teamAtBlock(x,y,z) back it.
+    chest, and Hypixel's deposit line is reproduced exactly. Right-click opens the team's shared 27-slot chest (or
+    the player's ender chest), even with a stack held; punch (left click, `PlayerStartDiggingEvent`) deposits the
+    held stack, opens on an empty hand, refuses another team's chest (inBase), and the first-tier wooden
+    sword/pickaxe/axe cannot be put into an ender chest. BedwarsGame.teamChest(team) / teamAtBlock(x,y,z) back it.
   - `PopUpTowerGadget` — the Compact Pop-up Tower: a 3x3 wool box (team colour) with a ladder shaft and the roof
     left open on the player's side, built two blocks per tick from where they stand; a chest item in a game
     triggers it.
@@ -429,14 +430,41 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   - No player drop-item event exists in this Minestom build (checked: no `PlayerDropItemEvent`/`EntityDropItemEvent`/`BlockDropItemEvent`), so dropping the kit sword/compass/armour or dropping while spectating cannot be cancelled.
   - TNT/fireball explosions deal no direct explosion damage through Bukkit's damage pipeline; they apply the Hypixel knockback and break placed blocks, but only players hit later by knockback/fall/other causes take damage.
   - Bedbug/Dream Defender use a 10-tick step toward the nearest enemy instead of pathfinding/target AI.
-  - Team chest is opened with the empty hand (Minestom's interaction) instead of Bukkit's punch; the shared inventory and deposit rules match, and selftest covers empty-hand open plus held-stack deposit through `PlayerBlockInteractEvent`.
-  - `/h2020` is ported with the feasible surface: help, games, create/addmode/start/end/watch/join, bots/fill (via bots-module hooks), replay/train hooks, teamchest/gens/testdeposit/placecheck/tower, reload, date, messages, sidebar, modes, maplist, genspeed/forgespeed, statsprobe, quickbuy, lobbychoose/lobbyprobe, rank/level, setspawn (in-memory, not persisted), ping/pingselftest, cheaters/fillspeed/background, reload. Not ported because the Minestom server has no Bukkit map/editor/NMS layer: `edit`, `islandcolors`, `setpoi`, `teamshift`, `mapimport`/`mapimportdir`, `maptag`/`tags`, `slimeimport`, `convert`, `waitingbox`, `blockat`, `slimeprobe`, `npcprobe`, `arena`, `spar`, `menuprobe`, `settingsprobe`, `fastboard`, `playagainprobe`; `npc` placement (no hub NPC manager), `build` (no lobby build mode) and `private`/`joincode` (no queue filler or private codes) also report not ported. `setspawn` updates the running lobby spawn only.
+  - Team chests are virtual shared inventories (Minestom has no block-entity chest); right-click opens, punch deposits/opens on empty hand, and selftest covers both events. Live client inventory behaviour is not exercised headless.
+  - `/h2020` is ported with the feasible surface: help, games, create/addmode/start/end/watch/join, bots/fill (via bots-module hooks), replay/train hooks, teamchest/gens/testdeposit/placecheck/tower, reload, date, messages, sidebar, modes, maplist, genspeed/forgespeed, statsprobe, quickbuy, lobbychoose/lobbyprobe, rank/level, setspawn (persisted in core.lobby-spawns.<hubKey> and loaded at boot), ping/pingselftest, cheaters/fillspeed/background, reload. Not ported because the Minestom server has no Bukkit map/editor/NMS layer: `edit`, `islandcolors`, `setpoi`, `teamshift`, `mapimport`/`mapimportdir`, `maptag`/`tags`, `slimeimport`, `convert`, `waitingbox`, `blockat`, `slimeprobe`, `npcprobe`, `arena`, `spar`, `menuprobe`, `settingsprobe`, `fastboard`, `playagainprobe`; `npc` placement (no hub NPC manager), `build` (no lobby build mode) and `private`/`joincode` (no queue filler or private codes) also report not ported. `setspawn` persists the main lobby spawn under `core.lobby-spawns.<maps.main-lobby-world>` and updates the live spawn.
   - BelowNameHealth raw scoreboard packets compile and pass headless the same way as sidebars, but live client rendering was not exercised (no client in selftest).
 - **Bed Wars parity pass 2 (minestom branch)**:
   - API game events: `GameEvents` dispatches the shared `GameKillEvent`/`GameBedBreakEvent`/`GameStateChangeEvent` from `BedwarsGame`; `StatsListener` (api module `CoreApiModule`) applies kills/final kills/bed breaks/wins/coins/XP and diamond/emerald pickup XP to `Profiles` instead of direct writes in the game. `GameStateChangeEvent` fires null->WAITING, WAITING->STARTING, STARTING->PLAYING, PLAYING->ENDING and countdown cancel STARTING->WAITING.
   - Deflected fireball credit: fireballs carry a `bw_fireball_owner` UUID tag set at launch and reassigned on deflect; damage resolution (`BedwarsGame.creditedAttacker`, used by the damage listener and `recordDamageEvent`) credits the current owner/deflector (selftest: launch owner=thrower, deflect owner=deflector, credited=deflector).
   - Per-player ghost/spectator visibility: `BedwarsGame` applies a persistent per-player viewable rule (`Entity.updateViewableRule`/`updateViewerRule`) plus viewer reconciliation, hiding ghosts/spectators from living players while spectators see each other and restoring visibility on respawn (selftest: visible before, hidden as ghost, shown on respawn, hidden as spectator).
   - NPC look-at now sends per-viewer `EntityRotationPacket` + `EntityHeadLookPacket` for every player in the instance; `BedwarsGame.npcLookAngles` is selftested with two viewers at opposite sides (yaw 0 and -90) and the 10-block fallback.
+
+- **Bed Wars parity pass 3 (minestom branch)**:
+  - `/h2020 setspawn` now persists under `core.lobby-spawns.<hubKey>` (x/y/z rounded to 2 decimals, yaw rounded,
+    pitch 0) in `lattice.config`, and `MinestomBootstrap` loads that saved spawn at boot instead of the hub/default
+    floor-snap; selftest runs the command against an isolated config and reads it back (`setspawn persisted: true`).
+  - Team chest: right-click opens the shared/ender chest even with a held stack (Bukkit vanilla chest open);
+    left-click punch (`PlayerStartDiggingEvent`) deposits a held stack, opens on an empty hand and cancels digging;
+    selftest covers right-click open with a held stack and the punch open/deposit.
+  - Bot AI event bridge: `BotEvents` subscribes to shared `GameEvents` kill and state-change events and translates
+    them into the AI's event copy; `AiGames` caches one adapter per running game so `GameBrain.game()` identity
+    matches; selftest checks `bot ai event bridge: killDelta=1 sameGame=true` and bridged state events.
+  - Menu/chest click parity: all Bed Wars menus (shop, upgrades/traps, legacy upgrade/trap, spectator teleporter)
+    cancel clicks on the cancellable `InventoryPreClickEvent` before any window item move (post-click
+    `InventoryClickEvent` cannot cancel), and enqueue the menu action for the next tick; the ender chest blocks
+    putting the wooden sword/pickaxe/axe in ("The first-tier tool stays in your inventory."). Selftest verifies
+    `enderBlocked=true menuCancelled=true`.
+  - Spectators now use flying invisible adventure like Bukkit (`makeSpectator`) instead of GameMode.SPECTATOR, so
+    the Teleporter compass / Play Again paper / Return to Lobby bed hotbar works; `checkVoid` uses the same path.
+    Selftest checks `spectator mode: adventureFlying=true`.
+  - End screen uses `PlayAgain.giveItem`/`PlayAgain.sendPrompt` (clickable `/playagain`) and records the actual
+    `modeId` (falling back to 4-team 4v4v4v4 / 8-team solo) for `/playagain`; upgrade icons show the Bukkit glint
+    when owned; dragon names use the team colour.
+  - Remaining Minestom limits found in the final diff (not closable in this stack): bucket filling has no Minestom
+    `PlayerBucketFillEvent` (water/lava sources cannot be collected); dragons and Bedbug/Dream Defender mobs have
+    steering/chase only, no vanilla attack/breath damage; fire/lava block spread/burn/ignite/decay events are not
+    simulated; team chests are virtual inventories rather than block entities; live client menu/chest and
+    BelowNameHealth rendering remain unexercised headless.
 
 ### Not yet (the next steps, in order)
 
@@ -553,8 +581,8 @@ Stubs and limits:
 - WorldView drops the 1.8 NMS section cache and exact collision-box reader; block classification uses the material
   table and compat blocks. Block data returns 0 except the slab top bit.
 - BedwarsView.isPlaced returns true, so placement protection is not enforced; SkywarsView.chestLooted returns false;
-  the shared API game events are now emitted by BedWars on `GameEvents`, but the bots module's separate AI event
-  copy is not bridged to them yet.
+  the shared API game events emitted by BedWars on `GameEvents` are bridged into the bots module's AI event copy
+  (kill and state-change listeners, with stable per-game adapters so `GameBrain.game()` matches event games).
 - AIListener handlers without a Minestom event equivalent (pickup, inventory open, fishing, projectile launch,
   explosion, item consume, bow shoot, changed world, teleport) compile but do not receive events.
 - Compat ItemStack enchantments are read as level lookups but not written back to Minestom items; potions decode
