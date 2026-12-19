@@ -23,8 +23,8 @@ public final class ModeMenu {
     private static final Map<Inventory, Map<Integer, GameModes.Mode>> MENUS =
             new LinkedHashMap<Inventory, Map<Integer, GameModes.Mode>>();
 
-    /** Slots used, in reading order: centre of the first row, then the same spread across the second. */
-    private static final int[] SLOTS = {10, 12, 14, 16, 19, 21, 23, 25};
+    /** Slots used, in reading order: the middle run of the first row, then the same spread across the second. */
+    private static final int[] SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 21, 23, 25};
 
     private ModeMenu() { }
 

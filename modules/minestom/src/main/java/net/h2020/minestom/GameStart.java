@@ -17,6 +17,8 @@ public final class GameStart {
 
     /** Start the game for a mode on a random arena of its family that seats that team count. */
     public static String byMode(Games games, MapCatalog catalog, Player player, GameModes.Mode mode) {
+        if (mode.family().equalsIgnoreCase("PRACTICE"))
+            return "Practice (" + mode.displayName() + ") is listed but its drills are not ported yet.";
         List<MapInfo> fitting = new ArrayList<MapInfo>();
         for (MapInfo m : catalog.arenas(mode.family()))
             if (m.teams().contains(mode.teams())) fitting.add(m);

@@ -248,7 +248,12 @@ public final class SelfTest {
 
         System.out.println("[selftest] modes: " + GameModes.all().size() + " (bedwars "
                 + GameModes.of("BEDWARS").size() + ", skywars " + GameModes.of("SKYWARS").size()
-                + ", duels " + GameModes.of("DUELS").size() + ")");
+                + ", duels " + GameModes.of("DUELS").size() + ", practice "
+                + GameModes.of("PRACTICE").size() + ")");
+        net.minestom.server.inventory.Inventory pm = ModeMenu.build("PRACTICE");
+        int pmMapped = 0;
+        for (int i = 0; i < pm.getSize(); i++) if (ModeMenu.modeAt(pm, i) != null) pmMapped++;
+        System.out.println("[selftest] practice menu: mapped=" + pmMapped + " (expect 9)");
 
         // skywars skeleton on a map whose cage data is out of range: spawns must come from the island bounds
         MapInfo sw = catalog.resolve("skywars/Mountain Top");

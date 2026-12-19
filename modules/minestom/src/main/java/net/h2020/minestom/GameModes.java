@@ -34,7 +34,17 @@ public final class GameModes {
             new Mode("DUELS", "duels_combo", "Combo", 1, 2),
             new Mode("DUELS", "duels_uhc", "UHC", 1, 2),
             new Mode("DUELS", "duels_op", "OP", 1, 2),
-            new Mode("DUELS", "duels_bow", "Bow", 1, 2)
+            new Mode("DUELS", "duels_bow", "Bow", 1, 2),
+            // the nine practice drills (solo, one "team"), ported from the Bukkit PracticeMode enum
+            new Mode("PRACTICE", "practice_fireball", "Fireball Deflecting", 1, 1),
+            new Mode("PRACTICE", "practice_fireballjump", "Fireball Jumping", 1, 1),
+            new Mode("PRACTICE", "practice_bow", "Bow Aiming", 1, 1),
+            new Mode("PRACTICE", "practice_gamesense", "Game Sense", 1, 1),
+            new Mode("PRACTICE", "practice_bridge", "Bridging", 1, 1),
+            new Mode("PRACTICE", "practice_bridge_diagonal", "Bridging (Diagonal)", 1, 1),
+            new Mode("PRACTICE", "practice_beddefence", "Bed Defence", 1, 1),
+            new Mode("PRACTICE", "practice_blockin", "Block In", 1, 1),
+            new Mode("PRACTICE", "practice_blockclutch", "Block Clutching", 1, 1)
     );
 
     private GameModes() { }
