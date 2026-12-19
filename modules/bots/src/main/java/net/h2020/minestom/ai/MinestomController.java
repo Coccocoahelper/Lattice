@@ -174,6 +174,17 @@ public final class MinestomController implements BotController {
         if (cur != null && !cur.air()) return;
         net.minestom.server.instance.block.Block b = net.minestom.server.instance.block.Block.fromKey(hand.getType().blockKey());
         if (b != null) {
+            net.minestom.server.instance.block.BlockFace mf;
+            switch (tf) {
+                case UP: mf = net.minestom.server.instance.block.BlockFace.TOP; break;
+                case DOWN: mf = net.minestom.server.instance.block.BlockFace.BOTTOM; break;
+                case EAST: mf = net.minestom.server.instance.block.BlockFace.EAST; break;
+                case WEST: mf = net.minestom.server.instance.block.BlockFace.WEST; break;
+                case SOUTH: mf = net.minestom.server.instance.block.BlockFace.SOUTH; break;
+                default: mf = net.minestom.server.instance.block.BlockFace.NORTH; break;
+            }
+            net.minestom.server.coordinate.BlockVec bp = new net.minestom.server.coordinate.BlockVec(x, y, z);
+            b = net.h2020.minestom.BlockPlacement.place(inst, b, bp, mf, 0.5, mp.getPosition());
             inst.setBlock(x, y, z, b);
             if (hand.getAmount() > 1) {
                 ItemStack left = hand.clone(); left.setAmount(hand.getAmount() - 1);

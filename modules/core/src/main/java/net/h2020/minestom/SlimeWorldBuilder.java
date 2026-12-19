@@ -28,20 +28,35 @@ public final class SlimeWorldBuilder {
                 int id = s.blocks[i];
                 if (id == 0) continue;
                 int data = (s.data[i >> 1] >> ((i & 1) == 0 ? 0 : 4)) & 0xF;
-                String name = LegacyBlocks.name(id, data);
-                if (name == null) continue;
-                Block b;
-                try {
-                    b = Block.fromKey("minecraft:" + name);
-                } catch (Throwable t) {
-                    b = null;
-                }
-                if (b == null) { unknown++; continue; }
+                Block b = LegacyBlocks.block(id, data);
+                if (b.air()) { unknown++; continue; }
                 int x = (s.worldChunkX << 4) + (i & 15);
                 int z = (s.worldChunkZ << 4) + ((i >> 4) & 15);
                 int y = (s.sectionY << 4) + (i >> 8);
                 instance.setBlock(x, y, z, b);
                 placed++;
+            }
+        }
+        // 1.8 stores a door's facing/open on the lower half only; modern doors repeat it on the upper half.
+        for (SlimeReader.Section s : sections) {
+            for (int i = 0; i < 4096; i++) {
+                int id = s.blocks[i];
+                if (id != 64 && id != 71 && id != 193 && id != 194 && id != 195 && id != 196 && id != 197) continue;
+                int data = (s.data[i >> 1] >> ((i & 1) == 0 ? 0 : 4)) & 0xF;
+                if ((data & 8) == 0) continue;
+                int x = (s.worldChunkX << 4) + (i & 15);
+                int z = (s.worldChunkZ << 4) + ((i >> 4) & 15);
+                int y = (s.sectionY << 4) + (i >> 8);
+                Block lower = instance.getBlock(x, y - 1, z);
+                Block upper = instance.getBlock(x, y, z);
+                if (!lower.name().equals(upper.name()) || !"lower".equals(lower.getProperty("half"))) continue;
+                String facing = lower.getProperty("facing");
+                String open = lower.getProperty("open");
+                if (facing != null && upper.getProperty("facing") != null)
+                    upper = upper.withProperty("facing", facing);
+                if (open != null && upper.getProperty("open") != null)
+                    upper = upper.withProperty("open", open);
+                instance.setBlock(x, y, z, upper);
             }
         }
         return new Stats(placed, unknown, sections.size());

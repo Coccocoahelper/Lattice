@@ -101,6 +101,110 @@ public final class SelfTest {
         System.out.println("[selftest] ingots in " + ticks + " ticks = " + total
                 + (arena.teamSpawns().isEmpty() ? "" : " over " + arena.teamSpawns().size() + " team(s)"));
 
+        // block states: the legacy data nibble must survive into Minestom properties, through the slime loader and
+        // when a player places a block (stairs facing/half, slab half, log axis, torch wall, bed halves, wool colour)
+        net.minestom.server.instance.block.Block bsStairs = LegacyBlocks.block(53, 0);
+        net.minestom.server.instance.block.Block bsStairsTop = LegacyBlocks.block(53, 4);
+        net.minestom.server.instance.block.Block bsSlab = LegacyBlocks.block(44, 8);
+        net.minestom.server.instance.block.Block bsLog = LegacyBlocks.block(17, 4);
+        net.minestom.server.instance.block.Block bsTorch = LegacyBlocks.block(50, 4);
+        net.minestom.server.instance.block.Block bsBedHead = LegacyBlocks.block(26, 10);
+        net.minestom.server.instance.block.Block bsBedFoot = LegacyBlocks.block(26, 2);
+        net.minestom.server.instance.block.Block bsWool = LegacyBlocks.block(35, 14);
+        boolean bsLegacy = "east".equals(bsStairs.getProperty("facing"))
+                && "bottom".equals(bsStairs.getProperty("half"))
+                && "east".equals(bsStairsTop.getProperty("facing"))
+                && "top".equals(bsStairsTop.getProperty("half"))
+                && "top".equals(bsSlab.getProperty("type"))
+                && "x".equals(bsLog.getProperty("axis"))
+                && "wall_torch".equals(bsTorch.name().replace("minecraft:", ""))
+                && "north".equals(bsTorch.getProperty("facing"))
+                && "head".equals(bsBedHead.getProperty("part"))
+                && "foot".equals(bsBedFoot.getProperty("part"))
+                && "north".equals(bsBedFoot.getProperty("facing"))
+                && "red_wool".equals(bsWool.name().replace("minecraft:", ""));
+        // read back through setBlock/getBlock too
+        int bsx = 300, bsy = 200, bsz = 300;
+        arena.instance().setBlock(bsx, bsy, bsz, bsStairs);
+        net.minestom.server.instance.block.Block bsRead = arena.instance().getBlock(bsx, bsy, bsz);
+        boolean bsRoundTrip = "east".equals(bsRead.getProperty("facing"))
+                && "bottom".equals(bsRead.getProperty("half"));
+
+        // player placement state (yaw 270 looks east)
+        net.minestom.server.instance.block.Block bsPlaced = BlockPlacement.state(
+                net.minestom.server.instance.block.Block.fromKey("minecraft:oak_stairs"),
+                net.minestom.server.instance.block.BlockFace.TOP, 0.25, 270f);
+        net.minestom.server.instance.block.Block bsPlacedTop = BlockPlacement.state(
+                net.minestom.server.instance.block.Block.fromKey("minecraft:oak_stairs"),
+                net.minestom.server.instance.block.BlockFace.NORTH, 0.75, 270f);
+        net.minestom.server.instance.block.Block bsPlacedSlab = BlockPlacement.state(
+                net.minestom.server.instance.block.Block.fromKey("minecraft:oak_slab"),
+                net.minestom.server.instance.block.BlockFace.NORTH, 0.75, 0f);
+        net.minestom.server.instance.block.Block bsPlacedLog = BlockPlacement.state(
+                net.minestom.server.instance.block.Block.fromKey("minecraft:oak_log"),
+                net.minestom.server.instance.block.BlockFace.EAST, 0.5, 0f);
+        net.minestom.server.instance.block.Block bsPlacedTorch = BlockPlacement.state(
+                net.minestom.server.instance.block.Block.fromKey("minecraft:torch"),
+                net.minestom.server.instance.block.BlockFace.NORTH, 0.5, 0f);
+        net.minestom.server.instance.block.Block bsPlacedLadder = BlockPlacement.state(
+                net.minestom.server.instance.block.Block.fromKey("minecraft:ladder"),
+                net.minestom.server.instance.block.BlockFace.WEST, 0.5, 0f);
+        boolean bsPlace = "east".equals(bsPlaced.getProperty("facing"))
+                && "bottom".equals(bsPlaced.getProperty("half"))
+                && "east".equals(bsPlacedTop.getProperty("facing"))
+                && "top".equals(bsPlacedTop.getProperty("half"))
+                && "top".equals(bsPlacedSlab.getProperty("type"))
+                && "x".equals(bsPlacedLog.getProperty("axis"))
+                && "wall_torch".equals(bsPlacedTorch.name().replace("minecraft:", ""))
+                && "north".equals(bsPlacedTorch.getProperty("facing"))
+                && "west".equals(bsPlacedLadder.getProperty("facing"));
+
+        // slime loader: put a synthetic section through SlimeWorldBuilder and read it back
+        net.minestom.server.instance.InstanceContainer bsProbe =
+                MinecraftServer.getInstanceManager().createInstanceContainer();
+        SlimeReader.Section bsSec = new SlimeReader.Section(300, 300, 4);
+        bsPut(bsSec, 0, 0, 0, 53, 0);       // oak stairs facing east, bottom
+        bsPut(bsSec, 1, 0, 0, 53, 4);       // oak stairs facing east, top
+        bsPut(bsSec, 2, 0, 0, 44, 8);       // stone slab top
+        bsPut(bsSec, 3, 0, 0, 17, 4);       // oak log axis x
+        bsPut(bsSec, 4, 0, 0, 50, 4);       // wall torch facing north
+        bsPut(bsSec, 5, 0, 0, 26, 2);       // bed foot facing north
+        bsPut(bsSec, 6, 0, 0, 26, 10);      // bed head facing north
+        bsPut(bsSec, 7, 0, 0, 35, 14);      // red wool
+        bsPut(bsSec, 8, 0, 0, 64, 0);       // oak door lower facing east
+        bsPut(bsSec, 8, 1, 0, 64, 8);       // oak door upper (facing copied from lower)
+        SlimeWorldBuilder.place(bsProbe, java.util.List.of(bsSec));
+        int bsBaseX = 300 * 16, bsBaseY = 4 * 16, bsBaseZ = 300 * 16;
+        net.minestom.server.instance.block.Block bsLStairs = bsProbe.getBlock(bsBaseX, bsBaseY, bsBaseZ);
+        net.minestom.server.instance.block.Block bsLTop = bsProbe.getBlock(bsBaseX + 1, bsBaseY, bsBaseZ);
+        net.minestom.server.instance.block.Block bsLSlab = bsProbe.getBlock(bsBaseX + 2, bsBaseY, bsBaseZ);
+        net.minestom.server.instance.block.Block bsLLog = bsProbe.getBlock(bsBaseX + 3, bsBaseY, bsBaseZ);
+        net.minestom.server.instance.block.Block bsLTorch = bsProbe.getBlock(bsBaseX + 4, bsBaseY, bsBaseZ);
+        net.minestom.server.instance.block.Block bsLBedFoot = bsProbe.getBlock(bsBaseX + 5, bsBaseY, bsBaseZ);
+        net.minestom.server.instance.block.Block bsLBedHead = bsProbe.getBlock(bsBaseX + 6, bsBaseY, bsBaseZ);
+        net.minestom.server.instance.block.Block bsLWool = bsProbe.getBlock(bsBaseX + 7, bsBaseY, bsBaseZ);
+        net.minestom.server.instance.block.Block bsLDoor = bsProbe.getBlock(bsBaseX + 8, bsBaseY, bsBaseZ);
+        net.minestom.server.instance.block.Block bsLUpper = bsProbe.getBlock(bsBaseX + 8, bsBaseY + 1, bsBaseZ);
+        boolean bsLoaded = "east".equals(bsLStairs.getProperty("facing"))
+                && "bottom".equals(bsLStairs.getProperty("half"))
+                && "east".equals(bsLTop.getProperty("facing"))
+                && "top".equals(bsLTop.getProperty("half"))
+                && "top".equals(bsLSlab.getProperty("type"))
+                && "x".equals(bsLLog.getProperty("axis"))
+                && "wall_torch".equals(bsLTorch.name().replace("minecraft:", ""))
+                && "north".equals(bsLTorch.getProperty("facing"))
+                && "foot".equals(bsLBedFoot.getProperty("part"))
+                && "head".equals(bsLBedHead.getProperty("part"))
+                && "north".equals(bsLBedHead.getProperty("facing"))
+                && "red_wool".equals(bsLWool.name().replace("minecraft:", ""))
+                && "east".equals(bsLDoor.getProperty("facing"))
+                && "east".equals(bsLUpper.getProperty("facing"))
+                && "upper".equals(bsLUpper.getProperty("half"));
+        System.out.println("[selftest] block states: legacy=" + bsLegacy + " roundTrip=" + bsRoundTrip
+                + " placed=" + bsPlace + " loaded=" + bsLoaded
+                + " stairs=" + bsRead.name() + bsRead.properties()
+                + " (expect true true true true; loaded stairs facing east)");
+
         // team upgrades: protection tiers and their next cost, and forge level changing that forge's cadence
         String upTeam = game.teams().keySet().iterator().next();
         TeamForge upForge = null;
@@ -1557,5 +1661,13 @@ public final class SelfTest {
         System.out.println("[selftest] scheduler ticked " + (game.ticks() - before)
                 + " times in one second (server clock)");
         System.exit(0);
+    }
+
+    /** Write one legacy block into a raw slime section at local (x,y,z). */
+    private static void bsPut(SlimeReader.Section s, int x, int y, int z, int id, int data) {
+        int i = y * 256 + z * 16 + x;
+        s.blocks[i] = id;
+        int idx = i >> 1, shift = (i & 1) * 4;
+        s.data[idx] = (byte) ((s.data[idx] & ~(0xF << shift)) | ((data & 0xF) << shift));
     }
 }

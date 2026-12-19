@@ -97,14 +97,16 @@ public final class LegacyIds {
         return new int[]{packed / 100, packed % 100};
     }
 
-    /** The Minestom block for a recorded legacy id + data; air for 0/unknown. */
+    /** The Minestom block for a recorded legacy id + data, including its orientation properties; air for 0/unknown. */
     public static Block blockFromLegacy(int id, int data) {
         if (id == 0) return Block.AIR;
         String name = LegacyBlocks.name(id, data);
         if (name == null) return Block.AIR;
+        Block b = LegacyBlocks.block(id, data);
+        if (!b.air()) return b;
         try {
-            Block b = Block.fromKey("minecraft:" + name);
-            return b == null ? Block.AIR : b;
+            Block fallback = Block.fromKey("minecraft:" + name);
+            return fallback == null ? Block.AIR : fallback;
         } catch (Throwable t) {
             return Block.AIR;
         }

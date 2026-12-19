@@ -255,7 +255,7 @@ public final class MinestomBootstrap {
         events.addListener(net.minestom.server.event.player.PlayerBlockPlaceEvent.class, event -> {
             Object running = games.gameAt(event.getInstance());
             if (running == null) { event.setCancelled(true); return; }
-            net.minestom.server.instance.block.Block block = event.getBlock();
+            Block block = event.getBlock();
             if (block == null || block.air()) { event.setCancelled(true); return; }
             if (running instanceof LatticeGame ruleGame) {
                 String deny = ruleGame.placeDenial(event.getPlayer(), event.getBlockPosition(), block);
@@ -293,10 +293,30 @@ public final class MinestomBootstrap {
                 }).delay(net.minestom.server.timer.TaskSchedule.tick(52)).schedule();
                 return;
             }
-            event.getInstance().setBlock(event.getBlockPosition(), block);
+            // completing a double slab replaces the clicked slab instead of adding a block above it
+            net.minestom.server.coordinate.BlockVec mergePos = BlockPlacement.slabMerge(
+                    event.getInstance(), block, event.getBlockPosition(), event.getBlockFace());
+            if (mergePos != null) {
+                event.setCancelled(true);
+                Block existing = event.getInstance().getBlock(mergePos);
+                event.getInstance().setBlock(mergePos, existing.withProperty("type", "double"));
+                if (event.doesConsumeBlock()) {
+                    int slot = event.getPlayer().getHeldSlot() & 0xFF;
+                    net.minestom.server.item.ItemStack held = event.getPlayer().getInventory().getItemStack(slot);
+                    if (held != null && !held.isAir() && held.amount() > 0)
+                        event.getPlayer().getInventory().setItemStack(slot, held.amount() > 1
+                                ? held.withAmount(held.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
+                }
+                return;
+            }
+            // vanilla orientation: stairs/slabs/logs/torches/chests etc derive state from face, player yaw and cursor
+            Block placed = BlockPlacement.place(event.getInstance(), block, event.getBlockPosition(),
+                    event.getBlockFace(), event.getCursorPosition().y(), event.getPlayer().getPosition());
+            event.setBlock(placed);
+            event.getInstance().setBlock(event.getBlockPosition(), placed);
             event.setDoBlockUpdates(true);
             if (running instanceof LatticeGame ruleGame)
-                ruleGame.onBlockPlaced(event.getPlayer(), event.getBlockPosition(), block);
+                ruleGame.onBlockPlaced(event.getPlayer(), event.getBlockPosition(), placed);
         });
 
         // consumables: potions and the golden apple apply their effect when used
