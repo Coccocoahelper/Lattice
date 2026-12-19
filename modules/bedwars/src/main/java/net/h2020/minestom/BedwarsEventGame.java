@@ -18,12 +18,15 @@ import java.util.Locale;
 import java.util.Map;
 
 /** Exposes a running {@link BedwarsGame} through the shared {@link Game} API for game events and listeners. */
-final class BedwarsEventGame implements Game {
+public final class BedwarsEventGame implements Game {
 
     private final BedwarsGame game;
     private final Map<String, GameTeam> teamViews = new LinkedHashMap<String, GameTeam>();
 
     BedwarsEventGame(BedwarsGame game) { this.game = game; }
+
+    /** The running BedwarsGame behind this shared event-view (used by the bot AI event bridge). */
+    public BedwarsGame game() { return game; }
 
     @Override public String id() { return game.id(); }
 

@@ -725,8 +725,18 @@ public final class SelfTest {
             gt.join(victimBot.uuid());
             gt.recordDamage(victimBot.entity(), killerBot.entity());
             int killBeforeDeath = killEvents.get();
+            int bridgeKillsBefore = net.h2020.minestom.ai.BotEvents.bridgedKills();
+            int bridgeStatesBefore = net.h2020.minestom.ai.BotEvents.bridgedStates();
             boolean victimRespawn = gt.handleDeath(victimBot.entity());
             int killDelta = killEvents.get() - killBeforeDeath;
+            int bridgeKillDelta = net.h2020.minestom.ai.BotEvents.bridgedKills() - bridgeKillsBefore;
+            net.h2020.minestom.ai.api.game.GameManager aiGames =
+                    net.h2020.minestom.ai.api.H2020.find(net.h2020.minestom.ai.api.game.GameManager.class);
+            net.h2020.minestom.ai.api.game.Game brainGame = aiGames == null ? null
+                    : aiGames.gameOf(net.h2020.minestom.ai.compat.entity.Player.of(killerBot.entity()));
+            boolean bridgeSameGame = brainGame != null
+                    && brainGame == net.h2020.minestom.ai.BotEvents.lastBridgedKillGame();
+            int bridgeStateDelta = net.h2020.minestom.ai.BotEvents.bridgedStates() - bridgeStatesBefore;
             int bedBeforeCredit = bedEvents.get();
             gt.creditBed(killerBot.uuid());
             int bedDelta = bedEvents.get() - bedBeforeCredit;
@@ -738,6 +748,10 @@ public final class SelfTest {
                     + " victimOut=" + gt.isOut(victimBot.uuid())
                     + " events(killDelta=" + killDelta + " bedDelta=" + bedDelta + ")"
                     + " (expect false, 1, 0, 1, 1, true, 1, 1)");
+            System.out.println("[selftest] bot ai event bridge: kills=" + net.h2020.minestom.ai.BotEvents.bridgedKills()
+                    + " killDelta=" + bridgeKillDelta + " stateDelta=" + bridgeStateDelta
+                    + " states=" + net.h2020.minestom.ai.BotEvents.bridgedStates()
+                    + " sameGame=" + bridgeSameGame + " (expect true, 1, >=0, >0)");
             Profiles.Profile kprof = Profiles.get(killerBot.uuid());
             boolean sawWait = gameEventLog.contains("null->WAITING");
             boolean sawStart = gameEventLog.contains("WAITING->STARTING");

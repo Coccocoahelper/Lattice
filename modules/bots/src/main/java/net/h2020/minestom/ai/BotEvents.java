@@ -19,7 +19,25 @@ import net.minestom.server.event.GlobalEventHandler;
 /** Bridges Minestom server events into the ported AIListener's handlers. */
 public final class BotEvents {
 
+    private static final java.util.concurrent.atomic.AtomicInteger BRIDGED_KILLS =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.atomic.AtomicInteger BRIDGED_STATES =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private static volatile Object lastBridgedKillGame;
+
     private BotEvents() {}
+
+    /** Counts of shared GameEvents translated into the bot AI's event copy (selftest instrumentation). */
+    public static int bridgedKills() { return BRIDGED_KILLS.get(); }
+    public static int bridgedStates() { return BRIDGED_STATES.get(); }
+    public static Object lastBridgedKillGame() { return lastBridgedKillGame; }
+
+    private static net.h2020.minestom.ai.api.game.GameState aiState(
+            net.h2020.api.game.GameState s) {
+        if (s == null) return null;
+        try { return net.h2020.minestom.ai.api.game.GameState.valueOf(s.name()); }
+        catch (Throwable e) { return net.h2020.minestom.ai.api.game.GameState.WAITING; }
+    }
 
     public static void install(GlobalEventHandler events) {
         events.addListener(net.minestom.server.event.player.PlayerBlockPlaceEvent.class, e -> {
@@ -81,6 +99,33 @@ public final class BotEvents {
             AIListener l = BotAI.listener();
             if (l == null) return;
             try { l.onJoin(new PlayerJoinEvent(Player.of(e.getPlayer()))); } catch (Throwable ignored) { }
+        });
+
+        // shared GameEvents -> the bot AI's own event copy (kills and state changes)
+        net.h2020.api.game.events.GameEvents.register(
+                net.h2020.api.game.events.GameKillEvent.class, e -> {
+            AIListener l = BotAI.listener();
+            if (l == null) return;
+            net.h2020.minestom.ai.api.game.Game ag = net.h2020.minestom.AiGames.forShared(e.game());
+            if (ag == null) return;
+            try {
+                l.onKill(new net.h2020.minestom.ai.api.game.events.GameKillEvent(ag,
+                        Player.of(e.victim()), Player.of(e.killer()), e.finalKill()));
+                lastBridgedKillGame = ag;
+                BRIDGED_KILLS.incrementAndGet();
+            } catch (Throwable ignored) { }
+        });
+        net.h2020.api.game.events.GameEvents.register(
+                net.h2020.api.game.events.GameStateChangeEvent.class, e -> {
+            AIListener l = BotAI.listener();
+            if (l == null) return;
+            net.h2020.minestom.ai.api.game.Game ag = net.h2020.minestom.AiGames.forShared(e.game());
+            if (ag == null) return;
+            try {
+                l.onState(new net.h2020.minestom.ai.api.game.events.GameStateChangeEvent(ag,
+                        aiState(e.from()), aiState(e.to())));
+                BRIDGED_STATES.incrementAndGet();
+            } catch (Throwable ignored) { }
         });
     }
 }

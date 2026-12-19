@@ -35,10 +35,6 @@ public final class AiGames {
 
     private AiGames() {}
 
-    public static void install(Games games) {
-        H2020.register(GameManager.class, new Manager(games));
-    }
-
     private static final class Manager implements GameManager {
         private final Games games;
         Manager(Games games) { this.games = games; }
@@ -46,26 +42,54 @@ public final class AiGames {
         @Override public Game gameOf(Player player) {
             if (player == null || player.raw() == null) return null;
             Object g = games.gameAt(player.raw().getInstance());
-            if (g instanceof BedwarsGame bw) return new BedwarsAdapter(bw);
-            if (g instanceof SkywarsGame sw) return new SkywarsAdapter(sw);
-            if (g instanceof DuelsGame dg) return new DuelsAdapter(dg);
-            if (g instanceof PracticeGame pg) return new PracticeAdapter(pg);
-            return null;
+            return AiGames.adapt(g);
         }
 
         @Override public Collection<Game> games() {
             List<Game> out = new ArrayList<>();
             for (Object g : games.all()) {
-                if (g instanceof BedwarsGame bw) out.add(new BedwarsAdapter(bw));
-                else if (g instanceof SkywarsGame sw) out.add(new SkywarsAdapter(sw));
-                else if (g instanceof DuelsGame dg) out.add(new DuelsAdapter(dg));
-                else if (g instanceof PracticeGame pg) out.add(new PracticeAdapter(pg));
+                Game adapter = AiGames.adapt(g);
+                if (adapter != null) out.add(adapter);
             }
             return out;
         }
 
         @Override public void sendToLobby(Player player, GameFamily family) { }
         @Override public void finished(Game game) { }
+    }
+
+    private static Games gamesRef;
+    private static final Map<Object, Game> ADAPTERS = new java.util.WeakHashMap<Object, Game>();
+
+    public static void install(Games games) {
+        gamesRef = games;
+        H2020.register(GameManager.class, new Manager(games));
+    }
+
+    /** One stable AI view per running game, so event dispatch and GameBrain.game() are the same object. */
+    private static synchronized Game adapt(Object raw) {
+        if (raw == null) return null;
+        Game cached = ADAPTERS.get(raw);
+        if (cached != null) return cached;
+        Game g = null;
+        if (raw instanceof BedwarsGame bw) g = new BedwarsAdapter(bw);
+        else if (raw instanceof SkywarsGame sw) g = new SkywarsAdapter(sw);
+        else if (raw instanceof DuelsGame dg) g = new DuelsAdapter(dg);
+        else if (raw instanceof PracticeGame pg) g = new PracticeAdapter(pg);
+        if (g != null) ADAPTERS.put(raw, g);
+        return g;
+    }
+
+    /** Translate a shared API Game (from GameEvents) into the bot AI's game view. */
+    public static Game forShared(net.h2020.api.game.Game apiGame) {
+        if (apiGame == null) return null;
+        if (apiGame instanceof BedwarsEventGame bwv) return adapt(bwv.game());
+        if (gamesRef != null) {
+            Object raw = gamesRef.byId(apiGame.id());
+            if (raw == null && apiGame.world() != null) raw = gamesRef.gameAt(apiGame.world());
+            if (raw != null) return adapt(raw);
+        }
+        return null;
     }
 
     private static Location loc(Arena arena, double[] p) {
