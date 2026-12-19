@@ -54,10 +54,10 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     the Minestom Sidebar renders it; shown to a player on `/lattice play` and refreshed once a second.
   - `GameModes` — the BedWars, SkyWars and Duels queue modes with ids, display names, team size and team count (ported
     from the Bukkit `GameType`; Duels modes not yet).
-  - `ShopItem` / `Shop` / `ShopMenu` — the Bed Wars shop: the 2020 catalogue (ported from the Bukkit enum), the
-    purchase rule (pay the currency, get the item; an unaffordable buy changes nothing) and a chest menu (`/lattice
-    shop`) where a click buys the item in that slot. The click event is not cancellable in this Minestom version, so
-    the slot is restored after every click.
+  - `ShopItem` / `Shop` / `ShopMenu` / `ShopCategory` — the Bed Wars shop: the 2020 catalogue (ported from the
+    Bukkit enum), the purchase rule (pay the currency, get the item; an unaffordable buy changes nothing) and a
+    two-level chest menu (`/lattice shop`): home page of 7 categories, a page per category with its items; a click
+    buys an item and the slot is restored after every click.
   - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`, `/lattice play <map>`,
     `/lattice games`.
 - **Build**: `./gradlew :minestom:runServer -PlatticePort=25580`. Compiles and boots; loads 648 maps. The main
@@ -102,6 +102,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.
+- **Shop menu**: home page 7 categories, Blocks page 7 items, a taken display slot restored.
 - **Shop**: an inventory with 10 iron buying WOOL ends with 6 iron and 16 wool; a DIAMOND_SWORD with no emeralds is
   refused; the menu is 54 slots with all 35 catalogue items mapped and a taken display slot is put back.
 - **Death / respawn**: canRespawn true with a bed, false once the bed is gone; a bedless player who dies is out and

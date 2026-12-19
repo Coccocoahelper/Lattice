@@ -184,12 +184,16 @@ public final class MinestomBootstrap {
                     GameStart.byMode(games, catalog, event.getPlayer(), mode)));
         });
 
-        // the shop menu: a click buys the item at that slot, and the slot is put back (the event is not cancellable)
+        // the shop menu: a click on a category opens it; a click on an item buys it and the slot is put back
         events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
-            if (event.getInventory() != ShopMenu.inventory()) return;
+            if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
+            ShopMenu.Page page = ShopMenu.pageOf(inv);
+            if (page == null) return;
             int slot = event.getSlot();
-            ShopMenu.restore(slot);
-            ShopItem item = ShopMenu.itemAt(slot);
+            ShopMenu.restore(page, slot);
+            ShopCategory cat = page.categories.get(slot);
+            if (cat != null) { event.getPlayer().openInventory(ShopMenu.category(cat)); return; }
+            ShopItem item = page.items.get(slot);
             if (item == null) return;
             boolean ok = Shop.buy(event.getPlayer().getInventory(), item);
             event.getPlayer().sendMessage(Component.text(ok

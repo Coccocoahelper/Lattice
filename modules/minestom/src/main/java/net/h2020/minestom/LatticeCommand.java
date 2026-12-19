@@ -88,7 +88,7 @@ public final class LatticeCommand extends Command {
         // /lattice shop - open the shop menu
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
-            player.openInventory(ShopMenu.inventory());
+            player.openInventory(ShopMenu.home());
         }, ArgumentType.Literal("shop"));
 
         // /lattice modes - the queue modes the port knows (BedWars and SkyWars; Duels modes are not ported yet)

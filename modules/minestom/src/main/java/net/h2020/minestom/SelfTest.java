@@ -141,14 +141,17 @@ public final class SelfTest {
         boolean unaffordable = Shop.buy(inv, ShopItem.DIAMOND_SWORD);
         System.out.println("[selftest] shop: DIAMOND_SWORD with no emeralds -> " + unaffordable + " (expect false)");
 
-        // shop menu: a slot per catalogue item, and a click cannot empty the display slot
-        int mapped = 0;
-        for (int i = 0; i < ShopMenu.inventory().getSize(); i++) if (ShopMenu.itemAt(i) != null) mapped++;
-        net.minestom.server.inventory.Inventory menu = ShopMenu.inventory();
-        menu.setItemStack(0, net.minestom.server.item.ItemStack.AIR);   // simulate the click taking the stack
-        ShopMenu.restore(0);
-        System.out.println("[selftest] shop menu: size=" + menu.getSize() + " mapped=" + mapped + "/" + ShopItem.values().length
-                + " slot0=" + (ShopMenu.itemAt(0)) + " restored=" + (menu.getItemStack(0).material() != net.minestom.server.item.Material.AIR));
+        // shop menu: home page categories, a category page's items, and a taken display slot put back
+        net.minestom.server.inventory.Inventory shopHome = ShopMenu.home();
+        int homeCats = ShopMenu.pageOf(shopHome).categories.size();
+        net.minestom.server.inventory.Inventory blocksPage = ShopMenu.category(ShopCategory.BLOCKS);
+        ShopMenu.Page blocksPageP = ShopMenu.pageOf(blocksPage);
+        int blocksItems = blocksPageP.items.size();
+        blocksPage.setItemStack(0, net.minestom.server.item.ItemStack.AIR);
+        ShopMenu.restore(blocksPageP, 0);
+        boolean shopRestored = blocksPage.getItemStack(0).material() != net.minestom.server.item.Material.AIR;
+        System.out.println("[selftest] shop menu: home=" + homeCats + " categories, blocks=" + blocksItems
+                + " items, restored=" + shopRestored);
 
         // skywars kits: every kit has contents, and insane changes some of them
         System.out.println("[selftest] skywars kits: " + SkywarsKits.values().length
