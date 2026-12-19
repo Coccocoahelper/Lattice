@@ -509,7 +509,7 @@ public final class BedwarsGame implements LatticeGame {
         clearEquipment(victim);
         victim.clearEffects();
         victim.setHealth(20f);
-        victim.setFood(20);
+        keepFoodFull(victim);
         lastAttacker.remove(id);
         lastAttackerTick.remove(id);
         lastDamageKind.remove(id);
@@ -555,6 +555,8 @@ public final class BedwarsGame implements LatticeGame {
         p.setFlying(true);
         p.setInvisible(true);
         hideFromEveryone(p);
+        keepFoodFull(p);
+        FallDamage.reset(p.getUuid());
         // spectators see each other, living players do not see spectators (Bukkit makeSpectator)
         for (Player o : arena.instance().getPlayers()) {
             if (o == p) continue;
@@ -749,7 +751,8 @@ public final class BedwarsGame implements LatticeGame {
         p.setAllowFlying(false);
         p.setFlying(false);
         p.setHealth(20f);
-        p.setFood(20);
+        keepFoodFull(p);
+        FallDamage.reset(p.getUuid());
         for (net.minestom.server.potion.TimedPotion eff : new ArrayList<>(p.getActiveEffects()))
             p.removeEffect(eff.potion().effect());
         Pos spawn = teamSpawn(team);
@@ -796,7 +799,8 @@ public final class BedwarsGame implements LatticeGame {
         p.setInvisible(true);
         hideFromEveryone(p);
         p.setHealth(20f);
-        p.setFood(20);
+        keepFoodFull(p);
+        FallDamage.reset(p.getUuid());
         Pos sp = spectatorSpawn();
         if (p.getInstance() != arena.instance()) p.setInstance(arena.instance(), sp);
         else p.teleport(sp);
@@ -1157,6 +1161,13 @@ public final class BedwarsGame implements LatticeGame {
         }
     }
 
+    /** Hypixel Bed Wars players always have full food and saturation; re-applied every tick. */
+    public static void keepFoodFull(Player p) {
+        if (p == null) return;
+        if (p.getFood() != 20) p.setFood(20);
+        if (p.getFoodSaturation() != 20f) p.setFoodSaturation(20f);
+    }
+
     /** Keeps the inventory Hypixel-consistent: wooden sword fallback, sharpness on swords/axes, armor. */
     public void normalizeInventory(Player p) {
         if (p == null) return;
@@ -1245,6 +1256,14 @@ public final class BedwarsGame implements LatticeGame {
                 }
             }
         }
+    }
+
+    /** Ghost/spectator state: respawning dead players, eliminated players and non-team spectators. */
+    @Override
+    public boolean isGhost(Player p) {
+        if (p == null) return false;
+        UUID id = p.getUuid();
+        return respawning(id) || isOut(id) || teamOf(id) == null;
     }
 
     /** True when this player may pick up dropped items: only playing players on the field. */
@@ -1522,7 +1541,7 @@ public final class BedwarsGame implements LatticeGame {
             player.setAllowFlying(false);
             player.setFlying(false);
             player.setHealth(20f);
-            player.setFood(20);
+            keepFoodFull(player);
             Pos lobby = waitingLobbyPos();
             if (player.getInstance() != arena.instance()) player.setInstance(arena.instance(), lobby);
             else player.teleport(lobby);
@@ -1715,7 +1734,7 @@ public final class BedwarsGame implements LatticeGame {
                 p.setAllowFlying(false);
                 p.setFlying(false);
                 p.setHealth(20f);
-                p.setFood(20);
+                keepFoodFull(p);
                 Pos spawn = teamSpawn(e.getKey());
                 if (spawn != null) {
                     if (p.getInstance() != arena.instance()) p.setInstance(arena.instance(), spawn);
@@ -1787,6 +1806,7 @@ public final class BedwarsGame implements LatticeGame {
     /** One server tick: advance the phase, then the forges and generators. */
     public void tick() {
         ticks++;
+        for (Player p : arena.instance().getPlayers()) keepFoodFull(p);
         if (secondHook != null && ticks % 20 == 0) secondHook.run();
         if (state == State.WAITING || state == State.COUNTDOWN) {
             if (ticks % 10 == 0) {

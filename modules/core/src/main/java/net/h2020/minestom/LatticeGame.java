@@ -61,6 +61,9 @@ public interface LatticeGame {
     /** True when a player in this game may pick up dropped items (spectators and waiting lobbies may not). */
     default boolean canPickupItem(net.minestom.server.entity.Player player) { return true; }
 
+    /** True when the player is a ghost/spectator in this game (no damage, no fall tracking). */
+    default boolean isGhost(net.minestom.server.entity.Player player) { return false; }
+
     /** An explosion went off in this game's world: remove breakable player-placed blocks (TNT / fireball). */
     default void onExplosion(net.minestom.server.instance.Instance instance,
                              net.minestom.server.coordinate.Vec center, double radius, boolean fireball) { }

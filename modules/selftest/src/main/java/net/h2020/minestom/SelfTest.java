@@ -483,6 +483,60 @@ public final class SelfTest {
         float trackedFall = FallDamage.track(fallU, true, 64);
         System.out.println("[selftest] fall tracking: 64->74->64 = " + trackedFall
                 + " repeatedLanding=" + FallDamage.track(fallU, true, 64) + " (expect 7.0, 0.0)");
+
+        // item pickup: delay, radius, partial stacks, and a full inventory leaving the entity on the ground
+        Bot pickupBot = new Bot("PickupBot");
+        pickupBot.spawn(Lobby.instance(), Lobby.spawn());
+        net.minestom.server.entity.Player pickP = pickupBot.entity();
+        net.minestom.server.inventory.PlayerInventory pinv = pickP.getInventory();
+        pinv.clear();
+        net.minestom.server.entity.ItemEntity pDelay = new net.minestom.server.entity.ItemEntity(
+                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 3));
+        pDelay.setPickupDelay(java.time.Duration.ofMillis(500));
+        pDelay.setInstance(Lobby.instance(), pickP.getPosition().add(0, 0.5, 0)).join();
+        int pickedDelayed = ItemPickup.pickup(pickP, null);
+        boolean delaySkipped = pickedDelayed == 0 && !pDelay.isRemoved();
+        pDelay.remove();
+        net.minestom.server.entity.ItemEntity pItem = new net.minestom.server.entity.ItemEntity(
+                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 3));
+        pItem.setPickupDelay(java.time.Duration.ZERO);
+        pItem.setInstance(Lobby.instance(), pickP.getPosition().add(1.8, 0.5, 0)).join();
+        int pickedFull = ItemPickup.pickup(pickP, null);
+        boolean fullPicked = pickedFull == 1 && pItem.isRemoved()
+                && Shop.count(pinv, net.minestom.server.item.Material.IRON_INGOT) == 3;
+        // partial: only 4 of 10 fit in the 60-iron slot and every other slot is blocked
+        pinv.clear();
+        for (int i = 0; i < pinv.getInnerSize(); i++)
+            pinv.setItemStack(i, net.minestom.server.item.ItemStack.of(
+                    net.minestom.server.item.Material.STONE_SWORD));
+        pinv.setItemStack(0, net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.IRON_INGOT, 60));
+        net.minestom.server.entity.ItemEntity pPart = new net.minestom.server.entity.ItemEntity(
+                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 10));
+        pPart.setPickupDelay(java.time.Duration.ZERO);
+        pPart.setInstance(Lobby.instance(), pickP.getPosition().add(0, 0.5, 0)).join();
+        ItemPickup.pickup(pickP, null);
+        boolean partialKept = !pPart.isRemoved() && pPart.getItemStack().amount() == 6
+                && pinv.getItemStack(0).amount() == 64;
+        pPart.remove();
+        // completely full: no pickup and the item entity stays untouched
+        pinv.clear();
+        for (int i = 0; i < pinv.getInnerSize(); i++)
+            pinv.setItemStack(i, net.minestom.server.item.ItemStack.of(
+                    net.minestom.server.item.Material.STONE_SWORD));
+        net.minestom.server.entity.ItemEntity pFullInv = new net.minestom.server.entity.ItemEntity(
+                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.DIAMOND, 2));
+        pFullInv.setPickupDelay(java.time.Duration.ZERO);
+        pFullInv.setInstance(Lobby.instance(), pickP.getPosition().add(0, 0.5, 0)).join();
+        int pickedFullInv = ItemPickup.pickup(pickP, null);
+        boolean fullInvStays = pickedFullInv == 0 && !pFullInv.isRemoved()
+                && pFullInv.getItemStack().amount() == 2;
+        pFullInv.remove();
+        pickupBot.remove();
+        System.out.println("[selftest] item pickup: delaySkipped=" + delaySkipped + " full=" + fullPicked
+                + "(radius1.8) partialKept=" + partialKept + " fullInvStays=" + fullInvStays
+                + " (expect true, true, true, true)");
+
         System.out.println("[selftest] lobby items: visibility=" + LobbyItems.kind(LobbyItems.visibility(false))
                 + " compass=" + LobbyItems.kind(net.minestom.server.item.ItemStack.of(
                         net.minestom.server.item.Material.COMPASS))
@@ -768,6 +822,14 @@ public final class SelfTest {
             ghostWatcher.entity().addViewer(respBot.entity());
             boolean visibleBefore = respBot.entity().getViewers().contains(ghostWatcher.entity());
             gr.forceStart();
+            respBot.entity().setFood(4);
+            respBot.entity().setFoodSaturation(2f);
+            gr.tick();
+            boolean foodMax = respBot.entity().getFood() == 20
+                    && respBot.entity().getFoodSaturation() == 20f;
+            System.out.println("[selftest] bedwars food: food=" + respBot.entity().getFood()
+                    + " saturation=" + respBot.entity().getFoodSaturation() + " max=" + foodMax
+                    + " (expect 20, 20.0, true)");
             gr.handleDeath(respBot.entity());
             boolean ghostHidden = !respBot.entity().getViewers().contains(ghostWatcher.entity());
             boolean watcherVisibleToGhost = ghostWatcher.entity().getViewers().contains(respBot.entity());
@@ -776,6 +838,19 @@ public final class SelfTest {
             gr.enterGhost(respBot.entity());
             String[] ghostTitle = Titles.last(respBot.uuid());
             boolean ghostFlying = respBot.entity().isFlying() && respBot.entity().isInvisible();
+            boolean ghostImmune = FallDamage.immune(respBot.entity(), gr)
+                    && !FallDamage.immune(ghostWatcher.entity(), gr);
+            float ghostHpBefore = respBot.entity().getHealth();
+            net.minestom.server.coordinate.Pos gpos = respBot.entity().getPosition();
+            FallDamage.reset(respBot.uuid());
+            FallDamage.onMove(respBot.entity(), false, gpos.withY(gpos.y() + 30), gr);
+            FallDamage.onMove(respBot.entity(), true, gpos, gr);
+            boolean ghostNoFall = respBot.entity().getHealth() == ghostHpBefore;
+            boolean aliveVulnerable = !FallDamage.immune(ghostWatcher.entity(), gr);
+            System.out.println("[selftest] spectator fall damage: ghostImmune=" + ghostImmune
+                    + " ghostNoFall=" + ghostNoFall + " aliveVulnerable=" + aliveVulnerable
+                    + " ghostHp=" + ghostHpBefore + "->" + respBot.entity().getHealth()
+                    + " (expect true, true, true, 20.0->20.0)");
             for (int i = 0; i < 80; i++) gr.tick();
             int secsAt1s = gr.respawnSecondsLeft(respBot.uuid());
             boolean stillGhost = gr.respawning(respBot.uuid());
@@ -789,6 +864,9 @@ public final class SelfTest {
             boolean spectatorAdventure = respBot.entity().getGameMode()
                     == net.minestom.server.entity.GameMode.ADVENTURE
                     && respBot.entity().isFlying() && respBot.entity().isInvisible();
+            boolean spectatorGhostFlag = FallDamage.immune(respBot.entity(), gr);
+            respBot.entity().setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+            boolean spectatorModeImmune = FallDamage.immune(respBot.entity(), null);
             System.out.println("[selftest] respawn: ghost=" + respawningNow + " secs=" + secsAtDeath
                     + " ghostTitle='" + (ghostTitle == null ? "null" : ghostTitle[0] + "|" + ghostTitle[1]) + "'"
                     + " flying=" + ghostFlying + " at1s=" + secsAt1s + "," + stillGhost + " back=" + back
@@ -797,7 +875,8 @@ public final class SelfTest {
                     + shownBack + "," + spectatorHidden
                     + " (expect true, 5, YOU DIED!, true, 1,true, true, RESPAWNED!, true,true,true,true,true)");
             System.out.println("[selftest] spectator mode: adventureFlying=" + spectatorAdventure
-                    + " (expect true)");
+                    + " ghostImmune=" + spectatorGhostFlag + " gameModeImmune=" + spectatorModeImmune
+                    + " (expect true, true, true)");
             ghostWatcher.remove();
             respBot.remove();
         }

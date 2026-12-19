@@ -91,29 +91,8 @@ public final class MinestomBootstrap {
         SettingsMenu.install(events);
 
         // item pickup: Minestom never puts a walked-over ItemEntity into an inventory, so the server does
-        MinecraftServer.getSchedulerManager().buildTask(() -> {
-            for (net.minestom.server.entity.Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
-                if (p.getInstance() == null) continue;
-                Object runningGame = games.gameAt(p.getInstance());
-                if (runningGame instanceof LatticeGame pickupRule && !pickupRule.canPickupItem(p)) continue;
-                for (net.minestom.server.entity.Entity e
-                        : p.getInstance().getNearbyEntities(p.getPosition(), 1.5)) {
-                    if (!(e instanceof net.minestom.server.entity.ItemEntity item) || item.isRemoved()) continue;
-                    if (item.getTimeSinceSpawn() < item.getPickupDelay()) continue;   // the forge's 500 ms delay
-                    net.minestom.server.item.ItemStack st = item.getItemStack();
-                    if (st == null || st.isAir() || st.amount() <= 0) continue;
-                    String forgeTeam = item.getTag(net.minestom.server.tag.Tag.String("bw_forge"));
-                    int amount = st.amount();
-                    if (p.getInventory().addItemStack(st)) {
-                        item.remove();
-                        if (runningGame instanceof LatticeGame ruleGame) {
-                            if (forgeTeam != null) ruleGame.onForgeItemPicked(p, st.withAmount(amount), forgeTeam);
-                            ItemPickupHook.fire(p, st.material(), ruleGame);
-                        }
-                    }
-                }
-            }
-        }).repeat(net.minestom.server.timer.TaskSchedule.tick(4)).schedule();
+        MinecraftServer.getSchedulerManager().buildTask(() -> ItemPickup.tick(games))
+                .repeat(net.minestom.server.timer.TaskSchedule.tick(4)).schedule();
 
         // MinestomPvP: legacy (1.8) combat - weapons, armour, bows, projectiles, knockback, fall damage
         io.github.togar2.pvp.MinestomPvP.init();
@@ -149,11 +128,12 @@ public final class MinestomBootstrap {
         // tracker covers it. Lobby falls are free (the hub's void guard owns them); game falls hurt.
         events.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event -> {
             net.minestom.server.entity.Player p = event.getPlayer();
-            if (games.gameAt(p.getInstance()) == null) {
+            Object runningGame = games.gameAt(p.getInstance());
+            if (runningGame == null) {
                 FallDamage.reset(p.getUuid());
                 return;
             }
-            FallDamage.onMove(p, event.isOnGround(), event.getNewPosition());
+            FallDamage.onMove(p, event.isOnGround(), event.getNewPosition(), runningGame);
         });
         events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
             FallDamage.reset(event.getPlayer().getUuid());

@@ -27,8 +27,24 @@ public final class FallDamage {
         return fallDistance > 3.0 ? (float) (fallDistance - 3.0) : 0f;
     }
 
+    /** True when this body must never take fall damage: spectator mode, flying, or a game ghost. */
+    public static boolean immune(Player p, Object runningGame) {
+        if (p == null) return true;
+        if (p.getGameMode() == net.minestom.server.entity.GameMode.SPECTATOR || p.isFlying()) return true;
+        return runningGame instanceof LatticeGame game && game.isGhost(p);
+    }
+
     /** Feed every move of a player; on landing, damage by the fall. */
     public static void onMove(Player p, boolean onGround, Pos to) {
+        onMove(p, onGround, to, null);
+    }
+
+    /** Feed a move with the running game, so ghosts/spectators are reset and never damaged. */
+    public static void onMove(Player p, boolean onGround, Pos to, Object runningGame) {
+        if (immune(p, runningGame)) {
+            reset(p.getUuid());
+            return;
+        }
         float dmg = track(p.getUuid(), onGround, to.y());
         if (dmg > 0) p.damage(DamageType.FALL, dmg);
     }

@@ -28,6 +28,11 @@ public final class BedwarsModule implements LatticeModule {
     @Override
     public void install(LatticeContext ctx) {
         final Games games = ctx.games();
+        // Bed Wars never loses hunger or saturation (Hypixel keeps players full); also re-applied in BedwarsGame.tick
+        ctx.events().addListener(io.github.togar2.pvp.events.PlayerExhaustEvent.class, event -> {
+            Object g = games.gameAt(event.getPlayer().getInstance());
+            if (g instanceof BedwarsGame) event.setCancelled(true);
+        });
         BedwarsToolsImpl bwTools = new BedwarsToolsImpl();
         net.h2020.api.H2020.register(net.h2020.api.game.BedwarsTools.class, bwTools);
         SettingsMenu.setQuickBuyImporter(new SettingsMenu.QuickBuyImporter() {
