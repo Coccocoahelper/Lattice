@@ -81,6 +81,18 @@ public final class SelfTest {
                     + " out=" + g2.isOut(pa) + " teamEliminated=" + g2.eliminated(ta));
         }
 
+        // shop: pay in iron, get wool; a purchase you cannot afford changes nothing
+        net.minestom.server.inventory.Inventory inv = new net.minestom.server.inventory.Inventory(
+                net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "shop test");
+        inv.addItemStack(net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 10));
+        boolean bought = Shop.buy(inv, ShopItem.WOOL);
+        System.out.println("[selftest] shop: WOOL with 10 iron -> bought=" + bought
+                + " ironLeft=" + Shop.count(inv, net.minestom.server.item.Material.IRON_INGOT)
+                + " wool=" + Shop.count(inv, net.minestom.server.item.Material.WHITE_WOOL)
+                + " (expect true, 6, 16)");
+        boolean unaffordable = Shop.buy(inv, ShopItem.DIAMOND_SWORD);
+        System.out.println("[selftest] shop: DIAMOND_SWORD with no emeralds -> " + unaffordable + " (expect false)");
+
         // and once more on the real server clock: start the task and let the server tick it for a second
         int before = game.ticks();
         game.start();

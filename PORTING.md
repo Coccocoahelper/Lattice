@@ -25,6 +25,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
     block fires the bed logic.
   - `SelfTest` — headless check: ticks a game a fixed number of times and prints what the forges made
     (`-Dlattice.selftest=<map|family/name> -Dlattice.selftest.ticks=<n>`).
+  - `ShopItem` / `Shop` — the Bed Wars shop catalogue (2020 prices, ported from the Bukkit enum) and the purchase
+    rule: pay the currency, get the item; an unaffordable buy changes nothing. No menu yet.
   - `LatticeCommand` — `/lattice maps <family>`, `/lattice genspeed <family>`, `/lattice play <map>`,
     `/lattice games`.
 - **Build**: `./gradlew :minestom:runServer -PlatticePort=25580`. Compiles and boots; verified loading 641 maps and
@@ -43,6 +45,10 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Phases**: three test joins landed on aqua, blue and gray (emptiest team each time), the countdown of 300 ticks
   ran down to PLAYING exactly on tick 300, and the following 300 playing ticks produced 20 ingots a forge
   (300/30×2) — the forges only tick while a game is playing.
+- **Shop rule**: an inventory with 10 iron buying WOOL ends with 6 iron and 16 wool; a DIAMOND_SWORD with no
+  emeralds is refused and changes nothing.
+- **Death / respawn**: canRespawn true with a bed, false once the bed is gone; a bedless player who dies is out and
+  their team is eliminated.
 - **Beds / winner**: breaking 7 of Acropolis's 8 beds and taking their players off the field leaves
   `alive=[yellow] winner=yellow`; a bedless team with no players left is out.
 - **World loading**: Acropolis loads from its slime capture — 328 sections, 140,238 blocks, no unmapped legacy ids
@@ -54,7 +60,7 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 1. **The 7 maps with no capture** — the cross-family duplicate names (Lighthouse, Mirage, Rooftop, Grave, Horizon,
    Frost, Agni Temple) have a slime file only in one family's folder, so the other family's copy falls back to
    synthetic platforms. 641 of 648 maps load their real world.
-2. **Game phases** — shop, bed destruction, respawn, win detection (the countdown and team assignment are in).
+2. **Shop menu** — the catalogue and the purchase rule are in; the chest GUI and the quick-buy layout are not.
 3. **Players** — scoreboard, chat formatting, the lobby, NPCs.
 4. **Remaining families** — SkyWars and Duels loops (same shape as `BedwarsGame`).
 5. **Delete the Bukkit modules** as each is replaced.
