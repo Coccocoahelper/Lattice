@@ -102,23 +102,27 @@ public final class LatticeCommand extends Command {
         }, ArgumentType.Literal("games"));
 
         // /lattice rank <player> <rank> [pluscolor] - set a player's Hypixel rank (persisted with the profile)
-        addSyntax((sender, context) -> setRank(sender, context.get("player"), context.get("rank"), null),
-                ArgumentType.Literal("rank"), ArgumentType.Word("player"), ArgumentType.Word("rank"));
-        addSyntax((sender, context) -> setRank(sender, context.get("player"), context.get("rank"), context.get("plus")),
-                ArgumentType.Literal("rank"), ArgumentType.Word("player"), ArgumentType.Word("rank"),
+        addSyntax((sender, context) -> setRank(sender, context.get("player"), context.get("rankValue"), null),
+                ArgumentType.Literal("rank"), ArgumentType.Word("player"), ArgumentType.Word("rankValue"));
+        addSyntax((sender, context) -> setRank(sender, context.get("player"), context.get("rankValue"), context.get("plus")),
+                ArgumentType.Literal("rank"), ArgumentType.Word("player"), ArgumentType.Word("rankValue"),
                 ArgumentType.Word("plus"));
 
         // /lattice level <player> <level> - set a player's network level (persisted with the profile)
         addSyntax((sender, context) -> {
+            if (!ManagementCommands.isOperator(sender)) {
+                sender.sendMessage("\u00a7cYou do not have permission to use this command.");
+                return;
+            }
             Player t = findPlayer(context.get("player"));
             if (t == null) { sender.sendMessage("\u00a7cUnknown player " + context.get("player")); return; }
             int lvl;
-            try { lvl = Integer.parseInt(context.get("level")); }
+            try { lvl = Integer.parseInt(context.get("levelValue")); }
             catch (NumberFormatException e) { sender.sendMessage("\u00a7cLevel must be a number."); return; }
             if (lvl < 1) { sender.sendMessage("\u00a7cLevel must be at least 1."); return; }
             Profiles.setNetworkLevel(t, lvl);
             sender.sendMessage("\u00a7aSet " + t.getUsername() + "'s network level to " + lvl + ".");
-        }, ArgumentType.Literal("level"), ArgumentType.Word("player"), ArgumentType.Word("level"));
+        }, ArgumentType.Literal("level"), ArgumentType.Word("player"), ArgumentType.Word("levelValue"));
     }
 
     private static Player findPlayer(String name) {
@@ -130,6 +134,10 @@ public final class LatticeCommand extends Command {
 
     private static void setRank(net.minestom.server.command.CommandSender sender, String playerName,
                                 String rankRaw, String plusColor) {
+        if (!ManagementCommands.isOperator(sender)) {
+            sender.sendMessage("\u00a7cYou do not have permission to use this command.");
+            return;
+        }
         Player t = findPlayer(playerName);
         Rank rank = Rank.parse(rankRaw);
         if (t == null || rank == null) {

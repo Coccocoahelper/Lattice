@@ -43,6 +43,8 @@ public final class MinestomBootstrap {
         java.nio.file.Path slimeRoot = java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds"));
         Profiles.init(java.nio.file.Path.of(System.getProperty("lattice.profiles",
                 "run/plugins/Lattice/profiles.yml")));
+        ManagementState.init(java.nio.file.Path.of(System.getProperty("lattice.management",
+                "run/plugins/Lattice/management.yml")));
 
         // The main lobby is the real hub world when its slime capture is present; a flat floor is the fallback.
         boolean lobbyWorld = false;
@@ -124,7 +126,10 @@ public final class MinestomBootstrap {
         pvpCfg.remove(io.github.togar2.pvp.feature.FeatureType.FALL);
         events.addChild(pvpCfg.build().createNode());
 
-        events.addListener(AsyncPlayerConfigurationEvent.class, event -> event.setSpawningInstance(lobby));
+        events.addListener(AsyncPlayerConfigurationEvent.class, event -> {
+            if (ManagementCommands.blockJoin(event.getPlayer())) return;
+            event.setSpawningInstance(lobby);
+        });
         events.addListener(PlayerSpawnEvent.class, event -> {
             FallDamage.reset(event.getPlayer().getUuid());
             if (!event.isFirstSpawn()) return;
@@ -132,6 +137,7 @@ public final class MinestomBootstrap {
             p.teleport(spawn);
             p.setGameMode(net.minestom.server.entity.GameMode.ADVENTURE);
             if (!Lobby.isBot(p)) {
+                ManagementCommands.onSpawn(p);
                 Profiles.get(p);
                 Lobby.enter(p);
                 p.sendMessage(Component.text(
@@ -170,6 +176,7 @@ public final class MinestomBootstrap {
 
         LatticeCommand command = new LatticeCommand(catalog, games, lobby, spawn);
         MinecraftServer.getCommandManager().register(command);
+        ManagementCommands.register();
 
         // a mode picked from a hub NPC's menu starts a game on a fitting arena; lobby menus route their clicks
         events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {

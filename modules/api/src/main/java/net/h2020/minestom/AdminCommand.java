@@ -80,6 +80,10 @@ public final class AdminCommand extends Command {
     }
 
     private static void handle(CommandSender s, String[] a) {
+        if (!ManagementCommands.isOperator(s)) {
+            s.sendMessage("\u00a7cYou do not have permission to use this command.");
+            return;
+        }
         if (a.length == 0 || a[0].equalsIgnoreCase("help")) { help(s); return; }
         String sub = a[0].toLowerCase(Locale.ROOT);
         switch (sub) {

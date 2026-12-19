@@ -1669,6 +1669,185 @@ public final class SelfTest {
                 + " placecheck=" + adminPlace + " date=" + adminDate + " addmode=" + adminAddmode
                 + " botsHook=" + adminBots + " (expect all true)");
 
+        // server management commands: registration, permission gates and the main behaviours
+        Bot mgmtBot = new Bot("MgmtBot");
+        mgmtBot.spawn(Lobby.instance(), Lobby.spawn());
+        Bot kickBot = new Bot("KickBot");
+        kickBot.spawn(Lobby.instance(), Lobby.spawn());
+        Bot killBot = new Bot("KillBot");
+        killBot.spawn(Lobby.instance(), Lobby.spawn());
+        net.minestom.server.entity.Player mp = mgmtBot.entity();
+        net.minestom.server.command.CommandManager mcm = MinecraftServer.getCommandManager();
+        net.minestom.server.command.ConsoleSender mconsole = mcm.getConsoleSender();
+        String[] mgmtNames = {"tps", "op", "deop", "gamemode", "tp", "give", "kill", "time", "weather",
+                "difficulty", "gamerule", "list", "say", "tell", "msg", "heal", "feed", "fly", "speed",
+                "spawnpoint", "worldspawn", "setworldspawn", "kick", "ban", "pardon", "whitelist", "stop",
+                "save-all", "plugins", "modules", "help", "seed", "xp"};
+        int mgmtRegistered = 0;
+        for (String n : mgmtNames) if (mcm.commandExists(n)) mgmtRegistered++;
+        boolean gmSyntax = false;
+        net.minestom.server.command.builder.Command gmCmd = mcm.getCommand("gamemode");
+        if (gmCmd != null) {
+            int suggestions = 0;
+            for (net.minestom.server.command.builder.CommandSyntax syn : gmCmd.getSyntaxes())
+                if (syn.hasSuggestion()) suggestions++;
+            gmSyntax = suggestions >= 2;
+        }
+        boolean mgmtDenyOp = mcm.execute(mp, "op MgmtBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && !ManagementState.isOp(mp.getUuid());
+        boolean mgmtDenyBan = mcm.execute(mp, "ban SelftestDenied").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && !ManagementState.isBanned(null, "SelftestDenied");
+        boolean mgmtDenyStop = mcm.execute(mp, "stop").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS && MinecraftServer.isStarted();
+        boolean mgmtDenyRank = mcm.execute(mp, "h2020 rank MgmtBot ADMIN").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && mcm.execute(mp, "lattice rank MgmtBot ADMIN").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && Profiles.get(mp).rank == Rank.NONE;
+        Profiles.Profile mgmtProf = Profiles.get(mp);
+        mgmtProf.rank = Rank.ADMIN;
+        boolean mgmtRankOp = ManagementCommands.isOperator(mp);
+        mgmtProf.rank = Rank.NONE;
+        boolean mgmtNormalPlayer = !ManagementCommands.isOperator(mp);
+        boolean mgmtOp = mcm.execute(mconsole, "op MgmtBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && ManagementState.isOp(mp.getUuid()) && mp.getPermissionLevel() >= 2;
+        boolean mgmtGmSelf = mcm.execute(mp, "gamemode creative").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && mp.getGameMode() == net.minestom.server.entity.GameMode.CREATIVE;
+        boolean mgmtGmTarget = mcm.execute(mconsole, "gamemode survival MgmtBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && mp.getGameMode() == net.minestom.server.entity.GameMode.SURVIVAL;
+        boolean mgmtGiveCmd = mcm.execute(mconsole, "give MgmtBot diamond 5").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        int mgmtDiamonds = 0;
+        for (net.minestom.server.item.ItemStack st : mp.getInventory().getItemStacks())
+            if (st != null && st.material() == net.minestom.server.item.Material.DIAMOND) mgmtDiamonds += st.amount();
+        boolean mgmtGive = mgmtGiveCmd && mgmtDiamonds >= 5;
+        double tpX = Lobby.spawn().x() + 5, tpY = Lobby.spawn().y(), tpZ = Lobby.spawn().z();
+        mcm.execute(mconsole, "tp MgmtBot " + tpX + " " + tpY + " " + tpZ);
+        boolean mgmtTpOk = false;
+        for (int i = 0; i < 100 && !mgmtTpOk; i++) {
+            net.minestom.server.coordinate.Pos pnow = mp.getPosition();
+            if (Math.abs(pnow.x() - tpX) < 0.5 && Math.abs(pnow.z() - tpZ) < 0.5) { mgmtTpOk = true; break; }
+            try { Thread.sleep(10); } catch (InterruptedException ignored) { }
+        }
+        long oldTime = Lobby.instance().getTime();
+        boolean mgmtTimeCmd = mcm.execute(mconsole, "time set 6000").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        long nowTime = ((Lobby.instance().getTime() % 24000L) + 24000L) % 24000L;
+        boolean mgmtTime = mgmtTimeCmd && Math.abs(nowTime - 6000) <= 50;
+        boolean mgmtWeather = mcm.execute(mconsole, "weather rain").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && Lobby.instance().getWeather().isRaining();
+        mcm.execute(mconsole, "weather clear");
+        net.minestom.server.world.Difficulty oldDiff = MinecraftServer.getDifficulty();
+        boolean mgmtDiff = mcm.execute(mconsole, "difficulty hard").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && MinecraftServer.getDifficulty() == net.minestom.server.world.Difficulty.HARD;
+        MinecraftServer.setDifficulty(oldDiff);
+        String oldRule = ManagementCommands.gameruleValue("keepInventory");
+        boolean mgmtRule = mcm.execute(mconsole, "gamerule keepInventory true").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && "true".equals(ManagementCommands.gameruleValue("keepInventory"));
+        mp.setHealth(4f);
+        boolean mgmtHeal = mcm.execute(mconsole, "heal MgmtBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS && mp.getHealth() >= 19f;
+        mp.setFood(3);
+        boolean mgmtFeed = mcm.execute(mconsole, "feed MgmtBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS && mp.getFood() == 20;
+        boolean mgmtFly = mcm.execute(mconsole, "fly on MgmtBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && mp.isAllowFlying() && mp.isFlying();
+        mcm.execute(mconsole, "fly off MgmtBot");
+        boolean mgmtSpeed = mcm.execute(mconsole, "speed 2 MgmtBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && Math.abs(mp.getAttribute(net.minestom.server.entity.attribute.Attribute.MOVEMENT_SPEED)
+                .getBaseValue() - 0.2) < 1e-6;
+        boolean mgmtSpawnCmd = mcm.execute(mconsole, "spawnpoint MgmtBot 10 70 10").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        net.minestom.server.coordinate.Pos mgmtRp = mp.getRespawnPoint();
+        boolean mgmtSpawn = mgmtSpawnCmd && mgmtRp != null && Math.abs(mgmtRp.x() - 10) < 1e-6
+                && Math.abs(mgmtRp.y() - 70) < 1e-6 && Math.abs(mgmtRp.z() - 10) < 1e-6;
+        int lvlBefore = mp.getLevel();
+        boolean mgmtXp = mcm.execute(mconsole, "xp 5L MgmtBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && mp.getLevel() == lvlBefore + 5;
+        boolean mgmtKick = mcm.execute(mconsole, "kick KickBot selftest").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean mgmtBan = mcm.execute(mconsole, "ban BanTest selftest").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && ManagementState.isBanned(null, "BanTest");
+        boolean mgmtPardon = mcm.execute(mconsole, "pardon BanTest").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && !ManagementState.isBanned(null, "BanTest");
+        boolean mgmtWl = mcm.execute(mconsole, "whitelist add WhiteTest").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && mcm.execute(mconsole, "whitelist on").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && ManagementState.whitelistEnabled() && ManagementState.isWhitelisted("WhiteTest")
+                && mcm.execute(mconsole, "whitelist off").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && mcm.execute(mconsole, "whitelist remove WhiteTest").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && !ManagementState.whitelistEnabled();
+        boolean mgmtKill = mcm.execute(mconsole, "kill KillBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean mgmtList = mcm.execute(mconsole, "list").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean mgmtSay = mcm.execute(mconsole, "say selftest broadcast").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean mgmtTell = mcm.execute(mconsole, "tell MgmtBot hello").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && mcm.execute(mconsole, "msg MgmtBot hello").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean mgmtSeed = mcm.execute(mconsole, "seed").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean mgmtTps = mcm.execute(mconsole, "tps").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean mgmtPlugins = mcm.execute(mconsole, "plugins").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && mcm.execute(mconsole, "modules").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && ManagementCommands.moduleNames().size() >= 1;
+        boolean mgmtHelp = mcm.execute(mconsole, "help").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && mcm.execute(mconsole, "help 2").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && ManagementCommands.helpLines(true).size() > ManagementCommands.helpLines(false).size();
+        boolean mgmtSave = mcm.execute(mconsole, "save-all").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean mgmtWorldSpawn = mcm.execute(mp, "worldspawn").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean mgmtDeop = mcm.execute(mconsole, "deop MgmtBot").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                && !ManagementState.isOp(mp.getUuid()) && mp.getPermissionLevel() == 0;
+        // cleanup so the selftest leaves no operator, ban, whitelist entry, gamerule override or bot behind
+        ManagementState.deop(mp.getUuid(), mp.getUsername());
+        mp.setPermissionLevel(0);
+        mp.getAttribute(net.minestom.server.entity.attribute.Attribute.MOVEMENT_SPEED).setBaseValue(0.1);
+        if (oldRule != null && ManagementCommands.canonicalRule("keepInventory") != null)
+            ManagementState.setGamerule(ManagementCommands.canonicalRule("keepInventory"), oldRule);
+        Lobby.instance().setTime(oldTime);
+        mgmtBot.remove();
+        kickBot.remove();
+        killBot.remove();
+        System.out.println("[selftest] management commands: registered=" + mgmtRegistered + "/" + mgmtNames.length
+                + " gmSyntax=" + gmSyntax + " denyOpBanStop=" + mgmtDenyOp + "," + mgmtDenyBan + "," + mgmtDenyStop
+                + " denyRank=" + mgmtDenyRank
+                + " rankOp=" + mgmtRankOp + " normalPlayer=" + mgmtNormalPlayer + " op=" + mgmtOp
+                + " gamemode=" + mgmtGmSelf + "," + mgmtGmTarget + " give=" + mgmtGive + "(" + mgmtDiamonds + ")"
+                + " tp=" + mgmtTpOk + " time=" + mgmtTime + " weather=" + mgmtWeather
+                + " difficulty=" + mgmtDiff + " gamerule=" + mgmtRule + " heal=" + mgmtHeal + " feed=" + mgmtFeed
+                + " fly=" + mgmtFly + " speed=" + mgmtSpeed + " spawnpoint=" + mgmtSpawn + " xp=" + mgmtXp
+                + " kick=" + mgmtKick + " kill=" + mgmtKill + " ban=" + mgmtBan + "," + mgmtPardon
+                + " whitelist=" + mgmtWl + " list=" + mgmtList + " say=" + mgmtSay + " tell=" + mgmtTell
+                + " seed=" + mgmtSeed + " tps=" + mgmtTps + " plugins=" + mgmtPlugins + " help=" + mgmtHelp
+                + " saveAll=" + mgmtSave + " worldspawn=" + mgmtWorldSpawn + " deop=" + mgmtDeop
+                + " (expect all true, 33/33)");
+
         // replay module: legacy id mapping, JSONL parse/verify, menu and a real playback tick against a fake player
         net.h2020.replay.ReplaySelfTest.run();
 
