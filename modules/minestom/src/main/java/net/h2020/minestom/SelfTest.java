@@ -13,6 +13,14 @@ import net.minestom.server.MinecraftServer;
 public final class SelfTest {
 
     public static void run(MapCatalog catalog) {
+        java.nio.file.Path selftestSlime = java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds"));
+        int noCapture = 0;
+        for (MapInfo m : catalog.all())
+            if (SlimeWorldBuilder.slimeFile(selftestSlime, m.family(), m.name()) == null) noCapture++;
+        System.out.println("[selftest] captures: " + (catalog.size() - noCapture) + "/" + catalog.size()
+                + " maps have a slime file (missing " + noCapture + " - name clashes with a different map in another "
+                + "family, not the same world)");
+
         String mapName = System.getProperty("lattice.selftest");
         if (mapName == null || mapName.isBlank()) return;
         int ticks = Integer.parseInt(System.getProperty("lattice.selftest.ticks", "800"));

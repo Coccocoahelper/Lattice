@@ -133,7 +133,10 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 
 1. **The 7 maps with no capture** — the cross-family duplicate names (Lighthouse, Mirage, Rooftop, Grave, Horizon,
    Frost, Agni Temple) have a slime file only in one family's folder, so the other family's copy falls back to
-   synthetic platforms. 641 of 648 maps load their real world.
+   synthetic platforms. 641 of 648 maps load their real world. This is NOT fixed by a cross-family file lookup:
+   the two maps only share a name. Bed Wars Lighthouse is an 8-team map (bounds ±100, y 65) while Duels
+   Lighthouse is a 106x30 bridge arena (bounds ±53, y 0..255) - loading one for the other puts players in a
+   different world. Those 7 need captures of their own.
 2. **Shop menu** — the catalogue and the purchase rule are in; the chest GUI and the quick-buy layout are not.
 3. **Players** — scoreboard, chat formatting, the lobby, NPCs.
 4. **Remaining families** — SkyWars and Duels both have loop skeletons, but no loot, cages, chest refill or the
@@ -188,7 +191,16 @@ its native protocol, ViaProxy adapts 1.8 clients onto it.
 **read-only** reference for how the Hypixel features are modelled. Use its code as inspiration; do **not** try to
 run it — it is extremely heavy.
 
-## Not yet ported (still on `main`, Bukkit)
+## Ported to Minestom so far (branch `minestom`)
 
-Everything gameplay: Bed Wars / SkyWars / Duels loops, generators in-world, shops, NPCs, scoreboard, chat, the
-replay system, the 1.8 packet-level tweaks. Those stay on `main` and are the next steps above.
+Boot, map catalogue and `map.yml` reuse, slime world loading, arenas, generator speeds and team forges, the Bed
+Wars loop (beds, elimination, respawn), SkyWars (loot, kits, cages, refills, win), Duels (modes, kits, Boxing
+hits, Sumo, border), the item shop with categories, team upgrades, traps and their menus, the hub NPC mode menu,
+the sidebar, PvP damage and knockback, block placing, tool tiers.
+
+## Still on `main` (Bukkit)
+
+Bots (AI players, the bulk of the old code), the replay system, the practice drills, player-skin NPCs, fall
+damage (Minestom does not simulate it), the 1.8 packet-level tweaks (ViaProxy is the agreed route for 1.8
+clients), and the remaining shop item effects. These are the next steps; the Bukkit modules go once each has a
+replacement.
