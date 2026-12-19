@@ -106,6 +106,7 @@ public final class MidGenerator {
     }
 
     public List<String> holoLines() { return new ArrayList<String>(holoLines); }
+    public net.h2020.api.npc.Hologram hologram() { return holo; }
 
     public void removeHologram() {
         if (holo != null) { holo.remove(); holo = null; }

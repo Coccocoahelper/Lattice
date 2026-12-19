@@ -310,6 +310,9 @@ public final class BedwarsGame implements LatticeGame {
     }
 
     public int chestLabelCount() { return chestHolograms.size(); }
+    public List<net.h2020.api.npc.Hologram> chestHolograms() {
+        return new ArrayList<net.h2020.api.npc.Hologram>(chestHolograms);
+    }
 
     /** Total hologram lines standing in the arena (2 per chest label, 3 per mid generator). */
     public int hologramLineCount() {

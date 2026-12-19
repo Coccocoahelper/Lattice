@@ -15,7 +15,8 @@ import java.util.List;
 /** Floating text: one invisible marker armor stand per line, kept viewer-scoped on Minestom. */
 public final class Hologram {
     public static final double SPACING = 0.28;
-    private static final double NAME_OFFSET = 2.475;
+    /** A marker armor stand renders its custom name ~0.5 above its feet (Bukkit world.Hologram). */
+    private static final double MARKER_NAME_OFFSET = 0.5;
 
     private final List<Entity> stands = new ArrayList<>();
     private final List<String> lines = new ArrayList<>();
@@ -40,7 +41,7 @@ public final class Hologram {
                     m.setHasNoBasePlate(true);
                 });
             } catch (Throwable ignored) { }
-            double y = bottom.y() + (n - 1 - i) * SPACING - NAME_OFFSET;
+            double y = bottom.y() + (n - 1 - i) * SPACING - MARKER_NAME_OFFSET;
             as.setInstance(instance, new Pos(bottom.x(), y, bottom.z(), 0f, 0f)).join();
             stands.add(as);
             lines.add(initial.get(i));
@@ -55,6 +56,13 @@ public final class Hologram {
         List<Integer> ids = new ArrayList<>();
         for (Entity as : stands) ids.add(as.getEntityId());
         return ids;
+    }
+
+    /** Current position of each line's armor stand, top line first. */
+    public List<Pos> standPositions() {
+        List<Pos> out = new ArrayList<>();
+        for (Entity as : stands) out.add(as.getPosition());
+        return out;
     }
 
     public void show(Player p) {

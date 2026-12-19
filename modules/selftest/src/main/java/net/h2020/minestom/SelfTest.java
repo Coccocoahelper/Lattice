@@ -53,6 +53,30 @@ public final class SelfTest {
         System.out.println("[selftest] generator holo: lines="
                 + (firstGen == null ? "none" : firstGen.holoLines().toString()) + " (expect 3 lines)");
 
+        // hologram placement: marker armor stands render their name ~0.5 above their feet, so the top line's
+        // stand must sit at bottom.y() + (n-1)*SPACING - 0.5 (the old 2.475 offset put every line ~2 blocks low)
+        boolean holoPosOk = true;
+        double maxHoloErr = 0;
+        int holoStands = 0;
+        java.util.List<net.h2020.api.npc.Hologram> allHolos =
+                new java.util.ArrayList<net.h2020.api.npc.Hologram>(game.chestHolograms());
+        for (MidGenerator g : game.midGenerators()) if (g.hologram() != null) allHolos.add(g.hologram());
+        for (net.h2020.api.npc.Hologram h : allHolos) {
+            java.util.List<net.minestom.server.coordinate.Pos> ps = h.standPositions();
+            int n = h.lines().size();
+            if (ps.size() != n) { holoPosOk = false; continue; }
+            for (int i = 0; i < n; i++) {
+                double expect = h.bottom().y() + (n - 1 - i) * net.h2020.api.npc.Hologram.SPACING - 0.5;
+                double err = Math.abs(ps.get(i).y() - expect);
+                maxHoloErr = Math.max(maxHoloErr, err);
+                if (err > 1e-6) holoPosOk = false;
+                holoStands++;
+            }
+        }
+        System.out.println("[selftest] hologram positions: holograms=" + allHolos.size()
+                + " stands=" + holoStands + " maxErr=" + maxHoloErr + " ok=" + holoPosOk
+                + " (expect ok=true, maxErr=0.0)");
+
         // phase + team checks, all headless: join enough players to trigger the countdown, then run it out
         java.util.UUID[] ids = {java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), java.util.UUID.randomUUID()};
         String t0 = game.join(ids[0]);
