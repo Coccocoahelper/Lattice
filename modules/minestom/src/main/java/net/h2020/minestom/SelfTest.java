@@ -95,6 +95,13 @@ public final class SelfTest {
         System.out.println("[selftest] traps: cost " + trapCost0 + "," + trapCost1 + " queued=" + game.queuedTraps(upTeam)
                 + " fourthAccepted=" + trapFourth + " first=" + trapFirst);
 
+        net.minestom.server.inventory.PlayerInventory pay = new net.minestom.server.inventory.PlayerInventory();
+        pay.setItemStack(0, net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.DIAMOND, 10));
+        int dBefore = Shop.count(pay, net.minestom.server.item.Material.DIAMOND);
+        Shop.remove(pay, net.minestom.server.item.Material.DIAMOND, 4);
+        System.out.println("[selftest] upgrade payment: diamonds " + dBefore + " -> "
+                + Shop.count(pay, net.minestom.server.item.Material.DIAMOND) + " (expect 10 -> 6)");
+
         net.minestom.server.inventory.Inventory tm = TrapMenu.build(game, upTeam);
         int tmMapped = 0;
         for (int i = 0; i < tm.getSize(); i++) if (TrapMenu.entryAt(tm, i) != null) tmMapped++;

@@ -141,10 +141,19 @@ public final class MinestomBootstrap {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
             TrapMenu.Entry entry = TrapMenu.entryAt(inv, event.getSlot());
             if (entry == null) return;
-            boolean queued = entry.game().queueTrap(entry.team(), entry.trap());
+            int trapCost = entry.game().trapCost(entry.team());
+            net.minestom.server.item.Material gem = net.minestom.server.item.Material.DIAMOND;
             event.getPlayer().closeInventory();
-            if (!queued) event.getPlayer().sendMessage(Component.text("Trap queue is full."));
-            else event.getPlayer().openInventory(TrapMenu.build(entry.game(), entry.team()));
+            if (Shop.count(event.getPlayer().getInventory(), gem) < trapCost) {
+                event.getPlayer().sendMessage(Component.text("Not enough diamonds (" + trapCost + ")."));
+                return;
+            }
+            if (!entry.game().queueTrap(entry.team(), entry.trap())) {
+                event.getPlayer().sendMessage(Component.text("Trap queue is full."));
+                return;
+            }
+            Shop.remove(event.getPlayer().getInventory(), gem, trapCost);
+            event.getPlayer().openInventory(TrapMenu.build(entry.game(), entry.team()));
         });
 
         // team-upgrade menu: a click buys the next tier and shows the refreshed menu
@@ -152,10 +161,17 @@ public final class MinestomBootstrap {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
             UpgradeMenu.Entry entry = UpgradeMenu.entryAt(inv, event.getSlot());
             if (entry == null) return;
-            int level = entry.game().buyUpgrade(entry.team(), entry.upgrade());
+            int cost = entry.game().nextUpgradeCost(entry.team(), entry.upgrade(), false);
+            net.minestom.server.item.Material diamond = net.minestom.server.item.Material.DIAMOND;
             event.getPlayer().closeInventory();
-            if (level < 0) event.getPlayer().sendMessage(Component.text("Already maxed."));
-            else event.getPlayer().openInventory(UpgradeMenu.build(entry.game(), entry.team()));
+            if (cost < 0) { event.getPlayer().sendMessage(Component.text("Already maxed.")); return; }
+            if (Shop.count(event.getPlayer().getInventory(), diamond) < cost) {
+                event.getPlayer().sendMessage(Component.text("Not enough diamonds (" + cost + ")."));
+                return;
+            }
+            Shop.remove(event.getPlayer().getInventory(), diamond, cost);
+            entry.game().buyUpgrade(entry.team(), entry.upgrade());
+            event.getPlayer().openInventory(UpgradeMenu.build(entry.game(), entry.team()));
         });
 
         // a mode picked from a hub NPC's menu starts a game on a fitting arena

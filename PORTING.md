@@ -86,7 +86,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   and the Minestom Sidebar builds the same 14 lines from them.
 - **Trap menu**: 27 slots with all 4 traps mapped.
 - **Traps**: costs 1 then 2 by queue depth, a fourth rejected at the 3-queue cap, popping returns the first bought.
-- **Upgrade menu**: 27 slots with all 6 upgrades mapped.
+- **Upgrade menu**: 27 slots with all 6 upgrades mapped; the upgrade and trap menus charge diamonds through
+  `Shop.count`/`Shop.remove` (10 diamonds -> 6 after a 4-diamond purchase).
 - **Bed Wars upgrades**: two Reinforced Armor tiers → level 2, next cost 8 (small pricing); Forge tier 1 cuts the
   forge interval 30.0 → 20.0 ticks.
 - **Duels kit**: classic gives an iron sword in slot 0, rod in 1, iron helmet worn; all 8 kits apply
