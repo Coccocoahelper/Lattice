@@ -25,6 +25,14 @@ public final class BotRegistry {
 
     public static int count() { return ALL.size(); }
 
+    /** One tick of every rosted bot's brain. */
+    public static void tickAll() {
+        for (Bot b : new ArrayList<Bot>(ALL)) {
+            if (b.removed()) { ALL.remove(b); continue; }
+            b.tickBrain();
+        }
+    }
+
     /** Remove every rosted bot and empty the roster. */
     public static void clear() {
         for (Bot b : ALL) b.remove();

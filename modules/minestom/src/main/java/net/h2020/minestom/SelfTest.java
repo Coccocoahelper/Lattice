@@ -537,6 +537,11 @@ public final class SelfTest {
         BlockClutchDrill bcd = new BlockClutchDrill();
         System.out.println("[selftest] block clutch scoring: hud=" + bcd.hud(java.util.UUID.randomUUID()));
         Bot rb = BotRegistry.spawn(game.arena().instance(), game.teamSpawn(upTeam));
+        rb.setBrain(new WanderBrain(new java.util.Random(3), 0.25, 20));
+        net.minestom.server.coordinate.Pos beforeW = rb.player().getPosition();
+        for (int i = 0; i < 20; i++) rb.tickBrain();
+        System.out.println("[selftest] wander brain: moved=" + (rb.player().getPosition().distance(beforeW) > 0.1)
+                + " brain=" + (rb.brain() != null));
         int rosterAfterSpawn = BotRegistry.count();
         BotRegistry.clear();
         System.out.println("[selftest] bot roster: spawned=" + rb.name().length() + "-char name, count="

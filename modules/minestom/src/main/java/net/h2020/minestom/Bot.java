@@ -37,6 +37,20 @@ public final class Bot {
     /** Put the bot in a world at a position (waits for the instance switch to complete). */
     public void spawn(Instance instance, Pos at) { player.setInstance(instance, at).join(); }
 
+    private BotBrain brain;
+
+    public BotBrain brain() { return brain; }
+
+    /** Set the bot's brain (stops the old one); null makes it stand still. */
+    public void setBrain(BotBrain b) {
+        if (brain != null) brain.stop(this);
+        brain = b;
+        if (brain != null) brain.start(this);
+    }
+
+    /** One tick of the bot's brain, if it has one. */
+    public void tickBrain() { if (brain != null) brain.tick(this); }
+
     public boolean removed() { return player.isRemoved(); }
 
     public void remove() { player.remove(); }
