@@ -283,13 +283,18 @@ run it — it is extremely heavy.
 ## Ported to Minestom so far (branch `minestom`)
 
 Boot, map catalogue and `map.yml` reuse, slime world loading, arenas, generator speeds and team forges, the Bed
-Wars loop (beds, elimination, respawn), SkyWars (loot, kits, cages, refills, win), Duels (modes, kits, Boxing
-hits, Sumo, border), the item shop with categories, team upgrades, traps and their menus, the hub NPC mode menu,
-the sidebar, PvP damage and knockback, block placing, tool tiers.
+Wars loop (beds, elimination, respawn, shop with categories, team upgrades and their effects, traps and their
+triggers, gadgets: TNT, fireball launch/deflect/impact, bridge egg, sponge, pop-up tower, Bedbug, Dream
+Defender), SkyWars (loot, kits, cages, refills, sidebars, win), Duels (modes, kits, Boxing hits, Sumo, border,
+round timer), the hub NPC mode menu, sidebars, PvP damage and knockback, fall damage, block placing, buckets,
+consumables (potions, golden apple, milk), team chest, tool tiers, leave command, and the nine practice drills
+(arenas, kits and their scoring loops: bridging, fireball jump, bow arena, fireball deflect, block in, bed
+defence levels + clock, block clutch, game sense quiz).
 
 ## Still on `main` (Bukkit)
 
-Bots (AI players, the bulk of the old code), the replay system, the practice drills, player-skin NPCs, fall
-damage (Minestom does not simulate it), the 1.8 packet-level tweaks (ViaProxy is the agreed route for 1.8
-clients), and the remaining shop item effects. These are the next steps; the Bukkit modules go once each has a
-replacement.
+Bots (AI players, the bulk of the old code) - which also means the bow drill has no targets yet, the replay
+system, player-skin NPCs (packet-level; Minestom NPCs are villagers), and a few fidelity bits noted per drill
+above (bed-defence level-start clear, fireball-drill hit-taking, block-clutch arrows vs a direct knock). The
+1.8 client path is ViaProxy in front of the server (the agreed route). These are the next steps; the Bukkit
+modules go once each has a replacement.
