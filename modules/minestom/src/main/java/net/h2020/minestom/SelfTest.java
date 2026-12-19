@@ -521,6 +521,12 @@ public final class SelfTest {
                 + " hud=" + gsd.hud(java.util.UUID.randomUUID()));
         BlockClutchDrill bcd = new BlockClutchDrill();
         System.out.println("[selftest] block clutch scoring: hud=" + bcd.hud(java.util.UUID.randomUUID()));
+        Bot sbot = new Bot("Selftest");
+        sbot.spawn(game.arena().instance(), game.teamSpawn(upTeam));
+        System.out.println("[selftest] bot: name=" + sbot.name() + " uuid=" + sbot.uuid()
+                + " inInstance=" + game.arena().instance().getPlayers().contains(sbot.player())
+                + " alive=" + !sbot.removed());
+        sbot.remove();
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()
