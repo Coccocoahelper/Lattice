@@ -176,6 +176,17 @@ public final class SelfTest {
             boolean ended = g4.playerDied(d1);
             System.out.println("[selftest] duels: slots=" + s1 + "," + s2 + " state=" + g4.state()
                     + " ended=" + ended + " winnerIsSecond=" + d2.equals(g4.winner()));
+
+            // mode metadata and the round timer: a Sumo round runs 120 s and then ends (a draw)
+            System.out.println("[selftest] duels modes: " + DuelsModes.ALL.size() + " boxingHits="
+                    + DuelsModes.BOXING.hitTarget() + " mercy=" + DuelsModes.BOXING.mercy()
+                    + " sumoWin=" + DuelsModes.SUMO.win() + " uhc=" + DuelsModes.UHC.uhc());
+            DuelsGame g4b = new DuelsGame(a4, DuelsModes.SUMO);
+            g4b.join(java.util.UUID.randomUUID());
+            g4b.join(java.util.UUID.randomUUID());
+            g4b.forceStart();
+            for (int i = 0; i < 120 * 20; i++) g4b.tick();
+            System.out.println("[selftest] duels round timer: state=" + g4b.state() + " winner=" + g4b.winner());
         }
 
         // and once more on the real server clock: start the task and let the server tick it for a second

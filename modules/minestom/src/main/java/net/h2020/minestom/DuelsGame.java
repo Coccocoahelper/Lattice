@@ -21,6 +21,7 @@ public final class DuelsGame {
     public static final int COUNTDOWN_TICKS = 10 * 20;
 
     private final Arena arena;
+    private final DuelsModes.Mode mode;
     private final Pos spawnA, spawnB;
     private final UUID[] slots = new UUID[2];
 
@@ -30,8 +31,11 @@ public final class DuelsGame {
     private int ticks;
     private Task task;
 
-    public DuelsGame(Arena arena) {
+    public DuelsGame(Arena arena) { this(arena, DuelsModes.CLASSIC); }
+
+    public DuelsGame(Arena arena, DuelsModes.Mode mode) {
         this.arena = arena;
+        this.mode = mode;
         this.spawnA = point("duel.spawn.a", new Pos(0, 64, 0));
         this.spawnB = point("duel.spawn.b", new Pos(0, 64, 0));
     }
@@ -42,6 +46,8 @@ public final class DuelsGame {
     }
 
     public Arena arena() { return arena; }
+    public DuelsModes.Mode mode() { return mode; }
+    private int playingTicks;
     public State state() { return state; }
     public int ticks() { return ticks; }
     public int countdown() { return countdown; }
@@ -95,12 +101,16 @@ public final class DuelsGame {
     public void tick() {
         ticks++;
         if (state == State.COUNTDOWN && --countdown <= 0) forceStart();
+        if (state != State.PLAYING) return;
+        playingTicks++;
+        // a round that runs out is a draw - nobody wins, the duel simply ends
+        if (playingTicks / 20 >= mode.roundSeconds()) state = State.ENDING;
     }
 
     public void stop() { if (task != null) { task.cancel(); task = null; } }
 
     public String report() {
-        return arena.map().name() + " [duels] " + state + " ticks=" + ticks
+        return arena.map().name() + " [duels " + mode.id() + "] " + state + " ticks=" + ticks
                 + " players=" + (slots[0] != null ? 1 : 0) + (slots[1] != null ? 1 : 0);
     }
 }

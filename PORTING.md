@@ -33,7 +33,9 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
   - `Cage` — the glass spawn cage built around each island on join and removed when play starts.
   - `SkywarsGame` — SkyWars: timed events (refill at 180 s and 360 s, end at 1200 s), island spawns (cage point, or island bounds centre when the cage data is out
     of range), join → countdown → playing, death → out, last alive wins.
-  - `DuelsGame` — Duels skeleton: two slots on `duel.spawn.a` / `duel.spawn.b`, countdown, a death decides it.
+  - `DuelsGame` / `DuelsModes` — Duels: two slots on `duel.spawn.a` / `duel.spawn.b`, countdown, a death decides
+    it; the eight modes' rules as data (win type, Boxing hit targets, border time, round length, UHC, ranged-only,
+    sumo) and the round timer (a round that runs out is a draw).
   - `LobbyNpcs` — the hub's game portals from `lobby-npcs.yml` (bedwars, skywars), spawned as named entities.
   - `ModeMenu` + `GameStart` — a click on a portal opens that family's mode picker (one item per mode); picking
     one starts a game on a random arena that fits the mode. `/lattice play <map>` goes through `GameStart` too.
@@ -71,6 +73,8 @@ additive: a new Gradle module `modules/minestom` that boots on Minestom, plus th
 - **Lobby**: the hub loads 425 sections around spawn, 1.19M blocks; the spawn stands on smooth_stone_slab.
 - **Scoreboard**: `lines(game)` gives 14 lines (`Map: Lighthouse`, state, teams with bed status, `Beds left: n/8`)
   and the Minestom Sidebar builds the same 14 lines from them.
+- **Duels rules**: 8 modes with Boxing 100 hits / 50 mercy, Sumo KNOCKBACK, UHC true; a Sumo round ticked to 120 s
+  ends ENDING with no winner (draw).
 - **Duels**: two joins land on slots 0 and 1, a death ends it and the other player is the winner.
 - **SkyWars**: Mountain Top (corrupt cage data) yields 14 spawns all from bounds; three joins, two deaths →
   `winner=true state=ENDING`.
