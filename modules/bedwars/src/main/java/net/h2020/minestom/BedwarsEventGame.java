@@ -52,8 +52,9 @@ public final class BedwarsEventGame implements Game {
 
     @Override public List<Player> alivePlayers() {
         List<Player> out = new ArrayList<Player>();
+        boolean waiting = game.state() == BedwarsGame.State.WAITING || game.state() == BedwarsGame.State.COUNTDOWN;
         for (Player p : game.arena().instance().getPlayers()) {
-            if (game.teamOf(p.getUuid()) != null && !game.isOut(p.getUuid())) out.add(p);
+            if (waiting || (game.teamOf(p.getUuid()) != null && !game.isOut(p.getUuid()))) out.add(p);
         }
         return out;
     }
@@ -72,7 +73,9 @@ public final class BedwarsEventGame implements Game {
     }
 
     @Override public boolean isSpectator(Player p) {
-        return p == null || game.teamOf(p.getUuid()) == null || game.isOut(p.getUuid());
+        if (p == null) return true;
+        return game.isOut(p.getUuid())
+                || (game.state() == BedwarsGame.State.PLAYING && game.teamOf(p.getUuid()) == null);
     }
 
     @Override public boolean addPlayer(Player p) { return p != null && game.join(p) != null; }

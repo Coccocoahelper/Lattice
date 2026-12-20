@@ -667,58 +667,178 @@ public final class SelfTest {
                 + " menuPractice=" + menuPractice + " inLobby=" + familyInLobby + " items=" + itemKinds
                 + " (expect distinct=true npcsOk=true menu*=true inLobby=true items=GAME_MENU,SHOP,MAP_SELECTOR)");
 
-        // waiting lobby: join lands in the map's waiting box with the leave bed, countdown starts at min players,
-        // the red bed returns to the main lobby, and forceStart drops everyone onto their team spawn
+        // waiting lobby: Bukkit BedwarsGame waiting state machine, line for line
         java.util.Map<String, double[]> wPts = new java.util.LinkedHashMap<String, double[]>();
         wPts.put("team.red.spawn", new double[]{0, 65, 0, 0});
         wPts.put("team.blue.spawn", new double[]{10, 65, 0, 0});
+        wPts.put("team.green.spawn", new double[]{0, 65, 10, 0});
+        wPts.put("team.yellow.spawn", new double[]{10, 65, 10, 0});
         wPts.put("mid", new double[]{5, 64, 5, 0});
         wPts.put("waiting.lobby", new double[]{5, 75, 5, 0});
         java.util.Map<String, java.util.List<double[]>> wAll = new java.util.LinkedHashMap<String, java.util.List<double[]>>();
         for (java.util.Map.Entry<String, double[]> e : wPts.entrySet())
             wAll.put(e.getKey(), java.util.List.of(e.getValue()));
-        MapInfo waitMap = new MapInfo("Waiting Test", "BEDWARS", java.util.List.of(2), null, 100, 0,
+        MapInfo waitMap = new MapInfo("Waiting Test", "BEDWARS", java.util.List.of(4), null, 100, 0,
                 new double[]{-20, 0, -20}, new double[]{20, 100, 20}, wPts, wAll, java.util.List.of());
         Arena waitArena = new Arena(waitMap, MinecraftServer.getInstanceManager().createInstanceContainer(), null);
         BedwarsGame wg = new BedwarsGame(waitArena);
+        CaptureConnection waitCap = new CaptureConnection();
+        net.minestom.server.entity.Player waitMsg = new net.minestom.server.entity.Player(waitCap,
+                new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "WaitCap"));
+        waitMsg.setInstance(waitArena.instance(), waitArena.defaultSpawn()).join();
+        MinecraftServerPlayers.trackBot(waitMsg);
+        wg.join(waitMsg);
+        net.minestom.server.coordinate.Pos waitPos = wg.waitingLobbyPos();
+        boolean waitingState = wg.state() == BedwarsGame.State.WAITING && wg.countdown() == -1;
+        boolean lobbyCentered = Math.abs(waitPos.x() - 5.5) < 1e-6 && Math.abs(waitPos.z() - 5.5) < 1e-6;
+        boolean waitMsgAtLobby = waitAt(waitMsg, waitPos, 0.01, 500);
+        net.minestom.server.item.ItemStack bedItem = waitMsg.getInventory().getItemStack(8);
+        String bedName = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
+                .legacySection().serialize(bedItem.get(net.minestom.server.component.DataComponents.CUSTOM_NAME));
+        java.util.List<net.kyori.adventure.text.Component> bedLore =
+                bedItem.get(net.minestom.server.component.DataComponents.LORE);
+        String bedLoreLine = bedLore == null || bedLore.isEmpty() ? ""
+                : net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
+                        .legacySection().serialize(bedLore.get(0));
+        boolean leaveBed = bedItem.material() == net.minestom.server.item.Material.RED_BED
+                && bedName.equals("\u00a7c\u00a7lReturn to Lobby \u00a77(Right Click)")
+                && bedLoreLine.equals("\u00a77Right-click to leave to the lobby!");
+        java.util.List<String> waitBoard = BedwarsScoreboard.lines(wg);
+        java.util.List<String> expectWaiting = java.util.List.of(
+                "\u00a77" + wg.date() + "  \u00a78" + wg.id(),
+                " ",
+                "\u00a7fMap: \u00a7aWaiting Test",
+                "\u00a7fPlayers: \u00a7a1/4",
+                "  ",
+                "\u00a7fWaiting...",
+                "   ",
+                "\u00a7fMode: \u00a7aSolo",
+                "\u00a7fVersion: \u00a77v1.6",
+                "    ",
+                "\u00a7ewww.hypixel.net");
+        boolean waitingBoard = waitBoard.equals(expectWaiting);
+        boolean joinMessage = chatHas(waitCap, "\u00a77WaitCap\u00a7e has joined (\u00a7b1\u00a7e/\u00a7b4\u00a7e)!");
+        // tab header/footer is only set when the game begins (Bukkit updatePlayingBoards), not in the waiting lobby
+        waitCap.packets.clear();
+        wg.scoreboard().show(waitMsg);
+        boolean noWaitingTab = !hasPacket(waitCap,
+                net.minestom.server.network.packet.server.play.PlayerListHeaderAndFooterPacket.class);
+
+        // second player joins: still WAITING until the next second tick; leave bed returns to the Bed Wars lobby
         Bot wb1 = new Bot("WaitOne");
         wb1.spawn(waitArena.instance(), waitArena.defaultSpawn());
-        String wt1 = wg.join(wb1.entity());
-        net.minestom.server.coordinate.Pos waitPos = wg.waitingLobbyPos();
-        boolean waitingState = wg.state() == BedwarsGame.State.WAITING;
+        wg.join(wb1.entity());
+        boolean delayedStart = wg.state() == BedwarsGame.State.WAITING && wg.countdown() == -1;
         boolean wb1AtLobby = waitAt(wb1.entity(), waitPos, 0.01, 500);
-        boolean leaveBed = wb1.entity().getInventory().getItemStack(8).material()
-                == net.minestom.server.item.Material.RED_BED;
-        java.util.List<String> waitBoard = BedwarsScoreboard.lines(wg);
-        boolean waitingBoard = waitBoard.stream().anyMatch(s -> s.contains("Waiting..."))
-                && waitBoard.stream().anyMatch(s -> s.contains("Players:") && s.contains("1/2"));
-        net.minestom.server.item.ItemStack bedItem = wb1.entity().getInventory().getItemStack(8);
+        boolean noTeamYet = wg.teamOf(wb1.uuid()) == null && wg.teamOf(waitMsg.getUuid()) == null;
+        boolean joinMessage2 = chatHas(waitCap, "\u00a77WaitOne\u00a7e has joined (\u00a7b2\u00a7e/\u00a7b4\u00a7e)!");
+        net.minestom.server.item.ItemStack wb1Bed = wb1.entity().getInventory().getItemStack(8);
         net.minestom.server.event.player.PlayerUseItemEvent leaveEv =
                 new net.minestom.server.event.player.PlayerUseItemEvent(wb1.entity(),
-                        net.minestom.server.entity.PlayerHand.MAIN, bedItem, 0L);
+                        net.minestom.server.entity.PlayerHand.MAIN, wb1Bed, 0L);
         net.minestom.server.event.EventDispatcher.callCancellable(leaveEv, () -> { });
-        boolean leftToMain = waitInstance(wb1.entity(), Lobby.instance(), 500) && Lobby.isInLobby(wb1.entity());
-        boolean leftGame = wg.totalPlayers() == 0 && wg.state() == BedwarsGame.State.WAITING;
-        String wt1b = wg.join(wb1.entity());
+        boolean leftToFamily = waitInstance(wb1.entity(), Lobby.instanceFor(Lobby.BEDWARS), 500)
+                && Lobby.isInLobby(wb1.entity());
+        boolean leftGame = wg.totalPlayers() == 1 && wg.state() == BedwarsGame.State.WAITING
+                && wg.countdown() == -1;
+        boolean quitMessage = chatHas(waitCap, "\u00a77WaitOne\u00a7e has quit!");
+        boolean boardAfterLeave = BedwarsScoreboard.lines(wg).stream()
+                .anyMatch(s -> s.contains("Players:") && s.contains("1/4"));
+        wg.join(wb1.entity());
         waitInstance(wb1.entity(), waitArena.instance(), 500);
         boolean rejoinAtLobby = waitAt(wb1.entity(), waitPos, 0.01, 500);
+
+        // countdown starts on the next waitingSecond tick (20 s), not on join
+        for (int i = 0; i < 19; i++) wg.tick();
+        boolean waitsForSecondTick = wg.state() == BedwarsGame.State.WAITING;
+        wg.tick();
+        boolean countdownStart = wg.state() == BedwarsGame.State.COUNTDOWN && wg.countdown() == 400;
+        boolean boardStarting20 = BedwarsScoreboard.lines(wg).get(5).equals("\u00a7fStarting in \u00a7a20s");
+        boolean startMessage20 = chatHas(waitCap, "\u00a7eThe game starts in \u00a7e20\u00a7e seconds!");
+
+        // full lobby snaps the running countdown from 20 s to the 10 s full-countdown with the 10 s title
         Bot wb2 = new Bot("WaitTwo");
         wb2.spawn(waitArena.instance(), waitArena.defaultSpawn());
-        String wt2 = wg.join(wb2.entity());
-        boolean countdownStart = wg.state() == BedwarsGame.State.COUNTDOWN && wg.countdown() > 0;
+        wg.join(wb2.entity());
+        Bot wb3 = new Bot("WaitThree");
+        wb3.spawn(waitArena.instance(), waitArena.defaultSpawn());
+        wg.join(wb3.entity());
         boolean wb2AtLobby = waitAt(wb2.entity(), waitPos, 0.01, 500);
-        java.util.List<String> startBoard = BedwarsScoreboard.lines(wg);
-        boolean startingBoard = startBoard.stream().anyMatch(s -> s.contains("Starting in"));
+        boolean fullJoinMsgs = chatHas(waitCap, "\u00a77WaitTwo\u00a7e has joined (\u00a7b3\u00a7e/\u00a7b4\u00a7e)!")
+                && chatHas(waitCap, "\u00a77WaitThree\u00a7e has joined (\u00a7b4\u00a7e/\u00a7b4\u00a7e)!");
+        for (int i = 0; i < 20; i++) wg.tick();
+        boolean fullSnap = wg.state() == BedwarsGame.State.COUNTDOWN && wg.countdown() == 200;
+        boolean boardStarting10 = BedwarsScoreboard.lines(wg).get(5).equals("\u00a7fStarting in \u00a7a10s");
+        boolean startMessage10 = chatHas(waitCap, "\u00a7eThe game starts in \u00a7610\u00a7e seconds!");
+        String[] titleAt10 = Titles.last(waitMsg.getUuid());
+        boolean title10Ok = titleAt10 != null && titleAt10[0].equals("\u00a7a10")
+                && titleAt10[2].equals("0:25:5");
+
+        // dropping a player ticks normally; dropping below min cancels with Bukkit's message/title/sound
+        wg.leave(wb3.uuid());
+        boolean quitMsg3 = chatHas(waitCap, "\u00a77WaitThree\u00a7e has quit!");
+        for (int i = 0; i < 20; i++) wg.tick();
+        boolean ticksDownTo9 = wg.state() == BedwarsGame.State.COUNTDOWN && wg.countdown() == 180;
+        wg.leave(wb2.uuid());
+        wg.leave(wb1.uuid());
+        boolean quitMsgs2 = chatHas(waitCap, "\u00a77WaitTwo\u00a7e has quit!")
+                && chatHas(waitCap, "\u00a77WaitOne\u00a7e has quit!");
+        for (int i = 0; i < 20; i++) wg.tick();
+        boolean cancelled = wg.state() == BedwarsGame.State.WAITING && wg.countdown() == -1;
+        boolean cancelMessage = chatHas(waitCap, "\u00a7cWe don't have enough players! Start cancelled.");
+        String[] cancelTitle = Titles.last(waitMsg.getUuid());
+        boolean cancelTitleOk = cancelTitle != null
+                && cancelTitle[0].equals("\u00a7cWaiting for more players...")
+                && cancelTitle[2].equals("0:40:10");
+        boolean boardWaitsAgain = BedwarsScoreboard.lines(wg).equals(expectWaiting);
+
+        // rejoin back to min players: next second starts the 20 s countdown again; duplicate join is a no-op
+        wg.join(wb1.entity());
+        boolean noTeamOnRejoin = wg.teamOf(wb1.uuid()) == null;
+        boolean duplicateJoinNoop = wg.join(wb1.entity()).isEmpty() && wg.totalPlayers() == 2;
+        for (int i = 0; i < 20; i++) wg.tick();
+        boolean countdownAgain = wg.state() == BedwarsGame.State.COUNTDOWN && wg.countdown() == 400;
+
+        // full-at-start lobby uses fullCountdown straight away
+        Arena waitArena2 = new Arena(waitMap, MinecraftServer.getInstanceManager().createInstanceContainer(), null);
+        BedwarsGame wg2 = new BedwarsGame(waitArena2);
+        for (int i = 0; i < 4; i++) wg2.join(java.util.UUID.randomUUID());
+        for (int i = 0; i < 20; i++) wg2.tick();
+        boolean fullStart10 = wg2.state() == BedwarsGame.State.COUNTDOWN && wg2.countdown() == 200;
+        Bot waitLate2 = new Bot("WaitLate2");
+        waitLate2.spawn(waitArena2.instance(), waitArena2.defaultSpawn());
+        boolean fullRejectsJoin = wg2.join(waitLate2.entity()) == null;
+        waitLate2.remove();
+
         wg.forceStart();
-        boolean started = wg.state() == BedwarsGame.State.PLAYING;
-        net.minestom.server.coordinate.Pos wTeamPos = wg.teamSpawn(wt1b);
+        boolean started = wg.state() == BedwarsGame.State.PLAYING && wg.countdown() == -1;
+        String wTeam = wg.teamOf(wb1.uuid());
+        boolean teamsAssignedAtStart = wTeam != null && wg.teamOf(waitMsg.getUuid()) != null;
+        net.minestom.server.coordinate.Pos wTeamPos = wTeam == null ? null : wg.teamSpawn(wTeam);
         boolean startSpawn = wTeamPos != null && waitAt(wb1.entity(), wTeamPos, 0.5, 500);
-        System.out.println("[selftest] waiting lobby: atLobby=" + wb1AtLobby + " leaveBed=" + leaveBed
-                + " boardWaiting=" + waitingBoard + " leftToMain=" + leftToMain + " leftGame=" + leftGame
-                + " rejoinAtLobby=" + rejoinAtLobby + " countdown=" + countdownStart
-                + " joinAtLobby=" + wb2AtLobby + " boardStarting=" + startingBoard
-                + " started=" + started + " startSpawn=" + startSpawn
+        Bot waitLate = new Bot("WaitLate");
+        waitLate.spawn(waitArena.instance(), waitArena.defaultSpawn());
+        boolean startedRejectsJoin = wg.join(waitLate.entity()) == null;
+        waitLate.remove();
+        System.out.println("[selftest] waiting lobby: atLobby=" + (waitMsgAtLobby && lobbyCentered && waitingState)
+                + " leaveBed=" + leaveBed + " boardWaiting=" + waitingBoard + " joinMsg=" + joinMessage
+                + " noTab=" + noWaitingTab + " delayed=" + (delayedStart && waitsForSecondTick)
+                + " familyLobby=" + leftToFamily + " leftGame=" + leftGame + " quitMsg=" + quitMessage
+                + " boardAfterLeave=" + boardAfterLeave + " rejoinAtLobby=" + rejoinAtLobby
+                + " noTeamYet=" + noTeamYet + " joinMsg2=" + joinMessage2
+                + " countdown20=" + (countdownStart && boardStarting20 && startMessage20)
+                + " fullSnap10=" + (fullSnap && boardStarting10 && startMessage10 && title10Ok)
+                + " joinAtLobby=" + wb2AtLobby + " fullJoinMsgs=" + fullJoinMsgs
+                + " quit3=" + quitMsg3 + " tickDown9=" + ticksDownTo9 + " quit2=" + quitMsgs2
+                + " cancelled=" + cancelled + " cancelMsg=" + cancelMessage + " cancelTitle=" + cancelTitleOk
+                + " boardWaitsAgain=" + boardWaitsAgain + " noTeamOnRejoin=" + noTeamOnRejoin
+                + " dupJoin=" + duplicateJoinNoop + " countdownAgain=" + countdownAgain
+                + " fullStart10=" + fullStart10 + " fullRejects=" + fullRejectsJoin
+                + " teamsAtStart=" + teamsAssignedAtStart + " startSpawn=" + startSpawn
+                + " startedRejects=" + startedRejectsJoin + " started=" + started
                 + " (expect all true)");
+        MinecraftServerPlayers.untrackBot(waitMsg);
+        waitMsg.remove();
 
         // block resync: a denied break sends the untouched block state back to the client's connection
         net.minestom.server.instance.block.Block resyncBlock = net.minestom.server.instance.block.Block.STONE;
@@ -765,6 +885,7 @@ public final class SelfTest {
         lobbyPlayer.remove();
         wb1.remove();
         wb2.remove();
+        wb3.remove();
 
         // collectibles / lobby-shop cosmetics: selections and purchases really apply their effects
         Bot cosBot = new Bot("CosBot");
@@ -2082,13 +2203,14 @@ public final class SelfTest {
             java.util.List<Bot> filled = BotQueueFiller.fillNow(pbg, 2);
             Bot pbot1 = filled.size() > 0 ? filled.get(0) : null;
             Bot pbot2 = filled.size() > 1 ? filled.get(1) : null;
-            String pt1 = pbot1 == null ? null : pbg.teamOf(pbot1.uuid());
-            String pt2 = pbot2 == null ? null : pbg.teamOf(pbot2.uuid());
             int pQueued = pbg.gamePlayerCount();
             String pStateWait = pbg.gameState();
             if (pbot1 != null) waitInstance(pbot1.entity(), pba.instance(), 1500);
             if (pbot2 != null) waitInstance(pbot2.entity(), pba.instance(), 1500);
+            boolean pWaitNoTeam = pbot1 != null && pbg.teamOf(pbot1.uuid()) == null;
             pbg.forceStart();
+            String pt1 = pbot1 == null ? null : pbg.teamOf(pbot1.uuid());
+            String pt2 = pbot2 == null ? null : pbg.teamOf(pbot2.uuid());
             net.minestom.server.coordinate.Pos ps1 = pbot1.entity().getPosition();
             net.minestom.server.coordinate.Pos ps2 = pbot2.entity().getPosition();
             int kitItems = 0;
@@ -2124,9 +2246,9 @@ public final class SelfTest {
             atk.spawn(pba.instance(), pbg.teamSpawn("aqua"));
             vic.spawn(pba.instance(), pbg.teamSpawn("green"));
             placer.spawn(pba.instance(), pbg.teamSpawn("yellow"));
-            pbg.join(atk.entity());
-            pbg.join(vic.entity());
-            pbg.join(placer.entity());
+            pbg.join(atk.uuid());
+            pbg.join(vic.uuid());
+            pbg.join(placer.uuid());
             atk.entity().setHealth(20f);
             vic.entity().setHealth(20f);
             net.minestom.server.coordinate.Pos arenaSpawn = pbg.teamSpawn("aqua");
@@ -2196,8 +2318,8 @@ public final class SelfTest {
             atk.remove(); vic.remove(); placer.remove();
 
             pbg.shutdown();
-            waitInstance(pbot1.entity(), Lobby.instance(), 1500);
-            waitInstance(pbot2.entity(), Lobby.instance(), 1500);
+            waitInstance(pbot1.entity(), Lobby.instanceFor(Lobby.BEDWARS), 1500);
+            waitInstance(pbot2.entity(), Lobby.instanceFor(Lobby.BEDWARS), 1500);
             for (int i = 0; i < 80; i++) {
                 net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
                 BotRegistry.tickAll();
@@ -2207,8 +2329,8 @@ public final class SelfTest {
                     try { Thread.sleep(5); } catch (InterruptedException ignored) { break; }
                 }
             }
-            boolean home1 = pbot1.entity().getInstance() == Lobby.instance();
-            boolean home2 = pbot2.entity().getInstance() == Lobby.instance();
+            boolean home1 = pbot1.entity().getInstance() == Lobby.instanceFor(Lobby.BEDWARS);
+            boolean home2 = pbot2.entity().getInstance() == Lobby.instanceFor(Lobby.BEDWARS);
             boolean lobbyBrain1 = pbot1.brain() instanceof net.h2020.minestom.ai.brain.LobbyBrain;
             boolean lobbyBrain2 = pbot2.brain() instanceof net.h2020.minestom.ai.brain.LobbyBrain;
             System.out.println("[selftest] bedwars bot end: home=" + home1 + "," + home2
@@ -2723,6 +2845,22 @@ public final class SelfTest {
             if (pkt instanceof net.minestom.server.network.packet.server.play.BlockChangePacket bc
                     && bc.blockPosition().blockX() == x && bc.blockPosition().blockY() == y
                     && bc.blockPosition().blockZ() == z && bc.blockStateId() == stateId)
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean hasPacket(CaptureConnection conn, Class<?> type) {
+        for (net.minestom.server.network.packet.server.SendablePacket pkt : conn.packets)
+            if (type.isInstance(pkt)) return true;
+        return false;
+    }
+
+    private static boolean chatHas(CaptureConnection conn, String line) {
+        for (net.minestom.server.network.packet.server.SendablePacket pkt : conn.packets) {
+            if (pkt instanceof net.minestom.server.network.packet.server.play.SystemChatPacket sc
+                    && net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+                            .serialize(sc.message()).equals(line))
                 return true;
         }
         return false;

@@ -96,12 +96,13 @@ public final class BedwarsScoreboard {
     /** Rebuild the sidebar from the game's current state. */
     public void update() {
         updateSidebar(sidebar, ids, lines(game));
+        boolean playing = game.state() == BedwarsGame.State.PLAYING || game.state() == BedwarsGame.State.ENDING;
         for (Map.Entry<UUID, Sidebar> e : new ArrayList<Map.Entry<UUID, Sidebar>>(viewers.entrySet())) {
             List<String> idsFor = viewerIds.computeIfAbsent(e.getKey(), k -> new ArrayList<String>());
             updateSidebar(e.getValue(), idsFor, lines(game, e.getKey()));
             Player viewer = net.minestom.server.MinecraftServer.getConnectionManager()
                     .getOnlinePlayerByUuid(e.getKey());
-            if (viewer != null) updateTab(viewer);
+            if (viewer != null && playing) updateTab(viewer);
         }
     }
 
@@ -148,7 +149,8 @@ public final class BedwarsScoreboard {
         List<String> idsFor = viewerIds.computeIfAbsent(player.getUuid(), k -> new ArrayList<String>());
         updateSidebar(sb, idsFor, lines(game, player.getUuid()));
         sb.addViewer(player);
-        updateTab(player);
+        // Bukkit leaves the tab list alone during the waiting lobby; it sets the playing header/footer on start
+        if (game.state() == BedwarsGame.State.PLAYING || game.state() == BedwarsGame.State.ENDING) updateTab(player);
     }
 
     public void hide(Player player) {

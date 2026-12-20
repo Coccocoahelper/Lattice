@@ -25,7 +25,7 @@ import java.util.Random;
 public final class BotQueueFiller {
 
     private static final Random RND = new Random();
-    private static final Map<Object, Long> NEXT = new IdentityHashMap<>();
+    private static final Map<Object, FillState> STATES = new IdentityHashMap<>();
     private static Games gamesRef;
     private static MapCatalog catalogRef;
     private static boolean enabled = true;
@@ -36,20 +36,28 @@ public final class BotQueueFiller {
     private static long lastBackgroundAt;
     private static boolean scheduled;
 
+    /** Per-game fill target and next-join time/tick, matching Bukkit BotQueueFiller.FillState. */
+    private static final class FillState {
+        final double targetSeconds;
+        long nextAtMs;
+        int burstLeft;
+        FillState(double targetSeconds, long nextAtMs) { this.targetSeconds = targetSeconds; this.nextAtMs = nextAtMs; }
+    }
+
     private BotQueueFiller() { }
 
     public static synchronized void install(Games games, MapCatalog catalog) {
         gamesRef = games;
         catalogRef = catalog;
         loadConfig();
-        NEXT.clear();
+        STATES.clear();
         lastBackgroundAt = 0;
         if (scheduled) return;
         scheduled = true;
         if (System.getProperty("lattice.selftest") != null) return;
         MinecraftServer.getSchedulerManager().buildTask(BotQueueFiller::tick)
                 .delay(TaskSchedule.tick(40))
-                .repeat(TaskSchedule.tick(10)).schedule();
+                .repeat(TaskSchedule.tick(2)).schedule();
     }
 
     public static boolean enabled() { return enabled; }
@@ -92,7 +100,7 @@ public final class BotQueueFiller {
         if (enabled) {
             for (Object raw : new ArrayList<>(gamesRef.all())) {
                 if (!(raw instanceof LatticeGame lg)) continue;
-                try { maybeFill(lg, now); } catch (Throwable t) { NEXT.put(raw, Long.MAX_VALUE); }
+                try { maybeFill(lg, now); } catch (Throwable t) { STATES.put(raw, new FillState(1, Long.MAX_VALUE)); }
             }
         }
         if (now - lastBackgroundAt >= 10_000L) {
@@ -112,22 +120,42 @@ public final class BotQueueFiller {
 
     private static void maybeFill(LatticeGame lg, long now) {
         if (!fillable(lg)) return;
-        Long at = NEXT.get(lg);
-        if (at == null) {
-            long delay = "DUELS".equalsIgnoreCase(lg.family()) ? 0L
-                    : (long) ((500 + RND.nextDouble() * 2000) / speed);
-            at = now + delay;
-            NEXT.put(lg, at);
+        if (net.h2020.api.core.ReplayState.isHost(lg.gameId())) return;
+        // A duel needs exactly one opponent; the second seat is filled at once every filler tick (Bukkit rule).
+        if ("DUELS".equalsIgnoreCase(lg.family())) {
+            if (spawnInto(lg) == null) STATES.put(lg, new FillState(1, Long.MAX_VALUE));
+            return;
         }
-        if (now < at) return;
+        FillState st = STATES.get(lg);
+        if (st == null) {
+            double target = rand(minSeconds, maxSeconds) / speed;
+            st = new FillState(target, now + (long) (rand(0.5, 2.5) * 1000 / speed));
+            STATES.put(lg, st);
+        }
+        if (now < st.nextAtMs) return;
         Bot b = spawnInto(lg);
-        if (b == null) { NEXT.put(lg, Long.MAX_VALUE); return; }
-        if (lg.gamePlayerCount() >= lg.maxPlayers()) { NEXT.remove(lg); return; }
-        double mean = ((minSeconds + maxSeconds) * 0.5) * 1000.0 / Math.max(1, lg.maxPlayers());
-        double gap = -Math.log(1 - RND.nextDouble()) * mean * 0.7;
-        gap = Math.max(300, Math.min(mean * 3.5, gap));
-        NEXT.put(lg, now + (long) (gap / speed));
+        if (b == null) { st.nextAtMs = Long.MAX_VALUE; return; }
+        int size = lg.gamePlayerCount(), max = lg.maxPlayers();
+        if (size >= max) { STATES.remove(lg); return; }
+        st.nextAtMs = now + nextGapMs(st, size, max);
     }
+
+    /** Bukkit nextGapMs: exponential gaps, faster near full, occasional bursts of 2-4. */
+    private static long nextGapMs(FillState st, int size, int max) {
+        if (st.burstLeft > 0) {
+            st.burstLeft--;
+            return (long) (rand(150, 700) / speed);
+        }
+        if (RND.nextDouble() < 0.18 && max - size >= 2) st.burstLeft = 1 + RND.nextInt(3);
+        double mean = st.targetSeconds / max;
+        double ratio = size / (double) max;
+        double factor = 1.15 - 0.6 * ratio; // faster near full
+        double gap = -Math.log(1 - RND.nextDouble()) * mean * factor;
+        gap = Math.max(0.25 / speed, Math.min(gap, mean * 3.5));
+        return (long) (gap * 1000);
+    }
+
+    private static double rand(double a, double b) { return a + RND.nextDouble() * (b - a); }
 
     private static Bot spawnInto(LatticeGame lg) {
         Instance inst = lg.instance();

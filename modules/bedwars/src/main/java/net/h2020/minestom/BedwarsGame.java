@@ -50,6 +50,8 @@ public final class BedwarsGame implements LatticeGame {
     private final Dragons dragons;
     /** Team name -> the players on it. Insertion ordered so the map's own team order is kept. */
     private final Map<String, List<UUID>> teams = new LinkedHashMap<String, List<UUID>>();
+    /** Players standing in the waiting box; they are assigned to teams when the game starts (Bukkit addPlayer). */
+    private final Set<UUID> waiting = new LinkedHashSet<UUID>();
 
     /** Team -> the block its bed sits on (map.yml's first team.X.bed point). */
     private final Map<String, Pos> beds = new LinkedHashMap<String, Pos>();
@@ -139,7 +141,7 @@ public final class BedwarsGame implements LatticeGame {
     private final BedwarsEventGame eventView = new BedwarsEventGame(this);
     /** Optional hook run once a second, for the sidebar. */
     private Runnable secondHook;
-    private int countdown;
+    private int countdown = -1;
     private Task task;
     private int ticks;
     /** Playing tick when forceStart ran, for the event timeline. */
@@ -226,6 +228,7 @@ public final class BedwarsGame implements LatticeGame {
 
     @Override public String gameId() { return id; }
     @Override public String gameMap() { return arena.map().name(); }
+    @Override public String gameModeId() { return modeId == null ? "" : modeId; }
     @Override public String gameState() { return state.name(); }
     @Override public int gamePlayerCount() { return totalPlayers(); }
     @Override public net.minestom.server.instance.Instance instance() { return arena.instance(); }
@@ -239,14 +242,20 @@ public final class BedwarsGame implements LatticeGame {
         removeNpcs();
         removeHolograms();
         health.clear();
-        for (Player p : new ArrayList<Player>(gamePlayers())) Lobby.send(p);
+        for (Player p : new ArrayList<Player>(gamePlayers())) Lobby.send(p, Lobby.BEDWARS);
         LIVE.remove(this);
     }
 
     /** The waiting-lobby point from map.yml, or 40 blocks over mid when the map has none. */
     public Pos waitingLobbyPos() {
         double[] w = arena.map().point("waiting.lobby");
-        if (w != null) return new Pos(w[0], w[1], w[2], w.length > 3 ? (float) w[3] : 0f, 0f);
+        if (w != null) {
+            // Bukkit point(..., center=true): block coordinates sit on the block centre
+            double x = w[0], z = w[2];
+            if (x == Math.floor(x)) x += 0.5;
+            if (z == Math.floor(z)) z += 0.5;
+            return new Pos(x, w[1], z, w.length > 3 ? (float) w[3] : 0f, 0f);
+        }
         Pos mid = midPoint();
         return new Pos(mid.x(), mid.y() + 40, mid.z());
     }
@@ -1024,7 +1033,11 @@ public final class BedwarsGame implements LatticeGame {
     }
     public Pos midPoint() {
         double[] m = arena.map().point("mid");
-        return m == null ? arena.defaultSpawn() : new Pos(m[0], m[1], m[2]);
+        if (m == null) return arena.defaultSpawn();
+        double x = m[0], z = m[2];
+        if (x == Math.floor(x)) x += 0.5;
+        if (z == Math.floor(z)) z += 0.5;
+        return new Pos(x, m[1], z);
     }
 
     /** One team per colour the map declares, and one forge per team. */
@@ -1641,53 +1654,72 @@ public final class BedwarsGame implements LatticeGame {
         return best;
     }
 
-    /** Put a player on the emptiest team. Returns the team, or null when there is no team to join. */
+    /** Headless fixture join: put a raw UUID straight on the emptiest team. */
     public String join(UUID player) {
+        String existing = teamOf(player);
+        if (existing != null) return existing;
+        if (waiting.contains(player)) return "";
         String team = nextTeam();
         if (team == null) return null;
         teams.get(team).add(player);
-        if (state == State.WAITING && totalPlayers() >= minPlayers()) beginCountdown();
         return team;
     }
 
-    /** Put a player on a team and stand them on its spawn, facing the map's authored yaw. */
+    /**
+     * Real join path (Bukkit BedwarsGame.addPlayer): only while waiting/counting down and below the cap, stand the
+     * player in the waiting lobby, broadcast the join line and update the board. They are not put on a team until
+     * the game starts (assignWaitingTeams), exactly like Bukkit.
+     *
+     * @return "" while waiting, the team name if the game is already running, or null when the join was refused
+     */
     public String join(Player player) {
-        String team = join(player.getUuid());
-        if (team == null) return null;
-        if (state == State.WAITING || state == State.COUNTDOWN) {
-            player.closeInventory();
-            player.getInventory().clear();
-            player.clearEffects();
-            player.setGameMode(net.minestom.server.entity.GameMode.ADVENTURE);
-            player.setAllowFlying(false);
-            player.setFlying(false);
-            player.setHealth(20f);
-            keepFoodFull(player);
-            Pos lobby = waitingLobbyPos();
-            if (player.getInstance() != arena.instance()) player.setInstance(arena.instance(), lobby);
-            else player.teleport(lobby);
-            player.getInventory().setItemStack(8, net.minestom.server.item.ItemStack
-                    .of(net.minestom.server.item.Material.RED_BED)
-                    .withCustomName(net.kyori.adventure.text.Component.text(
-                            "\u00a7c\u00a7lReturn to Lobby \u00a77(Right Click)"))
-                    .withLore(net.kyori.adventure.text.Component.text(
-                            "\u00a77Right-click to leave to the lobby!")));
-            broadcast(rankColor(player) + player.getUsername() + "\u00a7e has joined (\u00a7b"
-                    + totalPlayers() + "\u00a7e/\u00a7b" + maxPlayers() + "\u00a7e)!");
-        } else {
-            Pos spawn = teamSpawn(team);
-            if (spawn != null) {
-                if (player.getInstance() == arena.instance()) player.teleport(spawn);
-                else player.setInstance(arena.instance(), spawn);
-            }
+        if (player == null) return null;
+        UUID id = player.getUuid();
+        String existing = teamOf(id);
+        if (existing != null) return existing;
+        if (waiting.contains(id)) return "";
+        if (finished) return null;
+        // Bukkit addPlayer only accepts a waiting/starting game; a started game refuses new joins
+        if (state != State.WAITING && state != State.COUNTDOWN) return null;
+        if (totalPlayers() >= maxPlayers()) return null;
+        for (BedwarsGame other : new ArrayList<BedwarsGame>(LIVE)) {
+            if (other == this) continue;
+            if (other.waiting.contains(id) || other.teamOf(id) != null) other.leave(id);
         }
+        waiting.add(id);
+        player.closeInventory();
+        player.getInventory().clear();
+        player.clearEffects();
+        player.setGameMode(net.minestom.server.entity.GameMode.ADVENTURE);
+        player.setAllowFlying(false);
+        player.setFlying(false);
+        player.setHealth(20f);
+        player.setFireTicks(0);
+        player.setLevel(0);
+        player.setExp(0f);
+        keepFoodFull(player);
+        player.setFoodSaturation(5f);
+        player.setVelocity(net.minestom.server.coordinate.Vec.ZERO);
+        io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.resetFallDistance(player);
+        Pos lobby = waitingLobbyPos();
+        if (player.getInstance() != arena.instance()) player.setInstance(arena.instance(), lobby);
+        else player.teleport(lobby);
+        player.getInventory().setItemStack(8, net.minestom.server.item.ItemStack
+                .of(net.minestom.server.item.Material.RED_BED)
+                .withCustomName(net.kyori.adventure.text.Component.text(
+                        "\u00a7c\u00a7lReturn to Lobby \u00a77(Right Click)"))
+                .withLore(net.kyori.adventure.text.Component.text(
+                        "\u00a77Right-click to leave to the lobby!")));
+        broadcast(rankColor(player) + player.getUsername() + "\u00a7e has joined (\u00a7b"
+                + totalPlayers() + "\u00a7e/\u00a7b" + maxPlayers() + "\u00a7e)!");
         refreshNpcs();
         showHologramsTo(player);
         showToEveryone(player);
         for (Player o : arena.instance().getPlayers()) {
             if (o != player && hiddenFromAll.contains(o.getUuid())) applyVisibility(o);
         }
-        return team;
+        updateWaitingBoards();
+        return "";
     }
 
     private static String rankColor(Player p) {
@@ -1742,6 +1774,8 @@ public final class BedwarsGame implements LatticeGame {
     public void leave(UUID player) {
         Player left = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player);
         if (left != null) health.removeViewer(left);
+        boolean waitingState = state == State.WAITING || state == State.COUNTDOWN;
+        boolean wasWaiting = waiting.remove(player);
         String wasTeam = teamOf(player);
         boolean wasOut = out.contains(player) || isOut(player);
         boolean playing = state == State.PLAYING;
@@ -1755,16 +1789,23 @@ public final class BedwarsGame implements LatticeGame {
                 else if (!bedsAlive.contains(e.getKey())) eliminated.add(e.getKey());
             }
         }
+        if (waitingState && (wasWaiting || wasTeam != null)) {
+            String name = left != null ? left.getUsername() : Profiles.get(player).name;
+            String color = left != null ? rankColor(left) : "\u00a77";
+            broadcast(color + name + "\u00a7e has quit!");
+        }
         out.remove(player);
         respawnAt.remove(player);
         lastRespawnSecond.remove(player);
         respawnBodies.remove(player);
         trackers.remove(player);
+        if (left != null && board != null) board.hide(left);
+        if (waitingState) updateWaitingBoards();
         checkWin();
     }
 
     public int totalPlayers() {
-        int n = 0;
+        int n = waiting.size();
         for (List<UUID> list : teams.values()) n += list.size();
         return n;
     }
@@ -1792,12 +1833,90 @@ public final class BedwarsGame implements LatticeGame {
         return Math.max(1, teams.size());
     }
 
-    private void beginCountdown() {
+    /**
+     * Bukkit waitingSecond(): runs once a second while WAITING/COUNTDOWN. Starts the countdown at the minimum,
+     * cancels it when the lobby drops below the minimum, snaps a full lobby to the full-countdown, and marks the
+     * countdown down each second.
+     */
+    private void waitingSecond() {
+        int n = totalPlayers(), min = minPlayers();
         BedwarsSettings s = BedwarsSettings.get();
-        setState(State.COUNTDOWN);
-        int seconds = totalPlayers() >= maxPlayers() ? s.efFullCountdown() : s.efCountdown();
-        countdown = Math.max(1, seconds) * 20;
-        announceCountdown();
+        if (state == State.WAITING) {
+            if (n >= min && n > 0) {
+                setState(State.COUNTDOWN);
+                int seconds = n >= maxPlayers()
+                        ? Math.min(s.efCountdown(), s.efFullCountdown()) : s.efCountdown();
+                countdown = Math.max(1, seconds) * 20;
+                announceCountdown();
+            }
+        } else if (state == State.COUNTDOWN) {
+            if (n < min) {
+                setState(State.WAITING);
+                countdown = -1;
+                broadcast("\u00a7cWe don't have enough players! Start cancelled.");
+                for (Player p : gamePlayers()) {
+                    Titles.show(p, "\u00a7cWaiting for more players...", "", 0, 40, 10);
+                    BedwarsSounds.play(p, BedwarsSounds.NOTE_STICKS);
+                }
+            } else {
+                int remaining = Math.max(0, (int) Math.ceil(countdown / 20.0));
+                if (n >= maxPlayers() && remaining > s.efFullCountdown()) {
+                    countdown = Math.max(1, s.efFullCountdown()) * 20;
+                } else {
+                    countdown -= 20;
+                }
+                if (countdown <= 0) {
+                    countdown = 0;
+                    forceStart();
+                    return;
+                }
+                announceCountdown();
+            }
+        }
+        updateWaitingBoards();
+    }
+
+    /**
+     * Bukkit assignTeams(): shuffle the waiting players at start and spread them over only as many teams as the
+     * player count needs, respecting the mode's team size; a duel is RED against AQUA in join order.
+     */
+    private void assignWaitingTeams() {
+        if (waiting.isEmpty() || teams.isEmpty()) return;
+        List<UUID> list = new ArrayList<UUID>(waiting);
+        waiting.clear();
+        if (modeId != null && modeId.contains("duel")) {
+            List<String> duel = new ArrayList<String>();
+            for (String t : teams.keySet()) if (t.equalsIgnoreCase("red") || t.equalsIgnoreCase("aqua")) duel.add(t);
+            int i = 0;
+            for (UUID id : list) {
+                if (i >= duel.size()) break;
+                teams.get(duel.get(i++)).add(id);
+            }
+            return;
+        }
+        java.util.Collections.shuffle(list);
+        GameModes.Mode mode = modeId == null ? null : GameModes.byId(modeId);
+        int teamSize = mode != null ? Math.max(1, mode.teamSize()) : 1;
+        int used = Math.min(teams.size(), Math.max(1, (int) Math.ceil(list.size() / (double) teamSize)));
+        List<String> names = new ArrayList<String>(teams.keySet());
+        int i = 0;
+        for (UUID id : list) {
+            String pick = null;
+            for (int tries = 0; tries < used; tries++) {
+                String cand = names.get((i + tries) % used);
+                if (teams.get(cand).size() < teamSize) { pick = cand; i = i + tries + 1; break; }
+            }
+            if (pick == null) {
+                for (String cand : names)
+                    if (pick == null || teams.get(cand).size() < teams.get(pick).size()) pick = cand;
+                if (pick != null) i++;
+            }
+            if (pick != null) teams.get(pick).add(id);
+        }
+    }
+
+    private void updateWaitingBoards() {
+        if (board != null) board.update();
     }
 
     private void announceCountdown() {
@@ -1818,8 +1937,9 @@ public final class BedwarsGame implements LatticeGame {
     public void forceStart() {
         if (state == State.ENDING) return;
         if (state == State.PLAYING) return;
+        assignWaitingTeams();
         setState(State.PLAYING);
-        countdown = 0;
+        countdown = -1;
         playStartTick = ticks;
         hideWaitingBox();
         enderChests.clear();
@@ -1890,6 +2010,7 @@ public final class BedwarsGame implements LatticeGame {
             }
         }
         sendStartMessage();
+        if (board != null) board.update();
     }
 
     private void sendStartMessage() {
@@ -1952,32 +2073,22 @@ public final class BedwarsGame implements LatticeGame {
     public void tick() {
         ticks++;
         for (Player p : arena.instance().getPlayers()) keepFoodFull(p);
-        if (secondHook != null && ticks % 20 == 0) secondHook.run();
         if (state == State.WAITING || state == State.COUNTDOWN) {
+            if (ticks % 20 == 0) {
+                waitingSecond();
+                // waitingSecond() may have just started the game (players are now on their islands): stop here
+                // this tick, like Bukkit's switch break.
+                if (state != State.WAITING && state != State.COUNTDOWN) return;
+            }
             if (ticks % 10 == 0) {
                 Pos wl = waitingLobbyPos();
                 for (Player p : gamePlayers()) {
                     if (p.getPosition().y() < wl.y() - 25) p.teleport(wl);
                 }
             }
+            return;
         }
-        if (state == State.COUNTDOWN) {
-            if (--countdown <= 0) forceStart();
-            else if (countdown % 20 == 0) {
-                if (totalPlayers() < minPlayers()) {
-                    setState(State.WAITING);
-                    countdown = 0;
-                    broadcast("\u00a7cWe don't have enough players! Start cancelled.");
-                    for (Player p : gamePlayers()) {
-                        if (Lobby.isBot(p)) continue;
-                        Titles.show(p, "\u00a7cWaiting for more players...", "", 0, 40, 10);
-                        BedwarsSounds.play(p, BedwarsSounds.NOTE_STICKS);
-                    }
-                } else {
-                    announceCountdown();
-                }
-            }
-        }
+        if (secondHook != null && ticks % 20 == 0) secondHook.run();
         if (state == State.PLAYING) {
             if (!isDream("one_block")) for (TeamForge f : forges) f.tick();
             if (ticks % 5 == 0) {
@@ -2252,7 +2363,7 @@ public final class BedwarsGame implements LatticeGame {
         health.clear();
         for (UUID id : rejoinTeams.keySet()) Profiles.setPlayerData(id, "bedwars.rejoin", null);
         rejoinTeams.clear();
-        for (Player p : gamePlayers()) Lobby.send(p);
+        for (Player p : gamePlayers()) Lobby.send(p, Lobby.BEDWARS);
     }
 
     // ---------------------------------------------------------------- build rules

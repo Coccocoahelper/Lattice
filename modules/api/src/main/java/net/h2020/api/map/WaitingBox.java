@@ -81,7 +81,7 @@ public final class WaitingBox {
 
     private static boolean isWaitingBlock(Block b) {
         String n = b.name();
-        return n.endsWith(":glass") || n.contains("stained_glass") || n.endsWith(":barrier");
+        return n.endsWith(":glass") || n.endsWith("stained_glass") || n.endsWith(":barrier");
     }
 
     public static int[] detect(Instance w, int x0, int spawnY, int z0) {

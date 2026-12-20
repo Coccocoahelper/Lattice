@@ -51,6 +51,31 @@ public final class BedwarsModule implements LatticeModule {
                                                   GameModes.Mode mode) {
                 return launch(g, player, map, mode);
             }
+            @Override public String joinWaiting(Games g, Player player, GameModes.Mode mode) {
+                BedwarsGame best = null;
+                int bestCount = -1;
+                for (Object o : g.all()) {
+                    if (!(o instanceof BedwarsGame bg)) continue;
+                    if (bg.state() != BedwarsGame.State.WAITING && bg.state() != BedwarsGame.State.COUNTDOWN)
+                        continue;
+                    if (bg.modeId() == null || !bg.modeId().equalsIgnoreCase(mode.id())) continue;
+                    if (bg.totalPlayers() >= bg.maxPlayers()) continue;
+                    if (bg.totalPlayers() > bestCount) { best = bg; bestCount = bg.totalPlayers(); }
+                }
+                if (best == null) return null;
+                String team = best.join(player);
+                if (team == null) return null;
+                if (team.isEmpty()) team = best.teamOf(player.getUuid());
+                best.scoreboard().show(player);
+                best.onSecond(best.scoreboard()::update);
+                String where = best.state() == BedwarsGame.State.WAITING
+                        ? "Waiting for players (" + best.totalPlayers() + "/" + best.minPlayers() + ")..."
+                        : best.state() == BedwarsGame.State.COUNTDOWN
+                        ? "Starting in " + Math.max(1, (int) Math.ceil(best.countdown() / 20.0)) + "s..."
+                        : "Playing.";
+                return "Joined " + best.arena().map().family() + "/" + best.arena().map().name()
+                        + (team == null || team.isEmpty() ? "" : " as " + team) + ". " + where;
+            }
             private String launch(Games g, Player player, MapInfo map, GameModes.Mode mode) {
                 BedwarsGame game = null;
                 for (Object o : g.all()) {
@@ -75,12 +100,16 @@ public final class BedwarsModule implements LatticeModule {
                 }
                 String team = game.join(player);
                 if (team == null) return "Could not join " + map.family() + "/" + map.name() + ".";
+                if (team.isEmpty()) team = game.teamOf(player.getUuid());
                 game.scoreboard().show(player);
                 game.onSecond(game.scoreboard()::update);
                 String where = game.state() == BedwarsGame.State.WAITING
                         ? "Waiting for players (" + game.totalPlayers() + "/" + game.minPlayers() + ")..."
-                        : "Starting in " + Math.max(1, (int) Math.ceil(game.countdown() / 20.0)) + "s...";
-                return "Joined " + map.family() + "/" + map.name() + " as " + team + ". " + where;
+                        : game.state() == BedwarsGame.State.COUNTDOWN
+                        ? "Starting in " + Math.max(1, (int) Math.ceil(game.countdown() / 20.0)) + "s..."
+                        : "Playing.";
+                return "Joined " + map.family() + "/" + map.name()
+                        + (team == null || team.isEmpty() ? "" : " as " + team) + ". " + where;
             }
             @Override public Object createGame(Games g, MapInfo map, GameModes.Mode mode) {
                 InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
@@ -256,8 +285,8 @@ public final class BedwarsModule implements LatticeModule {
             if (any instanceof BedwarsGame game) {
                 String team = game.teamOf(p.getUuid());
                 if (game.state() == BedwarsGame.State.WAITING || game.state() == BedwarsGame.State.COUNTDOWN) {
-                    if (team != null) event.setRespawnPosition(game.waitingLobbyPos());
-                    else game.makeSpectator(p);
+                    // Bukkit onRespawn: every waiting/starting respawn lands back in the waiting lobby
+                    event.setRespawnPosition(game.waitingLobbyPos());
                     return;
                 }
                 if (game.respawning(p.getUuid())) {
@@ -351,7 +380,7 @@ public final class BedwarsModule implements LatticeModule {
             if (material == Material.RED_BED && g instanceof BedwarsGame wbw
                     && (wbw.state() == BedwarsGame.State.WAITING || wbw.state() == BedwarsGame.State.COUNTDOWN)) {
                 event.setCancelled(true);
-                Lobby.send(p);
+                Lobby.send(p, Lobby.BEDWARS);
                 return;
             }
             if (g instanceof BedwarsGame sp && sp.isOut(p.getUuid())) {
@@ -361,7 +390,7 @@ public final class BedwarsModule implements LatticeModule {
                     return;
                 }
                 if (material == Material.RED_BED) {
-                    Lobby.send(p);
+                    Lobby.send(p, Lobby.BEDWARS);
                     return;
                 }
                 if (material == Material.BOOK) {

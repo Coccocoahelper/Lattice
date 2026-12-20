@@ -467,9 +467,33 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     BelowNameHealth rendering remain unexercised headless.
 - **Waiting lobby, per-game lobbies and break resync (minestom branch)**:
   - Bed Wars joins from `/play`, the Game Menu, the mode menu, the map selector or a Bed Wars lobby NPC now enter
-    the map's waiting lobby (`waiting.lobby` / `WaitingBox`) with the waiting sidebar, join broadcast, minimum-player
-    countdown, red-bed leave item back to the main lobby, and start placement onto team spawns only when the
+    the map's waiting lobby (`waiting.lobby` / `WaitingBox`) with the waiting sidebar, join/quit broadcasts, minimum-player
+    countdown, red-bed leave item back to the Bed Wars lobby, and start placement onto team spawns only when the
     countdown finishes or `forceStart` runs; queueing the same map/mode joins the existing waiting game.
+  - The waiting state machine now mirrors Bukkit `BedwarsGame.waitingSecond`/`addPlayer`/`removePlayer`:
+    join only while WAITING/COUNTDOWN and below the cap (idempotent duplicate join returns the existing slot, a
+    PLAYING/full game refuses it); the countdown starts on the next 20-tick second tick at `minPlayers` (2 or half
+    the mode cap), is 20 s normally and `min(countdown, full-countdown)` = 10 s when full, snaps a running countdown
+    to `full-countdown` when the lobby fills, cancels below the minimum with the exact Bukkit chat line, red
+    `Waiting for more players...` title (0/40/10) and NOTE_STICKS sound, and announces 20/15/10/5..1 with the same
+    colours, subtitle countdown title (0/25/5) and note sound. `forceStart`/countdown finish sets PLAYING with
+    `countdown=-1` and assigns teams at start (shuffle, only as many teams as needed, mode team size, RED/AQUA duel
+    order), matching Bukkit `assignTeams`; waiting players have no team until then. The waiting lobby point uses
+    Bukkit's block-centre (+0.5) rule; waiting respawns and the 10-tick void guard return to it. Join/quit lines use
+    Bukkit's exact `"<rank><name> has joined (<n>/<cap>)!"` / `"<rank><name> has quit!"` text, the sidebar matches
+    the shipped `bedwars-waiting` layout line for line (`Waiting...` / `Starting in Xs`, map, players/max, mode,
+    `v1.6`), updates immediately on join/leave and every second, and the tab player-list header/footer is only set
+    when the game starts (as in Bukkit). The leave bed sends to the Bed Wars family lobby instead of the main lobby,
+    and bot queue filling now uses Bukkit's 2-tick period, per-game 20-60 s target, exponential gaps, 18% 2-4 bursts
+    and instant duel opponent fill; `GameStart.byMode` joins the fullest existing waiting game of that mode first
+    (`GameStart.findJoinable`).
+  - Remaining waiting-lobby differences that cannot match 1:1 on Minestom: the in-game `BedwarsScoreboard` writes
+    the waiting lines directly, so a custom `bedwars-waiting` override in `sidebar.yml` is not read (the shipped
+    default is identical); waiting-state chat/sideboard broadcasts still skip fake-connection bots (Bukkit sent
+    to every player object); `privateCode`/private-game caps are not implemented on this branch, so the waiting cap
+    is always the mode cap; waiting players can still click map chests/items because Minestom has no Bukkit
+    `PlayerInteractEvent` blanket cancel (block place/break and team chest deposits are already denied); sounds use
+    the modern key equivalents (`block.note_block.hat` for `NOTE_STICKS`).
   - Separate lobby instances were added for Bed Wars, SkyWars, Duels and Practice (real `swofty_lobby_bedwars`,
     `swofty_lobby_skywars` and `Duels Lobby 2021` captures, generated Practice hub), each with its own spawn, NPCs
     (main portals, Bed Wars/SkyWars/Duels mode NPCs, Practice NPC) and family-aware hotbar/menus. The Game Menu

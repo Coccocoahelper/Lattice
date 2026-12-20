@@ -28,6 +28,8 @@ public final class GameStart {
         }
         /** Create a waiting game on a map without assigning a player (for /h2020 create). */
         default Object createGame(Games games, MapInfo map, GameModes.Mode mode) { return null; }
+        /** Join an existing waiting game of this mode, fullest first (Bukkit findJoinable); null when none. */
+        default String joinWaiting(Games games, Player player, GameModes.Mode mode) { return null; }
     }
 
     private static final Map<String, Launcher> LAUNCHERS = new LinkedHashMap<String, Launcher>();
@@ -50,6 +52,12 @@ public final class GameStart {
         if (mode.family().equalsIgnoreCase("PRACTICE")) {
             LastMode.record(player, mode);
             return l.startMode(games, player, mode);
+        }
+        // Bukkit findJoinable: the fullest waiting game of this mode is joined before a new map is picked
+        String waiting = l.joinWaiting(games, player, mode);
+        if (waiting != null) {
+            LastMode.record(player, mode);
+            return waiting;
         }
         List<MapInfo> fitting = new ArrayList<MapInfo>();
         for (MapInfo m : catalog.arenas(family))

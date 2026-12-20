@@ -16,6 +16,7 @@ public interface LatticeGame {
         return Integer.toString(System.identityHashCode(this) & 0xfffff, 36);
     }
     default String gameMap() { return ""; }
+    default String gameModeId() { return ""; }
     default String gameState() { return ""; }
     default int gamePlayerCount() { return 0; }
     /** Maximum players this game accepts (0 when it has no queueing limit). */
