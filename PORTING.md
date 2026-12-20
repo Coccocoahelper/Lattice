@@ -647,7 +647,11 @@ Stubs and limits:
 - AIListener handlers without a Minestom event equivalent (pickup, inventory open, fishing, projectile launch,
   explosion, item consume, bow shoot, changed world, teleport) compile but do not receive events.
 - Compat ItemStack enchantments are read as level lookups but not written back to Minestom items; potions decode
-  from a small 1.8 durability table.
+  from a small 1.8 durability table. The compat material bridge maps modern item names (`wooden_sword`,
+  `golden_pickaxe`, `ladder`, ...) to the 1.8 names; unknown items become AIR rather than STONE, because a STONE
+  fallback made kit tools/compass read as build blocks and bots placed stone with them. Bot block placement and
+  stack decrement work on the raw held Minestom stack (so team wool keeps its colour instead of turning white),
+  and `Inv.equip` ranks matching blocks by `Items.bridgePreference` (wool over clay/end stone/stone).
 - The ML models install and persist under `build/bot-ai`, but training/adaptation paths remain the ported Bukkit
   logic running against the adapters.
 - Verified headless with `:core:runServer -PlatticePort=25581 -PlatticeSelftest=bedwars/Lighthouse

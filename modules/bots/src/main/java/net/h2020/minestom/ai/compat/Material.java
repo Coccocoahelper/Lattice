@@ -547,6 +547,23 @@ public enum Material {
             case HOPPER: return "hopper";
             case QUARTZ_ORE: return "nether_quartz_ore";
             case IRON_TRAPDOOR: return "iron_trapdoor";
+            case WOOD_SWORD: return "wooden_sword";
+            case WOOD_SPADE: return "wooden_shovel";
+            case WOOD_PICKAXE: return "wooden_pickaxe";
+            case WOOD_AXE: return "wooden_axe";
+            case WOOD_HOE: return "wooden_hoe";
+            case GOLD_SWORD: return "golden_sword";
+            case GOLD_SPADE: return "golden_shovel";
+            case GOLD_PICKAXE: return "golden_pickaxe";
+            case GOLD_AXE: return "golden_axe";
+            case GOLD_HOE: return "golden_hoe";
+            case GOLD_HELMET: return "golden_helmet";
+            case GOLD_CHESTPLATE: return "golden_chestplate";
+            case GOLD_LEGGINGS: return "golden_leggings";
+            case GOLD_BOOTS: return "golden_boots";
+            case STONE_SPADE: return "stone_shovel";
+            case IRON_SPADE: return "iron_shovel";
+            case DIAMOND_SPADE: return "diamond_shovel";
             default: return name().toLowerCase(java.util.Locale.ROOT);
         }
     }
@@ -554,9 +571,19 @@ public enum Material {
     private static final String[] COLOURS = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
             "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"};
 
-    /** Best-effort conversion from a modern Minestom block key to a 1.8 material. */
-    public static Material fromBlockKey(String key) {
+    /** Best-effort conversion from a modern Minestom block key to a 1.8 material (unknown blocks read as stone). */
+    public static Material fromBlockKey(String key) { return fromKey(key, STONE); }
+
+    /**
+     * Modern Minestom item key -> compat material. Unknown items become AIR instead of stone: a stone fallback
+     * makes tools and junk look like build blocks, and the bot then places stone with them.
+     */
+    public static Material fromItemKey(String key) { return fromKey(key, AIR); }
+
+    private static Material fromKey(String key, Material unknown) {
         if (key == null) return AIR;
+        int colon = key.indexOf(':');
+        if (colon >= 0) key = key.substring(colon + 1);
         if (key.equals("air") || key.equals("cave_air") || key.equals("void_air")) return AIR;
         for (int i = 0; i < COLOURS.length; i++) {
             if (key.startsWith(COLOURS[i] + "_")) {
@@ -654,10 +681,22 @@ public enum Material {
             case "acacia_sign": case "dark_oak_sign": return SIGN_POST;
             case "oak_wall_sign": return WALL_SIGN;
             case "snow_layer": return SNOW;
+            case "ladder": return LADDER;
+            case "compass": return COMPASS;
+            case "iron_golem_spawn_egg": return MONSTER_EGG;
             default:
+                // modern names: wooden_sword (1.8 WOOD_SWORD), golden_pickaxe (GOLD_PICKAXE), stone_shovel (STONE_SPADE)
+                if (key.startsWith("wooden_")) {
+                    Material w = getMaterial("WOOD_" + key.substring(7).toUpperCase(java.util.Locale.ROOT));
+                    if (w != null) return w;
+                }
+                if (key.startsWith("golden_")) {
+                    Material g = getMaterial("GOLD_" + key.substring(7).toUpperCase(java.util.Locale.ROOT));
+                    if (g != null) return g;
+                }
                 Material m = getMaterial(key);
                 if (m != null) return m;
-                return STONE;
+                return unknown;
         }
     }
 }

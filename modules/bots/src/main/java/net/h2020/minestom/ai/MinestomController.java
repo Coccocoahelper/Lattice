@@ -170,10 +170,15 @@ public final class MinestomController implements BotController {
         if (inst == null) return;
         ItemStack hand = bot.player().getItemInHand();
         if (hand == null || !Items.isBuildBlock(hand)) return;
+        int held = mp.getHeldSlot() & 0xFF;
+        net.minestom.server.item.ItemStack raw = mp.getInventory().getItemStack(held);
+        if (raw == null || raw.isAir()) return;
+        // place what is actually held (team-coloured wool, bought clay/end stone), not a colourless compat key
+        String key = raw.material().key().value();
         net.minestom.server.instance.block.Block cur = inst.getBlock(x, y, z);
         if (cur != null && !cur.air()) return;
-        net.minestom.server.instance.block.Block b = net.minestom.server.instance.block.Block.fromKey(hand.getType().blockKey());
-        if (b == null) return;
+        net.minestom.server.instance.block.Block b = net.minestom.server.instance.block.Block.fromKey(key);
+        if (b == null || b.air()) return;
         net.minestom.server.instance.block.BlockFace mf;
         switch (tf) {
             case UP: mf = net.minestom.server.instance.block.BlockFace.TOP; break;
@@ -197,12 +202,8 @@ public final class MinestomController implements BotController {
             Object game = Games.gameAtInstance(inst);
             if (game instanceof LatticeGame rule) rule.onBlockPlaced(mp, bp, placed);
         }
-        if (hand.getAmount() > 1) {
-            ItemStack left = hand.clone(); left.setAmount(hand.getAmount() - 1);
-            bot.player().getInventory().setItemInHand(left);
-        } else {
-            bot.player().getInventory().setItemInHand(null);
-        }
+        if (raw.amount() > 1) mp.getInventory().setItemStack(held, raw.withAmount(raw.amount() - 1));
+        else mp.getInventory().setItemStack(held, net.minestom.server.item.ItemStack.AIR);
     }
 
     @Override public void swing() { swings++; }
@@ -520,10 +521,11 @@ public final class MinestomController implements BotController {
         }
     }
     @Override public void dropHeld(boolean wholeStack) {
-        ItemStack hand = bot.player().getItemInHand();
-        if (hand == null) return;
-        if (wholeStack || hand.getAmount() <= 1) bot.player().getInventory().setItemInHand(null);
-        else { ItemStack left = hand.clone(); left.setAmount(hand.getAmount() - 1); bot.player().getInventory().setItemInHand(left); }
+        int held = mp.getHeldSlot() & 0xFF;
+        net.minestom.server.item.ItemStack raw = mp.getInventory().getItemStack(held);
+        if (raw == null || raw.isAir()) return;
+        if (wholeStack || raw.amount() <= 1) mp.getInventory().setItemStack(held, net.minestom.server.item.ItemStack.AIR);
+        else mp.getInventory().setItemStack(held, raw.withAmount(raw.amount() - 1));
     }
 
     // ---- misc ----

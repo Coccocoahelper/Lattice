@@ -2328,6 +2328,68 @@ public final class SelfTest {
             pbg.leave(placer.uuid());
             atk.remove(); vic.remove(); placer.remove();
 
+            // bots see and place the right blocks: the kit sword/compass must not read as stone blocks, shop wool
+            // must stay team-coloured through the compat view and a placement, and Inv.BLOCK must prefer wool
+            Bot blockBot = new Bot("BotBlocks");
+            blockBot.spawn(pba.instance(), pbg.teamSpawn("yellow"));
+            blockBot.entity().teleport(pbg.teamSpawn("yellow")).join();
+            String blockTeam = pbg.join(blockBot.uuid());
+            String blockTeamName = blockTeam == null ? "yellow" : blockTeam;
+            BedwarsKits.apply(pbg, blockTeamName, blockBot.uuid(), blockBot.entity().getInventory());
+            net.h2020.minestom.ai.compat.inventory.PlayerInventory bInv = blockBot.player().getInventory();
+            net.h2020.minestom.ai.compat.Material kitSword = bInv.getItem(0).getType();
+            net.h2020.minestom.ai.compat.Material kitCompass = bInv.getItem(8).getType();
+            boolean kitNotBlocks = !net.h2020.minestom.ai.inv.Items.isBuildBlock(bInv.getItem(0))
+                    && !net.h2020.minestom.ai.inv.Items.isBuildBlock(bInv.getItem(8));
+            net.minestom.server.inventory.PlayerInventory rawInv = blockBot.entity().getInventory();
+            rawInv.setItemStack(5, net.minestom.server.item.ItemStack.of(
+                    net.minestom.server.item.Material.IRON_INGOT, 4));
+            boolean boughtWool = Shop.purchase(pbg, blockBot.uuid(), rawInv, ShopItem.WOOL) == null;
+            net.minestom.server.item.Material teamWool = TeamColors.wool(blockTeamName);
+            int rawWoolCount = Shop.count(rawInv, teamWool);
+            int woolSlot = -1;
+            for (int i = 0; i < 36; i++) {
+                net.minestom.server.item.ItemStack st = rawInv.getItemStack(i);
+                if (st != null && st.material() == teamWool) { woolSlot = i; break; }
+            }
+            boolean compatWool = woolSlot >= 0
+                    && bInv.getItem(woolSlot).getType() == net.h2020.minestom.ai.compat.Material.WOOL;
+            boolean equipWool = woolSlot >= 0
+                    && net.h2020.minestom.ai.inv.Inv.equip(blockBot.player(), blockBot.controller(),
+                            net.h2020.minestom.ai.inv.Inv.BLOCK, 1)
+                    && blockBot.controller().heldSlot() == woolSlot;
+            int beforePlace = pbg.placedBlockCount();
+            rawInv.setItemStack(0, net.minestom.server.item.ItemStack.of(teamWool, 2));
+            blockBot.entity().setHeldItemSlot((byte) 0);
+            blockBot.entity().teleport(new net.minestom.server.coordinate.Pos(px + 0.5, py, pz + 0.5)).join();
+            blockBot.controller().selectHotbar(0);
+            blockBot.controller().aimAt(new net.h2020.minestom.ai.compat.Location(
+                    net.h2020.minestom.ai.compat.World.of(pba.instance()), px + 0.5, py - 0.5, pz + 0.5),
+                    net.h2020.minestom.ai.api.bot.AimIntent.PRECISE);
+            for (int i = 0; i < 16; i++) blockBot.controller().tickBody();
+            blockBot.controller().rightClick();
+            net.minestom.server.instance.block.Block placedRaw = pba.instance().getBlock(px, py, pz);
+            boolean placedTeamWool = pbg.placedBlockCount() > beforePlace
+                    && placedRaw.compare(net.minestom.server.instance.block.Block.fromKey(teamWool.key().value()))
+                    && !placedRaw.compare(net.minestom.server.instance.block.Block.STONE);
+            net.minestom.server.item.ItemStack handAfter = rawInv.getItemStack(0);
+            boolean handKept = handAfter != null && handAfter.material() == teamWool && handAfter.amount() == 1;
+            if (!pba.instance().getBlock(px, py, pz).air()) {
+                pba.instance().setBlock(px, py, pz, net.minestom.server.instance.block.Block.AIR);
+                pbg.onBlockBroken(blockBot.entity(), new net.minestom.server.coordinate.BlockVec(px, py, pz),
+                        placedRaw);
+            }
+            System.out.println("[selftest] bedwars bot blocks: kitSword=" + kitSword + " kitCompass=" + kitCompass
+                    + " kitNotBlocks=" + kitNotBlocks + " bought=" + boughtWool + " wool=" + rawWoolCount
+                    + " compatWool=" + compatWool + " equipSlot="
+                    + (equipWool ? woolSlot : blockBot.controller().heldSlot())
+                    + " placed=" + placedRaw.name() + " teamWool=" + teamWool.key().value()
+                    + " placedTeamWool=" + placedTeamWool + " handKept=" + handKept
+                    + " (expect WOOD_SWORD, COMPASS, true, true, 16, true, " + woolSlot + ", "
+                    + teamWool.key().value() + ", true, true)");
+            pbg.leave(blockBot.uuid());
+            blockBot.remove();
+
             // bot movement collision + knockback physics on a clean stone platform
             net.minestom.server.instance.InstanceContainer mvInst =
                     MinecraftServer.getInstanceManager().createInstanceContainer();

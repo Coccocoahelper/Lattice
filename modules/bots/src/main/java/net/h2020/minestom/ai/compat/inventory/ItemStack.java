@@ -61,7 +61,7 @@ public class ItemStack implements Cloneable {
         else if (key.equals("fire_charge")) { m = Material.FIREBALL; }
         else if (key.equals("snowball")) { m = Material.SNOW_BALL; }
         else if (key.equals("sugar_cane")) { m = Material.SUGAR_CANE; }
-        else m = Material.fromBlockKey(key);
+        else m = Material.fromItemKey(key);
         ItemStack out = new ItemStack(m, ms.amount(), dur);
         return out;
     }

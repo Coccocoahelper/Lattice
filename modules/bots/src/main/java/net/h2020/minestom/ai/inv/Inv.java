@@ -139,7 +139,14 @@ public final class Inv {
      * swap click was sent (try again next tick) or nothing matches.
      */
     public static boolean equip(Player p, BotController c, Pred pred, int preferredSlot) {
-        int hb = findHotbar(p, pred);
+        int hb = -1;
+        int bestPref = Integer.MIN_VALUE;
+        for (int i = 0; i < 9; i++) {
+            ItemStack it = p.getInventory().getItem(i);
+            if (!pred.test(it)) continue;
+            int pr = Items.bridgePreference(it);
+            if (hb < 0 || pr > bestPref) { hb = i; bestPref = pr; }
+        }
         if (hb >= 0) {
             // the swap click opened the own inventory: close it (E) so input and hotbar keys work again
             if (ownInventoryOpen(p, c)) c.closeWindow();
