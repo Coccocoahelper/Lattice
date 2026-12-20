@@ -1842,6 +1842,31 @@ public final class SelfTest {
         boolean mgmtRankOp = ManagementCommands.isOperator(mp);
         mgmtProf.rank = Rank.NONE;
         boolean mgmtNormalPlayer = !ManagementCommands.isOperator(mp);
+        // offline UUID derivation and null/all-zero login profile normalization (AsyncPlayerPreLoginEvent path)
+        java.util.UUID sovacosOffline = java.util.UUID.nameUUIDFromBytes(
+                "OfflinePlayer:Sovacos".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        net.minestom.server.network.player.GameProfile zeroGp =
+                new net.minestom.server.network.player.GameProfile(new java.util.UUID(0L, 0L), "Sovacos");
+        net.minestom.server.network.player.GameProfile realGp =
+                new net.minestom.server.network.player.GameProfile(sovacosOffline, "Sovacos");
+        boolean mgmtOfflineUuid = ManagementCommands.offlineUuid("Sovacos").equals(sovacosOffline)
+                && sovacosOffline.toString().equals("7e646ec5-19ad-3fd2-9099-6ac1ae59e7d1")
+                && ManagementCommands.isZeroUuid(new java.util.UUID(0L, 0L)) && ManagementCommands.isZeroUuid(null)
+                && !ManagementCommands.isZeroUuid(sovacosOffline);
+        net.minestom.server.network.player.GameProfile fixedZero = ManagementCommands.normalizeGameProfile(zeroGp);
+        net.minestom.server.network.player.GameProfile keptReal = ManagementCommands.normalizeGameProfile(realGp);
+        boolean mgmtUuidFix = fixedZero.uuid().equals(sovacosOffline) && "Sovacos".equals(fixedZero.name())
+                && keptReal == realGp;
+        // op-by-username fallback: an op entry keyed by an unrelated UUID still matches the player's username
+        net.minestom.server.entity.Player kp = kickBot.entity();
+        java.util.UUID nameOnlyOpId = java.util.UUID.randomUUID();
+        boolean kickWasNormal = !ManagementCommands.isOperator(kp) && !ManagementState.isOp(kp.getUuid());
+        ManagementState.op(nameOnlyOpId, kp.getUsername());
+        boolean mgmtOpByName = kickWasNormal
+                && ManagementState.isOpByName(kp.getUsername().toUpperCase(java.util.Locale.ROOT))
+                && ManagementCommands.isOperator(kp);
+        ManagementState.deop(nameOnlyOpId, kp.getUsername());
+        boolean mgmtOpByNameCleared = !ManagementCommands.isOperator(kp);
         boolean mgmtOp = mcm.execute(mconsole, "op MgmtBot").getType()
                 == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
                 && ManagementState.isOp(mp.getUuid()) && mp.getPermissionLevel() >= 2;
@@ -1968,7 +1993,9 @@ public final class SelfTest {
         System.out.println("[selftest] management commands: registered=" + mgmtRegistered + "/" + mgmtNames.length
                 + " gmSyntax=" + gmSyntax + " denyOpBanStop=" + mgmtDenyOp + "," + mgmtDenyBan + "," + mgmtDenyStop
                 + " denyRank=" + mgmtDenyRank
-                + " rankOp=" + mgmtRankOp + " normalPlayer=" + mgmtNormalPlayer + " op=" + mgmtOp
+                + " rankOp=" + mgmtRankOp + " normalPlayer=" + mgmtNormalPlayer
+                + " offlineUuid=" + mgmtOfflineUuid + " uuidFix=" + mgmtUuidFix
+                + " opByName=" + mgmtOpByName + "," + mgmtOpByNameCleared + " op=" + mgmtOp
                 + " gamemode=" + mgmtGmSelf + "," + mgmtGmTarget + " give=" + mgmtGive + "(" + mgmtDiamonds + ")"
                 + " tp=" + mgmtTpOk + " time=" + mgmtTime + " weather=" + mgmtWeather
                 + " difficulty=" + mgmtDiff + " gamerule=" + mgmtRule + " heal=" + mgmtHeal + " feed=" + mgmtFeed

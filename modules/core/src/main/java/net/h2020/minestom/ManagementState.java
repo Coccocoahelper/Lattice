@@ -70,6 +70,15 @@ public final class ManagementState {
         return id != null && OPS.containsKey(id);
     }
 
+    /** Fallback op match by stored username, for clients whose UUID does not match the op entry. */
+    public static boolean isOpByName(String name) {
+        if (name == null || name.isBlank()) return false;
+        String trimmed = name.trim();
+        for (String stored : OPS.values())
+            if (stored != null && stored.trim().equalsIgnoreCase(trimmed)) return true;
+        return false;
+    }
+
     public static void op(UUID id, String name) {
         if (id == null) return;
         OPS.put(id, name == null ? "" : name);

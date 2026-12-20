@@ -23,7 +23,10 @@ import net.minestom.server.network.packet.server.play.GameRuleValuesPacket;
 import net.minestom.server.registry.RegistryKey;
 import net.minestom.server.world.Difficulty;
 
+import net.minestom.server.network.player.GameProfile;
+
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -163,11 +166,40 @@ public final class ManagementCommands {
 
     // ------------------------------------------------------------------ permissions
 
-    /** The console, a vanilla op (permission level 2+), an entry in the op list, or an ADMIN profile rank. */
+    /** Vanilla offline-mode UUID: UUID v3 of "OfflinePlayer:<name>" (what Bukkit/vanilla use when Mojang auth is off). */
+    public static UUID offlineUuid(String username) {
+        if (username == null) return null;
+        return UUID.nameUUIDFromBytes(("OfflinePlayer:" + username).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** True for null or the all-zero UUID an offline/ViaProxy login start can send. */
+    public static boolean isZeroUuid(UUID id) {
+        return id == null || (id.getMostSignificantBits() == 0L && id.getLeastSignificantBits() == 0L);
+    }
+
+    /**
+     * Replace a null/all-zero login GameProfile UUID with the vanilla offline UUID, keeping the username and skin
+     * properties. Minestom's ConnectionManager.transitionLoginToConfig reads event.getGameProfile() after the
+     * AsyncPlayerPreLoginEvent and passes it to createPlayer, so replacing it here fixes the real Player UUID.
+     */
+    public static GameProfile normalizeGameProfile(GameProfile profile) {
+        if (profile == null) return null;
+        String name = profile.name();
+        if (name == null || name.isBlank()) return profile;
+        UUID id = profile.uuid();
+        if (!isZeroUuid(id)) return profile;
+        UUID offline = offlineUuid(name);
+        if (offline == null) return profile;
+        List<GameProfile.Property> props = profile.properties();
+        return new GameProfile(offline, name, props == null ? List.of() : props);
+    }
+
+    /** The console, a vanilla op (permission level 2+), an op list entry (by UUID or username), or an ADMIN rank. */
     public static boolean isOperator(CommandSender sender) {
         if (!(sender instanceof Player p)) return true;
         if (p.getPermissionLevel() >= 2) return true;
         if (ManagementState.isOp(p.getUuid())) return true;
+        if (ManagementState.isOpByName(p.getUsername())) return true;
         try {
             return Profiles.get(p).rank == Rank.ADMIN;
         } catch (Throwable ignored) {

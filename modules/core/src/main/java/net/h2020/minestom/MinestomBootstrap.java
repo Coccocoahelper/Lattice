@@ -6,6 +6,8 @@ import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.GlobalEventHandler;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
+import net.minestom.server.event.player.AsyncPlayerPreLoginEvent;
+import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
@@ -104,6 +106,13 @@ public final class MinestomBootstrap {
         pvpCfg.remove(io.github.togar2.pvp.feature.FeatureType.FALL);
         events.addChild(pvpCfg.build().createNode());
 
+        // offline/ViaProxy logins can arrive with an all-zero UUID; Minestom passes event.getGameProfile() to
+        // createPlayer and LoginSuccess, so replace it with the vanilla offline UUID before configuration
+        events.addListener(AsyncPlayerPreLoginEvent.class, event -> {
+            GameProfile current = event.getGameProfile();
+            GameProfile fixed = ManagementCommands.normalizeGameProfile(current);
+            if (fixed != null && fixed != current) event.setGameProfile(fixed);
+        });
         events.addListener(AsyncPlayerConfigurationEvent.class, event -> {
             if (ManagementCommands.blockJoin(event.getPlayer())) return;
             event.setSpawningInstance(lobby);
