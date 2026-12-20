@@ -90,9 +90,8 @@ public final class MinestomBootstrap {
         PingSimulator.install(events, PingSimulator.readEnabled(configFile, false));
         SettingsMenu.install(events);
 
-        // item pickup: Minestom never puts a walked-over ItemEntity into an inventory, so the server does
-        MinecraftServer.getSchedulerManager().buildTask(() -> ItemPickup.tick(games))
-                .repeat(net.minestom.server.timer.TaskSchedule.tick(4)).schedule();
+        // item pickup: Minestom fires PickupItemEvent but never puts the stack into the inventory
+        ItemPickup.install(events, games);
 
         // MinestomPvP: legacy (1.8) combat - weapons, armour, bows, projectiles, knockback, fall damage
         io.github.togar2.pvp.MinestomPvP.init();

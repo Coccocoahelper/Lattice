@@ -484,27 +484,35 @@ public final class SelfTest {
         System.out.println("[selftest] fall tracking: 64->74->64 = " + trackedFall
                 + " repeatedLanding=" + FallDamage.track(fallU, true, 64) + " (expect 7.0, 0.0)");
 
-        // item pickup: delay, radius, partial stacks, and a full inventory leaving the entity on the ground
+        // item pickup: event-driven via PickupItemEvent (the scan callback removes the item when not cancelled)
         Bot pickupBot = new Bot("PickupBot");
         pickupBot.spawn(Lobby.instance(), Lobby.spawn());
         net.minestom.server.entity.Player pickP = pickupBot.entity();
         net.minestom.server.inventory.PlayerInventory pinv = pickP.getInventory();
+        // drive the events directly; stop server ticks from racing the test with the real scan
+        pickP.setCanPickupItem(false);
         pinv.clear();
-        net.minestom.server.entity.ItemEntity pDelay = new net.minestom.server.entity.ItemEntity(
-                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 3));
+        net.minestom.server.event.item.PickupItemEvent delayEv = new net.minestom.server.event.item.PickupItemEvent(
+                pickP, new net.minestom.server.entity.ItemEntity(
+                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 3)));
+        net.minestom.server.entity.ItemEntity pDelay = delayEv.getItemEntity();
         pDelay.setPickupDelay(java.time.Duration.ofMillis(500));
         pDelay.setInstance(Lobby.instance(), pickP.getPosition().add(0, 0.5, 0)).join();
-        int pickedDelayed = ItemPickup.pickup(pickP, null);
-        boolean delaySkipped = pickedDelayed == 0 && !pDelay.isRemoved();
+        net.minestom.server.event.EventDispatcher.callCancellable(delayEv, pDelay::remove);
+        boolean delaySkipped = delayEv.isCancelled() && !pDelay.isRemoved()
+                && Shop.count(pinv, net.minestom.server.item.Material.IRON_INGOT) == 0;
         pDelay.remove();
+        // normal pickup through PickupItemEvent: listener adds the stack, scan callback removes the entity
         net.minestom.server.entity.ItemEntity pItem = new net.minestom.server.entity.ItemEntity(
                 net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 3));
         pItem.setPickupDelay(java.time.Duration.ZERO);
         pItem.setInstance(Lobby.instance(), pickP.getPosition().add(1.8, 0.5, 0)).join();
-        int pickedFull = ItemPickup.pickup(pickP, null);
-        boolean fullPicked = pickedFull == 1 && pItem.isRemoved()
+        net.minestom.server.event.item.PickupItemEvent pickupEv =
+                new net.minestom.server.event.item.PickupItemEvent(pickP, pItem);
+        net.minestom.server.event.EventDispatcher.callCancellable(pickupEv, pItem::remove);
+        boolean eventPicked = !pickupEv.isCancelled() && pItem.isRemoved()
                 && Shop.count(pinv, net.minestom.server.item.Material.IRON_INGOT) == 3;
-        // partial: only 4 of 10 fit in the 60-iron slot and every other slot is blocked
+        // partial room is not enough: Swofty's boolean addItemStack is all-or-nothing, so the whole stack stays
         pinv.clear();
         for (int i = 0; i < pinv.getInnerSize(); i++)
             pinv.setItemStack(i, net.minestom.server.item.ItemStack.of(
@@ -515,11 +523,13 @@ public final class SelfTest {
                 net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 10));
         pPart.setPickupDelay(java.time.Duration.ZERO);
         pPart.setInstance(Lobby.instance(), pickP.getPosition().add(0, 0.5, 0)).join();
-        ItemPickup.pickup(pickP, null);
-        boolean partialKept = !pPart.isRemoved() && pPart.getItemStack().amount() == 6
-                && pinv.getItemStack(0).amount() == 64;
+        net.minestom.server.event.item.PickupItemEvent partEv =
+                new net.minestom.server.event.item.PickupItemEvent(pickP, pPart);
+        net.minestom.server.event.EventDispatcher.callCancellable(partEv, pPart::remove);
+        boolean partialKept = partEv.isCancelled() && !pPart.isRemoved()
+                && pPart.getItemStack().amount() == 10 && pinv.getItemStack(0).amount() == 60;
         pPart.remove();
-        // completely full: no pickup and the item entity stays untouched
+        // completely full: cancelled event keeps the item entity untouched
         pinv.clear();
         for (int i = 0; i < pinv.getInnerSize(); i++)
             pinv.setItemStack(i, net.minestom.server.item.ItemStack.of(
@@ -528,14 +538,32 @@ public final class SelfTest {
                 net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.DIAMOND, 2));
         pFullInv.setPickupDelay(java.time.Duration.ZERO);
         pFullInv.setInstance(Lobby.instance(), pickP.getPosition().add(0, 0.5, 0)).join();
-        int pickedFullInv = ItemPickup.pickup(pickP, null);
-        boolean fullInvStays = pickedFullInv == 0 && !pFullInv.isRemoved()
-                && pFullInv.getItemStack().amount() == 2;
+        net.minestom.server.event.item.PickupItemEvent fullInvEv =
+                new net.minestom.server.event.item.PickupItemEvent(pickP, pFullInv);
+        net.minestom.server.event.EventDispatcher.callCancellable(fullInvEv, pFullInv::remove);
+        boolean fullInvStays = fullInvEv.isCancelled() && !pFullInv.isRemoved()
+                && pFullInv.getItemStack().amount() == 2
+                && Shop.count(pinv, net.minestom.server.item.Material.DIAMOND) == 0;
         pFullInv.remove();
+        // spectator: cancelled even with an empty inventory, so the item stays on the ground
+        pinv.clear();
+        pickP.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+        net.minestom.server.entity.ItemEntity pSpec = new net.minestom.server.entity.ItemEntity(
+                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 1));
+        pSpec.setPickupDelay(java.time.Duration.ZERO);
+        pSpec.setInstance(Lobby.instance(), pickP.getPosition().add(0, 0.5, 0)).join();
+        net.minestom.server.event.item.PickupItemEvent specEv =
+                new net.minestom.server.event.item.PickupItemEvent(pickP, pSpec);
+        net.minestom.server.event.EventDispatcher.callCancellable(specEv, pSpec::remove);
+        boolean spectatorSkipped = specEv.isCancelled() && !pSpec.isRemoved()
+                && Shop.count(pinv, net.minestom.server.item.Material.IRON_INGOT) == 0;
+        pSpec.remove();
+        pickP.setGameMode(net.minestom.server.entity.GameMode.ADVENTURE);
         pickupBot.remove();
-        System.out.println("[selftest] item pickup: delaySkipped=" + delaySkipped + " full=" + fullPicked
-                + "(radius1.8) partialKept=" + partialKept + " fullInvStays=" + fullInvStays
-                + " (expect true, true, true, true)");
+        System.out.println("[selftest] item pickup: eventPickup=" + eventPicked
+                + " delaySkipped=" + delaySkipped + " partialKept=" + partialKept
+                + " fullInvStays=" + fullInvStays + " spectatorSkipped=" + spectatorSkipped
+                + " (expect true, true, true, true, true)");
 
         System.out.println("[selftest] lobby items: visibility=" + LobbyItems.kind(LobbyItems.visibility(false))
                 + " compass=" + LobbyItems.kind(net.minestom.server.item.ItemStack.of(
