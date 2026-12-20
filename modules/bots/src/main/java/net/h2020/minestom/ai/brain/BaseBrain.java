@@ -36,7 +36,8 @@ public abstract class BaseBrain implements BotBrain {
 
     @Override
     public final void tick(Bot bot) {
-        if (ctx == null || bot.isRemoved()) return;
+        if (ctx == null || bot.isRemoved() || bot.entity().getInstance() == null
+                || ctx.player.getWorld() == null) return;
         ctx.tick++;
         ctx.motor.beginTick();
         try {

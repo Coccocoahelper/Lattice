@@ -3,13 +3,55 @@ package net.h2020.minestom;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 
+import java.lang.reflect.Field;
+import java.util.Set;
+
 /** Small online-player counters used by the lobby menus, board and join messages. */
 public final class MinecraftServerPlayers {
 
     private MinecraftServerPlayers() { }
 
+    /**
+     * Put a fake-connection bot into Minestom's play-player set, so the rest of the server (games, tab list,
+     * {@code getOnlinePlayerByUuid}, {@code getOnlinePlayers}) resolves it like any online player. Bots never
+     * answer keepalives, so they are deliberately not added to the keep-alive set.
+     */
+    @SuppressWarnings("unchecked")
+    public static boolean trackBot(Player p) {
+        if (p == null) return false;
+        try {
+            Field f = net.minestom.server.network.ConnectionManager.class.getDeclaredField("playPlayers");
+            f.setAccessible(true);
+            Set<Player> set = (Set<Player>) f.get(MinecraftServer.getConnectionManager());
+            return set.add(p);
+        } catch (Throwable t) {
+            System.out.println("[lattice] could not track bot " + p.getUsername() + ": " + t);
+            return false;
+        }
+    }
+
+    /** Remove a bot from Minestom's play-player set (its connection never triggers the normal disconnect path). */
+    @SuppressWarnings("unchecked")
+    public static void untrackBot(Player p) {
+        if (p == null) return;
+        try {
+            Field f = net.minestom.server.network.ConnectionManager.class.getDeclaredField("playPlayers");
+            f.setAccessible(true);
+            Set<Player> set = (Set<Player>) f.get(MinecraftServer.getConnectionManager());
+            set.remove(p);
+        } catch (Throwable ignored) { }
+    }
+
     public static int online() {
         return MinecraftServer.getConnectionManager().getOnlinePlayers().size();
+    }
+
+    /** Online players that are real connections (not fake-connection bots). */
+    public static int realOnline() {
+        int n = 0;
+        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (!Lobby.isBot(p)) n++;
+        return n;
     }
 
     /** Real (non-bot) players standing in the main lobby. */

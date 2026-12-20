@@ -36,6 +36,7 @@ public final class BotsModule implements LatticeModule {
     @Override
     public void install(LatticeContext ctx) {
         BotRegistry.installService();
+        BotSkins.start();
         net.h2020.minestom.ai.BotAI.install(new net.h2020.minestom.ai.compat.plugin.java.JavaPlugin());
         net.h2020.minestom.ai.BotEvents.install(ctx.events());
         MinecraftServer.getSchedulerManager().buildTask(() -> {

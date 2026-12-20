@@ -279,6 +279,7 @@ public final class BotAI {
 
     static void reconcile(Bot b) {
         if (b.isRemoved() || b.player() == null || !b.player().isOnline()) return;
+        if (b.entity().getInstance() == null || b.player().getWorld() == null) return;
         BotBrain cur = b.brain();
         if (cur != null && !(cur instanceof BaseBrain)) return; // someone else (e.g. a command) drives this bot
 

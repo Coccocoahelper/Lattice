@@ -436,7 +436,7 @@ public final class MinestomBootstrap {
         // self-hosted nicety: shut the server down after 10 minutes with nobody online
         final long[] idleSince = { System.currentTimeMillis() };
         MinecraftServer.getSchedulerManager().buildTask(() -> {
-            if (MinecraftServer.getConnectionManager().getOnlinePlayerCount() > 0) {
+            if (MinecraftServerPlayers.realOnline() > 0) {
                 idleSince[0] = System.currentTimeMillis();
                 return;
             }

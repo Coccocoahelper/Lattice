@@ -2026,20 +2026,43 @@ public final class SelfTest {
                 + " cmds look=" + cmdLook + " preview=" + cmdPreview + " help=" + cmdHelp + " why=" + cmdWhy
                 + " skill=" + cmdSkill + " self=" + cmdSelf + " settings=" + cmdSettings + " cheat=" + cmdCheat
                 + " (expect all true)");
-        Bot lb = BotRegistry.spawn(game.arena().instance(), game.teamSpawn(upTeam));
+        Bot lb = BotRegistry.spawn(Lobby.instance(), Lobby.spawn());
         net.minestom.server.coordinate.Pos beforeL = lb.entity().getPosition();
-        for (int i = 0; i < 40; i++) {
+        net.minestom.server.entity.Player lbRaw = lb.entity();
+        boolean lbOnlineLookup = net.minestom.server.MinecraftServer.getConnectionManager()
+                .getOnlinePlayerByUuid(lb.uuid()) == lbRaw;
+        for (int i = 0; i < 160; i++) {
             net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
             lb.tickBrain();
         }
-        System.out.println("[selftest] lobby brain: moved=" + (lb.entity().getPosition().distance(beforeL) > 0.01)
+        boolean lbMoved = lb.entity().getPosition().distance(beforeL) > 0.05;
+        boolean lbBrain = lb.brain() instanceof net.h2020.minestom.ai.brain.LobbyBrain;
+        boolean lbRegistered = net.h2020.minestom.ai.BotAI.brainOf(lb.player()) == lb.brain();
+        boolean lbSkin = lb.entity().getSkin() != null;
+        boolean lbInLobby = Lobby.instance().getPlayers().contains(lbRaw) && !lb.removed();
+        Bot noWorld = new Bot("NoWorldBot");
+        boolean noWorldSafe = true;
+        try {
+            noWorld.setBrain(new net.h2020.minestom.ai.brain.LobbyBrain());
+            for (int i = 0; i < 5; i++) noWorld.tickBrain();
+        } catch (Throwable t) {
+            noWorldSafe = false;
+            System.out.println("[selftest] no-world bot error: " + t);
+        }
+        noWorld.remove();
+        System.out.println("[selftest] bot lobby: spawned=" + (lb.name() != null && lb.name().length() >= 3)
                 + " brain=" + (lb.brain() == null ? "null" : lb.brain().getClass().getSimpleName())
-                + " entity=" + (lb.brain() != null && lb.brain() instanceof net.h2020.minestom.ai.brain.LobbyBrain));
+                + " brainOf=" + lbRegistered + " onlineLookup=" + lbOnlineLookup
+                + " skin=" + lbSkin + " inLobby=" + lbInLobby + " moved=" + lbMoved
+                + " noWorldSafe=" + noWorldSafe
+                + " (expect true LobbyBrain true true true true true true)");
         BotRegistry.clear();
         Bot sbot = new Bot("Selftest");
         sbot.spawn(game.arena().instance(), game.teamSpawn(upTeam));
         System.out.println("[selftest] bot: name=" + sbot.name() + " uuid=" + sbot.uuid()
                 + " inInstance=" + game.arena().instance().getPlayers().contains(sbot.entity())
+                + " online=" + (net.minestom.server.MinecraftServer.getConnectionManager()
+                        .getOnlinePlayerByUuid(sbot.uuid()) == sbot.entity())
                 + " alive=" + !sbot.removed());
         sbot.remove();
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));

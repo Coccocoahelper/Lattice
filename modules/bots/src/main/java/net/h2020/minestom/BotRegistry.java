@@ -44,6 +44,7 @@ public final class BotRegistry {
     /** Spawn a bot with a chosen skill personality (training harness skill bands). */
     public static Bot spawn(Instance instance, Pos at, net.h2020.minestom.ai.api.bot.BotSkill skill) {
         installService();
+        if (instance == null || at == null) return null;
         net.h2020.minestom.ai.api.bot.BotSkill rolled = skill != null ? skill
                 : net.h2020.minestom.ai.api.bot.BotSkill.roll(averageSkill, RND);
         Bot b = Bot.random(RND, rolled);
@@ -62,6 +63,7 @@ public final class BotRegistry {
             if (p.getUsername().equalsIgnoreCase(name)) return null;
         Bot b = new Bot(name, net.h2020.minestom.ai.api.bot.BotSkill.roll(averageSkill, RND));
         b.setCheat(cheat == null ? "NONE" : cheat.toUpperCase(java.util.Locale.ROOT));
+        if (instance == null || at == null) return null;
         b.spawn(instance, at);
         b.setBrain(new net.h2020.minestom.ai.brain.LobbyBrain());
         ALL.add(b);

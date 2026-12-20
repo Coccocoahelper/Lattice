@@ -5,8 +5,14 @@ import net.h2020.minestom.ai.api.bot.BotProfile;
 import net.h2020.minestom.ai.api.bot.BotSkill;
 import net.h2020.minestom.ai.compat.entity.Player;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.PlayerSkin;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.network.player.GameProfile;
+import net.minestom.server.network.packet.server.play.PlayerInfoUpdatePacket;
+import net.minestom.server.utils.PacketSendingUtils;
+
+import java.util.EnumSet;
+import java.util.List;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Random;
@@ -26,6 +32,7 @@ public final class Bot {
     private final BotProfile profile;
     private final BotSkill skill;
     private final MinestomController controller;
+    private final PlayerSkin skin;
 
     public Bot(String name) {
         this(name, BotSkill.average());
@@ -38,7 +45,10 @@ public final class Bot {
         long seed = uuid.getMostSignificantBits() ^ uuid.getLeastSignificantBits();
         int ping = 20 + new Random(seed ^ 0x5a5aL).nextInt(90);
         this.profile = new BotProfile(name, uuid, ping, this.skill);
+        this.skin = BotSkins.pick();
         this.entity = new net.minestom.server.entity.Player(new FakeConnection(), new GameProfile(uuid, name));
+        if (this.skin != null) this.entity.setSkin(this.skin);
+        this.entity.refreshLatency(ping);
         this.player = Player.of(entity).bindBot(this);
         this.controller = new MinestomController(this);
     }
@@ -65,7 +75,28 @@ public final class Bot {
     public MinestomController controller() { return controller; }
 
     /** Put the bot in a world at a position (waits for the instance switch to complete). */
-    public void spawn(Instance instance, Pos at) { entity.setInstance(instance, at).join(); }
+    public void spawn(Instance instance, Pos at) {
+        if (instance == null || at == null) return;
+        if (entity.getInstance() != null) { entity.teleport(at); return; }
+        entity.setInstance(instance, at).join();
+        MinecraftServerPlayers.trackBot(entity);
+        if (skin != null) {
+            // after the instance exists this also broadcasts the tab-list add with the textures to real viewers
+            entity.setSkin(skin);
+        } else {
+            broadcastAdd();
+        }
+    }
+
+    /** Player-info add for real viewers when no skin is available (setSkin would not broadcast). */
+    private void broadcastAdd() {
+        PlayerInfoUpdatePacket.Entry entry = new PlayerInfoUpdatePacket.Entry(
+                uuid, name, List.of(), true, profile.pingMs, entity.getGameMode(), null, null, 0, true);
+        PacketSendingUtils.broadcastPlayPacket(
+                new PlayerInfoUpdatePacket(EnumSet.allOf(PlayerInfoUpdatePacket.Action.class), List.of(entry)));
+    }
+
+    public PlayerSkin skin() { return skin; }
 
     private BotBrain brain;
     private String cheat = "NONE";
@@ -90,5 +121,13 @@ public final class Bot {
     public boolean removed() { return entity.isRemoved(); }
     public boolean isRemoved() { return entity.isRemoved(); }
 
-    public void remove() { entity.remove(); }
+    public void remove() {
+        if (brain != null) {
+            BotBrain b = brain;
+            brain = null;
+            try { b.stop(this); } catch (Throwable ignored) { }
+        }
+        if (!entity.isRemoved()) entity.remove();
+        MinecraftServerPlayers.untrackBot(entity);
+    }
 }
