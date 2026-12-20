@@ -23,6 +23,7 @@ public final class LobbyCommands {
     public static void register(MapCatalog catalog, Games games) {
         MinecraftServer.getCommandManager().register(lobbyCommand(), playCommand(catalog, games),
                 spectateCommand(games), playAgainCommand(catalog, games), settingsCommand());
+        BedwarsCommands.register();
 
         // chat: "Name: msg" in gray/white, seen only by players in the same world (the Bukkit ChatListener rules)
         MinecraftServer.getGlobalEventHandler().addListener(PlayerChatEvent.class, event -> {

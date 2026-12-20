@@ -31,12 +31,19 @@ public final class StatsListener {
     }
 
     static void onKill(GameKillEvent e) {
+        if (e.game() == null) return;
+        boolean bedwars = e.game().type().family() == GameFamily.BEDWARS;
+        if (bedwars && e.victim() != null) {
+            Profiles.Profile vd = Profiles.get(e.victim());
+            vd.recordBwDeath(e.game().type().id(), e.finalKill());
+            Profiles.save();
+        }
         Player k = e.killer();
-        if (k == null || k.equals(e.victim()) || e.game() == null) return;
+        if (k == null || k.equals(e.victim())) return;
         Profiles.Profile d = Profiles.get(k);
-        if (e.game().type().family() == GameFamily.BEDWARS) {
-            d.bwKills++;
-            if (e.finalKill()) { d.bwFinalKills++; d.bwCoins += 20; d.addBedwarsExp(10); }
+        if (bedwars) {
+            d.recordBwKill(e.game().type().id(), e.finalKill());
+            if (e.finalKill()) { d.bwCoins += 20; d.addBedwarsExp(10); }
             else { d.bwCoins += 10; d.addBedwarsExp(5); }
         } else if (e.game().type().family() == GameFamily.SKYWARS) {
             d.swKills++;
@@ -54,10 +61,22 @@ public final class StatsListener {
         Player k = e.breaker();
         if (k == null || e.game() == null) return;
         if (e.game().type().family() != GameFamily.BEDWARS) return;
+        String modeId = e.game().type().id();
         Profiles.Profile d = Profiles.get(k);
-        d.bwBedsBroken++;
+        d.recordBwBedBreak(modeId);
         d.bwCoins += 20;
         d.addBedwarsExp(15);
+        // the owning team's players take a bed loss
+        String owner = e.owner() == null ? null : String.valueOf(e.owner());
+        if (owner != null) {
+            for (Player p : e.game().players()) {
+                try {
+                    Object t = e.game().teamOf(p);
+                    if (t != null && t instanceof net.h2020.api.game.GameTeam gt)
+                        if (gt.color().name().equalsIgnoreCase(owner)) Profiles.get(p).recordBwBedLost(modeId);
+                } catch (Throwable ignored) { }
+            }
+        }
         Profiles.save();
     }
 
@@ -73,21 +92,34 @@ public final class StatsListener {
             teams.add(t == null ? p.getUuid() : t);
         }
         if (teams.size() != 1) return;
+        if (g.type().family() == GameFamily.BEDWARS) {
+            String modeId = g.type().id();
+            Object winTeam = alive.isEmpty() ? null : g.teamOf(alive.get(0));
+            for (Player p : g.players()) {
+                Profiles.Profile d = Profiles.get(p);
+                Object t = null;
+                try { t = g.teamOf(p); } catch (Throwable ignored) { }
+                boolean won = winTeam != null && (t == winTeam || winTeam.equals(t));
+                if (won) {
+                    d.recordBwWin(modeId);
+                    d.bwCoins += 100;
+                    d.addBedwarsExp(Profiles.bedwarsWinExp(g.type().teamSize()));
+                    if (Math.random() < 0.15) d.bwLootChests++;
+                    d.addNetworkExp(250);
+                } else {
+                    d.recordBwLoss(modeId);
+                }
+            }
+            Profiles.save();
+            return;
+        }
+        if (g.type().family() != GameFamily.SKYWARS) return;
         for (Player p : alive) {
             Profiles.Profile d = Profiles.get(p);
-            if (g.type().family() == GameFamily.BEDWARS) {
-                d.bwWins++;
-                d.bwCoins += 100;
-                d.addBedwarsExp(Profiles.bedwarsWinExp(g.type().teamSize()));
-                if (Math.random() < 0.15) d.bwLootChests++;
-            } else if (g.type().family() == GameFamily.SKYWARS) {
-                d.swWins++;
-                d.swCoins += g.type().insane() ? 100 : 50;
-                d.swTokens += g.type().insane() ? 60 : 30;
-                d.addSkywarsExp(10);
-            } else {
-                continue;
-            }
+            d.swWins++;
+            d.swCoins += g.type().insane() ? 100 : 50;
+            d.swTokens += g.type().insane() ? 60 : 30;
+            d.addSkywarsExp(10);
             d.addNetworkExp(250);
             Profiles.save();
         }

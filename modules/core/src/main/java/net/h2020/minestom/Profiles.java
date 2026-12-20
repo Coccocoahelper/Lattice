@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,7 +41,78 @@ public final class Profiles {
         public volatile int simulatedJitter;
 
         public volatile int bwStar, bwExp, bwCoins, bwKills, bwFinalKills, bwWins, bwBedsBroken, bwLootChests;
+        public volatile int bwLosses, bwDeaths, bwFinalDeaths, bwBedsLost, bwWinStreak, bwBestWinStreak;
+        /** Per-mode Bed Wars stats, keyed by mode id (bedwars_eight_one, ...). */
+        public final Map<String, int[]> bwModes = new LinkedHashMap<String, int[]>();
         public volatile int swLevel = 1, swExp, swExpProgressPct, swCoins, swSouls, swTokens, swKills, swWins;
+
+        public static final int MODE_WINS = 0, MODE_LOSSES = 1, MODE_KILLS = 2, MODE_DEATHS = 3,
+                MODE_FINAL_KILLS = 4, MODE_FINAL_DEATHS = 5, MODE_BEDS_BROKEN = 6, MODE_BEDS_LOST = 7,
+                MODE_WINSTREAK = 8, MODE_BEST_WINSTREAK = 9, MODE_SIZE = 10;
+
+        public int[] bwMode(String modeId) {
+            String key = modeId == null || modeId.isBlank() ? "all" : modeId;
+            return bwModes.computeIfAbsent(key, k -> new int[MODE_SIZE]);
+        }
+
+        public void recordBwWin(String modeId) {
+            bwWins++;
+            bwWinStreak++;
+            if (bwWinStreak > bwBestWinStreak) bwBestWinStreak = bwWinStreak;
+            int[] m = bwMode(modeId);
+            m[MODE_WINS]++;
+            m[MODE_WINSTREAK] = bwWinStreak;
+            if (bwWinStreak > m[MODE_BEST_WINSTREAK]) m[MODE_BEST_WINSTREAK] = bwWinStreak;
+        }
+
+        public void recordBwLoss(String modeId) {
+            bwLosses++;
+            bwWinStreak = 0;
+            int[] m = bwMode(modeId);
+            m[MODE_LOSSES]++;
+            m[MODE_WINSTREAK] = 0;
+        }
+
+        public void recordBwKill(String modeId, boolean finalKill) {
+            bwKills++;
+            int[] m = bwMode(modeId);
+            m[MODE_KILLS]++;
+            if (finalKill) {
+                bwFinalKills++;
+                m[MODE_FINAL_KILLS]++;
+            }
+        }
+
+        public void recordBwDeath(String modeId, boolean finalDeath) {
+            bwDeaths++;
+            int[] m = bwMode(modeId);
+            m[MODE_DEATHS]++;
+            if (finalDeath) {
+                bwFinalDeaths++;
+                m[MODE_FINAL_DEATHS]++;
+                bwWinStreak = 0;
+                m[MODE_WINSTREAK] = 0;
+            }
+        }
+
+        public void recordBwBedBreak(String modeId) {
+            bwBedsBroken++;
+            bwMode(modeId)[MODE_BEDS_BROKEN]++;
+        }
+
+        public void recordBwBedLost(String modeId) {
+            bwBedsLost++;
+            bwMode(modeId)[MODE_BEDS_LOST]++;
+        }
+
+        /** FKDR ignoring finals deaths (final kills when no final deaths). */
+        public double fkdr() {
+            return bwFinalDeaths > 0 ? (double) bwFinalKills / bwFinalDeaths : bwFinalKills;
+        }
+
+        public double wlr() {
+            return bwLosses > 0 ? (double) bwWins / bwLosses : bwWins;
+        }
         /** Plugin-owned per-player data, keyed by namespace (for example "bedwars.quickbuy"). */
         public final Map<String, String> pluginData = new ConcurrentHashMap<String, String>();
         /** Per-family hub choice and when it was picked, so login lands in the most recently chosen hub. */
@@ -290,6 +362,31 @@ public final class Profiles {
         bw.put("wins", pr.bwWins);
         bw.put("beds-broken", pr.bwBedsBroken);
         bw.put("loot-chests", pr.bwLootChests);
+        bw.put("losses", pr.bwLosses);
+        bw.put("deaths", pr.bwDeaths);
+        bw.put("final-deaths", pr.bwFinalDeaths);
+        bw.put("beds-lost", pr.bwBedsLost);
+        bw.put("winstreak", pr.bwWinStreak);
+        bw.put("best-winstreak", pr.bwBestWinStreak);
+        if (!pr.bwModes.isEmpty()) {
+            Map<String, Object> modes = new LinkedHashMap<String, Object>();
+            for (Map.Entry<String, int[]> e : pr.bwModes.entrySet()) {
+                int[] m = e.getValue();
+                Map<String, Object> mm = new LinkedHashMap<String, Object>();
+                mm.put("wins", m[Profile.MODE_WINS]);
+                mm.put("losses", m[Profile.MODE_LOSSES]);
+                mm.put("kills", m[Profile.MODE_KILLS]);
+                mm.put("deaths", m[Profile.MODE_DEATHS]);
+                mm.put("final-kills", m[Profile.MODE_FINAL_KILLS]);
+                mm.put("final-deaths", m[Profile.MODE_FINAL_DEATHS]);
+                mm.put("beds-broken", m[Profile.MODE_BEDS_BROKEN]);
+                mm.put("beds-lost", m[Profile.MODE_BEDS_LOST]);
+                mm.put("winstreak", m[Profile.MODE_WINSTREAK]);
+                mm.put("best-winstreak", m[Profile.MODE_BEST_WINSTREAK]);
+                modes.put(e.getKey(), mm);
+            }
+            bw.put("modes", modes);
+        }
         s.put("bedwars", bw);
         Map<String, Object> sw = new LinkedHashMap<String, Object>();
         sw.put("exp", pr.swExp);
@@ -344,6 +441,30 @@ public final class Profiles {
         pr.bwWins = intVal(bw.get("wins"), pr.bwWins);
         pr.bwBedsBroken = intVal(bw.get("beds-broken"), pr.bwBedsBroken);
         pr.bwLootChests = intVal(bw.get("loot-chests"), pr.bwLootChests);
+        pr.bwLosses = intVal(bw.get("losses"), pr.bwLosses);
+        pr.bwDeaths = intVal(bw.get("deaths"), pr.bwDeaths);
+        pr.bwFinalDeaths = intVal(bw.get("final-deaths"), pr.bwFinalDeaths);
+        pr.bwBedsLost = intVal(bw.get("beds-lost"), pr.bwBedsLost);
+        pr.bwWinStreak = intVal(bw.get("winstreak"), pr.bwWinStreak);
+        pr.bwBestWinStreak = intVal(bw.get("best-winstreak"), pr.bwBestWinStreak);
+        pr.bwModes.clear();
+        if (bw.get("modes") instanceof Map<?, ?> modes) {
+            for (Map.Entry<?, ?> me : modes.entrySet()) {
+                if (!(me.getValue() instanceof Map<?, ?> mm)) continue;
+                int[] m = new int[Profile.MODE_SIZE];
+                m[Profile.MODE_WINS] = intVal(mm.get("wins"), 0);
+                m[Profile.MODE_LOSSES] = intVal(mm.get("losses"), 0);
+                m[Profile.MODE_KILLS] = intVal(mm.get("kills"), 0);
+                m[Profile.MODE_DEATHS] = intVal(mm.get("deaths"), 0);
+                m[Profile.MODE_FINAL_KILLS] = intVal(mm.get("final-kills"), 0);
+                m[Profile.MODE_FINAL_DEATHS] = intVal(mm.get("final-deaths"), 0);
+                m[Profile.MODE_BEDS_BROKEN] = intVal(mm.get("beds-broken"), 0);
+                m[Profile.MODE_BEDS_LOST] = intVal(mm.get("beds-lost"), 0);
+                m[Profile.MODE_WINSTREAK] = intVal(mm.get("winstreak"), 0);
+                m[Profile.MODE_BEST_WINSTREAK] = intVal(mm.get("best-winstreak"), 0);
+                pr.bwModes.put(String.valueOf(me.getKey()), m);
+            }
+        }
         Map<?, ?> sw = s.get("skywars") instanceof Map<?, ?> m ? m : Map.of();
         pr.swExp = intVal(sw.get("exp"), pr.swExp);
         pr.swLevel = intVal(sw.get("level"), pr.swLevel);
@@ -449,5 +570,105 @@ public final class Profiles {
         StringBuilder s = new StringBuilder(Long.toString(Math.max(0, n)));
         for (int i = s.length() - 3; i > 0; i -= 3) s.insert(i, ',');
         return s.toString();
+    }
+
+    /** Find a profile by username: online/cached profiles first, then any entry already in profiles.yml. */
+    public static Profile findByName(String name) {
+        if (name == null || name.isBlank()) return null;
+        for (Profile pr : BY_ID.values())
+            if (pr.real && pr.name != null && pr.name.equalsIgnoreCase(name)) return pr;
+        for (Map.Entry<String, Object> e : YAML_ROOT.entrySet()) {
+            if (!(e.getValue() instanceof Map<?, ?> sec)) continue;
+            if (!name.equalsIgnoreCase(String.valueOf(sec.get("name")))) continue;
+            try {
+                UUID id = UUID.fromString(e.getKey());
+                Profile pr = new Profile(id, name);
+                loadSection(pr, sec);
+                pr.real = true;
+                return pr;
+            } catch (RuntimeException ignored) { }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- leaderboards (local profiles.yml)
+
+    /** One leaderboard row: player name, uuid (may be null for a raw file entry), stat key and value. */
+    public record TopEntry(UUID uuid, String name, String key, long value) { }
+
+    private static List<String> statFields(String stat) {
+        return switch (stat == null ? "wins" : stat.toLowerCase(java.util.Locale.ROOT)) {
+            case "wins", "win" -> List.of("wins");
+            case "losses" -> List.of("losses");
+            case "final_kills", "finalkills", "fk" -> List.of("final-kills");
+            case "beds_broken", "bedsbroken", "beds" -> List.of("beds-broken");
+            case "kills" -> List.of("kills");
+            case "star", "level", "stars" -> List.of("star");
+            case "deaths" -> List.of("deaths");
+            case "final_deaths" -> List.of("final-deaths");
+            case "beds_lost" -> List.of("beds-lost");
+            default -> List.of("wins");
+        };
+    }
+
+    private static long statFromBw(Map<?, ?> bw, String stat) {
+        for (String field : statFields(stat)) {
+            long v = longVal(bw.get(field), 0L);
+            if (v != 0 || field.equals(statFields(stat).get(0))) return v;
+        }
+        return 0L;
+    }
+
+    private static long longVal(Object v, long def) { return v instanceof Number n ? n.longValue() : def; }
+
+    /**
+     * Top players for a stat, read from live cached profiles plus every entry already in profiles.yml, newest
+     * values winning for cached players. Sorted descending, ties by name.
+     */
+    public static List<TopEntry> top(String stat, int limit) {
+        Map<String, TopEntry> rows = new LinkedHashMap<String, TopEntry>();
+        for (Map.Entry<String, Object> e : YAML_ROOT.entrySet()) {
+            if (!(e.getValue() instanceof Map<?, ?> sec)) continue;
+            Map<?, ?> bw = sec.get("bedwars") instanceof Map<?, ?> m ? m : Map.of();
+            String name = sec.get("name") == null ? "Unknown" : String.valueOf(sec.get("name"));
+            UUID id = null;
+            try { id = UUID.fromString(e.getKey()); } catch (Throwable ignored) { }
+            rows.put(e.getKey(), new TopEntry(id, name, stat, statFromBw(bw, stat)));
+        }
+        for (Profile pr : BY_ID.values()) {
+            if (!pr.real) continue;
+            long v = switch (stat == null ? "wins" : stat.toLowerCase(java.util.Locale.ROOT)) {
+                case "losses" -> pr.bwLosses;
+                case "final_kills", "finalkills", "fk" -> pr.bwFinalKills;
+                case "beds_broken", "bedsbroken", "beds" -> pr.bwBedsBroken;
+                case "kills" -> pr.bwKills;
+                case "star", "level", "stars" -> pr.bwStar;
+                case "deaths" -> pr.bwDeaths;
+                case "final_deaths" -> pr.bwFinalDeaths;
+                case "beds_lost" -> pr.bwBedsLost;
+                default -> pr.bwWins;
+            };
+            rows.put(pr.uuid.toString(), new TopEntry(pr.uuid, pr.name == null ? "Unknown" : pr.name, stat, v));
+        }
+        List<TopEntry> out = new ArrayList<TopEntry>(rows.values());
+        out.removeIf(t -> t.value() <= 0);
+        out.sort((a, b) -> {
+            int c = Long.compare(b.value(), a.value());
+            return c != 0 ? c : a.name().compareToIgnoreCase(b.name());
+        });
+        if (limit > 0 && out.size() > limit) return out.subList(0, limit);
+        return out;
+    }
+
+    /** 1-based rank for a player on a stat, or 0 when unranked (value 0). */
+    public static int leaderboardRank(UUID id, String stat) {
+        if (id == null) return 0;
+        List<TopEntry> all = top(stat, 0);
+        for (int i = 0; i < all.size(); i++) {
+            TopEntry t = all.get(i);
+            if (id.equals(t.uuid())) return i + 1;
+            if (t.uuid() == null && t.name().equalsIgnoreCase(get(id).name)) return i + 1;
+        }
+        return 0;
     }
 }

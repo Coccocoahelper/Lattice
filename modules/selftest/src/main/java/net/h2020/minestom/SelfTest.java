@@ -1109,6 +1109,16 @@ public final class SelfTest {
             psave.setLobbyFor("BEDWARS", "Summer Bedwars Lobby 2025");
             psave.lobbyPickedAt.put("bedwars", 1700000000000L);
             psave.pluginData.put("bedwars.quickbuy", "WOOL,FIREBALL");
+            psave.bwLosses = 4;
+            psave.bwDeaths = 9;
+            psave.bwFinalDeaths = 2;
+            psave.bwBedsLost = 2;
+            psave.bwWinStreak = 3;
+            psave.bwBestWinStreak = 6;
+            int[] persistMode = psave.bwMode("bedwars_eight_two");
+            persistMode[Profiles.Profile.MODE_WINS] = 5;
+            persistMode[Profiles.Profile.MODE_FINAL_KILLS] = 7;
+            persistMode[Profiles.Profile.MODE_KILLS] = 11;
             java.nio.file.Path tmpProfiles = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"),
                     "lattice-profiles-" + pid + ".yml");
             Profiles.Profile pload = null;
@@ -1128,10 +1138,34 @@ public final class SelfTest {
                     && pload.swSouls == 8 && pload.swTokens == 90 && pload.swKills == 12
                     && pload.swWins == 3 && "Summer Bedwars Lobby 2025".equals(pload.lobbyFor("bedwars"))
                     && Long.valueOf(1700000000000L).equals(pload.lobbyPickedAt.get("bedwars"))
-                    && "WOOL,FIREBALL".equals(pload.pluginData.get("bedwars.quickbuy"));
+                    && "WOOL,FIREBALL".equals(pload.pluginData.get("bedwars.quickbuy"))
+                    && pload.bwLosses == 4 && pload.bwDeaths == 9 && pload.bwFinalDeaths == 2
+                    && pload.bwBedsLost == 2 && pload.bwWinStreak == 3 && pload.bwBestWinStreak == 6
+                    && pload.bwModes.get("bedwars_eight_two") != null
+                    && pload.bwModes.get("bedwars_eight_two")[Profiles.Profile.MODE_WINS] == 5
+                    && pload.bwModes.get("bedwars_eight_two")[Profiles.Profile.MODE_FINAL_KILLS] == 7
+                    && Math.abs(pload.fkdr() - 2.5) < 1e-9;
             boolean rankParse = Rank.parse("MVP++") == Rank.MVP_PLUS_PLUS && Rank.parse("vip+") == Rank.VIP_PLUS
                     && Rank.parse("default") == Rank.NONE && Rank.parse("bogus") == null;
+            boolean levelMath = BedwarsLevels.expForLevel(0) == 500
+                    && BedwarsLevels.expForLevel(1) == 1000
+                    && BedwarsLevels.expForLevel(4) == 5000
+                    && BedwarsLevels.levelForExp(500) == 1
+                    && BedwarsLevels.levelForExp(1500) == 2
+                    && BedwarsLevels.totalExpForLevel(2) == 1500
+                    && "\u00a77[\u00a771\u2735\u00a77] ".equals(
+                            BedwarsLevels.prefix(1))
+                    && BedwarsLevels.prefix(100).contains("\u00a7f");
+            java.util.List<Profiles.TopEntry> topWins = Profiles.top("wins", 10);
+            boolean topHasPersist = topWins.stream().anyMatch(t -> pid.equals(t.uuid()));
+            int persistRank = Profiles.leaderboardRank(pid, "wins");
             psave.real = false;   // keep the test profile out of the live profiles.yml on later saves
+            System.out.println("[selftest] bedwars levels: " + levelMath
+                    + " exp=" + BedwarsLevels.suffix(1234.5)
+                    + " prefix1='" + BedwarsLevels.prefix(1) + "'"
+                    + " prefix100='" + BedwarsLevels.prefix(100) + "'"
+                    + " top=" + topWins.size() + " topHasPersist=" + topHasPersist
+                    + " persistRank=" + persistRank + " (expect true, 1.2k, rank > 0)");
             System.out.println("[selftest] profile yaml: saved=" + persistOk + " rank=" + pload.rank
                     + " display='" + pload.rankDisplay() + "' prefix='" + pload.prefix() + "'"
                     + " lobby='" + pload.lobbyFor("bedwars") + "' quickbuy='"
@@ -1139,6 +1173,15 @@ public final class SelfTest {
                     + " sidebarRank='" + LobbySidebar.lines(pload, 7).get(2) + "'"
                     + " parse=" + rankParse
                     + " (expect true, MVP_PLUS, " + Rank.display(Rank.MVP_PLUS, "BLUE") + ", true)");
+            BedwarsStatsMenu.open(killerBot.entity());
+            net.minestom.server.inventory.Inventory statsInv = killerBot.entity().getOpenInventory()
+                    instanceof net.minestom.server.inventory.Inventory si ? si : null;
+            boolean statsMenuOpen = statsInv != null && BedwarsStatsMenu.isMenu(statsInv)
+                    && BedwarsCommands.topText("wins").startsWith("Bed Wars top wins");
+            if (statsInv != null) BedwarsStatsMenu.click(killerBot.entity(), statsInv, 49);
+            System.out.println("[selftest] bedwars stats menu: opened=" + statsMenuOpen
+                    + " top='" + BedwarsCommands.topText("wins").substring(0,
+                            Math.min(40, BedwarsCommands.topText("wins").length())) + "' (expect true)");
             killerBot.remove();
             victimBot.remove();
         }

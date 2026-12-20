@@ -108,11 +108,15 @@ public final class BedwarsScoreboard {
     private void updateTab(Player p) {
         int[] st = game.stats(p.getUuid());
         try {
+            int star = Profiles.get(p).bwStar;
+            int exp = Profiles.get(p).bwExp;
             p.sendPlayerListHeaderAndFooter(
                     net.kyori.adventure.text.Component.text(
                             "\u00a7bYou are playing on \u00a7e\u00a7lMC.HYPIXEL.NET\n"),
                     net.kyori.adventure.text.Component.text(
-                            "\n\u00a7bKills: \u00a7e" + st[BedwarsGame.KILLS]
+                            "\n\u00a7bStar: \u00a7e" + star + "\u2735 \u00a77(" + exp + "/"
+                                    + BedwarsLevels.expForLevel(star) + ")"
+                                    + "\n\u00a7bKills: \u00a7e" + st[BedwarsGame.KILLS]
                                     + "\u00a7b Final Kills: \u00a7e" + st[BedwarsGame.FINAL_KILLS]
                                     + "\u00a7b Beds Broken: \u00a7e" + st[BedwarsGame.BEDS_BROKEN]
                                     + "\n\n\u00a7aRanks, Boosters & MORE! \u00a7c\u00a7lSTORE.HYPIXEL.NET"));

@@ -152,13 +152,17 @@ public final class LobbyMenus {
                 "",
                 "\u00a77Hypixel Level: \u00a7a" + pr.networkLevel), pl -> { });
         put(inv, 21, item(Material.RED_BED, "\u00a7aBed Wars Stats",
-                "\u00a77Star: \u00a7e" + pr.bwStar + "\u2735 \u00a77(" + pr.bwExp + "/" + pr.bedwarsExpForStar() + ")",
+                "\u00a77Star: " + BedwarsLevels.progress(pr.bwStar, pr.bwExp),
                 "\u00a77Kills: \u00a7a" + Profiles.commas(pr.bwKills)
                         + " \u00a77Final Kills: \u00a7a" + Profiles.commas(pr.bwFinalKills),
                 "\u00a77Wins: \u00a7a" + Profiles.commas(pr.bwWins)
                         + " \u00a77Beds: \u00a7a" + Profiles.commas(pr.bwBedsBroken),
                 "\u00a77Coins: \u00a7e" + Profiles.commas(pr.bwCoins),
-                "\u00a77Loot Chests: \u00a7e" + pr.bwLootChests), pl -> { });
+                "\u00a77Loot Chests: \u00a7e" + pr.bwLootChests,
+                "", "\u00a7eClick to view full stats!"), pl -> {
+                    pl.closeInventory();
+                    BedwarsStatsMenu.open(pl);
+                });
         put(inv, 23, item(Material.ENDER_EYE, "\u00a7aSkyWars Stats",
                 "\u00a77Level: \u00a7b" + pr.swLevel + "\u22c6 \u00a77(" + pr.swExpProgressPct + "%)",
                 "\u00a77Kills: \u00a7a" + Profiles.commas(pr.swKills)

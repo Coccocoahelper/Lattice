@@ -449,8 +449,11 @@ public final class BedwarsGame implements LatticeGame {
     /** Rank-prefixed display name, used in chat and the end summary. */
     public static String rankName(Player p) {
         if (p == null) return "\u00a77unknown";
-        try { return Profiles.get(p).displayName(p.getUsername()); }
-        catch (Throwable t) { return "\u00a77" + p.getUsername(); }
+        try {
+            Profiles.Profile pr = Profiles.get(p);
+            return BedwarsLevels.prefix(pr.bwStar)
+                    + pr.displayName(p.getUsername());
+        } catch (Throwable t) { return "\u00a77" + p.getUsername(); }
     }
 
     /** A player died: credit the killer, count the death, broadcast the line, then apply respawn/out. */
