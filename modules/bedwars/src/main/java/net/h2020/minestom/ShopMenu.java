@@ -305,8 +305,8 @@ public final class ShopMenu {
             };
             owned = cur >= arr.length;
         } else if (item == ShopItem.CHAINMAIL_ARMOR || item == ShopItem.IRON_ARMOR || item == ShopItem.DIAMOND_ARMOR) {
-            material = item == ShopItem.CHAINMAIL_ARMOR ? Material.CHAINMAIL_LEGGINGS
-                    : item == ShopItem.IRON_ARMOR ? Material.IRON_LEGGINGS : Material.DIAMOND_LEGGINGS;
+            material = item == ShopItem.CHAINMAIL_ARMOR ? Material.CHAINMAIL_BOOTS
+                    : item == ShopItem.IRON_ARMOR ? Material.IRON_BOOTS : Material.DIAMOND_BOOTS;
             owned = game != null && online != null && Shop.owned(game, online.getUuid(), item);
         } else {
             owned = game != null && online != null && Shop.owned(game, online.getUuid(), item);

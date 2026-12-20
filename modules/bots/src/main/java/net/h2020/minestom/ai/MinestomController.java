@@ -55,9 +55,16 @@ public final class MinestomController implements BotController {
     private double aimTolerance = 6.0;
     private double fracBias, leadScale = 1.0;
 
+    private static final double HALF_WIDTH = 0.3;
+    private static final double STAND_HEIGHT = 1.8;
+    private static final double SNEAK_HEIGHT = 1.5;
+    private static final double STEP_HEIGHT = 0.6;
+    private static final double COLLISION_EPS = 1e-6;
+
     private boolean onGround = true;
     private boolean collided;
-    private double vy;
+    private double vx, vy, vz;
+    private Vec lastVelocity = Vec.ZERO;
     private int swings;
     private boolean containerOpen;
     private Block containerBlock;
@@ -560,52 +567,119 @@ public final class MinestomController implements BotController {
         double mx = forward * fwdX + strafe * leftX;
         double mz = forward * fwdZ + strafe * leftZ;
         double len = Math.sqrt(mx * mx + mz * mz);
+        double inputDx = 0, inputDz = 0;
         if (len > 1e-4) {
             mx /= len; mz /= len;
             double speed = sneak ? 0.13 : (sprint ? 0.28 : 0.215);
-            double nx = x + mx * speed, nz = z + mz * speed;
-            if (!solid(nx, y, nz) && !solid(nx, y + 1, nz)) {
-                x = nx; z = nz;
-            } else if (!solid(nx, y + 1, nz) && !solid(nx, y + 2, nz) && onGround) {
-                x = nx; z = nz; y += 1.0; collided = true;
-            } else {
-                collided = true;
+            inputDx = mx * speed;
+            inputDz = mz * speed;
+        }
+
+        // Adopt velocity written by someone else (Polyp knockback, explosions, pearls, drills, respawn resets).
+        // Our own integration writes lastVelocity back, so only an intervening change is a fresh impulse.
+        Vec external = mp.getVelocity();
+        if (!external.samePoint(lastVelocity)) {
+            vx = external.x(); vy = external.y(); vz = external.z();
+            if (Math.abs(vx) + Math.abs(vz) > 0.02 || Math.abs(vy) > 0.05) {
+                tookKnockback = true;
+                if (Math.abs(vy) > 0.001) onGround = false;
+            } else if (Math.abs(vx) < 0.02 && Math.abs(vz) < 0.02 && Math.abs(vy) < 0.05) {
+                vx = 0; vy = 0; vz = 0;
             }
         }
 
-        if (jumpHeld && onGround) { vy = 0.42; onGround = false; }
+        double height = sneak ? SNEAK_HEIGHT : STAND_HEIGHT;
+
+        // Jump: vanilla 0.42 b/t, gravity applied after the move (0.42 / 0.75 / 1.0013 rise over three ticks).
+        if (jumpHeld && onGround) {
+            vy = 0.42;
+            onGround = false;
+        }
+
         if (onGround) {
-            if (!solidBelow(x, y, z)) onGround = false;
+            // Stay on the floor only while a collision shape is actually under the body; walking off an edge
+            // starts the fall on the next tick instead of floating on the old centre-point ground flag.
+            double probe = sweep(x, y, z, -0.05, 1, height);
+            if (Math.abs(probe + 0.05) > 1e-7) {
+                y += probe;
+                vy = 0;
+            } else {
+                onGround = false;
+            }
         }
         if (!onGround) {
-            vy -= 0.08;
-            y += vy;
-            int by = (int) Math.floor(y);
-            if (vy <= 0 && solid(x, by, z)) {
-                y = by + 1; vy = 0; onGround = true;
-            } else if (vy <= 0 && solid(x, by - 1, z) && y - by <= 0.02) {
-                y = by; vy = 0; onGround = true;
+            double appliedY = sweep(x, y, z, vy, 1, height);
+            boolean hitY = Math.abs(appliedY - vy) > 1e-7;
+            y += appliedY;
+            if (hitY) {
+                if (vy < 0) onGround = true;
+                vy = 0;
             }
         }
 
-        // External velocity (Polyp knockback, explosions, pearls): Minestom does not integrate velocity into a
-        // fake-connection player, so fold it into the controller's own step and decay it like vanilla drag.
-        Vec ext = mp.getVelocity();
-        if (Math.abs(ext.x()) > 1e-4 || Math.abs(ext.y()) > 1e-4 || Math.abs(ext.z()) > 1e-4) {
-            double ex = ext.x(), ey = ext.y(), ez = ext.z();
-            if (Math.abs(ex) > 1e-4 || Math.abs(ez) > 1e-4) {
-                double nx = x + ex, nz = z + ez;
-                if (!solid(nx, y, nz) && !solid(nx, y + 1, nz)) { x = nx; z = nz; }
-                else collided = true;
-                ex *= 0.6; ez *= 0.6;
-            } else { ex = 0; ez = 0; }
-            if (ey > 0.01) { vy = Math.max(vy, Math.min(0.6, ey)); onGround = false; }
-            else if (ey < -0.01 && !onGround) vy = Math.min(vy, ey);
-            if (Math.abs(ex) < 0.005) ex = 0;
-            if (Math.abs(ez) < 0.005) ez = 0;
-            mp.setVelocity(new Vec(ex, 0, ez));
-            tookKnockback = true;
+        // Horizontal move: sweep X then Z against the real block collision boxes (width 0.6, no tunnelling).
+        // A blocked step tries the vanilla 0.6 step-up; a full block needs an actual jump.
+        double dx = inputDx + vx, dz = inputDz + vz;
+        double sx = x, sy = y, sz = z;
+        double appliedX = sweep(x, y, z, dx, 0, height);
+        x += appliedX;
+        double appliedZ = sweep(x, y, z, dz, 2, height);
+        z += appliedZ;
+        boolean hitX = Math.abs(appliedX - dx) > 1e-7;
+        boolean hitZ = Math.abs(appliedZ - dz) > 1e-7;
+        if ((hitX || hitZ) && onGround) {
+            double up = sweep(sx, sy, sz, STEP_HEIGHT, 1, height);
+            if (up > 0.01) {
+                double uy = sy + up;
+                double cx = sweep(sx, uy, sz, dx, 0, height);
+                double ux = sx + cx;
+                double cz = sweep(ux, uy, sz, dz, 2, height);
+                double uz = sz + cz;
+                double down = sweep(ux, uy, uz, -up, 1, height);
+                uy += down;
+                double progress = Math.abs(ux - sx) + Math.abs(uz - sz);
+                double before = Math.abs(x - sx) + Math.abs(z - sz);
+                if (progress > before + 1e-4 && uy >= sy - 1e-4) {
+                    x = ux; y = uy; z = uz;
+                    hitX = Math.abs(cx - dx) > 1e-7;
+                    hitZ = Math.abs(cz - dz) > 1e-7;
+                    onGround = true;
+                }
+            }
         }
+        if (hitX) vx = 0;
+        if (hitZ) vz = 0;
+        collided = hitX || hitZ;
+
+        // Vanilla drag and gravity: 0.91 horizontal in air, slipperiness*0.91 on ground, (vy - 0.08)*0.98 vertical.
+        if (onGround) {
+            Instance dragInst = mp.getInstance();
+            double slip = 0.6;
+            if (dragInst != null) {
+                net.minestom.server.instance.block.Block below =
+                        dragInst.getBlock((int) Math.floor(x), (int) Math.floor(y - 0.001), (int) Math.floor(z));
+                if (below != null) {
+                    float f = below.friction();
+                    if (f > 0f) slip = f;
+                }
+            }
+            double drag = slip * 0.91;
+            vx *= drag;
+            vz *= drag;
+            vy = 0;
+        } else {
+            vx *= 0.91;
+            vz *= 0.91;
+            vy = (vy - 0.08) * 0.98;
+            onGround = false;
+        }
+        if (Math.abs(vx) < 0.003) vx = 0;
+        if (Math.abs(vz) < 0.003) vz = 0;
+        if (Math.abs(vy) < 0.003 && onGround) vy = 0;
+
+        Vec integrated = new Vec(vx, vy, vz);
+        if (!integrated.samePoint(mp.getVelocity())) mp.setVelocity(integrated);
+        lastVelocity = integrated;
 
         mp.teleport(new Pos(x, y, z, yaw, pitch));
 
@@ -680,6 +754,98 @@ public final class MinestomController implements BotController {
                 || blockKey.contains("carpet") || blockKey.contains("vine"))) return 5;
         if (blockKey.contains("wool")) return 1.5;
         return 1;
+    }
+
+    /**
+     * Move one axis (0=x, 1=y, 2=z) by delta against the block collision shapes around the 0.6-wide body,
+     * returning the distance actually travelled. Swept along the whole delta (not a point sample), so neither a
+     * sprint step nor a large knockback/explosion impulse can tunnel through a wall, and the body resolves to the
+     * exact face of the block it hits. ShapeImpl bounding boxes handle slabs, stairs, fences and panes rather
+     * than treating every non-air material as a full cube.
+     */
+    private double sweep(double x, double y, double z, double delta, int axis, double height) {
+        if (Math.abs(delta) < 1e-9) return 0;
+        Instance inst = mp.getInstance();
+        if (inst == null) return delta;
+        double minX = x - HALF_WIDTH, maxX = x + HALF_WIDTH;
+        double minY = y, maxY = y + height;
+        double minZ = z - HALF_WIDTH, maxZ = z + HALF_WIDTH;
+        if (axis == 0) {
+            if (delta > 0) maxX += delta; else minX += delta;
+        } else if (axis == 1) {
+            if (delta > 0) maxY += delta; else minY += delta;
+        } else {
+            if (delta > 0) maxZ += delta; else minZ += delta;
+        }
+        int bx0 = (int) Math.floor(minX + COLLISION_EPS), bx1 = (int) Math.floor(maxX - COLLISION_EPS);
+        int by0 = (int) Math.floor(minY + COLLISION_EPS), by1 = (int) Math.floor(maxY - COLLISION_EPS);
+        int bz0 = (int) Math.floor(minZ + COLLISION_EPS), bz1 = (int) Math.floor(maxZ - COLLISION_EPS);
+        double applied = delta;
+        for (int bx = bx0; bx <= bx1; bx++)
+            for (int by = by0; by <= by1; by++)
+                for (int bz = bz0; bz <= bz1; bz++) {
+                    net.minestom.server.instance.block.Block b = inst.getBlock(bx, by, bz);
+                    if (b == null || b.air()) continue;
+                    net.minestom.server.collision.Shape shape = b.collisionShape();
+                    if (shape == null) continue;
+                    if (shape instanceof net.minestom.server.collision.ShapeImpl impl) {
+                        for (net.minestom.server.collision.BoundingBox box : impl.boundingBoxes()) {
+                            net.minestom.server.coordinate.Vec s = box.relativeStart(), e = box.relativeEnd();
+                            applied = sweepBox(bx, by, bz, s.x(), s.y(), s.z(), e.x(), e.y(), e.z(),
+                                    x, y, z, height, delta, axis, applied);
+                        }
+                    } else {
+                        net.minestom.server.coordinate.Point s = shape.relativeStart(), e = shape.relativeEnd();
+                        applied = sweepBox(bx, by, bz, s.x(), s.y(), s.z(), e.x(), e.y(), e.z(),
+                                x, y, z, height, delta, axis, applied);
+                    }
+                }
+        return applied;
+    }
+
+    private static double sweepBox(int bx, int by, int bz,
+                                   double rMinX, double rMinY, double rMinZ,
+                                   double rMaxX, double rMaxY, double rMaxZ,
+                                   double x, double y, double z, double height,
+                                   double delta, int axis, double applied) {
+        if (rMaxX - rMinX <= COLLISION_EPS || rMaxY - rMinY <= COLLISION_EPS || rMaxZ - rMinZ <= COLLISION_EPS)
+            return applied;
+        double wMinX = bx + rMinX, wMaxX = bx + rMaxX;
+        double wMinY = by + rMinY, wMaxY = by + rMaxY;
+        double wMinZ = bz + rMinZ, wMaxZ = bz + rMaxZ;
+        double cMinX = x - HALF_WIDTH, cMaxX = x + HALF_WIDTH;
+        double cMinY = y, cMaxY = y + height;
+        double cMinZ = z - HALF_WIDTH, cMaxZ = z + HALF_WIDTH;
+        if (axis == 0) {
+            if (!(cMinY < wMaxY - COLLISION_EPS && cMaxY > wMinY + COLLISION_EPS
+                    && cMinZ < wMaxZ - COLLISION_EPS && cMaxZ > wMinZ + COLLISION_EPS)) return applied;
+            return clampAxis(delta, applied, wMinX, wMaxX, cMinX, cMaxX);
+        } else if (axis == 1) {
+            if (!(cMinX < wMaxX - COLLISION_EPS && cMaxX > wMinX + COLLISION_EPS
+                    && cMinZ < wMaxZ - COLLISION_EPS && cMaxZ > wMinZ + COLLISION_EPS)) return applied;
+            return clampAxis(delta, applied, wMinY, wMaxY, cMinY, cMaxY);
+        } else {
+            if (!(cMinX < wMaxX - COLLISION_EPS && cMaxX > wMinX + COLLISION_EPS
+                    && cMinY < wMaxY - COLLISION_EPS && cMaxY > wMinY + COLLISION_EPS)) return applied;
+            return clampAxis(delta, applied, wMinZ, wMaxZ, cMinZ, cMaxZ);
+        }
+    }
+
+    private static double clampAxis(double delta, double applied, double boxMin, double boxMax,
+                                    double bodyMin, double bodyMax) {
+        if (delta > 0) {
+            if (boxMax <= bodyMin + COLLISION_EPS) return applied;
+            if (boxMin < bodyMax - COLLISION_EPS) return Math.min(applied, 0);
+            double limit = boxMin - bodyMax;
+            if (limit < applied) return Math.max(0, limit);
+            return applied;
+        } else {
+            if (boxMin >= bodyMax - COLLISION_EPS) return applied;
+            if (boxMax > bodyMin + COLLISION_EPS) return Math.max(applied, 0);
+            double limit = boxMax - bodyMin;
+            if (limit > applied) return Math.min(0, limit);
+            return applied;
+        }
     }
 
     private boolean solid(double x, double y, double z) {

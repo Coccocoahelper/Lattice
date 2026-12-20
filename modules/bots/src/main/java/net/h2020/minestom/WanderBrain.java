@@ -1,36 +1,34 @@
 package net.h2020.minestom;
 
-import net.minestom.server.coordinate.Pos;
-import net.minestom.server.coordinate.Vec;
+import net.h2020.minestom.ai.api.bot.AimIntent;
 
 import java.util.Random;
 
 /**
- * The first ported brain: the bot wanders. Every few seconds it picks a random direction and walks a few blocks
- * that way (teleport steps, since a bot has no client to send movement). Good enough to make lobby bots look
- * alive until the real brains come across.
+ * The first ported brain: the bot wanders. Every few seconds it picks a random direction and walks that way
+ * through the controller (which owns block collision, gravity and step-up) rather than teleporting through walls.
  */
 public final class WanderBrain implements BotBrain {
 
     private final Random rnd;
-    private final double step;
     private final int every;
     private int clock;
-    private Vec heading = new Vec(0, 0, 0);
+    private float headingYaw;
+    private boolean hasHeading;
 
     public WanderBrain(Random rnd, double step, int everyTicks) {
-        this.rnd = rnd; this.step = step; this.every = everyTicks;
+        this.rnd = rnd; this.every = Math.max(1, everyTicks);
     }
 
     public WanderBrain() { this(new Random(), 0.25, 20); }
 
     @Override
     public void tick(Bot bot) {
-        if (++clock % every == 0 || heading.length() < 1.0E-6) {
-            double a = rnd.nextDouble() * Math.PI * 2;
-            heading = new Vec(Math.cos(a) * step, 0, Math.sin(a) * step);
+        if (++clock % every == 0 || !hasHeading) {
+            headingYaw = rnd.nextFloat() * 360f - 180f;
+            hasHeading = true;
         }
-        Pos p = bot.entity().getPosition();
-        bot.entity().teleport(new Pos(p.x() + heading.x(), p.y(), p.z() + heading.z(), p.yaw(), p.pitch()));
+        bot.controller().aimRotation(headingYaw, 0f, AimIntent.NAVIGATE);
+        bot.controller().setMovement(1, 0);
     }
 }

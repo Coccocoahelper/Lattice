@@ -1780,6 +1780,22 @@ public final class SelfTest {
                 + " quickItems=" + homePage.quickIndex.size() + " blocks=" + blocksItems
                 + " firstSlot=" + ShopMenu.SLOTS[0] + " restored=" + shopRestored
                 + " (expect 54, 8, 20, 7, 19, true)");
+        net.minestom.server.inventory.Inventory armorShop = ShopMenu.category(ShopCategory.ARMOR);
+        ShopMenu.Page armorPage = ShopMenu.pageOf(armorShop);
+        StringBuilder armorIcons = new StringBuilder();
+        boolean armorBoots = true;
+        for (java.util.Map.Entry<Integer, ShopItem> en : armorPage.items.entrySet()) {
+            ShopItem it = en.getValue();
+            if (it != ShopItem.CHAINMAIL_ARMOR && it != ShopItem.IRON_ARMOR && it != ShopItem.DIAMOND_ARMOR) continue;
+            net.minestom.server.item.ItemStack disp = armorPage.display.get(en.getKey());
+            if (disp == null) disp = armorShop.getItemStack(en.getKey());
+            String mat = disp.material().name();
+            if (armorIcons.length() > 0) armorIcons.append(",");
+            armorIcons.append(mat);
+            if (!mat.endsWith("_boots")) armorBoots = false;
+        }
+        System.out.println("[selftest] shop armor icons: " + armorIcons + " boots=" + armorBoots
+                + " (expect minecraft:chainmail_boots,minecraft:iron_boots,minecraft:diamond_boots, boots=true)");
 
         // quick buy layout: shift-click from a category opens the slot picker, set at slot 43, shift-click removes
         java.util.UUID quickId = java.util.UUID.randomUUID();
@@ -2316,6 +2332,103 @@ public final class SelfTest {
             pbg.leave(vic.uuid());
             pbg.leave(placer.uuid());
             atk.remove(); vic.remove(); placer.remove();
+
+            // bot movement collision + knockback physics on a clean stone platform
+            net.minestom.server.instance.InstanceContainer mvInst =
+                    MinecraftServer.getInstanceManager().createInstanceContainer();
+            for (int mx0 = -4; mx0 <= 4; mx0++)
+                for (int mz0 = -4; mz0 <= 4; mz0++)
+                    mvInst.setBlock(mx0, 99, mz0, net.minestom.server.instance.block.Block.STONE);
+            for (int mz0 = -2; mz0 <= 2; mz0++) {
+                mvInst.setBlock(2, 100, mz0, net.minestom.server.instance.block.Block.STONE);
+                mvInst.setBlock(2, 101, mz0, net.minestom.server.instance.block.Block.STONE);
+            }
+            Bot wallBot = new Bot("WallBot");
+            wallBot.spawn(mvInst, new net.minestom.server.coordinate.Pos(0.5, 100, 0.5, -90f, 0f));
+            wallBot.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 100, 0.5, -90f, 0f)).join();
+            wallBot.controller().aimRotation(-90f, 0f, net.h2020.minestom.ai.api.bot.AimIntent.NAVIGATE);
+            wallBot.controller().setMovement(1, 0);
+            for (int i = 0; i < 30; i++) wallBot.controller().tickBody();
+            double wallX = wallBot.entity().getPosition().x();
+            boolean wallBlocked = wallX <= 1.7 + 1e-3 && wallX > 1.4
+                    && Math.abs(wallBot.entity().getPosition().y() - 100.0) < 1e-3;
+            wallBot.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 100.0, 0.5, -90f, 0f));
+            wallBot.entity().setVelocity(new net.minestom.server.coordinate.Vec(5.0, 0, 0));
+            for (int i = 0; i < 4; i++) wallBot.controller().tickBody();
+            double burstX = wallBot.entity().getPosition().x();
+            boolean wallNoTunnel = burstX <= 1.7 + 1e-3 && burstX > 1.4;
+            wallBot.remove();
+            // A* on the same world routes around the solid wall, never through its cells
+            net.h2020.minestom.ai.nav.PathRequest wreq = new net.h2020.minestom.ai.nav.PathRequest(
+                    net.h2020.minestom.ai.compat.World.of(mvInst), 0, 100, 0, 3.5, 100, 0.5);
+            wreq.maxBridgeBlocks = 0; wreq.maxParkourGap = 0; wreq.breakBlocks = false; wreq.maxFall = 0;
+            net.h2020.minestom.ai.nav.PathFinder wpf = new net.h2020.minestom.ai.nav.PathFinder(wreq);
+            long pathDeadline = System.nanoTime() + 2_000_000_000L;
+            while (wpf.status() == net.h2020.minestom.ai.nav.PathFinder.Status.RUNNING
+                    && System.nanoTime() < pathDeadline) wpf.step(pathDeadline);
+            net.h2020.minestom.ai.nav.Path wpath = wpf.result();
+            boolean pathFound = wpath != null && !wpath.points.isEmpty() && !wpath.partial;
+            boolean pathClear = pathFound;
+            if (pathFound) for (net.h2020.minestom.ai.nav.PathPoint pp : wpath.points) {
+                if (pp.bx == 2 && pp.bz >= -2 && pp.bz <= 2 && (pp.by == 100 || pp.by == 101)) pathClear = false;
+            }
+            System.out.println("[selftest] bot path wall: found=" + pathFound + " clear=" + pathClear
+                    + " points=" + (wpath == null ? 0 : wpath.points.size()) + " (expect found=true, clear=true)");
+            // one-block step: no auto-climb while walking, clears only with a jump (0.42 b/t vanilla arc)
+            for (int mz0 = -2; mz0 <= 2; mz0++) {
+                mvInst.setBlock(2, 100, mz0, net.minestom.server.instance.block.Block.AIR);
+                mvInst.setBlock(2, 101, mz0, net.minestom.server.instance.block.Block.AIR);
+            }
+            mvInst.setBlock(2, 100, 0, net.minestom.server.instance.block.Block.STONE);
+            Bot stepBot = new Bot("StepBot");
+            stepBot.spawn(mvInst, new net.minestom.server.coordinate.Pos(0.5, 100, 0.5, -90f, 0f));
+            stepBot.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 100, 0.5, -90f, 0f)).join();
+            stepBot.controller().aimRotation(-90f, 0f, net.h2020.minestom.ai.api.bot.AimIntent.NAVIGATE);
+            stepBot.controller().setMovement(1, 0);
+            for (int i = 0; i < 20; i++) stepBot.controller().tickBody();
+            net.minestom.server.coordinate.Pos stepBlockedPos = stepBot.entity().getPosition();
+            boolean stepBlocked = stepBlockedPos.x() <= 1.7 + 1e-3 && stepBlockedPos.x() > 1.4
+                    && Math.abs(stepBlockedPos.y() - 100.0) < 1e-3;
+            stepBot.controller().setJumping(true);
+            boolean stepJumped = false;
+            for (int i = 0; i < 60; i++) {
+                stepBot.controller().tickBody();
+                net.minestom.server.coordinate.Pos sPos = stepBot.entity().getPosition();
+                if (sPos.y() >= 100.95 && stepBot.controller().onGround()) { stepJumped = true; break; }
+            }
+            stepBot.controller().setJumping(false);
+            stepBot.controller().setMovement(0, 0);
+            stepBot.remove();
+            // knockback: 0.4 horizontal / 0.4 vertical impulse must integrate like vanilla (move, then *0.91 air
+            // drag and (vy-0.08)*0.98 gravity), not the old *0.6 decay and gravity-before-move
+            Bot kbBot = new Bot("KbBot");
+            kbBot.spawn(mvInst, new net.minestom.server.coordinate.Pos(0.5, 120, 0.5, 0f, 0f));
+            kbBot.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 120, 0.5, 0f, 0f)).join();
+            kbBot.controller().tickBody();
+            double kbX0 = kbBot.entity().getPosition().x();
+            kbBot.entity().setVelocity(new net.minestom.server.coordinate.Vec(0.4, 0.4, 0));
+            kbBot.controller().tickBody();
+            double kbFirstDx = kbBot.entity().getPosition().x() - kbX0;
+            net.minestom.server.coordinate.Vec kbV1 = kbBot.entity().getVelocity();
+            for (int i = 0; i < 9; i++) kbBot.controller().tickBody();
+            double kbTotal = kbBot.entity().getPosition().x() - kbX0;
+            double expectKb = 0, termKb = 0.4;
+            for (int i = 0; i < 10; i++) { expectKb += termKb; termKb *= 0.91; }
+            boolean kbOk = Math.abs(kbFirstDx - 0.4) < 1e-3
+                    && Math.abs(kbV1.x() - 0.364) < 1e-3
+                    && Math.abs(kbV1.y() - 0.3136) < 1e-3
+                    && Math.abs(kbTotal - expectKb) < 0.02;
+            kbBot.remove();
+            System.out.println("[selftest] bot collision: wallX=" + String.format(java.util.Locale.ROOT, "%.3f", wallX)
+                    + " blocked=" + wallBlocked + " burstX=" + String.format(java.util.Locale.ROOT, "%.3f", burstX)
+                    + " noTunnel=" + wallNoTunnel
+                    + " stepBlocked=" + stepBlocked + " jumped1Block=" + stepJumped
+                    + " (expect blocked,noTunnel,stepBlocked=true, jumped1Block=true)");
+            System.out.println("[selftest] bot knockback: dx1=" + String.format(java.util.Locale.ROOT, "%.3f", kbFirstDx)
+                    + " v1=" + String.format(java.util.Locale.ROOT, "%.4f,%.4f", kbV1.x(), kbV1.y())
+                    + " total=" + String.format(java.util.Locale.ROOT, "%.3f", kbTotal)
+                    + " expected=" + String.format(java.util.Locale.ROOT, "%.3f", expectKb)
+                    + " ok=" + kbOk + " (expect dx1=0.400, v1=0.3640,0.3136, total=2.714, ok=true)");
 
             pbg.shutdown();
             waitInstance(pbot1.entity(), Lobby.instanceFor(Lobby.BEDWARS), 1500);

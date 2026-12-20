@@ -34,11 +34,11 @@ public enum ShopItem {
     KNOCKBACK_STICK(Currency.GOLD, 5, 1, Material.STICK, ShopCategory.MELEE, "Stick (Knockback I)", ""),
 
     // Armour (permanent)
-    CHAINMAIL_ARMOR(Currency.IRON, 40, 1, Material.CHAINMAIL_LEGGINGS, ShopCategory.ARMOR,
+    CHAINMAIL_ARMOR(Currency.IRON, 40, 1, Material.CHAINMAIL_BOOTS, ShopCategory.ARMOR,
             "Permanent Chainmail Armor", "Chainmail leggings and boots which you will always spawn with."),
-    IRON_ARMOR(Currency.GOLD, 12, 1, Material.IRON_LEGGINGS, ShopCategory.ARMOR,
+    IRON_ARMOR(Currency.GOLD, 12, 1, Material.IRON_BOOTS, ShopCategory.ARMOR,
             "Permanent Iron Armor", "Iron leggings and boots which you will always spawn with."),
-    DIAMOND_ARMOR(Currency.EMERALD, 6, 1, Material.DIAMOND_LEGGINGS, ShopCategory.ARMOR,
+    DIAMOND_ARMOR(Currency.EMERALD, 6, 1, Material.DIAMOND_BOOTS, ShopCategory.ARMOR,
             "Permanent Diamond Armor", "Diamond leggings and boots which you will always spawn with."),
 
     // Tools (tiered)
