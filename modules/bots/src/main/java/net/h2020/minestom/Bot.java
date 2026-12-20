@@ -47,6 +47,10 @@ public final class Bot {
         this.profile = new BotProfile(name, uuid, ping, this.skill);
         this.skin = BotSkins.pick();
         this.entity = new net.minestom.server.entity.Player(new FakeConnection(), new GameProfile(uuid, name));
+        // The controller runs its own movement/gravity step; Minestom's player physics would only pollute the
+        // velocity field (players are normally client-moved), which the controller also reads for knockback.
+        this.entity.setHasPhysics(false);
+        this.entity.setNoGravity(true);
         if (this.skin != null) this.entity.setSkin(this.skin);
         this.entity.refreshLatency(ping);
         this.player = Player.of(entity).bindBot(this);

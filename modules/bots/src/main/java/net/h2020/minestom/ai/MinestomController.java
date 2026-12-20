@@ -588,6 +588,25 @@ public final class MinestomController implements BotController {
             }
         }
 
+        // External velocity (Polyp knockback, explosions, pearls): Minestom does not integrate velocity into a
+        // fake-connection player, so fold it into the controller's own step and decay it like vanilla drag.
+        Vec ext = mp.getVelocity();
+        if (Math.abs(ext.x()) > 1e-4 || Math.abs(ext.y()) > 1e-4 || Math.abs(ext.z()) > 1e-4) {
+            double ex = ext.x(), ey = ext.y(), ez = ext.z();
+            if (Math.abs(ex) > 1e-4 || Math.abs(ez) > 1e-4) {
+                double nx = x + ex, nz = z + ez;
+                if (!solid(nx, y, nz) && !solid(nx, y + 1, nz)) { x = nx; z = nz; }
+                else collided = true;
+                ex *= 0.6; ez *= 0.6;
+            } else { ex = 0; ez = 0; }
+            if (ey > 0.01) { vy = Math.max(vy, Math.min(0.6, ey)); onGround = false; }
+            else if (ey < -0.01 && !onGround) vy = Math.min(vy, ey);
+            if (Math.abs(ex) < 0.005) ex = 0;
+            if (Math.abs(ez) < 0.005) ez = 0;
+            mp.setVelocity(new Vec(ex, 0, ez));
+            tookKnockback = true;
+        }
+
         mp.teleport(new Pos(x, y, z, yaw, pitch));
 
         if (leftHeld) leftHeldTick();

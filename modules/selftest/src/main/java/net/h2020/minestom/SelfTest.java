@@ -2143,6 +2143,9 @@ public final class SelfTest {
             for (int i = 0; i < 6; i++) atk.controller().tickBody();
             double hpAfter = vic.entity().getHealth();
             boolean polypHit = hpAfter < hpBefore - 0.1;
+            net.minestom.server.coordinate.Pos kbStart = vic.entity().getPosition();
+            for (int i = 0; i < 4; i++) vic.controller().tickBody();
+            boolean kbMoved = vic.entity().getPosition().distance(kbStart) > 0.05;
             // stand on a buildable spot outside the team spawn's no-build box and place a wool block
             net.minestom.server.coordinate.Pos placeAt = null;
             int px = 0, py = 0, pz = 0;
@@ -2183,19 +2186,26 @@ public final class SelfTest {
             boolean brokeOne = pba.instance().getBlock(px, py, pz).air() && !pbg.isPlaced(px, py, pz);
             System.out.println("[selftest] bot action wiring: attackTarget=" + atkTarget + " hp="
                     + String.format(java.util.Locale.ROOT, "%.1f->%.1f", hpBefore, hpAfter)
-                    + " polypHit=" + polypHit + " placed=" + placedOne
+                    + " polypHit=" + polypHit + " knockback=" + kbMoved + " placed=" + placedOne
                     + " woolLeft=" + placer.entity().getInventory().getItemStack(0).amount()
                     + " broke=" + brokeOne
-                    + " (expect true, decrease, true, true, 1, true)");
+                    + " (expect true, decrease, true, true, true, 1, true)");
             pbg.leave(atk.uuid());
             pbg.leave(vic.uuid());
             pbg.leave(placer.uuid());
             atk.remove(); vic.remove(); placer.remove();
 
             pbg.shutdown();
-            for (int i = 0; i < 25; i++) {
+            waitInstance(pbot1.entity(), Lobby.instance(), 1500);
+            waitInstance(pbot2.entity(), Lobby.instance(), 1500);
+            for (int i = 0; i < 80; i++) {
                 net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
                 BotRegistry.tickAll();
+                if (pbot1.brain() instanceof net.h2020.minestom.ai.brain.LobbyBrain
+                        && pbot2.brain() instanceof net.h2020.minestom.ai.brain.LobbyBrain) break;
+                if (i % 10 == 9) {
+                    try { Thread.sleep(5); } catch (InterruptedException ignored) { break; }
+                }
             }
             boolean home1 = pbot1.entity().getInstance() == Lobby.instance();
             boolean home2 = pbot2.entity().getInstance() == Lobby.instance();
