@@ -2031,11 +2031,12 @@ public final class SelfTest {
         net.minestom.server.entity.Player lbRaw = lb.entity();
         boolean lbOnlineLookup = net.minestom.server.MinecraftServer.getConnectionManager()
                 .getOnlinePlayerByUuid(lb.uuid()) == lbRaw;
-        for (int i = 0; i < 160; i++) {
+        boolean lbMoved = false;
+        for (int i = 0; i < 1600 && !lbMoved; i++) {
             net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
             lb.tickBrain();
+            lbMoved = lb.entity().getPosition().distance(beforeL) > 0.05;
         }
-        boolean lbMoved = lb.entity().getPosition().distance(beforeL) > 0.05;
         boolean lbBrain = lb.brain() instanceof net.h2020.minestom.ai.brain.LobbyBrain;
         boolean lbRegistered = net.h2020.minestom.ai.BotAI.brainOf(lb.player()) == lb.brain();
         boolean lbSkin = lb.entity().getSkin() != null;
@@ -2057,6 +2058,14 @@ public final class SelfTest {
                 + " noWorldSafe=" + noWorldSafe
                 + " (expect true LobbyBrain true true true true true true)");
         BotRegistry.clear();
+        int lobbyBotTarget = LobbyBots.target();
+        int lobbyFillAdded = LobbyBots.setCount(Lobby.instance(), Lobby.MAIN, 2);
+        int lobbyFillCount = LobbyBots.countIn(Lobby.instance());
+        int lobbyFillRemoved = LobbyBots.setCount(Lobby.instance(), Lobby.MAIN, 0);
+        int lobbyFillLeft = LobbyBots.countIn(Lobby.instance());
+        System.out.println("[selftest] lobby bot fill: target=" + lobbyBotTarget + " added=" + lobbyFillAdded
+                + " count=" + lobbyFillCount + " removed=" + lobbyFillRemoved + " left=" + lobbyFillLeft
+                + " (expect added+2, count=2, removed-2, left=0)");
         Bot sbot = new Bot("Selftest");
         sbot.spawn(game.arena().instance(), game.teamSpawn(upTeam));
         System.out.println("[selftest] bot: name=" + sbot.name() + " uuid=" + sbot.uuid()

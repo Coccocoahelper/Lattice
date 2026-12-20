@@ -44,6 +44,7 @@ public final class BotsModule implements LatticeModule {
             BotRegistry.tickAll();
         }).repeat(TaskSchedule.tick(1)).schedule();
         AiGames.install(ctx.games());
+        LobbyBots.install();
 
         SETTINGS = new BotSettings();
         BotRegistry.setAverageSkill(SETTINGS.averageSkill);
