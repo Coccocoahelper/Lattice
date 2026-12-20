@@ -12,7 +12,7 @@ public final class BedwarsCommands {
     private BedwarsCommands() { }
 
     public static void register() {
-        MinecraftServer.getCommandManager().register(statsCommand(), leaderboardCommand());
+        MinecraftServer.getCommandManager().register(statsCommand(), leaderboardCommand(), dreamsCommand());
     }
 
     private static Command statsCommand() {
@@ -50,6 +50,19 @@ public final class BedwarsCommands {
             if (sender instanceof Player p) BedwarsStatsMenu.openLeaderboard(p, stat);
             else sender.sendMessage(topText(stat));
         }, ArgumentType.Word("stat"));
+        return cmd;
+    }
+
+    private static Command dreamsCommand() {
+        Command cmd = new Command("dreams", "dream");
+        cmd.setDefaultExecutor((sender, context) -> {
+            if (!(sender instanceof Player p)) {
+                sender.sendMessage("Dream rotation: " + BedwarsDreamRotation.current(java.time.LocalDate.now())
+                        .mode().displayName());
+                return;
+            }
+            DreamMenu.open(p);
+        });
         return cmd;
     }
 

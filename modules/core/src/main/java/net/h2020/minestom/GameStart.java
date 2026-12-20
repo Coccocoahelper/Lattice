@@ -43,14 +43,16 @@ public final class GameStart {
     /** Start the game for a mode on a random arena of its family that seats that team count. */
     public static String byMode(Games games, MapCatalog catalog, Player player, GameModes.Mode mode) {
         Lobby.enterGame(player);
-        Launcher l = LAUNCHERS.get(mode.family().toUpperCase(Locale.ROOT));
+        String family = mode.family().toUpperCase(Locale.ROOT);
+        if (family.startsWith("BEDWARS")) family = "BEDWARS";
+        Launcher l = LAUNCHERS.get(family);
         if (l == null) return "No game for family " + mode.family() + ".";
         if (mode.family().equalsIgnoreCase("PRACTICE")) {
             LastMode.record(player, mode);
             return l.startMode(games, player, mode);
         }
         List<MapInfo> fitting = new ArrayList<MapInfo>();
-        for (MapInfo m : catalog.arenas(mode.family()))
+        for (MapInfo m : catalog.arenas(family))
             if (m.teams().contains(mode.teams())) fitting.add(m);
         if (fitting.isEmpty()) return "No " + mode.family().toLowerCase() + " map for " + mode.id() + ".";
         MapInfo map = fitting.get(ThreadLocalRandom.current().nextInt(fitting.size()));

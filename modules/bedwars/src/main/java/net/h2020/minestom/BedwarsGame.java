@@ -124,6 +124,9 @@ public final class BedwarsGame implements LatticeGame {
     private final Map<String, List<Traps>> trapQueues = new LinkedHashMap<String, List<Traps>>();
     /** Enemy tracker purchases: viewer -> enemy team being tracked until death. */
     private final Map<UUID, String> trackers = new LinkedHashMap<UUID, String>();
+    /** Dream mode state: one-block timer/loot, swappage schedule and lucky-block drops. */
+    private int luckyGiven;
+    private int nextSwapSecond = -1;
     /** Teams that had players when the game began (empty teams lose their bed and count as out). */
     private final java.util.Set<String> participated = new java.util.LinkedHashSet<String>();
 
@@ -342,6 +345,13 @@ public final class BedwarsGame implements LatticeGame {
 
     public void setModeId(String id) { this.modeId = id; }
     public String modeId() { return modeId; }
+
+    /** True when the current mode id contains a Dream modifier keyword (one_block, rush, swappage, voidless, lucky). */
+    public boolean isDream(String key) {
+        return modeId != null && key != null
+                && modeId.toLowerCase(java.util.Locale.ROOT).contains(key.toLowerCase(java.util.Locale.ROOT));
+    }
+    public int luckyGiven() { return luckyGiven; }
     /** True for Solo and Duel (global chat); false for Doubles/3s/4s (team chat). */
     public boolean soloMode() {
         return modeId == null || modeId.contains("eight_one") || modeId.contains("duel");
@@ -1742,11 +1752,26 @@ public final class BedwarsGame implements LatticeGame {
         }
         java.util.List<Player> all = new ArrayList<Player>(gamePlayers());
         for (Player p : all) if (!Lobby.isBot(p)) health.addViewer(p, all);
+        if (isDream("rush")) {
+            for (String team : teams.keySet()) {
+                grantUpgrade(team, Upgrades.SHARPNESS, 1);
+                grantUpgrade(team, Upgrades.PROTECTION, 1);
+                grantUpgrade(team, Upgrades.HASTE, 1);
+                grantUpgrade(team, Upgrades.HEAL_POOL, 1);
+                grantUpgrade(team, Upgrades.CUSHIONED_BOOTS, 1);
+                grantUpgrade(team, Upgrades.FORGE, 2);
+                for (TeamForge f : forges) if (f.team().equals(team)) f.setLevel(2);
+            }
+            for (MidGenerator g : midGenerators) g.setTier(3);
+            broadcast("\u00a7e\u00a7lRUSH! \u00a7fEverything is upgraded at the start!");
+        }
+        if (isDream("swappage")) {
+            nextSwapSecond = 60 + java.util.concurrent.ThreadLocalRandom.current().nextInt(180);
+        }
         // the spawn kit goes in when the game begins, on the team spawn
         for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
             for (UUID id : e.getValue()) {
-                net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
-                        .getOnlinePlayerByUuid(id);
+                net.minestom.server.entity.Player p = playerById(id);
                 if (p == null) continue;
                 p.closeInventory();
                 p.getInventory().clear();
@@ -1764,6 +1789,10 @@ public final class BedwarsGame implements LatticeGame {
                 }
                 BedwarsKits.apply(this, e.getKey(), id, p.getInventory());
                 applyTeamEffects(p);
+                if (isDream("lucky")) {
+                    p.getInventory().addItemStack(LuckyBlocks.item());
+                    luckyGiven++;
+                }
             }
         }
         sendStartMessage();
@@ -1857,13 +1886,13 @@ public final class BedwarsGame implements LatticeGame {
             }
         }
         if (state == State.PLAYING) {
-            for (TeamForge f : forges) f.tick();
+            if (!isDream("one_block")) for (TeamForge f : forges) f.tick();
             if (ticks % 5 == 0) {
                 checkTraps();
                 checkVoid();
                 tickInvisibilityArmor();
             }
-            for (MidGenerator g : midGenerators) g.animate(ticks);
+            if (!isDream("one_block")) for (MidGenerator g : midGenerators) g.animate(ticks);
             tickRespawns();
             dragons.tick();
             if (ticks % 10 == 0) {
@@ -1877,9 +1906,10 @@ public final class BedwarsGame implements LatticeGame {
             if (ticks % 20 == 0) {
                 anchorNpcs();
                 healPools();
-                for (MidGenerator g : midGenerators) g.second(arena.instance());
+                if (!isDream("one_block")) for (MidGenerator g : midGenerators) g.second(arena.instance());
                 timeline();
                 if (state != State.PLAYING) return;
+                dreamSecond();
             }
             if (ticks % 40 == 0) {
                 for (Player p : gamePlayers()) applyTeamEffects(p);
@@ -1912,9 +1942,18 @@ public final class BedwarsGame implements LatticeGame {
     private void checkVoid() {
         for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
             for (UUID id : new ArrayList<UUID>(e.getValue())) {
-                Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+                Player p = playerById(id);
                 if (p == null || p.getInstance() != arena.instance()) continue;
                 if (p.getPosition().y() < 0) {
+                    if (isDream("voidless")) {
+                        Pos back = teamSpawn(e.getKey());
+                        if (back != null) p.teleport(back);
+                        io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.resetFallDistance(p);
+                        p.setVelocity(net.minestom.server.coordinate.Vec.ZERO);
+                        p.sendMessage(net.kyori.adventure.text.Component.text(
+                                "\u00a7eThe void is closed in Voidless mode!"));
+                        continue;
+                    }
                     boolean respawn = handleDeath(p);
                     if (respawn) {
                         enterGhost(p);
@@ -2187,6 +2226,101 @@ public final class BedwarsGame implements LatticeGame {
     }
 
     public boolean isPlaced(int x, int y, int z) { return placedBlocks.contains(key(x, y, z)); }
+
+    // ---------------------------------------------------------------- dream modes
+
+    private void grantUpgrade(String team, Upgrades upgrade, int level) {
+        if (!teams.containsKey(team)) return;
+        upgradeLevels.computeIfAbsent(team, k -> new java.util.EnumMap<Upgrades, Integer>(Upgrades.class))
+                .put(upgrade, level);
+        if (upgrade == Upgrades.FORGE)
+            for (TeamForge f : forges) if (f.team().equals(team)) f.setLevel(level);
+    }
+
+    /** Once a second while playing: Dream mode clocks. */
+    private void dreamSecond() {
+        int sec = (int) elapsedSeconds();
+        if (isDream("one_block")) oneBlockSecond(sec);
+        if (isDream("swappage")) {
+            if (nextSwapSecond <= 0) nextSwapSecond = sec + 60 + java.util.concurrent.ThreadLocalRandom.current().nextInt(180);
+            if (sec >= nextSwapSecond) {
+                swappageSwap();
+                nextSwapSecond = sec + 60 + java.util.concurrent.ThreadLocalRandom.current().nextInt(180);
+            }
+        }
+        if (isDream("lucky") && sec > 0 && sec % 30 == 0) {
+            for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) {
+                if (isOut(p.getUuid()) || teamOf(p.getUuid()) == null) continue;
+                p.getInventory().addItemStack(LuckyBlocks.item());
+                luckyGiven++;
+            }
+        }
+    }
+
+    /** One Block: loot every 5/4/3/1 seconds (changes at 60/150/240s), game ends at 5 minutes. */
+    private void oneBlockSecond(int sec) {
+        int interval = sec >= 240 ? 1 : sec >= 150 ? 3 : sec >= 60 ? 4 : 5;
+        if (sec == 60) broadcast("\u00a7eNew items every 4 seconds!");
+        else if (sec == 150) broadcast("\u00a7eNew items every 3 seconds!");
+        else if (sec == 240) broadcast("\u00a7eNew items every second!");
+        if (sec > 0 && sec % interval == 0) {
+            for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) {
+                if (isOut(p.getUuid()) || teamOf(p.getUuid()) == null) continue;
+                oneBlockGive(p);
+            }
+        }
+        if (sec >= 300) {
+            java.util.Set<String> alive = aliveTeams();
+            endGame(alive.size() == 1 ? alive.iterator().next() : null);
+        }
+    }
+
+    private void oneBlockGive(Player p) {
+        String team = teamOf(p.getUuid());
+        ShopItem[] items = ShopItem.values();
+        ShopItem item = items[java.util.concurrent.ThreadLocalRandom.current().nextInt(items.length)];
+        int sharp = team == null ? 0 : upgradeLevel(team, Upgrades.SHARPNESS);
+        p.getInventory().addItemStack(Shop.deliver(item, team, sharp));
+    }
+
+    /** Swappage: exchange the members (and positions/kits) of two random teams that still have players. */
+    public boolean swappageSwap() {
+        List<String> candidates = new ArrayList<String>();
+        for (String t : teams.keySet()) {
+            boolean has = false;
+            for (UUID id : teams.get(t)) {
+                Player p = playerById(id);
+                if (p != null && !isOut(id) && p.getInstance() == arena.instance()) { has = true; break; }
+            }
+            if (has) candidates.add(t);
+        }
+        if (candidates.size() < 2) return false;
+        java.util.Collections.shuffle(candidates);
+        String a = candidates.get(0), b = candidates.get(1);
+        List<UUID> la = new ArrayList<UUID>(teams.get(a));
+        List<UUID> lb = new ArrayList<UUID>(teams.get(b));
+        teams.put(a, new ArrayList<UUID>(lb));
+        teams.put(b, new ArrayList<UUID>(la));
+        for (String team : new String[]{a, b}) {
+            Pos spawn = teamSpawn(team);
+            for (UUID id : new ArrayList<UUID>(teams.get(team))) {
+                trackers.remove(id);
+                Player p = playerById(id);
+                if (p == null || p.getInstance() != arena.instance() || isOut(id)) continue;
+                Titles.show(p, "\u00a7e\u00a7lSWAPPED!",
+                        "\u00a7fYou are now on " + TeamColors.coloredName(team) + " Team\u00a7f!", 0, 40, 10);
+                p.sendMessage(net.kyori.adventure.text.Component.text("\u00a7eYour team has been swapped to "
+                        + TeamColors.coloredName(team) + "\u00a7e!"));
+                if (!respawning(id) && spawn != null) {
+                    p.teleport(spawn);
+                    BedwarsKits.apply(this, team, id, p.getInventory());
+                    applyTeamEffects(p);
+                }
+            }
+        }
+        broadcast("\u00a7e\u00a7lSWAPPAGE! \u00a7fTwo teams have swapped sides!");
+        return true;
+    }
 
     // ---------------------------------------------------------------- enemy tracker
 

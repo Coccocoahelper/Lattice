@@ -114,6 +114,10 @@ public final class BedwarsStatsMenu {
                 "\u00a77View the top players on the server.", "",
                 "\u00a7eClick to view!"),
                 () -> p.openInventory(leaderboardCategories(p)));
+        put(inv, 53, item(Material.ENDER_EYE, "\u00a7aDream Calendar",
+                "\u00a77This week's Dream mode rotation.", "",
+                "\u00a7eClick to view!"),
+                () -> p.openInventory(DreamMenu.build()));
         put(inv, 49, item(Material.BARRIER, "\u00a7cClose"), p::closeInventory);
         fill(inv);
         p.openInventory(inv);

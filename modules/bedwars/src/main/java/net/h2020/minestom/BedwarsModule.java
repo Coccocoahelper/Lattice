@@ -41,6 +41,9 @@ public final class BedwarsModule implements LatticeModule {
             }
         });
 
+        for (BedwarsDreamRotation.DreamMode dm : BedwarsDreamRotation.modes())
+            GameModes.register(new GameModes.Mode("BEDWARS_DREAM", dm.modeId(), dm.displayName(),
+                    dm.teamSize(), dm.teams()));
         GameStart.register("BEDWARS", new GameStart.Launcher() {
             @Override public String start(Games g, Player player, MapInfo map, boolean insane) {
                 return launch(g, player, map, null);
@@ -341,6 +344,13 @@ public final class BedwarsModule implements LatticeModule {
                 p.closeInventory();
                 Lobby.enterGame(p);
                 p.sendMessage(Component.text(GameStart.byMode(games, ctx.catalog(), p, mode)));
+                return;
+            }
+            if (LuckyBlocks.isLuckyBlock(event.getItemStack()) && g instanceof BedwarsGame lbw
+                    && lbw.state() == BedwarsGame.State.PLAYING
+                    && lbw.teamOf(p.getUuid()) != null && !lbw.isOut(p.getUuid())) {
+                consume(p);
+                LuckyBlocks.open(p, lbw, lbw.teamOf(p.getUuid()));
                 return;
             }
             if (material == Material.MILK_BUCKET) {

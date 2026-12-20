@@ -1234,6 +1234,110 @@ public final class SelfTest {
             victimBot.remove();
         }
 
+        // dream rotation + dream modifiers (Lucky, Rush, One Block, Swappage, Voidless)
+        if (light != null) {
+            java.time.LocalDate dreamDate = java.time.LocalDate.of(2026, 12, 20);
+            BedwarsDreamRotation.RotationEntry dr1 = BedwarsDreamRotation.current(dreamDate);
+            BedwarsDreamRotation.RotationEntry dr2 = BedwarsDreamRotation.current(dreamDate);
+            boolean rotationSame = dr1.mode().equals(dr2.mode());
+            boolean dreamRegistered = GameModes.byId(dr1.mode().modeId()) != null;
+            boolean calendarMenu = DreamMenu.isMenu(DreamMenu.build());
+            System.out.println("[selftest] dream rotation: mode=" + dr1.mode().displayName()
+                    + " same=" + rotationSame + " upcoming=" + BedwarsDreamRotation.upcoming(dreamDate, 7).size()
+                    + " registered=" + dreamRegistered + " menu=" + calendarMenu
+                    + " (expect true, 7, true, true)");
+
+            java.nio.file.Path slimePath = java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds"));
+            // lucky block: starts with one, right-click reward rolls an outcome, timer gives more at 30s
+            Arena dla = new Arena(light, MinecraftServer.getInstanceManager().createInstanceContainer(), slimePath);
+            BedwarsGame dl = new BedwarsGame(dla);
+            dl.setModeId("bedwars_dream_lucky");
+            Bot luckyBot = new Bot("LuckyBot");
+            luckyBot.spawn(dla.instance(), dla.defaultSpawn());
+            String luckyTeam = dl.join(luckyBot.uuid());
+            dl.forceStart();
+            boolean luckyItem = false;
+            for (net.minestom.server.item.ItemStack st : luckyBot.entity().getInventory().getItemStacks())
+                if (LuckyBlocks.isLuckyBlock(st)) luckyItem = true;
+            String luckyOutcome = LuckyBlocks.open(luckyBot.entity(), dl, luckyTeam);
+            System.out.println("[selftest] dream lucky: item=" + luckyItem + " given=" + dl.luckyGiven()
+                    + " outcome=" + (luckyOutcome != null && !luckyOutcome.isEmpty())
+                    + " (expect true, 1, true)");
+            luckyBot.remove();
+
+            // rush: mid generators tier III and team starts with upgraded sharpness/armour/forge
+            Arena dra = new Arena(light, MinecraftServer.getInstanceManager().createInstanceContainer(), slimePath);
+            BedwarsGame drush = new BedwarsGame(dra);
+            drush.setModeId("bedwars_dream_rush");
+            Bot rushBot = new Bot("RushBot");
+            rushBot.spawn(dra.instance(), dra.defaultSpawn());
+            String rushTeam = drush.join(rushBot.uuid());
+            drush.forceStart();
+            int rushTier = drush.midGenerators().isEmpty() ? -1 : drush.midGenerators().get(0).tier();
+            System.out.println("[selftest] dream rush: tier=" + rushTier + " sharp="
+                    + drush.upgradeLevel(rushTeam, Upgrades.SHARPNESS) + " prot="
+                    + drush.upgradeLevel(rushTeam, Upgrades.PROTECTION) + " forge="
+                    + drush.upgradeLevel(rushTeam, Upgrades.FORGE) + " (expect 3, 1, 1, 2)");
+            rushBot.remove();
+
+            // one block: loot every 5s at the start, then ends the game at 5 minutes
+            Arena doa = new Arena(light, MinecraftServer.getInstanceManager().createInstanceContainer(), slimePath);
+            BedwarsGame done = new BedwarsGame(doa);
+            done.setModeId("bedwars_dream_one_block");
+            Bot obBot = new Bot("OneBlockBot");
+            obBot.spawn(doa.instance(), doa.defaultSpawn());
+            done.join(obBot.uuid());
+            done.forceStart();
+            int obBefore = 0;
+            for (net.minestom.server.item.ItemStack st : obBot.entity().getInventory().getItemStacks())
+                if (st != null && !st.isAir()) obBefore++;
+            for (int i = 0; i < 100; i++) done.tick();
+            int obAfter = 0;
+            for (net.minestom.server.item.ItemStack st : obBot.entity().getInventory().getItemStacks())
+                if (st != null && !st.isAir()) obAfter++;
+            for (int i = 0; i < 5900; i++) done.tick();
+            System.out.println("[selftest] dream one block: stacks=" + obBefore + "->" + obAfter
+                    + " dream=" + done.isDream("one_block") + " state=" + done.state()
+                    + " (expect more items, true, ENDING)");
+            obBot.remove();
+
+            // swappage: two teams exchange membership on demand
+            Arena dsa = new Arena(light, MinecraftServer.getInstanceManager().createInstanceContainer(), slimePath);
+            BedwarsGame dswap = new BedwarsGame(dsa);
+            dswap.setModeId("bedwars_dream_swappage");
+            Bot s1 = new Bot("SwapA");
+            s1.spawn(dsa.instance(), dsa.defaultSpawn());
+            String st1 = dswap.join(s1.uuid());
+            Bot s2 = new Bot("SwapB");
+            s2.spawn(dsa.instance(), dsa.defaultSpawn());
+            String st2 = dswap.join(s2.uuid());
+            dswap.forceStart();
+            boolean didSwap = dswap.swappageSwap();
+            boolean membersSwapped = st1 != null && st2 != null && !st1.equals(st2)
+                    && st2.equals(dswap.teamOf(s1.uuid())) && st1.equals(dswap.teamOf(s2.uuid()));
+            System.out.println("[selftest] dream swappage: teams=" + st1 + "," + st2 + " swapped=" + didSwap
+                    + " members=" + membersSwapped + " (expect true, true)");
+            s1.remove();
+            s2.remove();
+
+            // voidless: falling into the void teleports back instead of killing
+            Arena dva = new Arena(light, MinecraftServer.getInstanceManager().createInstanceContainer(), slimePath);
+            BedwarsGame dvoid = new BedwarsGame(dva);
+            dvoid.setModeId("bedwars_dream_voidless");
+            Bot voidBot = new Bot("VoidBot");
+            voidBot.spawn(dva.instance(), dva.defaultSpawn());
+            String voidTeam = dvoid.join(voidBot.uuid());
+            dvoid.forceStart();
+            net.minestom.server.coordinate.Pos vp = voidBot.entity().getPosition();
+            voidBot.entity().teleport(new net.minestom.server.coordinate.Pos(vp.x(), -5, vp.z()));
+            for (int i = 0; i < 10; i++) dvoid.tick();
+            System.out.println("[selftest] dream voidless: alive=" + !dvoid.isOut(voidBot.uuid())
+                    + " teamKept=" + voidTeam.equals(dvoid.teamOf(voidBot.uuid()))
+                    + " y=" + Math.round(voidBot.entity().getPosition().y())
+                    + " (expect true, true, >0)");
+            voidBot.remove();
+        }
+
         // show: pay in iron, get wool; a purchase you cannot afford changes nothing
         net.minestom.server.inventory.Inventory inv = new net.minestom.server.inventory.Inventory(
                 net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "shop test");

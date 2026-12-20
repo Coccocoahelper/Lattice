@@ -187,6 +187,7 @@ public final class MinestomBootstrap {
             if (MapSelectorMenu.isMenu(inv)) { MapSelectorMenu.click(event.getPlayer(), inv, event.getSlot()); return; }
             if (SettingsMenu.isMenu(inv)) { SettingsMenu.click(event.getPlayer(), inv, event.getSlot(), event.getClickType()); return; }
             if (BedwarsStatsMenu.isMenu(inv)) { BedwarsStatsMenu.click(event.getPlayer(), inv, event.getSlot()); return; }
+            if (DreamMenu.isMenu(inv)) { DreamMenu.click(event.getPlayer(), inv, event.getSlot()); return; }
             if (LobbyMenus.isMenu(inv)) LobbyMenus.click(event.getPlayer(), inv, event.getSlot());
         });
 
