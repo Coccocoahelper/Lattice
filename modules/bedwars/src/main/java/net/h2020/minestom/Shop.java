@@ -155,7 +155,7 @@ public final class Shop {
         }
         if (count(inventory, currency) < cost) return notEnough;
         remove(inventory, currency, cost);
-        ItemStack stack = deliver(item, team, sharpness);
+        ItemStack stack = deliver(item, team, sharpness, playerId);
         if (item == ShopItem.STONE_SWORD || item == ShopItem.IRON_SWORD || item == ShopItem.DIAMOND_SWORD) {
             int woodSlot = -1;
             ItemStack[] stacks = inventory.getItemStacks();
@@ -205,6 +205,13 @@ public final class Shop {
 
     /** The physical stack a shop purchase hands over, matching Bukkit's {@code ShopCatalog.give}. */
     public static ItemStack deliver(ShopItem item, String team, int sharpness) {
+        return deliver(item, team, sharpness, null);
+    }
+
+    /** The same, with a buyer id so wood purchases use the player's selected wood skin. */
+    public static ItemStack deliver(ShopItem item, String team, int sharpness, UUID playerId) {
+        if (item == ShopItem.WOOD && playerId != null)
+            return ItemStack.of(Cosmetics.woodPlankMaterial(playerId), item.amount);
         return switch (item) {
             case WOOL -> ItemStack.of(TeamColors.wool(team), item.amount);
             case HARDENED_CLAY -> ItemStack.of(TeamColors.terracotta(team), item.amount);

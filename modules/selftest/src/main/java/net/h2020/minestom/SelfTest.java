@@ -658,6 +658,12 @@ public final class SelfTest {
         boolean trailOk = Cosmetics.projectileTrailsStarted() > trBefore;
         Cosmetics.click(cp, "bed_boom");
         String customBed = Cosmetics.bedDestroyMessage(cp.getUuid(), "Alice", "red");
+        Cosmetics.click(cp, "wood_spruce");
+        net.minestom.server.item.Material woodSkin = Cosmetics.woodPlankMaterial(cp.getUuid());
+        net.minestom.server.item.Material woodDelivered =
+                Shop.deliver(ShopItem.WOOD, "red", 0, cp.getUuid()).material();
+        boolean woodOk = woodSkin == net.minestom.server.item.Material.SPRUCE_PLANKS
+                && woodDelivered == net.minestom.server.item.Material.SPRUCE_PLANKS;
         Cosmetics.click(cp, "victory_firework");
         int vdBefore = Cosmetics.victoryDancesPlayed();
         Cosmetics.victoryDance(cp);
@@ -670,14 +676,14 @@ public final class SelfTest {
         Cosmetics.click(cp, "cage_gold");
         boolean cageOk = Cosmetics.cageBlock(cp.getUuid()).name().equals("minecraft:gold_block");
         boolean catalogue = Cosmetics.itemsFor("hats").size() == 4 && Cosmetics.itemsFor("pets").size() == 3
-                && Cosmetics.itemsFor("sw_kits").size() == 5 && Cosmetics.categoryIds().size() == 21;
+                && Cosmetics.itemsFor("sw_kits").size() == 5 && Cosmetics.categoryIds().size() == 22;
         System.out.println("[selftest] cosmetics: hat=" + hatOn + " bannerCape=" + bannerNotHelmet + " pet=" + petOk
                 + " mountRidden=" + mountRidden + " particles=" + particles
                 + " scale=" + scale + " gadget=" + gadgetWorks + " emote=" + emoteWorks + " spray=" + sprayWorks
                 + " mystery=" + mystery + " skin=" + skinOk + " killMsg=" + (customKill != null)
                 + " killFx=" + killFx + " trail=" + trailOk + " bedMsg=" + (customBed != null)
                 + " victory=" + victoryFx + " perk=" + perkAdded + " kit=" + kitOk + " cage=" + cageOk
-                + " catalogue=" + catalogue
+                + " wood=" + woodOk + " catalogue=" + catalogue
                 + " (expect all true, 0.5, ARROW)");
         Cosmetics.leaveLobby(cp);
         cosBot.remove();
@@ -1335,6 +1341,18 @@ public final class SelfTest {
                     + " teamKept=" + voidTeam.equals(dvoid.teamOf(voidBot.uuid()))
                     + " y=" + Math.round(voidBot.entity().getPosition().y())
                     + " (expect true, true, >0)");
+            // rejoin: disconnect while alive keeps a slot, /rejoin restores the team and kit
+            dvoid.onDisconnect(voidBot.uuid());
+            boolean rejoinReady = dvoid.canRejoin(voidBot.uuid())
+                    && dvoid.teamOf(voidBot.uuid()) == null;
+            boolean rejoined = dvoid.rejoin(voidBot.entity());
+            boolean rejoinKit = voidTeam.equals(dvoid.teamOf(voidBot.uuid()))
+                    && !dvoid.canRejoin(voidBot.uuid())
+                    && voidBot.entity().getInventory().getItemStack(0).material()
+                            == net.minestom.server.item.Material.WOODEN_SWORD;
+            System.out.println("[selftest] rejoin: ready=" + rejoinReady + " rejoined=" + rejoined
+                    + " team=" + dvoid.teamOf(voidBot.uuid()) + " kit=" + rejoinKit
+                    + " (expect true, true, " + voidTeam + ", true)");
             voidBot.remove();
         }
 

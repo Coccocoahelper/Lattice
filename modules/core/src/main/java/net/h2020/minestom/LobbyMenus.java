@@ -266,15 +266,16 @@ public final class LobbyMenus {
         Inventory inv = menu(bw ? "Bed Wars Shop" : "SkyWars Shop", 5);
         String[] names = bw
                 ? new String[]{"Shopkeeper Skins", "Projectile Trails", "Kill Effects", "Kill Messages", "Glyphs",
-                "Bed Destroys", "Victory Dances", "Sprays"}
+                "Bed Destroys", "Victory Dances", "Sprays", "Wood Skins"}
                 : new String[]{"Kits", "Perks", "Cages", "Kill Effects", "Kill Messages", "Projectile Trails",
                 "Victory Dances", "Sprays"};
         Material[] icons = bw
                 ? new Material[]{Material.ZOMBIE_SPAWN_EGG, Material.BOW, Material.DIAMOND_SWORD, Material.GOLDEN_SWORD,
-                Material.LIGHT_GRAY_STAINED_GLASS_PANE, Material.RED_BED, Material.FIREWORK_ROCKET, Material.NOTE_BLOCK}
+                Material.LIGHT_GRAY_STAINED_GLASS_PANE, Material.RED_BED, Material.FIREWORK_ROCKET, Material.NOTE_BLOCK,
+                Material.OAK_PLANKS}
                 : new Material[]{Material.IRON_SWORD, Material.BLAZE_POWDER, Material.GLASS, Material.DIAMOND_SWORD,
                 Material.GOLDEN_SWORD, Material.ARROW, Material.FIREWORK_ROCKET, Material.NOTE_BLOCK};
-        int[] slots = {10, 11, 12, 13, 14, 15, 16, 22};
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 22, 23};
         for (int i = 0; i < names.length; i++) {
             final String name = names[i];
             final String catId = Cosmetics.shopCategoryId(bw, i);

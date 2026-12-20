@@ -60,9 +60,8 @@ public final class BedwarsModule implements LatticeModule {
                 game.start();
                 String team = game.join(player);
                 if (game.state() == BedwarsGame.State.WAITING) game.forceStart();
-                BedwarsScoreboard board = new BedwarsScoreboard(game);
-                board.show(player);
-                game.onSecond(board::update);
+                game.scoreboard().show(player);
+                game.onSecond(game.scoreboard()::update);
                 return "Playing " + map.family() + "/" + map.name() + " ("
                         + (game.speed() == null ? "default" : game.speed().label()) + ") as " + team
                         + ". " + game.forges().size() + " forge(s) running.";
@@ -206,7 +205,20 @@ public final class BedwarsModule implements LatticeModule {
         // a disconnecting player leaves their team, so elimination/win checks still run
         ctx.events().addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
             Object game = games.gameAt(event.getPlayer().getInstance());
-            if (game instanceof BedwarsGame bw) bw.leave(event.getPlayer().getUuid());
+            if (game instanceof BedwarsGame bw) bw.onDisconnect(event.getPlayer().getUuid());
+        });
+        // login rejoin prompt: a player with a saved rejoin game id gets a clickable line on spawn
+        ctx.events().addListener(net.minestom.server.event.player.PlayerSpawnEvent.class, event -> {
+            if (!event.isFirstSpawn()) return;
+            Player p = event.getPlayer();
+            String gid = Profiles.playerData(p, "bedwars.rejoin");
+            if (gid == null) return;
+            BedwarsGame rg = BedwarsGame.byId(gid);
+            if (rg == null || !rg.canRejoin(p.getUuid())) return;
+            net.kyori.adventure.text.Component line = Component.text("\u00a7cYou have a game currently ongoing! ")
+                    .append(Component.text("\u00a7aClick here to rejoin.")
+                            .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/rejoin")));
+            p.sendMessage(line);
         });
         ctx.events().addListener(PlayerRespawnEvent.class, event -> {
             Object any = games.gameAt(event.getPlayer().getInstance());
@@ -480,6 +492,27 @@ public final class BedwarsModule implements LatticeModule {
             shout(games, p, String.join(" ", parts), shoutCooldown);
         }, ArgumentType.StringArray("msg"));
         MinecraftServer.getCommandManager().register(shoutCmd);
+
+        // /rejoin - return to the Bed Wars game you disconnected from while still running
+        net.minestom.server.command.builder.Command rejoinCmd =
+                new net.minestom.server.command.builder.Command("rejoin");
+        rejoinCmd.setDefaultExecutor((sender, context) -> {
+            if (!(sender instanceof Player p)) { sender.sendMessage("Run this in game."); return; }
+            String gid = Profiles.playerData(p, "bedwars.rejoin");
+            BedwarsGame rg = BedwarsGame.byId(gid);
+            if (rg == null || !rg.canRejoin(p.getUuid())) {
+                p.sendMessage(Component.text("\u00a7cYou don't have an active game to rejoin!"));
+                return;
+            }
+            Lobby.enterGame(p);
+            if (rg.rejoin(p)) {
+                rg.scoreboard().show(p);
+                rg.onSecond(rg.scoreboard()::update);
+            } else {
+                p.sendMessage(Component.text("\u00a7cYou don't have an active game to rejoin!"));
+            }
+        });
+        MinecraftServer.getCommandManager().register(rejoinCmd);
 
         // /lattice shop - open the shop menu
         ctx.command().addSyntax((sender, context) -> {

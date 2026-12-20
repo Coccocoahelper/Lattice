@@ -124,6 +124,11 @@ public final class BedwarsGame implements LatticeGame {
     private final Map<String, List<Traps>> trapQueues = new LinkedHashMap<String, List<Traps>>();
     /** Enemy tracker purchases: viewer -> enemy team being tracked until death. */
     private final Map<UUID, String> trackers = new LinkedHashMap<UUID, String>();
+    /** Disconnected players who can still /rejoin this game: uuid -> team. */
+    private final Map<UUID, String> rejoinTeams = new LinkedHashMap<UUID, String>();
+    /** Players being removed by onDisconnect: their empty team is not eliminated while a rejoin slot is kept. */
+    private final java.util.Set<UUID> disconnecting = new java.util.LinkedHashSet<UUID>();
+    private BedwarsScoreboard board;
     /** Dream mode state: one-block timer/loot, swappage schedule and lucky-block drops. */
     private int luckyGiven;
     private int nextSwapSecond = -1;
@@ -345,6 +350,76 @@ public final class BedwarsGame implements LatticeGame {
 
     public void setModeId(String id) { this.modeId = id; }
     public String modeId() { return modeId; }
+
+    /** The game's shared sidebar instance, reused when a disconnected player rejoins. */
+    public BedwarsScoreboard scoreboard() {
+        if (board == null) board = new BedwarsScoreboard(this);
+        return board;
+    }
+
+    /** Live game lookup by id, for /rejoin. */
+    public static BedwarsGame byId(String id) {
+        if (id == null) return null;
+        for (BedwarsGame g : LIVE) if (g.id.equals(id)) return g;
+        return null;
+    }
+
+    /** A player disconnected while alive in a running game: keep a rejoin slot, then leave normally. */
+    public void onDisconnect(UUID id) {
+        if (id == null) return;
+        if (state == State.PLAYING) {
+            String team = teamOf(id);
+            if (team != null && !isOut(id)) {
+                rejoinTeams.put(id, team);
+                disconnecting.add(id);
+                Player p = playerById(id);
+                if (p != null && !Lobby.isBot(p)) Profiles.setPlayerData(id, "bedwars.rejoin", this.id);
+            }
+        }
+        leave(id);
+    }
+
+    public boolean canRejoin(UUID id) {
+        if (id == null || state != State.PLAYING) return false;
+        String team = rejoinTeams.get(id);
+        return team != null && teams.containsKey(team) && !eliminated.contains(team);
+    }
+
+    /** Put a disconnected player back on their old team with a fresh spawn kit. */
+    public boolean rejoin(Player p) {
+        if (p == null || !canRejoin(p.getUuid())) return false;
+        String team = rejoinTeams.remove(p.getUuid());
+        List<UUID> members = teams.get(team);
+        if (members == null || eliminated.contains(team)) return false;
+        if (!members.contains(p.getUuid())) members.add(p.getUuid());
+        out.remove(p.getUuid());
+        respawnAt.remove(p.getUuid());
+        respawnBodies.remove(p.getUuid());
+        lastRespawnSecond.remove(p.getUuid());
+        trackers.remove(p.getUuid());
+        p.closeInventory();
+        p.clearEffects();
+        p.setInvisible(false);
+        p.setGameMode(net.minestom.server.entity.GameMode.SURVIVAL);
+        p.setAllowFlying(false);
+        p.setFlying(false);
+        p.setHealth(20f);
+        keepFoodFull(p);
+        Pos spawn = teamSpawn(team);
+        if (spawn != null) {
+            if (p.getInstance() != arena.instance()) p.setInstance(arena.instance(), spawn);
+            else p.teleport(spawn);
+        }
+        BedwarsKits.apply(this, team, p.getUuid(), p.getInventory());
+        applyTeamEffects(p);
+        showToEveryone(p);
+        refreshNpcs();
+        showHologramsTo(p);
+        for (MidGenerator g : midGenerators) g.show(p);
+        Profiles.setPlayerData(p.getUuid(), "bedwars.rejoin", null);
+        p.sendMessage(net.kyori.adventure.text.Component.text("\u00a7aRejoined your Bed Wars game!"));
+        return true;
+    }
 
     /** True when the current mode id contains a Dream modifier keyword (one_block, rush, swappage, voidless, lucky). */
     public boolean isDream(String key) {
@@ -1652,12 +1727,13 @@ public final class BedwarsGame implements LatticeGame {
         String wasTeam = teamOf(player);
         boolean wasOut = out.contains(player) || isOut(player);
         boolean playing = state == State.PLAYING;
+        boolean keepTeam = disconnecting.remove(player);
         String tag = playing && wasTeam != null ? feedName(player) : null;
         for (Map.Entry<String, List<UUID>> e : teams.entrySet()) {
             if (!e.getValue().remove(player)) continue;
             if (playing && !wasOut) broadcastAlive(tag + "\u00a77 disconnected.");
             if (e.getValue().isEmpty()) {
-                if (playing) eliminateTeam(e.getKey());
+                if (playing) { if (!keepTeam) eliminateTeam(e.getKey()); }
                 else if (!bedsAlive.contains(e.getKey())) eliminated.add(e.getKey());
             }
         }
@@ -2157,6 +2233,8 @@ public final class BedwarsGame implements LatticeGame {
         removeNpcs();
         removeHolograms();
         health.clear();
+        for (UUID id : rejoinTeams.keySet()) Profiles.setPlayerData(id, "bedwars.rejoin", null);
+        rejoinTeams.clear();
         for (Player p : gamePlayers()) {
             if (Lobby.isBot(p)) continue;
             Lobby.send(p);

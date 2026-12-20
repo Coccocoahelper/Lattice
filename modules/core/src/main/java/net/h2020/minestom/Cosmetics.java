@@ -121,6 +121,11 @@ public final class Cosmetics {
         entry("victory_rain", "Star Rain Victory Dance", "Stars when you win.", Material.NETHER_STAR, 750, "bw_victory");
         entry("spray_heart", "Heart Spray", "Use the hotbar spray for a heart burst.", Material.PINK_DYE, 250, "bw_spray");
         entry("spray_flame", "Flame Spray", "Use the hotbar spray for a flame burst.", Material.BLAZE_POWDER, 250, "bw_spray");
+        entry("wood_spruce", "Spruce Wood Skin", "Your purchased wood planks are spruce.", Material.SPRUCE_PLANKS, 300, "bw_wood");
+        entry("wood_birch", "Birch Wood Skin", "Your purchased wood planks are birch.", Material.BIRCH_PLANKS, 300, "bw_wood");
+        entry("wood_jungle", "Jungle Wood Skin", "Your purchased wood planks are jungle.", Material.JUNGLE_PLANKS, 400, "bw_wood");
+        entry("wood_acacia", "Acacia Wood Skin", "Your purchased wood planks are acacia.", Material.ACACIA_PLANKS, 400, "bw_wood");
+        entry("wood_dark_oak", "Dark Oak Wood Skin", "Your purchased wood planks are dark oak.", Material.DARK_OAK_PLANKS, 500, "bw_wood");
 
         // ---- SkyWars shop ----
         entry("kit_knight", "Knight Kit", "Select the Knight SkyWars kit.", Material.GOLDEN_SWORD, 500, "sw_kits");
@@ -161,13 +166,13 @@ public final class Cosmetics {
             return switch (index) {
                 case 0 -> "bw_shopkeeper"; case 1 -> "bw_projectile"; case 2 -> "bw_killeffect";
                 case 3 -> "bw_killmessage"; case 4 -> "bw_glyph"; case 5 -> "bw_beddestroy";
-                case 6 -> "bw_victory"; default -> "bw_spray";
+                case 6 -> "bw_victory"; case 7 -> "bw_spray"; default -> "bw_wood";
             };
         }
         return switch (index) {
             case 0 -> "sw_kits"; case 1 -> "sw_perks"; case 2 -> "sw_cages";
             case 3 -> "bw_killeffect"; case 4 -> "bw_killmessage"; case 5 -> "bw_projectile";
-            case 6 -> "bw_victory"; default -> "bw_spray";
+            case 6 -> "bw_victory"; case 7 -> "bw_spray"; default -> "bw_wood";
         };
     }
 
@@ -200,6 +205,7 @@ public final class Cosmetics {
         if (id.startsWith("bed_")) return "shop.beddestroy";
         if (id.startsWith("victory_")) return "shop.victory";
         if (id.startsWith("spray_")) return "shop.spray";
+        if (id.startsWith("wood_")) return "shop.wood";
         if (id.startsWith("kit_")) return "shop.skywars.kit";
         if (id.startsWith("perk_")) return "shop.skywars.perk";
         if (id.startsWith("cage_")) return "shop.skywars.cage";
@@ -622,6 +628,20 @@ public final class Cosmetics {
         if (glyph != null) sendParticles(inst, at.add(0, 1.4, 0), particleFor(glyph), 0.5f, 8);
         KILL_EFFECTS.incrementAndGet();
         return true;
+    }
+
+    /** The planks material for a player's selected wood skin (oak when none). */
+    public static Material woodPlankMaterial(UUID id) {
+        String sel = selected(id, "shop.wood");
+        if (sel == null) return Material.OAK_PLANKS;
+        return switch (sel) {
+            case "wood_spruce" -> Material.SPRUCE_PLANKS;
+            case "wood_birch" -> Material.BIRCH_PLANKS;
+            case "wood_jungle" -> Material.JUNGLE_PLANKS;
+            case "wood_acacia" -> Material.ACACIA_PLANKS;
+            case "wood_dark_oak" -> Material.DARK_OAK_PLANKS;
+            default -> Material.OAK_PLANKS;
+        };
     }
 
     /** The killer's custom kill-message line, or null for the default line. */
