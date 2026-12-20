@@ -2079,12 +2079,15 @@ public final class SelfTest {
             Arena pba = new Arena(map, MinecraftServer.getInstanceManager().createInstanceContainer(),
                     java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
             BedwarsGame pbg = new BedwarsGame(pba);
-            Bot pbot1 = BotRegistry.spawn(pba.instance(), pbg.waitingLobbyPos());
-            Bot pbot2 = BotRegistry.spawn(pba.instance(), pbg.waitingLobbyPos());
-            String pt1 = pbot1 == null ? null : pbg.join(pbot1.entity());
-            String pt2 = pbot2 == null ? null : pbg.join(pbot2.entity());
+            java.util.List<Bot> filled = BotQueueFiller.fillNow(pbg, 2);
+            Bot pbot1 = filled.size() > 0 ? filled.get(0) : null;
+            Bot pbot2 = filled.size() > 1 ? filled.get(1) : null;
+            String pt1 = pbot1 == null ? null : pbg.teamOf(pbot1.uuid());
+            String pt2 = pbot2 == null ? null : pbg.teamOf(pbot2.uuid());
             int pQueued = pbg.gamePlayerCount();
             String pStateWait = pbg.gameState();
+            if (pbot1 != null) waitInstance(pbot1.entity(), pba.instance(), 1500);
+            if (pbot2 != null) waitInstance(pbot2.entity(), pba.instance(), 1500);
             pbg.forceStart();
             net.minestom.server.coordinate.Pos ps1 = pbot1.entity().getPosition();
             net.minestom.server.coordinate.Pos ps2 = pbot2.entity().getPosition();

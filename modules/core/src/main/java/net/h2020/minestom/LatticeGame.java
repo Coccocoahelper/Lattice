@@ -18,6 +18,8 @@ public interface LatticeGame {
     default String gameMap() { return ""; }
     default String gameState() { return ""; }
     default int gamePlayerCount() { return 0; }
+    /** Maximum players this game accepts (0 when it has no queueing limit). */
+    default int maxPlayers() { return 0; }
     default net.minestom.server.instance.Instance instance() { return null; }
     default net.minestom.server.coordinate.Pos spectatorSpawn() { return null; }
     /** Add a player to a waiting/running game for admin commands. */

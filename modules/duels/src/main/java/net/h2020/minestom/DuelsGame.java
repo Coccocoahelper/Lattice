@@ -67,9 +67,11 @@ public final class DuelsGame implements LatticeGame {
     @Override public String gameId() {
         return "duels_" + Integer.toString(System.identityHashCode(this) & 0xfffff, 36);
     }
+    @Override public String family() { return "DUELS"; }
     @Override public String gameMap() { return arena.map().name(); }
     @Override public String gameState() { return state.name(); }
     @Override public int gamePlayerCount() { return (slots[0] != null ? 1 : 0) + (slots[1] != null ? 1 : 0); }
+    @Override public int maxPlayers() { return 2; }
     @Override public net.minestom.server.instance.Instance instance() { return arena.instance(); }
     @Override public Pos spectatorSpawn() { return spawnA; }
     @Override public boolean addPlayer(net.minestom.server.entity.Player p) {

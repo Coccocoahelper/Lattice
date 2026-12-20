@@ -335,9 +335,11 @@ public final class PracticeGame implements LatticeGame {
     public int players() { return players.size(); }
     public String id() { return mode.id(); }
     @Override public String gameId() { return "practice_" + Integer.toString(System.identityHashCode(this) & 0xfffff, 36); }
+    @Override public String family() { return "PRACTICE"; }
     @Override public String gameMap() { return mode.displayName(); }
     @Override public String gameState() { return state.name(); }
     @Override public int gamePlayerCount() { return players.size(); }
+    @Override public int maxPlayers() { return 1; }
     @Override public Pos spectatorSpawn() { return spawn; }
     @Override public boolean addPlayer(Player player) { if (player == null) return false; join(player); return true; }
     @Override public void forceStart() { if (state == State.WAITING) state = State.PLAYING; }

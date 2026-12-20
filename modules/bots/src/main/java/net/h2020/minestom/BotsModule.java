@@ -45,6 +45,7 @@ public final class BotsModule implements LatticeModule {
         }).repeat(TaskSchedule.tick(1)).schedule();
         AiGames.install(ctx.games());
         LobbyBots.install();
+        BotQueueFiller.install(ctx.games(), ctx.catalog());
 
         SETTINGS = new BotSettings();
         BotRegistry.setAverageSkill(SETTINGS.averageSkill);
@@ -98,6 +99,18 @@ public final class BotsModule implements LatticeModule {
                     "Spawned %s skill=%.2f aim=%.2f cps=%.1f ping=%d cheat=%s",
                     pr.name, pr.skill.overall, pr.skill.aim, pr.skill.cps, pr.pingMs, b.cheat()));
         }), ArgumentType.Literal("bot"), ArgumentType.Literal("spawn"), ArgumentType.Word("arg"));
+
+        // /lattice bot join <name|all> <mode> - queue/place bot(s) into a game mode
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> {
+            GameModes.Mode mode = GameModes.byId(context.get("mode"));
+            if (mode == null) throw new IllegalArgumentException("Unknown mode '" + context.get("mode")
+                    + "' (e.g. bedwars_eight_one, bedwars_eight_two, solo_normal, duels_classic)");
+            for (Bot b : targets(context.get("name"))) {
+                String msg = joinMode(ctx, b, mode);
+                sender.sendMessage(P + b.name() + " -> " + msg);
+            }
+        }), ArgumentType.Literal("bot"), ArgumentType.Literal("join"), ArgumentType.Word("name"),
+                ArgumentType.Word("mode"));
 
         // /lattice bot remove <name|all>
         ctx.command().addSyntax((sender, context) -> run(sender, () -> {
@@ -376,6 +389,26 @@ public final class BotsModule implements LatticeModule {
             adminFill(ctx, sender, args);
             return true;
         });
+    }
+
+    private static String joinMode(LatticeContext ctx, Bot bot, GameModes.Mode mode) {
+        if (mode.family().equalsIgnoreCase("SKYWARS")) {
+            // SkyWars's normal launcher force-starts a solo game at once; queue into a fresh waiting game instead.
+            MapInfo pick = null;
+            for (MapInfo m : ctx.catalog().arenas("SKYWARS")) {
+                if (m.isLobby()) continue;
+                if (m.teams().isEmpty() || m.teams().contains(mode.teams())) { pick = m; break; }
+            }
+            if (pick == null) return "No SkyWars map fits " + mode.id();
+            Object created = GameStart.create(ctx.games(), pick, mode);
+            if (!(created instanceof LatticeGame lg)) return "Could not create " + mode.id();
+            if (!lg.addPlayer(bot.entity())) return "Could not join " + mode.id();
+            return "Queued " + pick.name() + " (" + lg.gamePlayerCount() + "/" + lg.maxPlayers() + ")";
+        }
+        if (mode.family().equalsIgnoreCase("BEDWARS") || mode.family().equalsIgnoreCase("DUELS")
+                || mode.family().equalsIgnoreCase("PRACTICE"))
+            return GameStart.byMode(ctx.games(), ctx.catalog(), bot.entity(), mode);
+        return "Unsupported mode family " + mode.family();
     }
 
     private static final List<Bot> ADMIN_LOBBY_BOTS = new ArrayList<Bot>();
@@ -703,6 +736,7 @@ public final class BotsModule implements LatticeModule {
 
     private static void help(CommandSender s) {
         s.sendMessage(P + "/lattice bot spawn [name|#count|random] [cheat] - spawn bot(s)");
+        s.sendMessage(P + "/lattice bot join <name|all> <mode> - queue bot(s) into a game mode");
         s.sendMessage(P + "/lattice bot remove <name|all> - remove bots");
         s.sendMessage(P + "/lattice bot list - online bots and their brain");
         s.sendMessage(P + "/lattice bot settings - the Bot settings GUI");

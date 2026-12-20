@@ -114,9 +114,11 @@ public final class SkywarsGame implements LatticeGame {
     @Override public String gameId() {
         return "sw_" + Integer.toString(System.identityHashCode(this) & 0xfffff, 36);
     }
+    @Override public String family() { return "SKYWARS"; }
     @Override public String gameMap() { return arena.map().name(); }
     @Override public String gameState() { return state.name(); }
     @Override public int gamePlayerCount() { return players.size(); }
+    @Override public int maxPlayers() { return spawns.size(); }
     @Override public net.minestom.server.instance.Instance instance() { return arena.instance(); }
     @Override public boolean addPlayer(Player p) {
         if (p == null) return false;
