@@ -459,7 +459,10 @@ public final class Cosmetics {
     }
 
     public static void tickAll() {
-        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) tick(p);
+        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+            if (Lobby.isBot(p)) continue;
+            tick(p);
+        }
     }
 
     private static Particle particleFor(String id) {
