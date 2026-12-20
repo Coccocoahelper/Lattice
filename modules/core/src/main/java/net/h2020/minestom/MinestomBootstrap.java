@@ -500,13 +500,4 @@ public final class MinestomBootstrap {
         if (m == net.minestom.server.item.Material.DIAMOND_AXE) return 6f;
         return 1f;
     }
-
-    /** 1.8-ish knockback: horizontal 0.4 directly away from the attacker, 0.36 up. */
-    static net.minestom.server.coordinate.Vec knockback(net.minestom.server.coordinate.Pos attacker,
-                                                       net.minestom.server.coordinate.Pos victim) {
-        double dx = victim.x() - attacker.x(), dz = victim.z() - attacker.z();
-        double len = Math.hypot(dx, dz);
-        if (len < 1e-4) { dx = 0; dz = 1; len = 1; }
-        return new net.minestom.server.coordinate.Vec(dx / len * 0.4, 0.36, dz / len * 0.4);
-    }
 }

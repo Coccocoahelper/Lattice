@@ -78,10 +78,15 @@ public class Player extends LivingEntity implements CommandSender {
         return true;
     }
     public boolean teleport(Location l, Object cause) { return teleport(l); }
-    public void setVelocity(Vector v) { if (v != null) mp.setVelocity(v.toVec()); }
+    public void setVelocity(Vector v) {
+        if (v == null) return;
+        mp.setVelocity(v.toVec().mul(
+                net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get()));
+    }
     public Vector getVelocity() {
+        double tps = net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get();
         Vec v = mp.getVelocity();
-        return new Vector(v.x(), v.y(), v.z());
+        return new Vector(v.x() / tps, v.y() / tps, v.z() / tps);
     }
     public boolean isSneaking() { return mp.isSneaking(); }
     public void setSneaking(boolean b) { mp.setSneaking(b); }

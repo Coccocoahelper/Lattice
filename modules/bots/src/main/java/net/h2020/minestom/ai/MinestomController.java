@@ -64,7 +64,6 @@ public final class MinestomController implements BotController {
     private boolean onGround = true;
     private boolean collided;
     private double vx, vy, vz;
-    private Vec lastVelocity = Vec.ZERO;
     private int swings;
     private boolean containerOpen;
     private Block containerBlock;
@@ -535,8 +534,9 @@ public final class MinestomController implements BotController {
     @Override public boolean onGround() { return onGround; }
     @Override public boolean collidedHorizontally() { return collided; }
     @Override public Vector velocity() {
+        double tps = net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get();
         Vec v = mp.getVelocity();
-        return new Vector(v.x(), v.y(), v.z());
+        return new Vector(v.x() / tps, v.y() / tps, v.z() / tps);
     }
     @Override public Location position() { return bot.player().getLocation(); }
     @Override public boolean tookKnockback() { boolean b = tookKnockback; tookKnockback = false; return b; }
@@ -575,18 +575,14 @@ public final class MinestomController implements BotController {
             inputDz = mz * speed;
         }
 
-        // Adopt velocity written by someone else (Polyp knockback, explosions, pearls, drills, respawn resets).
-        // Our own integration writes lastVelocity back, so only an intervening change is a fresh impulse.
-        Vec external = mp.getVelocity();
-        if (!external.samePoint(lastVelocity)) {
-            vx = external.x(); vy = external.y(); vz = external.z();
-            if (Math.abs(vx) + Math.abs(vz) > 0.02 || Math.abs(vy) > 0.05) {
-                tookKnockback = true;
-                if (Math.abs(vy) > 0.001) onGround = false;
-            } else if (Math.abs(vx) < 0.02 && Math.abs(vz) < 0.02 && Math.abs(vy) < 0.05) {
-                vx = 0; vy = 0; vz = 0;
-            }
-        }
+        // The bot is a real Minestom Player, so Polyp writes its normal player velocity (blocks/second) into
+        // the entity; the fake client here consumes it as per-tick motion exactly like a 1.8 client does.
+        double entityTps = net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get();
+        Vec entityVelocity = mp.getVelocity();
+        vx = entityVelocity.x() / entityTps;
+        vy = entityVelocity.y() / entityTps;
+        vz = entityVelocity.z() / entityTps;
+        if (Math.abs(vy) > 0.001) onGround = false;
 
         double height = sneak ? SNEAK_HEIGHT : STAND_HEIGHT;
 
@@ -678,8 +674,8 @@ public final class MinestomController implements BotController {
         if (Math.abs(vy) < 0.003 && onGround) vy = 0;
 
         Vec integrated = new Vec(vx, vy, vz);
-        if (!integrated.samePoint(mp.getVelocity())) mp.setVelocity(integrated);
-        lastVelocity = integrated;
+        Vec integratedPerSecond = integrated.mul(entityTps);
+        if (!integratedPerSecond.samePoint(mp.getVelocity())) mp.setVelocity(integratedPerSecond);
 
         mp.teleport(new Pos(x, y, z, yaw, pitch));
 
@@ -871,9 +867,11 @@ public final class MinestomController implements BotController {
             if (aimEntity == null || aimEntity.isRemoved()) return null;
             Pos p = aimEntity.getPosition();
             double h = Math.max(0.2, aimEntity.getBoundingBox().height());
-            tx = p.x() + aimEntity.getVelocity().x() * 2.0 * leadScale;
-            ty = p.y() + h * (0.6 + fracBias * 0.5) + aimEntity.getVelocity().y() * 2.0 * leadScale;
-            tz = p.z() + aimEntity.getVelocity().z() * 2.0 * leadScale;
+            double tps = net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get();
+            Vec ev = aimEntity.getVelocity();
+            tx = p.x() + ev.x() / tps * 2.0 * leadScale;
+            ty = p.y() + h * (0.6 + fracBias * 0.5) + ev.y() / tps * 2.0 * leadScale;
+            tz = p.z() + ev.z() / tps * 2.0 * leadScale;
         } else if (aimKind == 2) {
             tx = aimX; ty = aimY; tz = aimZ;
         } else {

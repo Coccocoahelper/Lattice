@@ -39,6 +39,14 @@ public final class BotsModule implements LatticeModule {
         BotSkins.start();
         net.h2020.minestom.ai.BotAI.install(new net.h2020.minestom.ai.compat.plugin.java.JavaPlugin());
         net.h2020.minestom.ai.BotEvents.install(ctx.events());
+        // Polyp thinks the bots are real players: its KnockbackSystem fires the normal applied event for them,
+        // so the bot AI's "took knockback" stays driven by Polyp instead of a hand-rolled velocity heuristic.
+        ctx.events().addListener(io.github.term4.polyp.api.event.knockback.KnockbackAppliedEvent.class, event -> {
+            if (event.target() instanceof net.minestom.server.entity.Player p) {
+                Player cp = Player.of(p);
+                if (cp != null && cp.bot() instanceof Bot b) b.controller().flagKnockback();
+            }
+        });
         MinecraftServer.getSchedulerManager().buildTask(() -> {
             net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
             BotRegistry.tickAll();

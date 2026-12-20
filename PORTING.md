@@ -128,7 +128,8 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     distance; TNT placed in a game is primed instead of placed and goes off after the 52-tick fuse.
   - `FallDamage` — Minestom keeps no fall distance, so a move listener tracks the peak y while airborne and
     damages on landing: no damage to 3 blocks, then one point per block.
-  - PvP knockback — 0.4 horizontal directly away from the attacker, 0.36 up, applied with the damage.
+  - PvP knockback — owned by Polyp's `KnockbackSystem` (the 1.8 0.4 horizontal / 0.4 vertical base, Hypixel's
+    `extraVertical` 0.07); bots are real Minestom `Player`s on a `FakeConnection`, so the same system hits them.
   - PvP damage — Minestom's attack listener applies no damage, so a `EntityAttackEvent` listener damages the
     victim in a running game by the held weapon's 1.8 value (swords 4-7, axes 3-6, fist 1); Boxing is exempt.
   - Block placing — `PlayerBlockPlaceEvent` listener: in a game instance the block is placed (`setBlock` on the
@@ -298,6 +299,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **NPC skin**: the cached Mojang fetch returns a 408-char texture and is applied to the NPC bots.
 - **Bots**: a Bot is a real Minestom Player on a FakeConnection; spawn() places it in the instance (selftest:
   inInstance=true, alive=true). Lobby NPCs are now player-type NPCs, and the bow drill spawns 4 bot targets.
+  Polyp sees bots as real players, so its AttackSystem/DamageSystem/KnockbackSystem apply without a bot branch.
 - **Bow scoring**: two shots and one hit on the 26-block target gives "hits 1/2 (50%) | longest 26 | bands
   0/0/1/0".
 - **Bow drill**: obsidian plinth at 10,64,0, sandstone pad, stone-brick rim, bow with Infinity 1 / Power 1, 1 arrow.
@@ -322,7 +324,9 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Fall damage**: 3 blocks -> 0.0, 4 -> 1.0, 10 -> 7.0; the move tracker remembers the peak (64->74->64 =
   7.0, a repeated ground move does not hit again). Wired to `PlayerMoveEvent` in game instances; lobby falls
   are reset and cost nothing.
-- **Knockback**: a 3-4 block offset gives x=0.24, z=0.32 (0.4 total), y=0.36.
+- **Bot knockback**: Polyp hits a bot through its normal `AttackSystem` + `KnockbackSystem`; the applied
+  velocity is 0.400 b/t horizontal (8.000 b/s), the fake client integrates it as 0.400 blocks in the first
+  tick, and `KnockbackAppliedEvent` sets `tookKnockback=true`.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
 - **Team chest inventory**: deposit into a team's shared chest leaves iron=16 there; `teamAtBlock` at the bed is
   that team (aqua).

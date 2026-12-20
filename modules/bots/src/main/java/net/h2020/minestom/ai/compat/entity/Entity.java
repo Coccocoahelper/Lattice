@@ -56,11 +56,15 @@ public class Entity {
     public Vector getVelocity() {
         if (raw == null) return new Vector();
         Vec v = raw.getVelocity();
-        return new Vector(v.x(), v.y(), v.z());
+        double tps = net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get();
+        return new Vector(v.x() / tps, v.y() / tps, v.z() / tps);
     }
 
     public void setVelocity(Vector v) {
-        if (raw != null && v != null) raw.setVelocity(v.toVec());
+        if (raw != null && v != null) {
+            double tps = net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get();
+            raw.setVelocity(v.toVec().mul(tps));
+        }
     }
 
     public boolean isDead() { return raw == null || raw.isRemoved(); }

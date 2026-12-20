@@ -260,8 +260,6 @@ public final class SelfTest {
         double afterForge = upForge == null ? -1 : upForge.ironIntervalTicks();
         System.out.println("[selftest] upgrades: protection=" + protLevel + " nextCost=" + nextCost
                 + " forgeInterval " + beforeForge + " -> " + afterForge);
-        net.minestom.server.coordinate.Vec kb = MinestomBootstrap.knockback(
-                new net.minestom.server.coordinate.Pos(0, 64, 0), new net.minestom.server.coordinate.Pos(3, 64, 4));
         System.out.println("[selftest] fluids: " + net.minestom.server.instance.block.Block.fromKey("minecraft:water").name()
                 + ", " + net.minestom.server.instance.block.Block.fromKey("minecraft:lava").name());
         net.minestom.server.coordinate.Vec chaseStep = MobGadgets.stepToward(
@@ -1026,9 +1024,6 @@ public final class SelfTest {
         PingSimulator.setEnabled(pingWas);
         PingSimulator.clear(setP.getUuid());
         setBot.remove();
-        System.out.println("[selftest] knockback 3-4 away: x=" + Math.round(kb.x() * 1000) / 1000.0
-                + " z=" + Math.round(kb.z() * 1000) / 1000.0 + " y=" + Math.round(kb.y() * 100) / 100.0
-                + " (expect 0.24, 0.32, 0.36)");
         net.minestom.server.potion.Potion potSp = ItemEffects.potionFor(net.minestom.server.potion.PotionType.SWIFTNESS);
         net.minestom.server.potion.Potion potSsp =
                 ItemEffects.potionFor(net.minestom.server.potion.PotionType.STRONG_SWIFTNESS);
@@ -2353,7 +2348,7 @@ public final class SelfTest {
             boolean wallBlocked = wallX <= 1.7 + 1e-3 && wallX > 1.4
                     && Math.abs(wallBot.entity().getPosition().y() - 100.0) < 1e-3;
             wallBot.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 100.0, 0.5, -90f, 0f));
-            wallBot.entity().setVelocity(new net.minestom.server.coordinate.Vec(5.0, 0, 0));
+            wallBot.entity().setVelocity(new net.minestom.server.coordinate.Vec(100.0, 0, 0)); // 5 b/t burst
             for (int i = 0; i < 4; i++) wallBot.controller().tickBody();
             double burstX = wallBot.entity().getPosition().x();
             boolean wallNoTunnel = burstX <= 1.7 + 1e-3 && burstX > 1.4;
@@ -2399,36 +2394,58 @@ public final class SelfTest {
             stepBot.controller().setJumping(false);
             stepBot.controller().setMovement(0, 0);
             stepBot.remove();
-            // knockback: 0.4 horizontal / 0.4 vertical impulse must integrate like vanilla (move, then *0.91 air
-            // drag and (vy-0.08)*0.98 gravity), not the old *0.6 decay and gravity-before-move
-            Bot kbBot = new Bot("KbBot");
-            kbBot.spawn(mvInst, new net.minestom.server.coordinate.Pos(0.5, 120, 0.5, 0f, 0f));
-            kbBot.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 120, 0.5, 0f, 0f)).join();
-            kbBot.controller().tickBody();
-            double kbX0 = kbBot.entity().getPosition().x();
-            kbBot.entity().setVelocity(new net.minestom.server.coordinate.Vec(0.4, 0.4, 0));
-            kbBot.controller().tickBody();
-            double kbFirstDx = kbBot.entity().getPosition().x() - kbX0;
-            net.minestom.server.coordinate.Vec kbV1 = kbBot.entity().getVelocity();
-            for (int i = 0; i < 9; i++) kbBot.controller().tickBody();
-            double kbTotal = kbBot.entity().getPosition().x() - kbX0;
-            double expectKb = 0, termKb = 0.4;
+            // Polyp knockback on bots: both bots are real Minestom Players with FakeConnections, so Polyp's
+            // AttackSystem + KnockbackSystem treat the victim as any player and apply its normal velocity.
+            Bot kbAtk = new Bot("KbAtk");
+            Bot kbVic = new Bot("KbVic");
+            kbAtk.spawn(mvInst, new net.minestom.server.coordinate.Pos(0.5, 100, -2.5, -90f, 0f));
+            kbVic.spawn(mvInst, new net.minestom.server.coordinate.Pos(2.5, 100, -2.5, 0f, 0f));
+            kbAtk.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 100, -2.5, -90f, 0f)).join();
+            kbVic.entity().teleport(new net.minestom.server.coordinate.Pos(2.5, 100, -2.5, 0f, 0f)).join();
+            kbAtk.entity().setHealth(20f);
+            kbVic.entity().setHealth(20f);
+            kbAtk.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_SWORD));
+            kbAtk.controller().aimAt(kbVic.player(), net.h2020.minestom.ai.api.bot.AimIntent.COMBAT);
+            for (int i = 0; i < 12; i++) kbAtk.controller().tickBody();
+            boolean kbTarget = kbAtk.controller().targetedEntity() != null;
+            double kbHp0 = kbVic.entity().getHealth();
+            net.minestom.server.coordinate.Pos kbPolypStart = kbVic.entity().getPosition();
+            kbAtk.controller().leftClick();
+            double kbHp1 = kbVic.entity().getHealth();
+            net.minestom.server.coordinate.Vec kbApplied = kbVic.entity().getVelocity(); // b/s, set by Polyp
+            boolean kbFlag = kbVic.controller().tookKnockback();
+            double tps = net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get();
+            double expectVx = kbApplied.x() / tps;
+            kbVic.controller().tickBody();
+            double kbFirstDx = kbVic.entity().getPosition().x() - kbPolypStart.x();
+            for (int i = 0; i < 9; i++) kbVic.controller().tickBody();
+            double kbTotal = kbVic.entity().getPosition().x() - kbPolypStart.x();
+            double expectKb = 0, termKb = expectVx;
             for (int i = 0; i < 10; i++) { expectKb += termKb; termKb *= 0.91; }
-            boolean kbOk = Math.abs(kbFirstDx - 0.4) < 1e-3
-                    && Math.abs(kbV1.x() - 0.364) < 1e-3
-                    && Math.abs(kbV1.y() - 0.3136) < 1e-3
+            boolean kbHit = kbHp1 < kbHp0 - 0.1;
+            boolean kbOk = kbTarget && kbHit && kbFlag
+                    && Math.abs(kbApplied.x() - 0.4 * tps) < 1e-3
+                    && Math.abs(kbApplied.z()) < 1e-3
+                    && kbApplied.y() > 0.3 * tps && kbApplied.y() <= 0.4 * tps + 1e-3
+                    && Math.abs(kbFirstDx - expectVx) < 1e-3
                     && Math.abs(kbTotal - expectKb) < 0.02;
-            kbBot.remove();
+            kbAtk.remove(); kbVic.remove();
             System.out.println("[selftest] bot collision: wallX=" + String.format(java.util.Locale.ROOT, "%.3f", wallX)
                     + " blocked=" + wallBlocked + " burstX=" + String.format(java.util.Locale.ROOT, "%.3f", burstX)
                     + " noTunnel=" + wallNoTunnel
                     + " stepBlocked=" + stepBlocked + " jumped1Block=" + stepJumped
                     + " (expect blocked,noTunnel,stepBlocked=true, jumped1Block=true)");
-            System.out.println("[selftest] bot knockback: dx1=" + String.format(java.util.Locale.ROOT, "%.3f", kbFirstDx)
-                    + " v1=" + String.format(java.util.Locale.ROOT, "%.4f,%.4f", kbV1.x(), kbV1.y())
+            System.out.println("[selftest] bot knockback: polypHit=" + kbHit + " knockback=" + kbFlag
+                    + " applied=" + String.format(java.util.Locale.ROOT, "%.3f,%.3f,%.3f",
+                        kbApplied.x(), kbApplied.y(), kbApplied.z())
+                    + " b/s (" + String.format(java.util.Locale.ROOT, "%.3f,%.3f",
+                        kbApplied.x() / tps, kbApplied.y() / tps) + " b/t)"
+                    + " dx1=" + String.format(java.util.Locale.ROOT, "%.3f", kbFirstDx)
                     + " total=" + String.format(java.util.Locale.ROOT, "%.3f", kbTotal)
                     + " expected=" + String.format(java.util.Locale.ROOT, "%.3f", expectKb)
-                    + " ok=" + kbOk + " (expect dx1=0.400, v1=0.3640,0.3136, total=2.714, ok=true)");
+                    + " ok=" + kbOk + " (expect polypHit=true knockback=true, x=0.400 b/t, x="
+                    + String.format(java.util.Locale.ROOT, "%.3f", 0.4 * tps) + " b/s, ok=true)");
 
             pbg.shutdown();
             waitInstance(pbot1.entity(), Lobby.instanceFor(Lobby.BEDWARS), 1500);

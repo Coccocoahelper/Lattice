@@ -47,8 +47,10 @@ public final class Bot {
         this.profile = new BotProfile(name, uuid, ping, this.skill);
         this.skin = BotSkins.pick();
         this.entity = new net.minestom.server.entity.Player(new FakeConnection(), new GameProfile(uuid, name));
-        // The controller runs its own movement/gravity step; Minestom's player physics would only pollute the
-        // velocity field (players are normally client-moved), which the controller also reads for knockback.
+        // The bot is a real Minestom Player, so Polyp's attack/damage/knockback systems treat it like any
+        // player. Minestom does not move players server-side (clients do), so the controller is its fake client:
+        // it consumes the entity velocity Polyp writes (blocks/second) as per-tick motion. Keep Minestom's own
+        // player physics off so it does not also drag/gravity the same velocity field.
         this.entity.setHasPhysics(false);
         this.entity.setNoGravity(true);
         if (this.skin != null) this.entity.setSkin(this.skin);
