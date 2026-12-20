@@ -24,6 +24,8 @@ public final class FireballGadget {
     public static final long DEFLECT_COOLDOWN_MS = 400;
     /** Ticks before the same player may launch another fireball again (Bukkit 500 ms cooldown). */
     public static final long FIREBALL_COOLDOWN_MS = 500;
+    /** Hypixel Bed Wars fireball explosion power (radius 2, flat 2.0 damage). */
+    public static final float EXPLOSION_POWER = 2.0f;
     /** Tag holding the player credited for a fireball (reassigned on a deflect). */
     public static final String OWNER_TAG = "bw_fireball_owner";
     private static final java.util.Map<java.util.UUID, Long> LAST_LAUNCH =
@@ -67,19 +69,13 @@ public final class FireballGadget {
             if (f.isRemoved()) { LIVE.remove(f.getUuid()); hold[0].cancel(); return; }
             Pos at = f.getPosition();
             if (at.distance(last[0]) < 0.05) {
-                // the ball has stopped: it hits something, so it goes off (radius 3.5, the fireball's)
+                // the ball has stopped: it hits something, so Polyp's explosion system detonates it
                 if (++still[0] >= 2) {
-                    ExplosionKnockback.apply(instance, new Vec(at.x(), at.y(), at.z()), 3.5);
-                    try {
-                        Object running = Games.gameAtInstance(instance);
-                        if (running instanceof LatticeGame rule)
-                            rule.onExplosion(instance, new Vec(at.x(), at.y(), at.z()), 3.5, true);
-                        net.kyori.adventure.sound.Sound boom = net.kyori.adventure.sound.Sound.sound(
-                                net.kyori.adventure.key.Key.key("minecraft:entity.generic.explode"),
-                                net.kyori.adventure.sound.Sound.Source.MASTER, 1f, 1f);
-                        for (Player viewer : instance.getPlayers())
-                            viewer.playSound(boom, at.x(), at.y(), at.z());
-                    } catch (Throwable ignored) { }
+                    io.github.term4.polyp.mechanics.explosion.ExplosionSystem explosions =
+                            io.github.term4.polyp.Polyp.getInstance()
+                                    .module(io.github.term4.polyp.mechanics.explosion.ExplosionSystem.class);
+                    if (explosions != null) explosions.explode(instance,
+                            new Vec(at.x(), at.y(), at.z()), EXPLOSION_POWER, f, null);
                     LIVE.remove(f.getUuid());
                     f.remove();
                     hold[0].cancel();

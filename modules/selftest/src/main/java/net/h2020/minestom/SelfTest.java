@@ -264,12 +264,6 @@ public final class SelfTest {
                 new net.minestom.server.coordinate.Pos(0, 64, 0), new net.minestom.server.coordinate.Pos(3, 64, 4));
         System.out.println("[selftest] fluids: " + net.minestom.server.instance.block.Block.fromKey("minecraft:water").name()
                 + ", " + net.minestom.server.instance.block.Block.fromKey("minecraft:lava").name());
-        net.minestom.server.coordinate.Vec expl = ExplosionKnockback.velocity(
-                new net.minestom.server.coordinate.Vec(0, 0, 0),
-                new net.minestom.server.coordinate.Vec(2, 0.6, 0), 4.5);
-        net.minestom.server.coordinate.Vec explAt = ExplosionKnockback.velocity(
-                new net.minestom.server.coordinate.Vec(0, 0, 0),
-                new net.minestom.server.coordinate.Vec(0, 0.6, 0), 4.5);
         net.minestom.server.coordinate.Vec chaseStep = MobGadgets.stepToward(
                 new net.minestom.server.coordinate.Pos(0, 64, 0),
                 new net.minestom.server.coordinate.Pos(3, 64, 4), 0.25);
@@ -468,15 +462,27 @@ public final class SelfTest {
         if (fbProj != null) fbProj.remove();
         fbShooter.remove();
         fbDeflector.remove();
-        System.out.println("[selftest] explosion knockback: half=" + (expl == null ? "null"
-                : Math.round(expl.x() * 1000) / 1000.0 + "," + Math.round(expl.y() * 1000) / 1000.0)
-                + " center=" + (explAt == null ? "null" : explAt.x() + "," + explAt.y() + "," + explAt.z())
-                + " outside=" + ExplosionKnockback.velocity(new net.minestom.server.coordinate.Vec(0, 0, 0),
-                        new net.minestom.server.coordinate.Vec(5, 0.6, 0), 4.5));
 
         // Polyp's 1.8 fall damage formula comes from the live global DAMAGE profile; evaluate it headless
         io.github.term4.polyp.MechanicsProfile liveProfile =
                 io.github.term4.polyp.Polyp.getInstance().profiles().global();
+        io.github.term4.polyp.mechanics.explosion.ExplosionConfig liveExplosion =
+                liveProfile == null ? null : liveProfile.get(io.github.term4.polyp.MechanicsKeys.EXPLOSION);
+        io.github.term4.polyp.mechanics.explosion.TntConfig liveTnt =
+                liveProfile == null ? null : liveProfile.get(io.github.term4.polyp.MechanicsKeys.TNT);
+        boolean polypExplosionInstalled = io.github.term4.polyp.Polyp.getInstance()
+                .module(io.github.term4.polyp.mechanics.explosion.ExplosionSystem.class) != null;
+        Double exBase = liveExplosion == null || liveExplosion.baseKnockback == null
+                ? null : liveExplosion.baseKnockback.constantOrNull();
+        Double exFlat = liveExplosion == null || liveExplosion.flatDamage == null
+                ? null : liveExplosion.flatDamage.constantOrNull();
+        Integer tntFuse = liveTnt == null || liveTnt.fuseTicks == null
+                ? null : liveTnt.fuseTicks.constantOrNull();
+        Boolean tntIgniteOnPlace = liveTnt == null || liveTnt.igniteOnPlace == null
+                ? null : liveTnt.igniteOnPlace.constantOrNull();
+        System.out.println("[selftest] polyp explosions: installed=" + polypExplosionInstalled
+                + " baseKb=" + exBase + " flatDamage=" + exFlat + " tntFuse=" + tntFuse
+                + " igniteOnPlace=" + tntIgniteOnPlace + " (expect true, 0.8, 2.0, 50, true)");
         io.github.term4.polyp.mechanics.damage.DamageConfig liveDamage =
                 liveProfile == null ? null : liveProfile.get(io.github.term4.polyp.MechanicsKeys.DAMAGE);
         java.util.function.DoubleFunction<Float> polypFall = d -> {
@@ -1045,6 +1051,74 @@ public final class SelfTest {
                     + " protected=" + (protectedDeny != null) + " openAllowed=" + (openDeny == null)
                     + " placedBreak=" + placedBroken + " afterBreak=" + breakAfter
                     + " npcs=" + gt.npcCount() + " (expect true,true,true,true,true,false,16)");
+            // Polyp explosion block policy: player-placed blocks break, untracked map blocks and blast-proof glass stay
+            io.github.term4.polyp.mechanics.explosion.ExplosionSystem liveExplosions =
+                    io.github.term4.polyp.Polyp.getInstance()
+                            .module(io.github.term4.polyp.mechanics.explosion.ExplosionSystem.class);
+            net.minestom.server.coordinate.Pos pbPos = placeBot.entity().getPosition();
+            int exX = (int) Math.floor(pbPos.x()) + 4, exY = (int) Math.floor(pbPos.y()) + 2,
+                    exZ = (int) Math.floor(pbPos.z()) + 4;
+            net.minestom.server.coordinate.BlockVec exWool =
+                    new net.minestom.server.coordinate.BlockVec(exX, exY, exZ);
+            net.minestom.server.coordinate.BlockVec exMap =
+                    new net.minestom.server.coordinate.BlockVec(exX + 1, exY, exZ);
+            net.minestom.server.coordinate.BlockVec exGlass =
+                    new net.minestom.server.coordinate.BlockVec(exX, exY, exZ + 1);
+            ta.instance().setBlock(exWool, net.minestom.server.instance.block.Block.WHITE_WOOL);
+            ta.instance().setBlock(exMap, net.minestom.server.instance.block.Block.WHITE_WOOL);
+            ta.instance().setBlock(exGlass, net.minestom.server.instance.block.Block.GLASS);
+            gt.onBlockPlaced(placeBot.entity(), exWool, net.minestom.server.instance.block.Block.WHITE_WOOL);
+            gt.onBlockPlaced(placeBot.entity(), exGlass, net.minestom.server.instance.block.Block.GLASS);
+            if (liveExplosions != null) liveExplosions.explode(ta.instance(),
+                    new net.minestom.server.coordinate.Vec(exX + 0.5, exY + 0.5, exZ + 0.5), 2.0f);
+            boolean exWoolGone = ta.instance().getBlock(exWool).air() && !gt.isPlaced(exX, exY, exZ);
+            boolean exMapKept = ta.instance().getBlock(exMap)
+                    .compare(net.minestom.server.instance.block.Block.WHITE_WOOL);
+            boolean exGlassKept = ta.instance().getBlock(exGlass)
+                    .compare(net.minestom.server.instance.block.Block.GLASS) && gt.isPlaced(exX, exY, exZ + 1);
+            System.out.println("[selftest] explosion blocks: woolBroke=" + exWoolGone
+                    + " mapKept=" + exMapKept + " glassKept=" + exGlassKept + " (expect true, true, true)");
+            ta.instance().setBlock(exWool, net.minestom.server.instance.block.Block.AIR);
+            ta.instance().setBlock(exMap, net.minestom.server.instance.block.Block.AIR);
+            ta.instance().setBlock(exGlass, net.minestom.server.instance.block.Block.AIR);
+            gt.onBlockBroken(placeBot.entity(), exGlass, net.minestom.server.instance.block.Block.GLASS);
+            // TNT placement: Polyp primes on place (50t fuse); the game's build rule can refuse before priming
+            placeBot.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.TNT, 2));
+            net.minestom.server.coordinate.BlockVec tntPos = new net.minestom.server.coordinate.BlockVec(0, openY, 0);
+            net.minestom.server.event.player.PlayerBlockPlaceEvent tntPlace =
+                    new net.minestom.server.event.player.PlayerBlockPlaceEvent(placeBot.entity(), ta.instance(),
+                            net.minestom.server.instance.block.Block.TNT,
+                            net.minestom.server.instance.block.BlockFace.TOP, tntPos,
+                            new net.minestom.server.coordinate.Pos(0.5, openY + 1, 0.5),
+                            net.minestom.server.entity.PlayerHand.MAIN);
+            MinecraftServer.getGlobalEventHandler().call(tntPlace);
+            int tntNearby = 0;
+            for (net.minestom.server.entity.Entity e : ta.instance().getNearbyEntities(
+                    new net.minestom.server.coordinate.Vec(0.5, openY + 0.5, 0.5), 2.0))
+                if (e.getEntityType() == net.minestom.server.entity.EntityType.TNT) {
+                    tntNearby++;
+                    e.remove();
+                }
+            boolean tntPrimed = tntPlace.isCancelled() && ta.instance().getBlock(tntPos).air() && tntNearby == 1
+                    && placeBot.entity().getItemInHand(net.minestom.server.entity.PlayerHand.MAIN).amount() == 1;
+            net.minestom.server.coordinate.BlockVec badTntPos =
+                    new net.minestom.server.coordinate.BlockVec(0, 200, 0);
+            placeBot.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.TNT, 2));
+            net.minestom.server.event.player.PlayerBlockPlaceEvent tntDenied =
+                    new net.minestom.server.event.player.PlayerBlockPlaceEvent(placeBot.entity(), ta.instance(),
+                            net.minestom.server.instance.block.Block.TNT,
+                            net.minestom.server.instance.block.BlockFace.TOP, badTntPos,
+                            new net.minestom.server.coordinate.Pos(0.5, 201, 0.5),
+                            net.minestom.server.entity.PlayerHand.MAIN);
+            MinecraftServer.getGlobalEventHandler().call(tntDenied);
+            boolean tntDenyKept = tntDenied.isCancelled() && ta.instance().getBlock(badTntPos).air()
+                    && placeBot.entity().getItemInHand(net.minestom.server.entity.PlayerHand.MAIN).amount() == 2;
+            System.out.println("[selftest] tnt placement: primed=" + tntPrimed + " denied=" + tntDenyKept
+                    + " (expect true, true)");
+            placeBot.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                    net.minestom.server.item.ItemStack.AIR);
             net.minestom.server.coordinate.Pos npcBasePos = new net.minestom.server.coordinate.Pos(0, 64, 0, 0, 0);
             float[] npcLookA = BedwarsGame.npcLookAngles(npcBasePos,
                     new net.minestom.server.coordinate.Pos(0, 65.62, 5));

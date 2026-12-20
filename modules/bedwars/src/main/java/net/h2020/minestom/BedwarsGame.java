@@ -496,10 +496,18 @@ public final class BedwarsGame implements LatticeGame {
         }
     }
 
-    /** Resolve the player credited for a damage source: direct player, mob owner, or fireball owner/deflector. */
+    /** Resolve the player credited for a damage source: direct player, mob owner, TNT igniter or fireball owner/deflector. */
     public Player creditedAttacker(Entity attacker) {
         if (attacker instanceof Player p) return p;
         if (attacker == null) return null;
+        if (attacker instanceof io.github.term4.polyp.entity.PrimedTnt tnt) {
+            Entity igniter = tnt.igniter();
+            if (igniter instanceof Player p) return p;
+            if (igniter != null) {
+                Player credited = creditedAttacker(igniter);
+                if (credited != null) return credited;
+            }
+        }
         UUID owner = FireballGadget.owner(attacker);
         if (owner == null) owner = attacker.getTag(net.minestom.server.tag.Tag.UUID("bw_owner"));
         return playerById(owner);
@@ -1379,23 +1387,23 @@ public final class BedwarsGame implements LatticeGame {
                 && !isOut(p.getUuid()) && !respawning(p.getUuid());
     }
 
-    /** TNT / fireball explosion: break player-placed blocks except beds and blast-proof blocks. */
+    /** TNT / fireball explosion restriction: only player-placed blocks, never beds or blast-proof blocks. */
+    @Override
+    public boolean canExplosionBreak(net.minestom.server.coordinate.Point pos,
+                                     net.minestom.server.instance.block.Block block) {
+        if (state != State.PLAYING) return false;
+        int x = pos.blockX(), y = pos.blockY(), z = pos.blockZ();
+        if (!placedBlocks.contains(key(x, y, z))) return false;
+        if (bedOwnerAt(x, y, z) != null) return false;
+        return !blastProof(block.name());
+    }
+
     @Override
     public void onExplosion(net.minestom.server.instance.Instance instance,
-                            net.minestom.server.coordinate.Vec center, double radius, boolean fireball) {
+                            java.util.List<net.minestom.server.coordinate.Point> blocks) {
         if (state != State.PLAYING || instance != arena.instance()) return;
-        int r = (int) Math.ceil(radius);
-        int cx = (int) Math.floor(center.x()), cy = (int) Math.floor(center.y()), cz = (int) Math.floor(center.z());
-        for (int x = cx - r; x <= cx + r; x++)
-            for (int y = cy - r; y <= cy + r; y++)
-                for (int z = cz - r; z <= cz + r; z++) {
-                    if (!placedBlocks.contains(key(x, y, z))) continue;
-                    if (bedOwnerAt(x, y, z) != null) continue;
-                    net.minestom.server.instance.block.Block b = instance.getBlock(x, y, z);
-                    if (blastProof(b.name())) continue;
-                    instance.setBlock(x, y, z, net.minestom.server.instance.block.Block.AIR);
-                    placedBlocks.remove(key(x, y, z));
-                }
+        for (net.minestom.server.coordinate.Point pos : blocks)
+            placedBlocks.remove(key(pos.blockX(), pos.blockY(), pos.blockZ()));
     }
 
     private static boolean blastProof(String name) {

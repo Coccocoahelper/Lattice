@@ -64,7 +64,11 @@ public interface LatticeGame {
     /** True when the player is a ghost/spectator in this game (no damage, no fall tracking). */
     default boolean isGhost(net.minestom.server.entity.Player player) { return false; }
 
-    /** An explosion went off in this game's world: remove breakable player-placed blocks (TNT / fireball). */
+    /** True when an explosion may destroy the block at this position under the game's rules. */
+    default boolean canExplosionBreak(net.minestom.server.coordinate.Point pos,
+                                     net.minestom.server.instance.block.Block block) { return false; }
+
+    /** Called with the blocks an explosion is about to destroy in this game's world (already filtered). */
     default void onExplosion(net.minestom.server.instance.Instance instance,
-                             net.minestom.server.coordinate.Vec center, double radius, boolean fireball) { }
+                             java.util.List<net.minestom.server.coordinate.Point> blocks) { }
 }

@@ -532,11 +532,18 @@ run it — it is extremely heavy.
 `io.github.term4:polyp:0.3.0` (Swofty's vendored HypixelRecreation pvp) is the combat dependency. `Polyp.init()`
 plus the `Vanilla18` mechanics profile and the attack/damage/knockback/projectile/attribute/blocking/hunger/consumable
 systems replace MinestomPvP: legacy (1.8) melee, weapons, armour, knockback, attack cooldown, bows, projectiles,
-blocking, hunger and fall damage. Fall damage is Polyp's `minecraft:fall` producer for game instances; the lobby
+blocking, hunger, fall damage, explosions/TNT, fireball/TNT knockback and explosion damage. Fall damage is Polyp's `minecraft:fall` producer for game instances; the lobby
 instance disables it (the hub void guard owns lobby falls), and Lattice game ghosts are cancelled on Polyp's
 `DamageEvent` (plus Polyp's own spectator/flying/creative exemption). Polyp 0.3.0 targets Minestom 26_3-SNAPSHOT;
 against 26.4.1 the player-provider path is left off (`ConnectionManager.getOnlinePlayers` return type changed) and a
-small `VanillaBlocking` compatibility shim covers the `BlocksAttacks` constructor `RegistryTag` -> `HolderSet` change.
+small `VanillaBlocking` compatibility shim covers the `BlocksAttacks` constructor `RegistryTag` -> `HolderSet` change;
+shadows of `ExplosionSystem` and `PrimedTnt` fix the removed `ExplosionPacket` knockback argument and changed
+`EntityPositionSyncPacket` constructor, and Polyp's world sounds are left off (`Block.blockSoundType` was removed).
+Explosions use Polyp's `ExplosionSystem` with the Hypixel explosion/TNT presets: fireball and TNT knockback, damage
+and 1.8 block selection all come from Polyp (TNT placement primes with a 50-tick fuse on place; `TntPrimeEvent`
+restricts priming to running games and applies the game's build rules; `ExplosionEvent` filters destruction to
+Bed Wars' player-placed, non-bed, non-blast-proof blocks with no drops). Lattice's old hand-rolled
+`ExplosionKnockback`/TNT scheduler has been removed; `BedwarsGame` only keeps the block-rule hook.
 
 ## Ported to Minestom so far (branch `minestom`)
 

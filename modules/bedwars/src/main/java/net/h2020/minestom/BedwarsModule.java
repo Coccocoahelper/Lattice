@@ -88,6 +88,16 @@ public final class BedwarsModule implements LatticeModule {
                 dead.respawn();
             }
         });
+        // explosions: Polyp selects blocks, Bed Wars filters to player-placed non-bed blocks before destruction
+        ctx.events().addListener(io.github.term4.polyp.api.event.explosion.ExplosionEvent.class, event -> {
+            java.util.List<net.minestom.server.coordinate.Point> blocks = event.blocks();
+            if (blocks.isEmpty()) return;
+            Object g = games.gameAt(event.instance());
+            if (!(g instanceof LatticeGame rule)) { blocks.clear(); return; }
+            blocks.removeIf(pos -> !rule.canExplosionBreak(pos, event.instance().getBlock(pos)));
+            rule.onExplosion(event.instance(), blocks);
+        });
+
         // damage rules: no friendly fire, own-explosion scaling, explosion caps, armoured death handling and
         // last-hit attribution for kill credit (Bukkit Combat)
         ctx.events().addListener(net.minestom.server.event.entity.EntityDamageEvent.class, event -> {
@@ -108,6 +118,7 @@ public final class BedwarsModule implements LatticeModule {
                 net.minestom.server.entity.Entity src = dmg.getSource();
                 if (src instanceof Player) attacker = src;
             }
+            net.minestom.server.entity.Entity sourceEntity = attacker;
             if (!(attacker instanceof Player) && attacker != null) {
                 Player credited = bw.creditedAttacker(attacker);
                 if (credited != null) attacker = credited;
@@ -120,7 +131,10 @@ public final class BedwarsModule implements LatticeModule {
                 }
             }
             float amount = dmg.getAmount();
-            boolean fireball = type.equals("fireball") || type.equals("unattributed_fireball");
+            boolean fireball = type.equals("fireball") || type.equals("unattributed_fireball")
+                    || (type.equals("explosion") && sourceEntity != null
+                            && (sourceEntity.getEntityType() == net.minestom.server.entity.EntityType.FIREBALL
+                                    || FireballGadget.owner(sourceEntity) != null));
             boolean explosion = fireball || type.equals("explosion") || type.equals("player_explosion");
             if (explosion) {
                 if (attacker == victim && victim != null) {
