@@ -327,6 +327,11 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Bot knockback**: Polyp hits a bot through its normal `AttackSystem` + `KnockbackSystem`; the applied
   velocity is 0.400 b/t horizontal (8.000 b/s), the fake client integrates it as 0.400 blocks in the first
   tick, and `KnockbackAppliedEvent` sets `tookKnockback=true`.
+- **Bot big knockback**: a 2 b/t (40 b/s) open-air impulse is not decayed by `Entity.tick` (`BotPlayer` skips
+  Minestom's movementTick drag) and travels 11.772 blocks over 8 ticks with vanilla 0.91 drag; holding walk
+  input directly against a 0.6 b/t airborne impulse still travels 3.220 blocks vs 4.071 free (air input is
+  acceleration, not direct displacement), and a body embedded 0.001 in the floor jumps out (max y 101.25) and
+  lands at y=100.0.
 - **Melee damage**: diamond sword 7.0, iron axe 5.0, fist 1.0.
 - **Team chest inventory**: deposit into a team's shared chest leaves iron=16 there; `teamAtBlock` at the bed is
   that team (aqua).

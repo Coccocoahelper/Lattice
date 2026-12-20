@@ -46,7 +46,7 @@ public final class Bot {
         int ping = 20 + new Random(seed ^ 0x5a5aL).nextInt(90);
         this.profile = new BotProfile(name, uuid, ping, this.skill);
         this.skin = BotSkins.pick();
-        this.entity = new net.minestom.server.entity.Player(new FakeConnection(), new GameProfile(uuid, name));
+        this.entity = new BotPlayer(new FakeConnection(), new GameProfile(uuid, name));
         // The bot is a real Minestom Player, so Polyp's attack/damage/knockback systems treat it like any
         // player. Minestom does not move players server-side (clients do), so the controller is its fake client:
         // it consumes the entity velocity Polyp writes (blocks/second) as per-tick motion. Keep Minestom's own

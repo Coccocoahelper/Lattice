@@ -2447,6 +2447,116 @@ public final class SelfTest {
                     + " ok=" + kbOk + " (expect polypHit=true knockback=true, x=0.400 b/t, x="
                     + String.format(java.util.Locale.ROOT, "%.3f", 0.4 * tps) + " b/s, ok=true)");
 
+            // Large knockback physics on a clean 51x51 stone platform: the entity tick must not decay the
+            // controller's velocity (BotPlayer owns movement), open-air travel matches vanilla 0.91 drag, the
+            // bot's own airborne input cannot cancel the knockback arc, and an embedded body can still escape.
+            net.minestom.server.instance.InstanceContainer kbInst =
+                    MinecraftServer.getInstanceManager().createInstanceContainer();
+            for (int kx = -25; kx <= 25; kx++)
+                for (int kz = -25; kz <= 25; kz++)
+                    kbInst.setBlock(kx, 99, kz, net.minestom.server.instance.block.Block.STONE);
+            Bot bigBot = new Bot("BigKbBot");
+            bigBot.spawn(kbInst, new net.minestom.server.coordinate.Pos(0.5, 110.0, 0.5, 0f, 0f));
+            bigBot.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 110.0, 0.5, 0f, 0f)).join();
+            bigBot.controller().tickBody();
+            double bigX0 = bigBot.entity().getPosition().x();
+            bigBot.entity().setVelocity(new net.minestom.server.coordinate.Vec(40.0, 8.0, 0)); // 2 b/t
+            bigBot.entity().tick(0);
+            net.minestom.server.coordinate.Vec bigAfterTick = bigBot.entity().getVelocity();
+            double expectBig = 0, termBig = 2.0;
+            for (int i = 0; i < 8; i++) { expectBig += termBig; termBig *= 0.91; }
+            for (int i = 0; i < 8; i++) {
+                bigBot.controller().tickBody();
+                bigBot.entity().tick(0);
+            }
+            double bigDx = bigBot.entity().getPosition().x() - bigX0;
+            boolean bigOk = Math.abs(bigAfterTick.x() - 40.0) < 1e-6
+                    && Math.abs(bigDx - expectBig) < 0.01;
+            bigBot.remove();
+            System.out.println("[selftest] bot big knockback: tickVel="
+                    + String.format(java.util.Locale.ROOT, "%.3f", bigAfterTick.x())
+                    + " dx8=" + String.format(java.util.Locale.ROOT, "%.3f", bigDx)
+                    + " expected=" + String.format(java.util.Locale.ROOT, "%.3f", expectBig)
+                    + " ok=" + bigOk + " (expect tickVel=40.000, ok=true)");
+
+            // Airborne input after an impulse must not cancel the knockback: forward held directly against the
+            // velocity at 0.4/0.6 b/t knockback must still travel essentially the whole arc.
+            Bot airKb = new Bot("AirKbBot");
+            Bot airKbFree = new Bot("AirKbFree");
+            airKb.spawn(kbInst, new net.minestom.server.coordinate.Pos(0.5, 110.0, 0.5, -90f, 0f)); // forward +x
+            airKbFree.spawn(kbInst, new net.minestom.server.coordinate.Pos(0.5, 110.0, 3.5, -90f, 0f));
+            airKb.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 110.0, 0.5, -90f, 0f)).join();
+            airKbFree.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 110.0, 3.5, -90f, 0f)).join();
+            airKb.controller().tickBody();
+            airKbFree.controller().tickBody();
+            airKb.controller().setMovement(1, 0);      // hold W: input pushes +x, against the -x impulse
+            airKbFree.controller().setMovement(0, 0);
+            double airX0 = airKb.entity().getPosition().x(), airFreeX0 = airKbFree.entity().getPosition().x();
+            airKb.entity().setVelocity(new net.minestom.server.coordinate.Vec(-12.0, 8.0, 0));
+            airKbFree.entity().setVelocity(new net.minestom.server.coordinate.Vec(-12.0, 8.0, 0));
+            double expectAir = 0, expectAirOpposed = 0, termAir = 0.6, termAirOpposed = 0.6;
+            for (int i = 0; i < 10; i++) {
+                expectAir += termAir; termAir *= 0.91;
+                expectAirOpposed += termAirOpposed - 0.02;
+                termAirOpposed = (termAirOpposed - 0.02) * 0.91;
+            }
+            for (int i = 0; i < 10; i++) {
+                airKb.controller().tickBody();
+                airKb.entity().tick(0);
+                airKbFree.controller().tickBody();
+                airKbFree.entity().tick(0);
+            }
+            double airDx = airKb.entity().getPosition().x() - airX0;
+            double airFreeDx = airKbFree.entity().getPosition().x() - airFreeX0;
+            boolean airKbOk = Math.abs(-airFreeDx - expectAir) < 0.02
+                    && Math.abs(-airDx - expectAirOpposed) < 0.05
+                    && airDx < -3.0;
+            airKb.remove(); airKbFree.remove();
+            System.out.println("[selftest] bot knockback air input: opposed="
+                    + String.format(java.util.Locale.ROOT, "%.3f", -airDx)
+                    + " free=" + String.format(java.util.Locale.ROOT, "%.3f", -airFreeDx)
+                    + " expected=" + String.format(java.util.Locale.ROOT, "%.3f", expectAirOpposed)
+                    + " ok=" + airKbOk + " (expect opposed near 3.3, ok=true)");
+
+            // A body embedded in a block (e.g. a block placed into it, or a short fall into the floor) must be
+            // able to move/jump out instead of being clamped to zero in both directions for good.
+            Bot embedFloor = new Bot("EmbedFloor");
+            embedFloor.spawn(kbInst, new net.minestom.server.coordinate.Pos(0.5, 99.999, 9.5, -90f, 0f));
+            embedFloor.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 99.999, 9.5, -90f, 0f)).join();
+            embedFloor.controller().tickBody();
+            embedFloor.controller().setJumping(true);
+            double embMaxY = embedFloor.entity().getPosition().y();
+            for (int i = 0; i < 40; i++) {
+                embedFloor.controller().tickBody();
+                embMaxY = Math.max(embMaxY, embedFloor.entity().getPosition().y());
+                if (embedFloor.controller().onGround() && i > 2) break;
+            }
+            embedFloor.controller().setJumping(false);
+            double embLandY = embedFloor.entity().getPosition().y();
+            double embX0 = embedFloor.entity().getPosition().x();
+            embedFloor.controller().setMovement(1, 0);
+            for (int i = 0; i < 5; i++) embedFloor.controller().tickBody();
+            double embDx = embedFloor.entity().getPosition().x() - embX0;
+            embedFloor.controller().setMovement(0, 0);
+            boolean embOk = embMaxY > 100.4 && Math.abs(embLandY - 100.0) < 1e-6 && embDx > 0.5;
+            embedFloor.remove();
+            Bot embedBlock = new Bot("EmbedBlock");
+            embedBlock.spawn(kbInst, new net.minestom.server.coordinate.Pos(0.5, 100.0, 13.5, -90f, 0f));
+            embedBlock.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 100.0, 13.5, -90f, 0f)).join();
+            embedBlock.controller().tickBody();
+            kbInst.setBlock(0, 100, 13, net.minestom.server.instance.block.Block.STONE);
+            double embBX0 = embedBlock.entity().getPosition().x();
+            embedBlock.controller().setMovement(1, 0);
+            for (int i = 0; i < 10; i++) embedBlock.controller().tickBody();
+            double embBDx = embedBlock.entity().getPosition().x() - embBX0;
+            boolean embBok = embBDx > 0.5;
+            embedBlock.remove();
+            System.out.println("[selftest] bot embedded escape: floorMoved="
+                    + String.format(java.util.Locale.ROOT, "%.3f", embDx)
+                    + " floorMaxY=" + String.format(java.util.Locale.ROOT, "%.2f", embMaxY)
+                    + " blockMoved=" + String.format(java.util.Locale.ROOT, "%.3f", embBDx)
+                    + " ok=" + (embOk && embBok) + " (expect floorMaxY>100.4, blockMoved>0.5, ok=true)");
+
             pbg.shutdown();
             waitInstance(pbot1.entity(), Lobby.instanceFor(Lobby.BEDWARS), 1500);
             waitInstance(pbot2.entity(), Lobby.instanceFor(Lobby.BEDWARS), 1500);

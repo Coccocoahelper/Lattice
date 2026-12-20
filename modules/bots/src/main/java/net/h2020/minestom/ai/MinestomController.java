@@ -64,6 +64,10 @@ public final class MinestomController implements BotController {
     private boolean onGround = true;
     private boolean collided;
     private double vx, vy, vz;
+    /** Last entity velocity we wrote back (blocks/second), so an external Polyp/explosion write is detectable. */
+    private Vec lastWrittenVelocity = Vec.ZERO;
+    /** Ticks after an external knockback impulse during which input is acceleration-only, not a direct displacement. */
+    private int knockbackTicks;
     private int swings;
     private boolean containerOpen;
     private Block containerBlock;
@@ -86,7 +90,7 @@ public final class MinestomController implements BotController {
     }
 
     public Bot bot() { return bot; }
-    public void flagKnockback() { tookKnockback = true; }
+    public void flagKnockback() { tookKnockback = true; knockbackTicks = 30; }
 
     // ---- movement keys ----
     @Override public void setMovement(float forward, float strafe) { this.forward = forward; this.strafe = strafe; }
@@ -567,12 +571,12 @@ public final class MinestomController implements BotController {
         double mx = forward * fwdX + strafe * leftX;
         double mz = forward * fwdZ + strafe * leftZ;
         double len = Math.sqrt(mx * mx + mz * mz);
-        double inputDx = 0, inputDz = 0;
+        double moveSpeed = 0;
         if (len > 1e-4) {
             mx /= len; mz /= len;
-            double speed = sneak ? 0.13 : (sprint ? 0.28 : 0.215);
-            inputDx = mx * speed;
-            inputDz = mz * speed;
+            moveSpeed = sneak ? 0.13 : (sprint ? 0.28 : 0.215);
+        } else {
+            mx = 0; mz = 0;
         }
 
         // The bot is a real Minestom Player, so Polyp writes its normal player velocity (blocks/second) into
@@ -582,16 +586,26 @@ public final class MinestomController implements BotController {
         vx = entityVelocity.x() / entityTps;
         vy = entityVelocity.y() / entityTps;
         vz = entityVelocity.z() / entityTps;
+        if (!entityVelocity.samePoint(lastWrittenVelocity)) {
+            // Someone else (Polyp's KnockbackSystem, an explosion, a respawn reset) wrote the entity velocity.
+            if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) > 0.02) knockbackTicks = 30;
+            else if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) < 1e-6) knockbackTicks = 0;
+        } else if (knockbackTicks > 0) {
+            knockbackTicks--;
+        }
         if (Math.abs(vy) > 0.001) onGround = false;
 
         double height = sneak ? SNEAK_HEIGHT : STAND_HEIGHT;
 
         // Jump: vanilla 0.42 b/t, gravity applied after the move (0.42 / 0.75 / 1.0013 rise over three ticks).
+        boolean jumpedThisTick = false;
         if (jumpHeld && onGround) {
             vy = 0.42;
             onGround = false;
+            jumpedThisTick = true;
         }
 
+        boolean leftGroundThisTick = false;
         if (onGround) {
             // Stay on the floor only while a collision shape is actually under the body; walking off an edge
             // starts the fall on the next tick instead of floating on the old centre-point ground flag.
@@ -601,6 +615,7 @@ public final class MinestomController implements BotController {
                 vy = 0;
             } else {
                 onGround = false;
+                leftGroundThisTick = true;
             }
         }
         if (!onGround) {
@@ -610,6 +625,26 @@ public final class MinestomController implements BotController {
             if (hitY) {
                 if (vy < 0) onGround = true;
                 vy = 0;
+            }
+        }
+
+        // Horizontal input. On the ground (and for normal jumps/falls) the fake client applies the walk/strafe
+        // input directly, matching the AI's ground-speed assumptions. While airborne after a knockback impulse
+        // it is applied only as vanilla air acceleration: adding full walk speed in the air lets the bot's own
+        // strafing cancel the knockback and drop out of the sky as if it hit an invisible wall.
+        double inputDx = 0, inputDz = 0;
+        if (moveSpeed > 0) {
+            if (knockbackTicks > 0 && !onGround) {
+                if (jumpedThisTick || leftGroundThisTick) {
+                    vx += mx * moveSpeed;
+                    vz += mz * moveSpeed;
+                } else {
+                    vx += mx * 0.02;
+                    vz += mz * 0.02;
+                }
+            } else {
+                inputDx = mx * moveSpeed;
+                inputDz = mz * moveSpeed;
             }
         }
 
@@ -676,6 +711,7 @@ public final class MinestomController implements BotController {
         Vec integrated = new Vec(vx, vy, vz);
         Vec integratedPerSecond = integrated.mul(entityTps);
         if (!integratedPerSecond.samePoint(mp.getVelocity())) mp.setVelocity(integratedPerSecond);
+        lastWrittenVelocity = integratedPerSecond;
 
         mp.teleport(new Pos(x, y, z, yaw, pitch));
 
@@ -831,13 +867,22 @@ public final class MinestomController implements BotController {
                                     double bodyMin, double bodyMax) {
         if (delta > 0) {
             if (boxMax <= bodyMin + COLLISION_EPS) return applied;
-            if (boxMin < bodyMax - COLLISION_EPS) return Math.min(applied, 0);
+            if (boxMin < bodyMax - COLLISION_EPS) {
+                // The body is already overlapping this box on this axis (slightly embedded after a block lands
+                // on it or a big impulse wedges it). Only refuse motion into the box; allow sliding back out
+                // toward the face it is nearer to, instead of clamping both directions and freezing forever.
+                if (bodyMin <= boxMin + COLLISION_EPS) return Math.min(applied, 0);
+                return applied;
+            }
             double limit = boxMin - bodyMax;
             if (limit < applied) return Math.max(0, limit);
             return applied;
         } else {
             if (boxMin >= bodyMax - COLLISION_EPS) return applied;
-            if (boxMax > bodyMin + COLLISION_EPS) return Math.max(applied, 0);
+            if (boxMax > bodyMin + COLLISION_EPS) {
+                if (bodyMax >= boxMax - COLLISION_EPS) return Math.max(applied, 0);
+                return applied;
+            }
             double limit = boxMax - bodyMin;
             if (limit > applied) return Math.min(0, limit);
             return applied;
