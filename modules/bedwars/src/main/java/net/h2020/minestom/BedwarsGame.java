@@ -500,6 +500,13 @@ public final class BedwarsGame implements LatticeGame {
     public Player creditedAttacker(Entity attacker) {
         if (attacker instanceof Player p) return p;
         if (attacker == null) return null;
+        if (attacker instanceof io.github.term4.polyp.mechanics.projectile.entities.ProjectileEntity projectile) {
+            Entity shooter = projectile.getShooter();
+            if (shooter != null) {
+                Player credited = creditedAttacker(shooter);
+                if (credited != null) return credited;
+            }
+        }
         if (attacker instanceof io.github.term4.polyp.entity.PrimedTnt tnt) {
             Entity igniter = tnt.igniter();
             if (igniter instanceof Player p) return p;

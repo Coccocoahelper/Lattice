@@ -529,21 +529,23 @@ run it — it is extremely heavy.
 
 ## PvP library
 
-`io.github.term4:polyp:0.3.0` (Swofty's vendored HypixelRecreation pvp) is the combat dependency. `Polyp.init()`
-plus the `Vanilla18` mechanics profile and the attack/damage/knockback/projectile/attribute/blocking/hunger/consumable
-systems replace MinestomPvP: legacy (1.8) melee, weapons, armour, knockback, attack cooldown, bows, projectiles,
-blocking, hunger, fall damage, explosions/TNT, fireball/TNT knockback and explosion damage. Fall damage is Polyp's `minecraft:fall` producer for game instances; the lobby
-instance disables it (the hub void guard owns lobby falls), and Lattice game ghosts are cancelled on Polyp's
-`DamageEvent` (plus Polyp's own spectator/flying/creative exemption). Polyp 0.3.0 targets Minestom 26_3-SNAPSHOT;
-against 26.4.1 the player-provider path is left off (`ConnectionManager.getOnlinePlayers` return type changed) and a
-small `VanillaBlocking` compatibility shim covers the `BlocksAttacks` constructor `RegistryTag` -> `HolderSet` change;
-shadows of `ExplosionSystem` and `PrimedTnt` fix the removed `ExplosionPacket` knockback argument and changed
-`EntityPositionSyncPacket` constructor, and Polyp's world sounds are left off (`Block.blockSoundType` was removed).
-Explosions use Polyp's `ExplosionSystem` with the Hypixel explosion/TNT presets: fireball and TNT knockback, damage
-and 1.8 block selection all come from Polyp (TNT placement primes with a 50-tick fuse on place; `TntPrimeEvent`
-restricts priming to running games and applies the game's build rules; `ExplosionEvent` filters destruction to
-Bed Wars' player-placed, non-bed, non-blast-proof blocks with no drops). Lattice's old hand-rolled
-`ExplosionKnockback`/TNT scheduler has been removed; `BedwarsGame` only keeps the block-rule hook.
+`io.github.term4:polyp:0.3.0` (Swofty's vendored HypixelRecreation pvp) is the combat dependency. The wiring mirrors
+HypixelRecreation's `TypeBedWarsGameLoader.initializePolyp()`: the `HYPIXEL_BEDWARS` preset with `Compat18` and
+`Fixes18`, TNT with `igniteOnPlace(false)`, and the attack/damage/knockback/projectile/attribute/consumable/blocking/
+hunger/fixes systems plus VRI (tntIgnite) and `ExplosionSystem` installed from the profile-resolved explosion config.
+Fireballs are Polyp's BedWars fireball projectile; TNT blocks are placed normally and primed by the placement handler
+(50-tick Hypixel fuse), with flint and steel / fire charge ignition from VRI. Fall damage is Polyp's `minecraft:fall`
+producer for game instances; the lobby instance disables it (the hub void guard owns lobby falls), and Lattice game
+ghosts are cancelled on Polyp's `DamageEvent`. Polyp 0.3.0 targets Minestom 26_3-SNAPSHOT; against 26.4.1 the
+player-provider path is left off (`ConnectionManager.getOnlinePlayers` return type changed), world sounds are off
+(`Block.blockSoundType` removed), and compatibility shadows cover `VanillaBlocking`/`CompatState` (`BlocksAttacks`
+constructor), `BlockContact` (`Block.blocksMotion` -> `solid`), `ExplosionSystem` (`ExplosionPacket` knockback
+argument) and `PrimedTnt` (`EntityPositionSyncPacket`). Explosion block breaking uses the Hypixel profile config with
+the vanilla-1.8 ray policy narrowed to Bed Wars' rule hook: only player-placed, non-bed, non-blast-proof blocks, no
+item drops (`ExplosionEvent` also filters and clears the placed-block tracking). Lattice's old hand-rolled
+`ExplosionKnockback`/TNT scheduler is removed. HR's `MechanicsWorld.TAG`/`BedWarsMechanicsWorld` wrapper only records
+Polyp particles/sounds into the replay manager, which Lattice's replay does not hook, so the default world wrapper is
+kept.
 
 ## Ported to Minestom so far (branch `minestom`)
 

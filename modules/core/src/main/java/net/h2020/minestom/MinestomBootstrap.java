@@ -33,9 +33,6 @@ public final class MinestomBootstrap {
     private static final double[] DEFAULT_SPAWN = {0.5, 64, 0.5, 0};
     /** The main hub's spawn, from the hub the server shipped with (swofty_lobby_main). */
     private static final double[] HUB_SPAWN = {-52.5, 97, 0.5, -90};
-    /** Placement target while Polyp's TNT placement listener runs (TntPrimeEvent does not carry it). */
-    private static final ThreadLocal<net.minestom.server.coordinate.BlockVec> PENDING_TNT_PLACE =
-            new ThreadLocal<>();
 
     public static void main(String[] args) {
         MinecraftServer server = MinecraftServer.init();
@@ -110,11 +107,17 @@ public final class MinestomBootstrap {
         // Polyp 0.3.0 world sounds call Block.blockSoundType(), removed in Minestom 26.4.1; not used here
         polyp.installWorldSounds = false;
         polyp.init();
+        // HypixelRecreation's BedWars Polyp wiring: HYPIXEL_BEDWARS preset + Compat18/Fixes18, TNT placed unprimed
+        // (ignition is ours via TntIgnite), then the profile's explosion config, which we narrow to game blocks.
         io.github.term4.polyp.MechanicsProfile pvpProfile =
-                io.github.term4.polyp.presets.vanilla18.Vanilla18.profile().toBuilder()
-                        .set(io.github.term4.polyp.MechanicsKeys.EXPLOSION, bedwarsExplosion())
+                io.github.term4.polyp.presets.Preset.HYPIXEL_BEDWARS.profile().toBuilder()
+                        .set(io.github.term4.polyp.MechanicsKeys.COMPAT,
+                                io.github.term4.polyp.platform.compatibility.Compat18.config())
+                        .set(io.github.term4.polyp.MechanicsKeys.FIXES,
+                                io.github.term4.polyp.platform.fixes.Fixes18.config())
                         .set(io.github.term4.polyp.MechanicsKeys.TNT,
-                                io.github.term4.polyp.presets.hypixel.Tnt.config())
+                                io.github.term4.polyp.presets.hypixel.Tnt.config().toBuilder()
+                                        .igniteOnPlace(false).build())
                         .build();
         polyp.profiles().setGlobal(pvpProfile);
         // lobby falls are free (the hub's void guard owns them); game falls use Polyp's fall damage
@@ -124,26 +127,42 @@ public final class MinestomBootstrap {
         io.github.term4.polyp.mechanics.knockback.KnockbackSystem.install(polyp);
         io.github.term4.polyp.mechanics.projectile.ProjectileSystem.install(polyp);
         io.github.term4.polyp.mechanics.attribute.AttributeSystem.install(polyp);
+        io.github.term4.polyp.mechanics.consumable.ConsumableSystem.install(polyp);
         io.github.term4.polyp.mechanics.blocking.BlockingSystem.install(polyp);
         io.github.term4.polyp.mechanics.hunger.HungerSystem.install(polyp);
-        io.github.term4.polyp.mechanics.consumable.ConsumableSystem.install(polyp);
-        io.github.term4.polyp.mechanics.explosion.ExplosionSystem.install(polyp);
-        // TNT only primes inside a running game; placement respects the game's build rules
+        io.github.term4.polyp.platform.fixes.FixesSystem.install(polyp);
+        io.github.term4.polyp.vri.Vri.install(polyp, io.github.term4.polyp.vri.VriConfig.builder()
+                .tntIgnite(true).build());
+        io.github.term4.polyp.mechanics.explosion.ExplosionConfig explosionConfig =
+                polyp.profiles().resolve(null, io.github.term4.polyp.MechanicsKeys.EXPLOSION).toBuilder()
+                        .blockBreaking(io.github.term4.polyp.presets.vanilla18.Explosion.blockBreaking()
+                                .toBuilder()
+                                .interaction(io.github.term4.polyp.mechanics.explosion.BlockBreaking.Interaction
+                                        .DESTROY_NO_DROPS)
+                                .breakRule((block, position, ctx) -> {
+                                    Games g = Games.current();
+                                    Object game = g == null ? null : g.gameAt(ctx.instance());
+                                    return game instanceof LatticeGame rule
+                                            && rule.canExplosionBreak(position, block);
+                                })
+                                .build())
+                        .build();
+        polyp.profiles().setGlobal(io.github.term4.polyp.MechanicsKeys.EXPLOSION, explosionConfig);
+        io.github.term4.polyp.mechanics.explosion.ExplosionSystem explosions =
+                io.github.term4.polyp.mechanics.explosion.ExplosionSystem.install(polyp, explosionConfig);
+        // TNT only primes inside a running game; hand ignition respects the game's build rules
         events.addListener(io.github.term4.polyp.api.event.explosion.TntPrimeEvent.class, event -> {
             Object runningTnt = games.gameAt(event.world().instance());
             if (!(runningTnt instanceof LatticeGame game)) { event.setCancelled(true); return; }
             if (event.cause() == io.github.term4.polyp.api.event.explosion.TntPrimeEvent.Cause.PLACEMENT
-                    && event.igniter() instanceof Player placer) {
+                    && event.igniter() instanceof Player placer && event.blockPos() != null) {
                 net.minestom.server.coordinate.Point bp = event.blockPos();
-                net.minestom.server.coordinate.BlockVec target = bp != null
-                        ? new net.minestom.server.coordinate.BlockVec(bp.blockX(), bp.blockY(), bp.blockZ())
-                        : PENDING_TNT_PLACE.get();
-                if (target != null) {
-                    String deny = game.placeDenial(placer, target, Block.TNT);
-                    if (deny != null) {
-                        event.setCancelled(true);
-                        placer.sendMessage(Component.text(deny));
-                    }
+                String deny = game.placeDenial(placer,
+                        new net.minestom.server.coordinate.BlockVec(bp.blockX(), bp.blockY(), bp.blockZ()),
+                        Block.TNT);
+                if (deny != null) {
+                    event.setCancelled(true);
+                    placer.sendMessage(Component.text(deny));
                 }
             }
         });
@@ -283,15 +302,11 @@ public final class MinestomBootstrap {
         });
 
         // block placing: Minestom does not place the block for us, so a game instance gets it set here; the lobby
-        // has no building. Lower priority than Polyp's root node so TNT placement has already primed and cancelled.
-        events.addListener(net.minestom.server.event.player.PlayerBlockPlaceEvent.class, event -> {
-            if (event.getBlock().compare(Block.TNT)) PENDING_TNT_PLACE.set(event.getBlockPosition());
-        });
+        // has no building. Lower priority than Polyp's root node so its compat fixes run before ours.
         net.minestom.server.event.EventNode<net.minestom.server.event.Event> placeNode =
                 net.minestom.server.event.EventNode.all("lattice:block-place").setPriority(100);
         events.addChild(placeNode);
         placeNode.addListener(net.minestom.server.event.player.PlayerBlockPlaceEvent.class, event -> {
-            PENDING_TNT_PLACE.remove();
             if (event.isCancelled()) return;
             Object running = games.gameAt(event.getInstance());
             if (running == null) { event.setCancelled(true); return; }
@@ -304,6 +319,14 @@ public final class MinestomBootstrap {
                     event.getPlayer().sendMessage(Component.text(deny));
                     return;
                 }
+            }
+            if (block.compare(Block.TNT)) {
+                event.setCancelled(true);
+                if (explosions.primeTnt(event.getInstance(), event.getBlockPosition(), event.getPlayer(),
+                        io.github.term4.polyp.api.event.explosion.TntPrimeEvent.Cause.PLACEMENT) != null) {
+                    io.github.term4.polyp.util.HeldItems.consumeOne(event.getPlayer(), event.getHand());
+                }
+                return;
             }
             // completing a double slab replaces the clicked slab instead of adding a block above it
             net.minestom.server.coordinate.BlockVec mergePos = BlockPlacement.slabMerge(
@@ -370,26 +393,12 @@ public final class MinestomBootstrap {
      */
     private static io.github.term4.polyp.mechanics.damage.DamageConfig pvpDamageWithoutFall() {
         io.github.term4.polyp.mechanics.damage.DamageConfig base =
-                io.github.term4.polyp.presets.vanilla18.Vanilla18.damage();
+                io.github.term4.polyp.Polyp.getInstance().profiles().resolve(null,
+                        io.github.term4.polyp.MechanicsKeys.DAMAGE);
+        if (base == null) base = io.github.term4.polyp.presets.vanilla18.Vanilla18.damage();
         return io.github.term4.polyp.mechanics.damage.DamageConfig.builder(base)
                 .typeConfig(io.github.term4.polyp.mechanics.damage.types.fall.FallDamageConfig.builder()
                         .enabled(false).build())
-                .build();
-    }
-
-    /**
-     * Hypixel explosion semantics (flat 2.0 damage, radial base knockback, glass blast-proof) with Bed Wars block
-     * drops disabled; the game's own block-break filter runs on {@code ExplosionEvent}.
-     */
-    private static io.github.term4.polyp.mechanics.explosion.ExplosionConfig bedwarsExplosion() {
-        io.github.term4.polyp.mechanics.explosion.BlockBreaking breaking =
-                io.github.term4.polyp.presets.hypixel.Explosion.blockBreaking().toBuilder()
-                        .interaction(io.github.term4.polyp.mechanics.explosion.BlockBreaking.Interaction
-                                .DESTROY_NO_DROPS)
-                        .build();
-        return io.github.term4.polyp.mechanics.explosion.ExplosionConfig.builder(
-                io.github.term4.polyp.presets.hypixel.Explosion.config())
-                .blockBreaking(breaking)
                 .build();
     }
 

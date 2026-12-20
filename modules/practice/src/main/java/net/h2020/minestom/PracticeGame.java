@@ -54,6 +54,10 @@ public final class PracticeGame implements LatticeGame {
     public PracticeGame(GameModes.Mode mode) {
         this.mode = mode;
         this.instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        // practice fireballs use the Lattice gadget (FireballGadget); don't arm Polyp's BedWars fireball here
+        io.github.term4.polyp.Polyp.getInstance().profiles().setInstance(instance,
+                io.github.term4.polyp.MechanicsKeys.PROJECTILES,
+                io.github.term4.polyp.presets.vanilla18.Vanilla18.projectiles());
         if (mode.id().equals("practice_bridge") || mode.id().equals("practice_bridge_diagonal")) {
             bridging = new BridgingDrill(mode.id().endsWith("diagonal"));
             bridging.build(instance);

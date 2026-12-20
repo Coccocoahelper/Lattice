@@ -482,7 +482,24 @@ public final class SelfTest {
                 ? null : liveTnt.igniteOnPlace.constantOrNull();
         System.out.println("[selftest] polyp explosions: installed=" + polypExplosionInstalled
                 + " baseKb=" + exBase + " flatDamage=" + exFlat + " tntFuse=" + tntFuse
-                + " igniteOnPlace=" + tntIgniteOnPlace + " (expect true, 0.8, 2.0, 50, true)");
+                + " igniteOnPlace=" + tntIgniteOnPlace + " (expect true, 0.8, 2.0, 50, false)");
+        boolean compatSet = liveProfile != null
+                && liveProfile.get(io.github.term4.polyp.MechanicsKeys.COMPAT) != null;
+        boolean fixesSet = liveProfile != null
+                && liveProfile.get(io.github.term4.polyp.MechanicsKeys.FIXES) != null;
+        boolean fixesInstalled = io.github.term4.polyp.Polyp.getInstance()
+                .module(io.github.term4.polyp.platform.fixes.FixesSystem.class) != null;
+        boolean vriInstalled = io.github.term4.polyp.Polyp.getInstance()
+                .module(io.github.term4.polyp.vri.Vri.class) != null;
+        io.github.term4.polyp.mechanics.projectile.ProjectileSystem polypProjectiles =
+                io.github.term4.polyp.Polyp.getInstance()
+                        .module(io.github.term4.polyp.mechanics.projectile.ProjectileSystem.class);
+        boolean polypFireballArmed = polypProjectiles != null
+                && polypProjectiles.armed(io.github.term4.polyp.mechanics.projectile.types.Fireball.KEY, null);
+        System.out.println("[selftest] polyp HR wiring: compat=" + compatSet + " fixes=" + fixesSet
+                + " fixesSystem=" + fixesInstalled + " vri=" + vriInstalled
+                + " fireballArmed=" + polypFireballArmed
+                + " (expect true, true, true, true, true)");
         io.github.term4.polyp.mechanics.damage.DamageConfig liveDamage =
                 liveProfile == null ? null : liveProfile.get(io.github.term4.polyp.MechanicsKeys.DAMAGE);
         java.util.function.DoubleFunction<Float> polypFall = d -> {

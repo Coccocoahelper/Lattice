@@ -10,7 +10,6 @@ import net.minestom.server.event.player.PlayerBlockBreakEvent;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
 import net.minestom.server.event.player.PlayerBlockPlaceEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
-import net.minestom.server.event.player.PlayerHandAnimationEvent;
 import net.minestom.server.event.player.PlayerRespawnEvent;
 import net.minestom.server.event.player.PlayerStartDiggingEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
@@ -322,15 +321,6 @@ public final class BedwarsModule implements LatticeModule {
             }
         });
 
-        // a sword swing at a fireball in front of the crosshair sends it back
-        ctx.events().addListener(PlayerHandAnimationEvent.class, event -> {
-            Player p = event.getPlayer();
-            Object g = Games.gameAtInstance(p.getInstance());
-            if (!(g instanceof BedwarsGame bw) || bw.state() != BedwarsGame.State.PLAYING
-                    || bw.teamOf(p.getUuid()) == null || bw.isOut(p.getUuid())) return;
-            FireballGadget.deflect(p);
-        });
-
         // consumables and Bed Wars gadgets
         ctx.events().addListener(PlayerUseItemEvent.class, event -> {
             Player p = event.getPlayer();
@@ -386,11 +376,6 @@ public final class BedwarsModule implements LatticeModule {
                     BedwarsSounds.play(p, BedwarsSounds.BURP);
                     p.sendMessage(Component.text("Magic Milk: traps ignore you for 30 seconds."));
                 }
-                return;
-            }
-            if (material == Material.FIRE_CHARGE && g instanceof BedwarsGame) {
-                if (FireballGadget.launch(p) != null) consume(p);
-                else p.sendMessage(Component.text("§cFireball is on cooldown."));
                 return;
             }
             if (material == Material.EGG && g instanceof BedwarsGame ebw && ebw.teamOf(p.getUuid()) != null) {
