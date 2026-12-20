@@ -47,7 +47,49 @@ public final class GameModes {
             new Mode("PRACTICE", "practice_blockclutch", "Block Clutching", 1, 1)
     ));
 
+    private static volatile java.util.Map<String, java.util.Map<String, Object>> MENUS =
+            new java.util.LinkedHashMap<String, java.util.Map<String, Object>>();
+
     private GameModes() { }
+
+    /** Re-read menus.yml overrides (only entries the operator changed from the bundled default). */
+    public static void loadMenus() {
+        MENUS = new java.util.LinkedHashMap<String, java.util.Map<String, Object>>(LatticeConfig.customMenus());
+    }
+
+    private static java.util.Map<String, Object> override(Mode m) {
+        return m == null ? null : MENUS.get(m.id().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    public static String menuName(Mode m) {
+        java.util.Map<String, Object> o = override(m);
+        return o != null && o.get("name") instanceof String s ? s : null;
+    }
+
+    public static String menuSubtitle(Mode m) {
+        java.util.Map<String, Object> o = override(m);
+        return o != null && o.get("subtitle") instanceof String s ? s : null;
+    }
+
+    public static String menuDescription(Mode m) {
+        java.util.Map<String, Object> o = override(m);
+        if (o == null) return null;
+        if (o.get("description") instanceof String s) return s;
+        if (o.get("lore") instanceof List<?> list) {
+            StringBuilder sb = new StringBuilder();
+            for (Object line : list) {
+                if (sb.length() > 0) sb.append(' ');
+                sb.append(line);
+            }
+            return sb.toString();
+        }
+        return null;
+    }
+
+    public static Integer menuOrder(Mode m) {
+        java.util.Map<String, Object> o = override(m);
+        return o != null && o.get("order") instanceof Number n ? n.intValue() : null;
+    }
 
     /** Register a runtime mode (the /h2020 addmode command). */
     public static void register(Mode mode) {

@@ -46,6 +46,23 @@ public final class MinecraftServerPlayers {
         return MinecraftServer.getConnectionManager().getOnlinePlayers().size();
     }
 
+    /** Real player count, or the drifting Hypixel-sized count when core.fake-player-counts is on. */
+    public static int fakeNetwork(int real) {
+        LatticeConfig.Config cfg = LatticeConfig.get();
+        if (cfg == null || !cfg.fakePlayerCounts) return real;
+        double t = System.currentTimeMillis() / 1000.0;
+        double drift = 1.0 + 0.04 * Math.sin(t / 97.0 + 42.0) + 0.015 * Math.sin(t / 13.0 + 126.0);
+        return (int) (98500 * drift) + Math.max(0, real);
+    }
+
+    /** The whole-network count shown by menus and the main lobby board. */
+    public static int network() {
+        int real = 0;
+        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (!Lobby.isBot(p)) real++;
+        return fakeNetwork(real);
+    }
+
     /** Online players that are real connections (not fake-connection bots). */
     public static int realOnline() {
         int n = 0;

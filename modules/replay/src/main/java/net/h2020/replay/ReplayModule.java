@@ -8,6 +8,7 @@ import net.h2020.api.game.Families;
 import net.h2020.api.game.GameModes;
 import net.h2020.api.game.GameRules;
 import net.h2020.api.practice.PracticeArenas;
+import net.h2020.minestom.LatticeConfig;
 import net.h2020.minestom.LatticeContext;
 import net.h2020.minestom.LatticeModule;
 import net.h2020.minestom.MapCatalog;
@@ -37,13 +38,21 @@ public final class ReplayModule implements LatticeModule {
         dataDir = new File(System.getProperty("lattice.replayDir", "run/plugins/lattice-replay"));
         if (!dataDir.isDirectory()) dataDir.mkdirs();
         H2020.init(dataDir);
-        File messagesFile = new File(dataDir, "messages.yml");
-        File defaults = new File(System.getProperty("lattice.messages", "src/main/resources/messages.yml"));
-        Messages.load(messagesFile, defaults);
-        Sidebars.init(dataDir);
-        Families.load(dataDir);
-        GameRules.load(dataDir);
-        GameModes.loadMenus(dataDir);
+        File configDir = LatticeConfig.dataDir().toFile();
+        File messagesFile = new File(configDir, "messages.yml");
+        Messages.load(messagesFile, null);
+        Sidebars.init(configDir);
+        Families.load(configDir);
+        GameRules.load(configDir);
+        GameModes.loadMenus(configDir);
+        LatticeConfig.onReload(() -> {
+            File dir = LatticeConfig.dataDir().toFile();
+            Messages.reload(new File(dir, "messages.yml"));
+            Sidebars.init(dir);
+            Families.load(dir);
+            GameRules.load(dir);
+            GameModes.loadMenus(dir);
+        });
 
         PracticeArenas.install(modeId -> {
             net.h2020.minestom.GameModes.Mode mode = net.h2020.minestom.GameModes.byId(modeId);

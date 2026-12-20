@@ -653,6 +653,38 @@ Stubs and limits:
 - Verified headless with `:core:runServer -PlatticePort=25581 -PlatticeSelftest=bedwars/Lighthouse
   -PlatticeSelftestTicks=10`; selftest passes, including the wander brain and roster checks.
 
+## Configuration surface (ported from `main`)
+
+`modules/core/src/main/java/net/h2020/minestom/LatticeConfig.java` loads the Spigot YAML files and copies bundled
+defaults from `modules/core/src/main/resources/net/h2020/minestom/defaults/` into `run/plugins/Lattice` on first
+run (existing files are never overwritten). `/h2020 reload` and `/lattice reload` re-read all five files and run
+the reload listeners; modules register listeners to re-apply settings live.
+
+- `config.yml`: `maps.disabled-tags` filters the map catalogue live; `maps.*-lobby-world` drives the hub loads.
+  `core.date`, `default-rank`, `default-plus-color`, `default-level` (first real profile), `tab.header/footer`
+  (lobby tab list and Bed Wars tab footer), `lobby-number`/`lobby-count` (profile default and lobby selector),
+  `lobby-bots` (LobbyBots target), `fake-player-counts` (drifting Hypixel-sized counts), `background-games` /
+  `background-types`, `bot-fill.*` (enabled, seconds, speed, cheater percent/types), `bot-churn.*` (parsed and
+  exposed; the port has no end-of-game bot churn path yet), `npc-skins`, `npc-positions`, `op-local-players`
+  (loopback joins are op'd), `simulated-ping`.
+  `bots.*` (average skill, perceived latency, combat/fireball/bed-raid/diagonal switches) drives `BotSettings`.
+  `bedwars.*` drives `BedwarsSettings` (min players, countdown, full countdown, respawn, end, timeline, island
+  radius). `skywars.min-players` (scalar or per-mode map) drives `SkywarsGame` start threshold. `watchdog:` is
+  parsed as a raw map; the port has no watchdog module.
+- `network.yml`: `brand.name`, `tab-header`, `tab-footer`, `motd` (server-list ping description),
+  `fake-player-counts`, `lobby-number` override the core values; `families.*` feeds the shared API `Families`
+  loader, and `families.*.rules` feeds `GameRules`.
+- `messages.yml`: loaded from the plugin data folder and used by the ported message paths (`PlayAgain`, replay),
+  reloaded with `/h2020 reload`.
+- `sidebar.yml`: custom boards override the legacy layouts for the main lobby, Bed Wars waiting/playing and
+  SkyWars waiting/playing (line `when` flags, `%teams%`, placeholder substitution, title). The bundled defaults
+  leave the existing hard-coded layouts untouched until an operator edits a board.
+- `menus.yml`: custom per-mode `name`, `subtitle`, `description`/`lore` and `order` apply to the hub mode menu
+  and the API mode presentation; default entries leave code presentation intact.
+- Selftest: the `config overrides` / `config restore` checks write a temporary data folder, reload, assert every
+  section and its applied subsystem (profiles, sidebar, messages, menus, families, maps, bots, bedwars, ping,
+  lobby selector, tab packet, reload commands) and restore the operator files.
+
 ## Still on `main` (Bukkit)
 
 Player-skin NPCs (packet-level; Minestom NPCs are villagers/fake players), and a few fidelity bits noted per drill

@@ -33,15 +33,37 @@ public final class ModeMenu {
     /** Build the mode picker for a family (BEDWARS, SKYWARS, DUELS). */
     public static Inventory build(String family) {
         List<GameModes.Mode> modes = GameModes.of(family);
+        boolean anyOrder = false;
+        for (GameModes.Mode m : modes) if (GameModes.menuOrder(m) != null) anyOrder = true;
+        if (anyOrder) {
+            modes = new java.util.ArrayList<GameModes.Mode>(modes);
+            modes.sort((a, b) -> Integer.compare(
+                    GameModes.menuOrder(a) != null ? GameModes.menuOrder(a) : 50,
+                    GameModes.menuOrder(b) != null ? GameModes.menuOrder(b) : 50));
+        }
         Inventory inv = new Inventory(InventoryType.CHEST_3_ROW,
                 Component.text("Play " + family.charAt(0) + family.substring(1).toLowerCase(java.util.Locale.ROOT),
                         NamedTextColor.DARK_GRAY));
         Map<Integer, GameModes.Mode> bySlot = new LinkedHashMap<Integer, GameModes.Mode>();
         for (int i = 0; i < modes.size() && i < SLOTS.length; i++) {
             GameModes.Mode m = modes.get(i);
-            inv.setItemStack(SLOTS[i], ItemStack.of(Material.PAPER)
-                    .withCustomName(Component.text(m.displayName(), NamedTextColor.GREEN))
-                    .withLore(Component.text(m.id() + "  " + m.teamSize() + "x" + m.teams(), NamedTextColor.GRAY)));
+            String customName = GameModes.menuName(m);
+            Component name = customName != null
+                    ? LatticeConfig.component(LatticeConfig.color(customName))
+                    : Component.text(m.displayName(), NamedTextColor.GREEN);
+            String subtitle = GameModes.menuSubtitle(m);
+            String description = GameModes.menuDescription(m);
+            ItemStack stack = ItemStack.of(Material.PAPER).withCustomName(name);
+            if (subtitle != null || description != null) {
+                if (subtitle != null)
+                    stack = stack.withLore(LatticeConfig.component(LatticeConfig.color(subtitle)));
+                if (description != null)
+                    stack = stack.withLore(LatticeConfig.component(LatticeConfig.color(description)));
+            } else {
+                stack = stack.withLore(Component.text(m.id() + "  " + m.teamSize() + "x" + m.teams(),
+                        NamedTextColor.GRAY));
+            }
+            inv.setItemStack(SLOTS[i], stack);
             bySlot.put(SLOTS[i], m);
         }
         inv.setItemStack(MAIN_LOBBY_SLOT, ItemStack.of(Material.BOOKSHELF)

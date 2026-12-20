@@ -124,8 +124,23 @@ public final class MapCatalog {
                 + (name == null ? "" : name.toLowerCase(java.util.Locale.ROOT));
     }
 
+    /** True when one of the map's tags is switched off in config.yml maps.disabled-tags. */
+    public static boolean disabled(MapInfo m) {
+        if (m == null || m.tags() == null || m.tags().isEmpty()) return false;
+        java.util.List<String> off = LatticeConfig.get().disabledTags;
+        if (off == null || off.isEmpty()) return false;
+        for (String tag : m.tags()) {
+            if (tag == null) continue;
+            if (off.contains(tag.toLowerCase(Locale.ROOT))) return true;
+        }
+        return false;
+    }
+
     /** A map by family and name, the unambiguous lookup. */
-    public MapInfo byName(String family, String name) { return byKey.get(key(family, name)); }
+    public MapInfo byName(String family, String name) {
+        MapInfo m = byKey.get(key(family, name));
+        return disabled(m) ? null : m;
+    }
 
     /**
      * A map by name alone.
@@ -138,7 +153,7 @@ public final class MapCatalog {
         if (name == null) return null;
         String want = name.toLowerCase(java.util.Locale.ROOT);
         for (MapInfo m : byKey.values())
-            if (m.name().toLowerCase(java.util.Locale.ROOT).equals(want)) return m;
+            if (!disabled(m) && m.name().toLowerCase(java.util.Locale.ROOT).equals(want)) return m;
         return null;
     }
 
@@ -153,15 +168,19 @@ public final class MapCatalog {
         return byName(spec);
     }
 
-    public List<MapInfo> all() { return new ArrayList<>(byKey.values()); }
+    public List<MapInfo> all() {
+        List<MapInfo> out = new ArrayList<>();
+        for (MapInfo m : byKey.values()) if (!disabled(m)) out.add(m);
+        return out;
+    }
 
-    public int size() { return byKey.size(); }
+    public int size() { return all().size(); }
 
     /** Maps of one family, excluding lobbies - the same rule the Bukkit selector applies. */
     public List<MapInfo> arenas(String family) {
         List<MapInfo> out = new ArrayList<MapInfo>();
         for (MapInfo m : byKey.values())
-            if (m.family().equalsIgnoreCase(family) && !m.isLobby()) out.add(m);
+            if (!disabled(m) && m.family().equalsIgnoreCase(family) && !m.isLobby()) out.add(m);
         return out;
     }
 
@@ -170,6 +189,7 @@ public final class MapCatalog {
         String fam = family == null ? "main" : family.toLowerCase(Locale.ROOT);
         List<String> out = new ArrayList<String>();
         for (MapInfo m : byKey.values()) {
+            if (disabled(m)) continue;
             if (m.tags() == null || !m.tags().contains("lobby")) continue;
             if (!m.tags().contains(fam + "_lobby")) continue;
             out.add(m.name());

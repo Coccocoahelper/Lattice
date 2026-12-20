@@ -62,36 +62,30 @@ public final class BotQueueFiller {
 
     public static boolean enabled() { return enabled; }
     public static int backgroundTarget() { return backgroundGames; }
+    public static double fillMinSeconds() { return minSeconds; }
+    public static double fillMaxSeconds() { return maxSeconds; }
+    public static double fillSpeed() { return speed; }
+    public static double cheaterPercent() { return cheaterPercent; }
+    public static List<String> cheatTypes() { return new ArrayList<String>(cheatTypes); }
+    public static List<String> backgroundTypes() { return new ArrayList<String>(backgroundTypes); }
+
+    /** Re-read core.bot-fill / core.background-* after a config reload. */
+    public static synchronized void reloadConfig() { loadConfig(); }
 
     private static void loadConfig() {
-        Path file = Path.of(System.getProperty("lattice.config", "run/plugins/Lattice/config.yml"));
-        try {
-            if (!Files.isRegularFile(file)) return;
-            Object rootObj = new Yaml().load(Files.readString(file, StandardCharsets.UTF_8));
-            if (!(rootObj instanceof Map<?, ?> root)) return;
-            Map<?, ?> core = root.get("core") instanceof Map<?, ?> c ? c : null;
-            if (core == null) return;
-            if (core.get("background-games") instanceof Number n)
-                backgroundGames = Math.max(0, n.intValue());
-            if (core.get("background-types") instanceof List<?> list) {
-                List<String> types = new ArrayList<>();
-                for (Object o : list) if (o != null) types.add(String.valueOf(o).trim().toLowerCase(Locale.ROOT));
-                if (!types.isEmpty()) backgroundTypes = types;
-            }
-            if (core.get("bot-fill") instanceof Map<?, ?> fill) {
-                if (fill.get("enabled") instanceof Boolean b) enabled = b;
-                if (fill.get("min-seconds") instanceof Number n) minSeconds = Math.max(1, n.doubleValue());
-                if (fill.get("max-seconds") instanceof Number n) maxSeconds = Math.max(minSeconds, n.doubleValue());
-                if (fill.get("speed") instanceof Number n) speed = Math.max(0.05, n.doubleValue());
-                if (fill.get("cheater-percent") instanceof Number n)
-                    cheaterPercent = Math.max(0, Math.min(100, n.doubleValue()));
-                if (fill.get("cheat-types") instanceof List<?> list) {
-                    List<String> cheats = new ArrayList<>();
-                    for (Object o : list) if (o != null) cheats.add(String.valueOf(o).trim().toUpperCase(Locale.ROOT));
-                    cheatTypes = cheats;
-                }
-            }
-        } catch (Throwable ignored) { }
+        LatticeConfig.Config cfg = LatticeConfig.get();
+        enabled = cfg.botFillEnabled;
+        minSeconds = Math.max(1, cfg.fillMinSeconds);
+        maxSeconds = Math.max(minSeconds, cfg.fillMaxSeconds);
+        speed = Math.max(0.05, cfg.fillSpeed);
+        cheaterPercent = Math.max(0, Math.min(100, cfg.cheaterPercent));
+        cheatTypes = new ArrayList<String>();
+        for (String s : cfg.cheatTypes) if (s != null && !s.isBlank()) cheatTypes.add(s.trim().toUpperCase(Locale.ROOT));
+        backgroundGames = Math.max(0, cfg.backgroundGames);
+        backgroundTypes = new ArrayList<String>();
+        for (String s : cfg.backgroundTypes) if (s != null && !s.isBlank())
+            backgroundTypes.add(s.trim().toLowerCase(Locale.ROOT));
+        if (backgroundTypes.isEmpty()) backgroundTypes = List.of("bedwars_eight_one", "solo_normal");
     }
 
     private static synchronized void tick() {

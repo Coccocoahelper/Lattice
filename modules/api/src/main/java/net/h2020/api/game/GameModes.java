@@ -49,20 +49,12 @@ public final class GameModes {
 
     @SuppressWarnings("unchecked")
     public static synchronized void loadMenus(File dataFolder) {
+        MENU.clear();
         if (dataFolder == null) return;
-        File f = new File(dataFolder, "menus.yml");
-        if (!f.isFile()) return;
-        try (InputStreamReader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
-            Object root = new Yaml().load(r);
-            if (!(root instanceof Map)) return;
-            for (Map.Entry<String, Object> e : ((Map<String, Object>) root).entrySet()) {
-                if (!(e.getValue() instanceof Map)) continue;
-                Map<String, Object> o = new LinkedHashMap<>();
-                for (Map.Entry<String, Object> p : ((Map<String, Object>) e.getValue()).entrySet())
-                    o.put(p.getKey(), p.getValue());
-                MENU.put(e.getKey().toLowerCase(Locale.ROOT), o);
-            }
-        } catch (Throwable ignored) { }
+        // menus.yml overrides that differ from the bundled default (default entries leave code presentation intact)
+        for (Map.Entry<String, Map<String, Object>> e : net.h2020.minestom.LatticeConfig.customMenus().entrySet()) {
+            MENU.put(e.getKey(), new LinkedHashMap<String, Object>(e.getValue()));
+        }
     }
 
     public static ModeDisplay display(GameMode mode) {

@@ -120,6 +120,8 @@ public final class Profiles {
         public final Map<String, Long> lobbyPickedAt = new ConcurrentHashMap<String, Long>();
         /** True once a real (non-bot) player has used this profile; only real profiles are written to disk. */
         public volatile boolean real;
+        /** True when this profile came from profiles.yml (as opposed to a fresh in-memory default). */
+        public volatile boolean fromDisk;
 
         Profile(UUID uuid, String name) {
             this.uuid = uuid;
@@ -230,8 +232,23 @@ public final class Profiles {
     public static Profile get(Player p) {
         Profile pr = get(p.getUuid());
         pr.name = p.getUsername();
-        if (!Lobby.isBot(p)) pr.real = true;
+        if (!Lobby.isBot(p)) {
+            if (!pr.real) {
+                if (!pr.fromDisk) applyConfigDefaults(pr);
+                pr.real = true;
+            }
+        }
         return pr;
+    }
+
+    /** Rank, plus colour, network level and lobby number for a first-time real player (core.* config keys). */
+    public static void applyConfigDefaults(Profile pr) {
+        if (pr == null) return;
+        LatticeConfig.Config c = LatticeConfig.get();
+        if (c.defaultRank != null) pr.rank = c.defaultRank;
+        pr.plusColor = Rank.colorName(c.defaultPlusColor);
+        pr.networkLevel = Math.max(1, c.defaultLevel);
+        pr.lobbyNumber = Math.max(1, c.lobbyNumber);
     }
 
     public static void setRank(Player p, Rank rank, String plusColor) {
@@ -402,6 +419,7 @@ public final class Profiles {
     }
 
     private static void loadSection(Profile pr, Map<?, ?> s) {
+        pr.fromDisk = true;
         pr.name = str(s.get("name"), pr.name);
         Rank rank = Rank.parse(str(s.get("rank"), null));
         if (rank != null) pr.rank = rank;

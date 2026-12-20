@@ -43,6 +43,7 @@ public final class SkywarsModule implements LatticeModule {
                 InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
                 SkywarsGame game = new SkywarsGame(new Arena(map, instance, g.slimeRoot()),
                         mode != null && mode.id().contains("insane"));
+                if (mode != null) game.setModeId(mode.id());
                 g.add(instance, game);
                 game.start();
                 return game;

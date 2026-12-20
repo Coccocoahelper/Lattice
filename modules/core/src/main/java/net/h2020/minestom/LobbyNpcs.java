@@ -78,6 +78,13 @@ public final class LobbyNpcs {
                 labels.put(key, labelFor(key, fam));
             }
         }
+        // core.npc-positions.<id>.worlds.<world> or core.npc-positions.<id>.{x,y,z,yaw} overrides the position
+        String worldKey = Lobby.spawnKey(fam);
+        for (String key : new ArrayList<String>(positions.keySet())) {
+            double[] o = LatticeConfig.get().npcPosition(key, worldKey);
+            if (o == null) o = LatticeConfig.get().npcPosition(key, null);
+            if (o != null) positions.put(key, o);
+        }
         for (Map.Entry<String, double[]> e : positions.entrySet()) {
             String key = e.getKey();
             double[] p = e.getValue();
@@ -242,9 +249,13 @@ public final class LobbyNpcs {
         return out;
     }
 
-    /** Read the config's npc-skins section (family -> username) from config.yml; empty when missing. */
+    /** Read the config's core.npc-skins section (family -> username); empty when missing. */
     public static Map<String, String> readSkinNames(Path configFile) {
         Map<String, String> out = new LinkedHashMap<String, String>();
+        if (configFile != null && LatticeConfig.configFile() != null
+                && configFile.toAbsolutePath().normalize().equals(
+                        LatticeConfig.configFile().toAbsolutePath().normalize()))
+            return new LinkedHashMap<String, String>(LatticeConfig.get().npcSkins);
         if (configFile == null || !Files.isRegularFile(configFile)) return out;
         try (java.io.Reader r = Files.newBufferedReader(configFile)) {
             Object rootObj = new Yaml().load(r);
@@ -253,6 +264,8 @@ public final class LobbyNpcs {
             Map<String, Object> root = (Map<String, Object>) rootObj;
             Object skins = root.get("npc-skins");
             if (skins == null && root.get("core") instanceof Map<?, ?> coreMap) skins = coreMap.get("npc-skins");
+            if (skins == null && root.get("core") instanceof Map<?, ?> coreMap2
+                    && coreMap2.get("npc-skins") != null) skins = coreMap2.get("npc-skins");
             if (skins instanceof Map) {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> m = (Map<String, Object>) skins;

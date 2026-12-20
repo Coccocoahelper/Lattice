@@ -47,19 +47,13 @@ public final class LobbyBots {
 
     /** The configured per-lobby count from config.yml's core.lobby-bots (or bots.lobby-bots), default 15. */
     public static int readTarget() {
-        Path file = Path.of(System.getProperty("lattice.config", "run/plugins/Lattice/config.yml"));
-        try {
-            if (!Files.isRegularFile(file)) return DEFAULT_TARGET;
-            Object root = new Yaml().load(Files.readString(file, StandardCharsets.UTF_8));
-            if (!(root instanceof Map<?, ?> m)) return DEFAULT_TARGET;
-            Object v = null;
-            if (m.get("core") instanceof Map<?, ?> core) v = core.get("lobby-bots");
-            if (v == null && m.get("bots") instanceof Map<?, ?> bots) v = bots.get("lobby-bots");
-            if (v instanceof Number n) return Math.max(0, n.intValue());
-            return DEFAULT_TARGET;
-        } catch (Throwable t) {
-            return DEFAULT_TARGET;
-        }
+        LatticeConfig.Config cfg = LatticeConfig.get();
+        return Math.max(0, cfg == null ? DEFAULT_TARGET : cfg.lobbyBots);
+    }
+
+    /** Re-apply core.lobby-bots after a reload. */
+    public static void reloadTarget() {
+        target = readTarget();
     }
 
     private static void tick() {

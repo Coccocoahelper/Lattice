@@ -80,7 +80,7 @@ public final class LobbyMenus {
 
     public static void openGameMenu(Player p) {
         Inventory inv = menu("\u00a78Game Menu", 6);
-        int players = MinecraftServerPlayers.online();
+        int players = MinecraftServerPlayers.network();
         put(inv, 4, item(Material.PLAYER_HEAD, "\u00a7aHypixel Network",
                 "\u00a77Players online: \u00a7a" + players, "",
                 "\u00a77Select a game below to connect",
@@ -296,14 +296,39 @@ public final class LobbyMenus {
     }
 
     public static void openLobbySelector(Player p) {
-        Inventory inv = menu("Lobby Selector", 3);
-        put(inv, 11, item(Material.RED_TERRACOTTA, "\u00a7cLobby #1",
-                "\u00a77Players: " + MinecraftServerPlayers.lobby() + "/100", "",
-                "\u00a7cAlready connected!"), pl -> {
-                    pl.closeInventory();
-                    pl.sendMessage(Component.text("\u00a7cYou are already connected to this lobby!"));
-                });
-        put(inv, 15, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
+        int count = Math.max(1, Math.min(28, LatticeConfig.get().lobbyCount));
+        int rows = Math.min(6, 2 + (count + 6) / 7);
+        Inventory inv = menu("Lobby Selector", rows);
+        Profiles.Profile pr = Profiles.get(p);
+        for (int i = 0; i < count; i++) {
+            final int number = i + 1;
+            int slot = 10 + (i / 7) * 9 + (i % 7);
+            if (slot >= rows * 9) break;
+            boolean current = number == pr.lobbyNumber;
+            int players = current ? MinecraftServerPlayers.lobby()
+                    : 35 + new java.util.Random((System.currentTimeMillis() / 60000L) * 31 + number * 7)
+                            .nextInt(66);
+            if (current) {
+                put(inv, slot, item(Material.RED_TERRACOTTA, "\u00a7cLobby #" + number,
+                        "\u00a77Players: " + players + "/100", "",
+                        "\u00a7cAlready connected!"), pl -> {
+                            pl.closeInventory();
+                            pl.sendMessage(Component.text("\u00a7cYou are already connected to this lobby!"));
+                        });
+            } else {
+                put(inv, slot, item(Material.QUARTZ_BLOCK, "\u00a7aLobby #" + number,
+                        "\u00a77Players: " + players + "/100", "",
+                        "\u00a7eClick to connect!"), pl -> {
+                            pl.closeInventory();
+                            Profiles.Profile target = Profiles.get(pl);
+                            target.lobbyNumber = number;
+                            if (!Lobby.isBot(pl)) target.real = true;
+                            Profiles.save();
+                            Lobby.send(pl, Lobby.familyOf(pl.getInstance()));
+                        });
+            }
+        }
+        put(inv, rows * 9 - 1, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
         p.openInventory(inv);
     }

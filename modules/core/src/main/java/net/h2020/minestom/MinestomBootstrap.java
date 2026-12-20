@@ -36,10 +36,15 @@ public final class MinestomBootstrap {
 
     public static void main(String[] args) {
         MinecraftServer server = MinecraftServer.init();
+        LatticeConfig.init();
+        GameModes.loadMenus();
+        LatticeConfig.onReload(GameModes::loadMenus);
 
         Path mapsDir = Path.of(System.getProperty("lattice.maps", "maps"));
         MapCatalog catalog = new MapCatalog(mapsDir);
-        System.out.println("[lattice] maps loaded: " + catalog.size() + " from " + mapsDir.toAbsolutePath());
+        System.out.println("[lattice] maps loaded: " + catalog.size() + " from " + mapsDir.toAbsolutePath()
+                + (LatticeConfig.get().disabledTags.isEmpty() ? ""
+                        : " (disabled tags: " + LatticeConfig.get().disabledTags + ")"));
 
         InstanceContainer lobby = MinecraftServer.getInstanceManager().createInstanceContainer();
         java.nio.file.Path slimeRoot = java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds"));
@@ -50,7 +55,7 @@ public final class MinestomBootstrap {
 
         // The main lobby is the real hub world when its slime capture is present; a flat floor is the fallback.
         boolean lobbyWorld = false;
-        java.nio.file.Path lobbyFile = slimeRoot.resolve("swofty_lobby_main.swofty");
+        java.nio.file.Path lobbyFile = slimeRoot.resolve(LatticeConfig.get().mainLobbyWorld + ".swofty");
         if (java.nio.file.Files.isRegularFile(lobbyFile)) {
             try {
                 List<SlimeReader.Section> sections = SlimeReader.read(lobbyFile);
@@ -80,6 +85,11 @@ public final class MinestomBootstrap {
             }
         }
         Pos spawn = savedSpawn != null ? savedSpawn : new Pos(sp[0], sp[1], sp[2], (float) sp[3], 0f);
+        LobbySidebar.applyConfig();
+        LatticeConfig.onReload(() -> {
+            LobbySidebar.applyConfig();
+            PingSimulator.setEnabled(LatticeConfig.get().simulatedPing);
+        });
         if (lobbyWorld)
             System.out.println("[lattice] lobby spawn " + spawn.blockX() + "," + spawn.blockY() + "," + spawn.blockZ()
                     + " standing on " + lobby.getBlock(spawn.blockX(), spawn.blockY() - 1, spawn.blockZ()).name());
@@ -94,9 +104,15 @@ public final class MinestomBootstrap {
                     + loaded.spawn().blockX() + "," + loaded.spawn().blockY() + "," + loaded.spawn().blockZ());
         }
         MapSelectorMenu.init(catalog, games);
-        Path configFile = Path.of(System.getProperty("lattice.config", "run/plugins/Lattice/config.yml"));
-        PingSimulator.install(events, PingSimulator.readEnabled(configFile, false));
+        PingSimulator.install(events, LatticeConfig.get().simulatedPing);
         SettingsMenu.install(events);
+        // server list MOTD from network.yml brand.motd
+        events.addListener(net.minestom.server.event.server.ServerListPingEvent.class, event -> {
+            try {
+                event.setStatus(net.minestom.server.ping.Status.builder(event.getStatus())
+                        .description(LatticeConfig.component(LatticeConfig.motdLegacy())).build());
+            } catch (Throwable ignored) { }
+        });
 
         // item pickup: Minestom fires PickupItemEvent but never puts the stack into the inventory
         ItemPickup.install(events, games);
@@ -213,8 +229,8 @@ public final class MinestomBootstrap {
         // the hubs' NPCs (lobby-npcs.yml, with built-in defaults): a click on a main-lobby portal moves to that
         // family's lobby; a click on a family-lobby mode NPC launches the mode
         java.nio.file.Path npcFile = Lobby.npcFile();
-        java.util.Map<String, String> skinNames = LobbyNpcs.readSkinNames(Path.of(System.getProperty("lattice.config",
-                "run/plugins/Lattice/config.yml")));
+        java.util.Map<String, String> skinNames = new java.util.LinkedHashMap<String, String>(
+                LatticeConfig.get().npcSkins);
         int npcTotal = 0;
         StringBuilder npcCounts = new StringBuilder();
         for (String family : Lobby.GAME_FAMILIES) {

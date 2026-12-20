@@ -3016,6 +3016,246 @@ public final class SelfTest {
                 + " saveAll=" + mgmtSave + " worldspawn=" + mgmtWorldSpawn + " deop=" + mgmtDeop
                 + " (expect all true, 33/33)");
 
+        // config surface: bundled defaults are copied and every Spigot section is read, reloaded and applied
+        {
+            String oldCfgProp = System.getProperty("lattice.config");
+            java.nio.file.Path cfgDir = java.nio.file.Path.of("run",
+                    "selftest-config-" + java.util.UUID.randomUUID());
+            java.nio.file.Path tmpCfg = cfgDir.resolve("config.yml");
+            int mapsBefore = catalog.size();
+            boolean configOk = false;
+            boolean configRestored = false;
+            net.h2020.minestom.LatticeConfig.Config defaults = net.h2020.minestom.LatticeConfig.get();
+            boolean bundledDefaults = defaults.date.equals("07/14/20") && defaults.lobbyBots == 15
+                    && defaults.defaultRank == net.h2020.minestom.Rank.MVP_PLUS && defaults.lobbyCount == 12;
+            try {
+                java.nio.file.Files.createDirectories(cfgDir);
+                java.nio.file.Files.writeString(tmpCfg,
+                        "maps:\n"
+                        + "  disabled-tags: [lobby]\n"
+                        + "  main-lobby-world: test_hub\n"
+                        + "core:\n"
+                        + "  date: \"01/02/03\"\n"
+                        + "  default-rank: VIP\n"
+                        + "  default-plus-color: BLUE\n"
+                        + "  default-level: 12\n"
+                        + "  tab:\n"
+                        + "    header: \"&aHeader\"\n"
+                        + "    footer: \"&bFooter\"\n"
+                        + "  lobby-number: 4\n"
+                        + "  lobby-count: 5\n"
+                        + "  lobby-bots: 7\n"
+                        + "  fake-player-counts: true\n"
+                        + "  background-games: 2\n"
+                        + "  background-types: [solo_normal]\n"
+                        + "  bot-fill:\n"
+                        + "    enabled: false\n"
+                        + "    min-seconds: 5\n"
+                        + "    max-seconds: 9\n"
+                        + "    speed: 2.5\n"
+                        + "    cheater-percent: 35\n"
+                        + "    cheat-types: [REACH, KILLAURA]\n"
+                        + "  bot-churn:\n"
+                        + "    requeue-chance: 0.11\n"
+                        + "    lobby-chance: 0.22\n"
+                        + "    leave-after-elimination: 0.33\n"
+                        + "  npc-skins:\n"
+                        + "    bedwars: \"TestSkin\"\n"
+                        + "    skywars: \"OtherSkin\"\n"
+                        + "  npc-positions:\n"
+                        + "    skywars:\n"
+                        + "      x: 4\n"
+                        + "      y: 70\n"
+                        + "      z: -2\n"
+                        + "      yaw: 45\n"
+                        + "  op-local-players: false\n"
+                        + "  simulated-ping: true\n"
+                        + "bots:\n"
+                        + "  average-skill: 0.42\n"
+                        + "  perceived-latency: false\n"
+                        + "  combat-block-play: false\n"
+                        + "  fireball-play: false\n"
+                        + "  bed-raid: false\n"
+                        + "  diagonal-stance: true\n"
+                        + "bedwars:\n"
+                        + "  min-players: 3\n"
+                        + "  countdown: 7\n"
+                        + "  full-countdown: 4\n"
+                        + "  respawn-seconds: 2\n"
+                        + "  island-radius: 9\n"
+                        + "skywars:\n"
+                        + "  min-players:\n"
+                        + "    solo_normal: 3\n"
+                        + "    solo_insane: 4\n"
+                        + "watchdog:\n"
+                        + "  probe: true\n");
+                java.nio.file.Files.writeString(cfgDir.resolve("network.yml"),
+                        "brand:\n"
+                        + "  name: \"TEST.NET\"\n"
+                        + "  tab-header: \"&cTH\"\n"
+                        + "  tab-footer: \"&cTF\"\n"
+                        + "  motd: \"&eMOTD-HERE\"\n"
+                        + "  fake-player-counts: true\n"
+                        + "  lobby-number: 6\n"
+                        + "families:\n"
+                        + "  BEDWARS:\n"
+                        + "    display: \"BW TEST\"\n");
+                java.nio.file.Files.writeString(cfgDir.resolve("messages.yml"),
+                        "api:\n  playagain:\n    you-are-already-in: \"&cNOPE\"\n");
+                java.nio.file.Files.writeString(cfgDir.resolve("sidebar.yml"),
+                        "boards:\n"
+                        + "  main:\n"
+                        + "    enabled: true\n"
+                        + "    title: \"&aCUSTOM\"\n"
+                        + "    lines:\n"
+                        + "      - \"Hello %rank%\"\n"
+                        + "  bedwars-waiting:\n"
+                        + "    enabled: true\n"
+                        + "    title: \"&aBWWAIT\"\n"
+                        + "    lines:\n"
+                        + "      - \"Custom %map% %id%\"\n"
+                        + "  bedwars-playing:\n"
+                        + "    enabled: true\n"
+                        + "    title: \"&aBWPLAY\"\n"
+                        + "    lines:\n"
+                        + "      - \"Custom %map% %id%\"\n");
+                java.nio.file.Files.writeString(cfgDir.resolve("menus.yml"),
+                        "bedwars_eight_one:\n"
+                        + "  name: \"&dCustom Solo\"\n"
+                        + "  subtitle: \"CS\"\n"
+                        + "  description: \"custom desc\"\n"
+                        + "  order: 99\n");
+                System.setProperty("lattice.config", tmpCfg.toString());
+                net.h2020.minestom.LatticeConfig.reload();
+                net.h2020.minestom.LobbySidebar.applyConfig();
+
+                net.h2020.minestom.LatticeConfig.Config c = net.h2020.minestom.LatticeConfig.get();
+                boolean coreOk = c.date.equals("01/02/03")
+                        && c.defaultRank == net.h2020.minestom.Rank.VIP
+                        && c.defaultPlusColor.equals("BLUE") && c.defaultLevel == 12
+                        && c.tabHeader.equals("\u00a7cTH") && c.tabFooter.equals("\u00a7cTF")
+                        && c.lobbyNumber == 6 && c.lobbyCount == 5 && c.lobbyBots == 7
+                        && c.fakePlayerCounts
+                        && c.backgroundGames == 2 && c.backgroundTypes.equals(java.util.List.of("solo_normal"))
+                        && !c.botFillEnabled && c.fillMinSeconds == 5 && c.fillMaxSeconds == 9
+                        && c.fillSpeed == 2.5 && c.cheaterPercent == 35
+                        && c.cheatTypes.equals(java.util.List.of("REACH", "KILLAURA"))
+                        && c.requeueChance == 0.11 && c.lobbyChance == 0.22 && c.leaveAfterElimination == 0.33
+                        && "TestSkin".equals(c.npcSkins.get("bedwars"))
+                        && "OtherSkin".equals(c.npcSkins.get("skywars"))
+                        && c.npcPosition("skywars", "swofty_lobby_skywars") != null
+                        && c.npcPosition("skywars", "swofty_lobby_skywars")[0] == 4
+                        && !c.opLocalPlayers && c.simulatedPing
+                        && c.networkName.equals("TEST.NET") && c.motd.equals("&eMOTD-HERE")
+                        && c.averageSkill == 0.42 && !c.perceivedLatency && !c.combatBlockPlay
+                        && !c.fireballPlay && !c.bedRaid && c.diagonalStance
+                        && c.bwCountdown == 7 && c.bwFullCountdown == 4 && c.bwRespawnSeconds == 2
+                        && c.bwIslandRadius == 9 && c.bwMinPlayers == 3
+                        && c.skywarsMinPlayers("solo_normal", 2) == 3
+                        && c.skywarsMinPlayers("solo_insane", 2) == 4
+                        && c.mainLobbyWorld.equals("test_hub") && c.disabledTags.contains("lobby")
+                        && Boolean.TRUE.equals(c.watchdog.get("probe"));
+                boolean mapsOk = catalog.size() < mapsBefore && catalog.lobbyChoices("BEDWARS").isEmpty();
+                boolean appliedOk = net.h2020.minestom.BedwarsSettings.get().countdown == 7
+                        && net.h2020.minestom.BedwarsSettings.get().islandRadius == 9
+                        && net.h2020.minestom.BotQueueFiller.enabled() == false
+                        && net.h2020.minestom.BotQueueFiller.fillSpeed() == 2.5
+                        && net.h2020.minestom.BotQueueFiller.cheatTypes().size() == 2
+                        && net.h2020.minestom.BotQueueFiller.backgroundTarget() == 2
+                        && net.h2020.minestom.LobbyBots.target() == 7
+                        && net.h2020.minestom.PingSimulator.enabled()
+                        && net.h2020.minestom.MinecraftServerPlayers.network() >= 90000
+                        && net.h2020.minestom.BotsModule.settings() != null
+                        && Math.abs(net.h2020.minestom.BotsModule.settings().averageSkill - 0.42) < 1e-9
+                        && !net.h2020.minestom.ai.combat.CombatTuning.blockPlay
+                        && !net.h2020.minestom.ai.perception.LagView.enabled
+                        && net.h2020.minestom.ai.motor.BridgeTuning.diagonalStance;
+                boolean apiOk = net.h2020.api.core.Messages.get("api.playagain.you-are-already-in").equals("\u00a7cNOPE")
+                        && net.h2020.api.game.Families.of(net.h2020.api.game.GameFamily.BEDWARS)
+                                .displayName.equals("BW TEST")
+                        && net.h2020.api.game.GameModes.display(net.h2020.api.game.GameType.BEDWARS_SOLO)
+                                .name.equals("\u00a7dCustom Solo")
+                        && net.h2020.minestom.GameModes.menuName(net.h2020.minestom.GameModes.byId(
+                                "bedwars_eight_one")).equals("&dCustom Solo");
+
+                net.h2020.minestom.LobbySidebar.applyConfig();
+                net.h2020.minestom.LatticeConfig.Board mainBoard = net.h2020.minestom.LatticeConfig.get().board("main");
+                boolean sidebarOk = mainBoard != null && mainBoard.custom && mainBoard.enabled
+                        && mainBoard.renderTitle(new java.util.LinkedHashMap<>()).equals("\u00a7aCUSTOM")
+                        && net.h2020.minestom.LobbySidebar.lines(1).get(0).startsWith("Hello ")
+                        && net.h2020.minestom.BedwarsScoreboard.lines(game).get(0).startsWith("Custom ")
+                        && net.h2020.minestom.LatticeConfig.get().board("bedwars-waiting").custom;
+                boolean profilesOk = false;
+                CaptureConnection cfgCap = new CaptureConnection();
+                net.minestom.server.entity.Player cfgPlayer = new net.minestom.server.entity.Player(cfgCap,
+                        new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "CfgPlayer"));
+                cfgPlayer.setInstance(Lobby.instance(), Lobby.spawn()).join();
+                net.h2020.minestom.Profiles.Profile cfgProfile = net.h2020.minestom.Profiles.get(cfgPlayer);
+                profilesOk = cfgProfile.rank == net.h2020.minestom.Rank.VIP
+                        && "BLUE".equals(cfgProfile.plusColor) && cfgProfile.networkLevel == 12
+                        && cfgProfile.lobbyNumber == 6;
+                cfgCap.packets.clear();
+                net.h2020.minestom.LobbySidebar.show(cfgPlayer);
+                boolean tabOk = hasPacket(cfgCap,
+                        net.minestom.server.network.packet.server.play.PlayerListHeaderAndFooterPacket.class);
+                net.h2020.minestom.LobbySidebar.hide(cfgPlayer);
+                boolean lobbyMenuOk = false;
+                try {
+                    net.h2020.minestom.LobbyMenus.openLobbySelector(cfgPlayer);
+                    net.minestom.server.inventory.AbstractInventory oi = cfgPlayer.getOpenInventory();
+                    if (oi instanceof net.minestom.server.inventory.Inventory li) {
+                        lobbyMenuOk = li.getItemStack(11).material() == net.minestom.server.item.Material.QUARTZ_BLOCK
+                                && li.getItemStack(10).material() == net.minestom.server.item.Material.QUARTZ_BLOCK;
+                        cfgPlayer.closeInventory();
+                    }
+                } catch (Throwable ignored) { }
+                boolean reloadCmd = cm.execute(console, "lattice reload").getType()
+                        == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                        && cm.execute(console, "h2020 reload").getType()
+                        == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+                boolean localOpOk = net.h2020.minestom.ManagementCommands.isLoopback(
+                                new java.net.InetSocketAddress("127.0.0.1", 0))
+                        && !net.h2020.minestom.ManagementCommands.isLoopback(
+                                new java.net.InetSocketAddress("8.8.8.8", 0));
+                cfgProfile.real = false;
+                cfgPlayer.remove();
+                configOk = bundledDefaults && coreOk && mapsOk && appliedOk && apiOk && sidebarOk
+                        && profilesOk && tabOk && reloadCmd && localOpOk;
+                System.out.println("[selftest] config overrides: defaults=" + bundledDefaults
+                        + " core=" + coreOk + " maps=" + mapsOk + " applied=" + appliedOk + " api=" + apiOk
+                        + " sidebar=" + sidebarOk + " profiles=" + profilesOk + " tab=" + tabOk
+                        + " lobbyMenu=" + lobbyMenuOk + " reloadCmd=" + reloadCmd
+                        + " localOp=" + localOpOk + " (expect all true)");
+            } catch (Throwable t) {
+                System.out.println("[selftest] config overrides: false (" + t + ")");
+                t.printStackTrace();
+            } finally {
+                if (oldCfgProp == null) System.clearProperty("lattice.config");
+                else System.setProperty("lattice.config", oldCfgProp);
+                net.h2020.minestom.LatticeConfig.reload();
+                net.h2020.minestom.LobbySidebar.applyConfig();
+                try {
+                    if (java.nio.file.Files.isDirectory(cfgDir)) {
+                        try (java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(cfgDir)) {
+                            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                                try { java.nio.file.Files.deleteIfExists(p); } catch (Throwable ignored) { }
+                            });
+                        }
+                    }
+                } catch (Throwable ignored) { }
+                net.h2020.minestom.LatticeConfig.Config r = net.h2020.minestom.LatticeConfig.get();
+                configRestored = !r.fakePlayerCounts && r.lobbyBots == 15
+                        && !net.h2020.minestom.PingSimulator.enabled()
+                        && net.h2020.minestom.BotQueueFiller.enabled()
+                        && net.h2020.minestom.BedwarsSettings.get().countdown == 20;
+                System.out.println("[selftest] config restore: " + configRestored
+                        + " date=" + r.date + " lobbyBots=" + r.lobbyBots
+                        + " ping=" + net.h2020.minestom.PingSimulator.enabled()
+                        + " botFill=" + net.h2020.minestom.BotQueueFiller.enabled()
+                        + " readiness=" + configOk + " (expect true)");
+            }
+        }
+
         // replay module: legacy id mapping, JSONL parse/verify, menu and a real playback tick against a fake player
         net.h2020.replay.ReplaySelfTest.run();
 

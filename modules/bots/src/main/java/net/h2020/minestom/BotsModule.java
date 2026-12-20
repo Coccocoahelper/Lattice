@@ -58,6 +58,15 @@ public final class BotsModule implements LatticeModule {
         SETTINGS = new BotSettings();
         BotRegistry.setAverageSkill(SETTINGS.averageSkill);
         SETTINGS.apply();
+        LatticeConfig.onReload(() -> {
+            if (SETTINGS != null) {
+                SETTINGS.setFile(LatticeConfig.configFile());
+                BotRegistry.setAverageSkill(SETTINGS.averageSkill);
+                SETTINGS.apply();
+            }
+            LobbyBots.reloadTarget();
+            BotQueueFiller.reloadConfig();
+        });
         MENU = new BotSettingsMenu(SETTINGS);
         LobbyMenus.setBotSettingsOpener(p -> MENU.open(p));
         ctx.events().addListener(InventoryClickEvent.class, event -> {

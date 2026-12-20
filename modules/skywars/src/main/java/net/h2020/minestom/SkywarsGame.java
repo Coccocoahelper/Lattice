@@ -33,6 +33,7 @@ public final class SkywarsGame implements LatticeGame {
 
     private final Arena arena;
     private final boolean insane;
+    private String modeId;
     private ChestHandler chests;
     private final List<List<net.minestom.server.inventory.Inventory>> islandInvs =
             new ArrayList<List<net.minestom.server.inventory.Inventory>>();
@@ -68,6 +69,14 @@ public final class SkywarsGame implements LatticeGame {
     private int spawnsFromBounds;
 
     public SkywarsGame(Arena arena) { this(arena, false); }
+
+    /** Remember which queue mode launched this game, so skywars.min-players.<mode> can apply. */
+    public void setModeId(String id) { this.modeId = id; }
+
+    /** Players needed before the countdown starts: skywars.min-players or the 2020 default of 2. */
+    public int minPlayersNeeded() {
+        return LatticeConfig.get().skywarsMinPlayers(modeId, MIN_PLAYERS);
+    }
 
     public SkywarsGame(Arena arena, boolean insane) {
         this.arena = arena;
@@ -210,7 +219,7 @@ public final class SkywarsGame implements LatticeGame {
         Cage cage = new Cage(spawns.get(index), 1);              // solo cage; team cages are 2x2
         cage.build(arena.instance(), Cosmetics.cageBlock(player));
         cages.add(cage);
-        if (state == State.WAITING && alive.size() >= MIN_PLAYERS) { state = State.COUNTDOWN; countdown = COUNTDOWN_TICKS; }
+        if (state == State.WAITING && alive.size() >= minPlayersNeeded()) { state = State.COUNTDOWN; countdown = COUNTDOWN_TICKS; }
         return index;
     }
 

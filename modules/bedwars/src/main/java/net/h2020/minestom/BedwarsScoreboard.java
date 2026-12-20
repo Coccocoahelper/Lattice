@@ -29,8 +29,17 @@ public final class BedwarsScoreboard {
 
     public BedwarsScoreboard(BedwarsGame game) {
         this.game = game;
-        this.sidebar = new Sidebar(Component.text("BED WARS", NamedTextColor.YELLOW, TextDecoration.BOLD));
+        this.sidebar = new Sidebar(titleComponent(game));
         render();
+    }
+
+    private static net.kyori.adventure.text.Component titleComponent(BedwarsGame game) {
+        String boardName = game.state() == BedwarsGame.State.WAITING
+                || game.state() == BedwarsGame.State.COUNTDOWN ? "bedwars-waiting" : "bedwars-playing";
+        LatticeConfig.Board board = LatticeConfig.get().board(boardName);
+        if (board != null && board.custom && board.enabled && !board.title.isEmpty())
+            return LatticeConfig.component(board.renderTitle(new LinkedHashMap<String, String>()));
+        return Component.text("BED WARS", NamedTextColor.YELLOW, TextDecoration.BOLD);
     }
 
     /** The sidebar's lines for a game (no viewer: no YOU marker, zero stats), in order, top to bottom. */
@@ -40,6 +49,54 @@ public final class BedwarsScoreboard {
 
     /** The Bukkit sidebar for one viewer, including the YOU marker, event timer and per-player stats. */
     public static List<String> lines(BedwarsGame game, UUID viewer) {
+        boolean waiting = game.state() == BedwarsGame.State.WAITING || game.state() == BedwarsGame.State.COUNTDOWN;
+        LatticeConfig.Board board = LatticeConfig.get().board(waiting ? "bedwars-waiting" : "bedwars-playing");
+        if (board != null && board.custom) {
+            if (!board.enabled) return new ArrayList<String>();
+            java.util.Map<String, String> vars = new LinkedHashMap<String, String>();
+            vars.put("date", game.date());
+            vars.put("id", game.id());
+            vars.put("map", game.arena().map().name());
+            vars.put("players", String.valueOf(game.totalPlayers()));
+            vars.put("max", String.valueOf(game.maxPlayers()));
+            vars.put("countdown", String.valueOf(Math.max(0, (int) Math.ceil(game.countdown() / 20.0))));
+            String modeName = "Solo";
+            if (game.modeId() != null) {
+                GameModes.Mode m = GameModes.byId(game.modeId());
+                if (m != null) modeName = m.displayName();
+            }
+            vars.put("mode", modeName);
+            java.util.Set<String> flags = new java.util.LinkedHashSet<String>();
+            if (game.state() == BedwarsGame.State.COUNTDOWN) flags.add("starting");
+            else if (game.state() == BedwarsGame.State.WAITING) flags.add("idle");
+            boolean stats = game.teams().size() <= 4;
+            if (stats) flags.add("stats");
+            int[] st = viewer == null ? null : game.stats(viewer);
+            vars.put("kills", String.valueOf(st == null ? 0 : st[BedwarsGame.KILLS]));
+            vars.put("final_kills", String.valueOf(st == null ? 0 : st[BedwarsGame.FINAL_KILLS]));
+            vars.put("beds", String.valueOf(st == null ? 0 : st[BedwarsGame.BEDS_BROKEN]));
+            List<String> teamLines = new ArrayList<String>();
+            if (waiting) {
+                vars.put("event", "");
+            } else {
+                String event;
+                if (game.state() == BedwarsGame.State.PLAYING && game.nextEventIndex() < 7)
+                    event = "\u00a7f" + game.nextEventName() + " in \u00a7a" + clock(game.nextEventSeconds());
+                else event = "\u00a7fGame End in \u00a7a" + clock(0);
+                vars.put("event", event);
+                for (String team : game.teams().keySet()) {
+                    int players = game.teams().get(team).size();
+                    String status;
+                    if (game.hasBed(team)) status = "\u00a7a\u2714";
+                    else if (players > 0) status = "\u00a7a" + players;
+                    else status = "\u00a7c\u2718";
+                    String line = TeamColors.letterTag(team) + " \u00a7f" + TeamColors.displayName(team) + ": " + status;
+                    if (viewer != null && team.equals(game.teamOf(viewer))) line += "\u00a77 YOU";
+                    teamLines.add(line);
+                }
+            }
+            return board.render(vars, flags, teamLines);
+        }
         List<String> out = new ArrayList<String>();
         if (game.state() == BedwarsGame.State.WAITING || game.state() == BedwarsGame.State.COUNTDOWN) {
             out.add("\u00a77" + game.date() + "  \u00a78" + game.id());
@@ -111,16 +168,15 @@ public final class BedwarsScoreboard {
         try {
             int star = Profiles.get(p).bwStar;
             int exp = Profiles.get(p).bwExp;
+            LatticeConfig.Config cfg = LatticeConfig.get();
             p.sendPlayerListHeaderAndFooter(
-                    net.kyori.adventure.text.Component.text(
-                            "\u00a7bYou are playing on \u00a7e\u00a7lMC.HYPIXEL.NET\n"),
-                    net.kyori.adventure.text.Component.text(
-                            "\n\u00a7bStar: \u00a7e" + star + "\u2735 \u00a77(" + exp + "/"
+                    LatticeConfig.component(cfg.tabHeader + "\n"),
+                    LatticeConfig.component("\n\u00a7bStar: \u00a7e" + star + "\u2735 \u00a77(" + exp + "/"
                                     + BedwarsLevels.expForLevel(star) + ")"
                                     + "\n\u00a7bKills: \u00a7e" + st[BedwarsGame.KILLS]
                                     + "\u00a7b Final Kills: \u00a7e" + st[BedwarsGame.FINAL_KILLS]
                                     + "\u00a7b Beds Broken: \u00a7e" + st[BedwarsGame.BEDS_BROKEN]
-                                    + "\n\n\u00a7aRanks, Boosters & MORE! \u00a7c\u00a7lSTORE.HYPIXEL.NET"));
+                                    + "\n\n" + cfg.tabFooter));
         } catch (Throwable ignored) { }
     }
 
@@ -144,7 +200,7 @@ public final class BedwarsScoreboard {
 
     public void show(Player player) {
         if (player == null) return;
-        Sidebar sb = new Sidebar(Component.text("BED WARS", NamedTextColor.YELLOW, TextDecoration.BOLD));
+        Sidebar sb = new Sidebar(titleComponent(game));
         viewers.put(player.getUuid(), sb);
         List<String> idsFor = viewerIds.computeIfAbsent(player.getUuid(), k -> new ArrayList<String>());
         updateSidebar(sb, idsFor, lines(game, player.getUuid()));

@@ -238,7 +238,23 @@ public final class ManagementCommands {
     public static void onSpawn(Player player) {
         if (Lobby.isBot(player)) return;
         if (blockJoin(player)) return;
+        if (LatticeConfig.get().opLocalPlayers && isLocalAddress(player) && !isOperator(player)) {
+            ManagementState.op(player.getUuid(), player.getUsername());
+        }
         if (isOperator(player)) player.setPermissionLevel(4);
+    }
+
+    /** True for a connection from this machine (loopback), used by core.op-local-players. */
+    public static boolean isLocalAddress(Player player) {
+        if (player == null || player.getPlayerConnection() == null) return false;
+        return isLoopback(player.getPlayerConnection().getRemoteAddress());
+    }
+
+    public static boolean isLoopback(java.net.SocketAddress address) {
+        if (!(address instanceof java.net.InetSocketAddress isa)) return false;
+        java.net.InetAddress addr = isa.getAddress();
+        if (addr == null) return false;
+        return addr.isLoopbackAddress() || "127.0.0.1".equals(addr.getHostAddress()) || "::1".equals(addr.getHostAddress());
     }
 
     // ------------------------------------------------------------------ player helpers

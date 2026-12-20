@@ -328,20 +328,18 @@ public final class AdminCommand extends Command {
 
     // ------------------------------------------------------------------ config / messages / date
 
-    private static void reload(CommandSender s) {
-        Messages.reload(new java.io.File(Messages.path()));
-        Sidebars.reload();
+    /** Reload every YAML config file and re-apply the settings to the running server. */
+    public static void reloadConfig(CommandSender s) {
+        LatticeConfig.reload();
+        LobbySidebar.applyConfig();
         bedwarsTools(s, BedwarsTools::reload);
-        if (ctx != null) {
-            String dateVal = String.valueOf(configPath("core", "date"));
-            if (dateVal != null && !dateVal.equals("null") && !dateVal.isBlank()) {
-                String shown = dateVal.equalsIgnoreCase("today")
-                        ? new SimpleDateFormat("MM/dd/yy").format(new Date()) : dateVal;
-                LobbySidebar.setDateText(shown);
-            }
-        }
         s.sendMessage("\u00a7aHypixel2020 core config reloaded. Reloaded " + Messages.defaults().size()
-                + " message keys and " + Sidebars.names().size() + " sidebars.");
+                + " message keys, " + Sidebars.names().size() + " sidebars and "
+                + LatticeConfig.get().boards.size() + " sidebar boards from " + LatticeConfig.configFile() + ".");
+    }
+
+    private static void reload(CommandSender s) {
+        reloadConfig(s);
     }
 
     private static void date(CommandSender s, String[] a) {
@@ -356,6 +354,7 @@ public final class AdminCommand extends Command {
             s.sendMessage("\u00a7cFormat: MM/dd/yy (e.g. 07/14/20), 'today' or '2020'"); return;
         }
         setConfigPath(new String[]{"core", "date"}, raw);
+        LatticeConfig.reload();
         String shown = raw.equalsIgnoreCase("today")
                 ? new SimpleDateFormat("MM/dd/yy").format(new Date()) : raw;
         LobbySidebar.setDateText(shown);
@@ -622,6 +621,7 @@ public final class AdminCommand extends Command {
         }
         double v = Math.max(0, Math.min(100, parseDouble(a[1], 0)));
         setConfigPath(new String[]{"core", "bot-fill", "cheater-percent"}, v);
+        LatticeConfig.reload();
         s.sendMessage("\u00a7aQueue-filler cheater percentage set to " + v + "%");
     }
 
@@ -632,6 +632,7 @@ public final class AdminCommand extends Command {
         }
         double v = Math.max(0.05, parseDouble(a[1], 1));
         setConfigPath(new String[]{"core", "bot-fill", "speed"}, v);
+        LatticeConfig.reload();
         s.sendMessage("\u00a7aBot fill speed set to x" + v);
     }
 
@@ -642,6 +643,7 @@ public final class AdminCommand extends Command {
         }
         int v = Math.max(0, parseInt(a[1], 0));
         setConfigPath(new String[]{"core", "background-games"}, v);
+        LatticeConfig.reload();
         s.sendMessage("\u00a7aBackground bot-only games set to " + v);
     }
 
