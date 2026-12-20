@@ -335,6 +335,20 @@ public final class MinestomBootstrap {
         server.start("0.0.0.0", port);
         System.out.println("[lattice] Minestom server listening on " + port);
 
+        // self-hosted nicety: shut the server down after 10 minutes with nobody online
+        final long[] idleSince = { System.currentTimeMillis() };
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (MinecraftServer.getConnectionManager().getOnlinePlayerCount() > 0) {
+                idleSince[0] = System.currentTimeMillis();
+                return;
+            }
+            if (System.currentTimeMillis() - idleSince[0] >= 10L * 60L * 1000L && !MinecraftServer.isStopping()) {
+                System.out.println("[lattice] no players for 10 minutes, shutting down");
+                MinecraftServer.stopCleanly();
+            }
+        }).delay(net.minestom.server.timer.TaskSchedule.seconds(15))
+          .repeat(net.minestom.server.timer.TaskSchedule.seconds(15)).schedule();
+
         // headless check of the ported loop: tick a game a fixed number of times and print what the forges made
         for (LatticeModule m : modules) m.selfTest(catalog);
     }
