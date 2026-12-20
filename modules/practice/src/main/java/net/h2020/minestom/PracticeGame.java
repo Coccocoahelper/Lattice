@@ -346,7 +346,7 @@ public final class PracticeGame implements LatticeGame {
         state = State.ENDING;
         for (java.util.UUID id : new java.util.ArrayList<java.util.UUID>(players)) {
             Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
-            if (p != null && !Lobby.isBot(p)) Lobby.send(p);
+            if (p != null) Lobby.send(p);
         }
     }
 

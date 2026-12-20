@@ -2074,6 +2074,135 @@ public final class SelfTest {
                         .getOnlinePlayerByUuid(sbot.uuid()) == sbot.entity())
                 + " alive=" + !sbot.removed());
         sbot.remove();
+        // bedwars bot play: bots queued into a real game get a BedwarsBrain, a kit, and actually play
+        if (map != null) {
+            Arena pba = new Arena(map, MinecraftServer.getInstanceManager().createInstanceContainer(),
+                    java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+            BedwarsGame pbg = new BedwarsGame(pba);
+            Bot pbot1 = BotRegistry.spawn(pba.instance(), pbg.waitingLobbyPos());
+            Bot pbot2 = BotRegistry.spawn(pba.instance(), pbg.waitingLobbyPos());
+            String pt1 = pbot1 == null ? null : pbg.join(pbot1.entity());
+            String pt2 = pbot2 == null ? null : pbg.join(pbot2.entity());
+            int pQueued = pbg.gamePlayerCount();
+            String pStateWait = pbg.gameState();
+            pbg.forceStart();
+            net.minestom.server.coordinate.Pos ps1 = pbot1.entity().getPosition();
+            net.minestom.server.coordinate.Pos ps2 = pbot2.entity().getPosition();
+            int kitItems = 0;
+            for (net.minestom.server.item.ItemStack st : pbot1.entity().getInventory().getItemStacks())
+                if (!st.isAir()) kitItems++;
+            boolean kit2 = false;
+            for (net.minestom.server.item.ItemStack st : pbot2.entity().getInventory().getItemStacks())
+                if (!st.isAir()) kit2 = true;
+            for (int i = 0; i < 400; i++) {
+                net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
+                BotRegistry.tickAll();
+                pbg.tick();
+            }
+            boolean b1Brain = pbot1.brain() instanceof net.h2020.minestom.ai.brain.BedwarsBrain;
+            boolean b2Brain = pbot2.brain() instanceof net.h2020.minestom.ai.brain.BedwarsBrain;
+            double pm1 = pbot1.entity().getPosition().distance(ps1);
+            double pm2 = pbot2.entity().getPosition().distance(ps2);
+            String task1 = b1Brain ? ((net.h2020.minestom.ai.brain.BedwarsBrain) pbot1.brain()).taskName() : "?";
+            String task2 = b2Brain ? ((net.h2020.minestom.ai.brain.BedwarsBrain) pbot2.brain()).taskName() : "?";
+            int placed = pbg.placedBlockCount();
+            System.out.println("[selftest] bedwars bot play: queued=" + pQueued + " state=" + pStateWait + "->"
+                    + pbg.gameState() + " teams=" + pt1 + "," + pt2
+                    + " brains=" + b1Brain + "," + b2Brain
+                    + " kit=" + kitItems + "," + kit2
+                    + " moved=" + String.format(java.util.Locale.ROOT, "%.1f,%.1f", pm1, pm2)
+                    + " tasks=" + task1 + "," + task2 + " placed=" + placed
+                    + " (expect queued=2, brains true,true, kit>0, moved>0.5)");
+
+            // controller/game wiring: a bot's melee goes through Polyp (health drops) and placement through the game
+            Bot atk = new Bot("BotAtk");
+            Bot vic = new Bot("BotVic");
+            Bot placer = new Bot("BotPlace");
+            atk.spawn(pba.instance(), pbg.teamSpawn("aqua"));
+            vic.spawn(pba.instance(), pbg.teamSpawn("green"));
+            placer.spawn(pba.instance(), pbg.teamSpawn("yellow"));
+            pbg.join(atk.entity());
+            pbg.join(vic.entity());
+            pbg.join(placer.entity());
+            atk.entity().setHealth(20f);
+            vic.entity().setHealth(20f);
+            net.minestom.server.coordinate.Pos arenaSpawn = pbg.teamSpawn("aqua");
+            atk.entity().teleport(arenaSpawn);
+            vic.entity().teleport(new net.minestom.server.coordinate.Pos(arenaSpawn.x() + 1.0, arenaSpawn.y(),
+                    arenaSpawn.z(), arenaSpawn.yaw(), 0));
+            atk.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_SWORD));
+            atk.controller().aimAt(vic.player(), net.h2020.minestom.ai.api.bot.AimIntent.COMBAT);
+            for (int i = 0; i < 12; i++) atk.controller().tickBody();
+            boolean atkTarget = atk.controller().targetedEntity() != null;
+            double hpBefore = vic.entity().getHealth();
+            atk.controller().setLeftHeld(true, 6);
+            for (int i = 0; i < 6; i++) atk.controller().tickBody();
+            double hpAfter = vic.entity().getHealth();
+            boolean polypHit = hpAfter < hpBefore - 0.1;
+            // stand on a buildable spot outside the team spawn's no-build box and place a wool block
+            net.minestom.server.coordinate.Pos placeAt = null;
+            int px = 0, py = 0, pz = 0;
+            net.minestom.server.coordinate.Pos yspawn = pbg.teamSpawn("yellow");
+            outer:
+            for (int dx = -6; dx <= 6; dx++) for (int dz = -6; dz <= 6; dz++) {
+                int x = (int) Math.floor(yspawn.x()) + dx, z = (int) Math.floor(yspawn.z()) + dz;
+                int y = (int) Math.floor(yspawn.y());
+                if (!pba.instance().getBlock(x, y - 1, z).solid()) continue;
+                if (!pba.instance().getBlock(x, y, z).air() || !pba.instance().getBlock(x, y + 1, z).air()) continue;
+                if (pbg.placeDenial(placer.entity(), new net.minestom.server.coordinate.BlockVec(x, y, z),
+                        net.minestom.server.instance.block.Block.WHITE_WOOL) != null) continue;
+                px = x; py = y; pz = z;
+                placeAt = new net.minestom.server.coordinate.Pos(x + 0.5, y, z + 0.5);
+                break outer;
+            }
+            if (placeAt == null) placeAt = yspawn;
+            placer.entity().teleport(placeAt);
+            placer.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.WHITE_WOOL, 2));
+            placer.controller().selectHotbar(0);
+            placer.controller().aimAt(new net.h2020.minestom.ai.compat.Location(
+                    net.h2020.minestom.ai.compat.World.of(pba.instance()), px + 0.5, py - 0.5, pz + 0.5),
+                    net.h2020.minestom.ai.api.bot.AimIntent.PRECISE);
+            for (int i = 0; i < 16; i++) placer.controller().tickBody();
+            int placePlaced = pbg.placedBlockCount();
+            placer.controller().rightClick();
+            boolean placedOne = pbg.placedBlockCount() > placePlaced;
+            // aim back at the new block and hold left: the game allows only player-placed blocks, so this checks both
+            placer.controller().aimAt(new net.h2020.minestom.ai.compat.Location(
+                    net.h2020.minestom.ai.compat.World.of(pba.instance()), px + 0.5, py + 0.5, pz + 0.5),
+                    net.h2020.minestom.ai.api.bot.AimIntent.PRECISE);
+            for (int i = 0; i < 10; i++) placer.controller().tickBody();
+            placer.controller().setLeftHeld(true, 0);
+            for (int i = 0; i < 80 && !pba.instance().getBlock(px, py, pz).air(); i++)
+                placer.controller().tickBody();
+            placer.controller().setLeftHeld(false, 0);
+            boolean brokeOne = pba.instance().getBlock(px, py, pz).air() && !pbg.isPlaced(px, py, pz);
+            System.out.println("[selftest] bot action wiring: attackTarget=" + atkTarget + " hp="
+                    + String.format(java.util.Locale.ROOT, "%.1f->%.1f", hpBefore, hpAfter)
+                    + " polypHit=" + polypHit + " placed=" + placedOne
+                    + " woolLeft=" + placer.entity().getInventory().getItemStack(0).amount()
+                    + " broke=" + brokeOne
+                    + " (expect true, decrease, true, true, 1, true)");
+            pbg.leave(atk.uuid());
+            pbg.leave(vic.uuid());
+            pbg.leave(placer.uuid());
+            atk.remove(); vic.remove(); placer.remove();
+
+            pbg.shutdown();
+            for (int i = 0; i < 25; i++) {
+                net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
+                BotRegistry.tickAll();
+            }
+            boolean home1 = pbot1.entity().getInstance() == Lobby.instance();
+            boolean home2 = pbot2.entity().getInstance() == Lobby.instance();
+            boolean lobbyBrain1 = pbot1.brain() instanceof net.h2020.minestom.ai.brain.LobbyBrain;
+            boolean lobbyBrain2 = pbot2.brain() instanceof net.h2020.minestom.ai.brain.LobbyBrain;
+            System.out.println("[selftest] bedwars bot end: home=" + home1 + "," + home2
+                    + " lobbyBrain=" + lobbyBrain1 + "," + lobbyBrain2 + " (expect true,true,true,true)");
+            BotRegistry.remove(pbot1);
+            BotRegistry.remove(pbot2);
+        }
         PracticeGame pg = new PracticeGame(GameModes.byId("practice_bridge"));
         pg.tick(); pg.tick();
         System.out.println("[selftest] practice: platform=" + pg.instance().getBlock(0, 64, 0).name()

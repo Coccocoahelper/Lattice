@@ -4,6 +4,7 @@ import net.h2020.minestom.Bot;
 import net.h2020.minestom.BedwarsGame;
 import net.h2020.minestom.ContainerLookup;
 import net.h2020.minestom.Games;
+import net.h2020.minestom.LatticeGame;
 import net.h2020.minestom.ShopMenu;
 import net.h2020.minestom.ai.api.bot.AimIntent;
 import net.h2020.minestom.ai.api.bot.BotController;
@@ -69,6 +70,8 @@ public final class MinestomController implements BotController {
     private Block targetedBlock;
     private BlockFace targetedFace;
     private Entity targetedEntity;
+    private int breakX = Integer.MIN_VALUE, breakY, breakZ;
+    private int breakProgress, breakNeed;
 
     public MinestomController(Bot bot) {
         this.bot = bot;
@@ -138,26 +141,13 @@ public final class MinestomController implements BotController {
     @Override public void leftClick() {
         swings++;
         Entity t = targetedEntity();
-        if (t != null && t.raw() instanceof net.minestom.server.entity.LivingEntity
-                && !(t.raw() instanceof net.minestom.server.entity.Player && ((net.minestom.server.entity.Player) t.raw()).isDead())) {
-            net.minestom.server.entity.LivingEntity victim = (net.minestom.server.entity.LivingEntity) t.raw();
-            if (!victim.isDead() && victim.getHealth() > 0) {
-                ItemStack hand = bot.player().getItemInHand();
-                double dmg = hand == null ? 1 : Math.min(8, Math.max(1, Items.meleeValue(hand)));
-                double after = victim.getHealth() - dmg;
-                if (after <= 0) {
-                    victim.setHealth(0);
-                    victim.kill();
-                } else {
-                    victim.setHealth((float) after);
-                }
-                // vanilla-ish knockback away from attacker
-                Location me = position(), them = t.getLocation();
-                double dx = them.getX() - me.getX(), dz = them.getZ() - me.getZ();
-                double len = Math.sqrt(dx * dx + dz * dz);
-                if (len > 1e-4) victim.setVelocity(new Vec(dx / len * 0.4, 0.36, dz / len * 0.4));
-            }
-        }
+        if (t == null || t.raw() == null) return;
+        if (!(t.raw() instanceof net.minestom.server.entity.LivingEntity victim)) return;
+        if (victim.isDead() || victim.getHealth() <= 0) return;
+        if (victim instanceof net.minestom.server.entity.Player vp && vp.isDead()) return;
+        // Route through the server's attack event so Polyp owns melee damage/knockback and the game modules see it.
+        try { MinecraftServer.getGlobalEventHandler().call(
+                new net.minestom.server.event.entity.EntityAttackEvent(mp, victim)); } catch (Throwable ignored) { }
     }
 
     @Override public void setLeftHeld(boolean held, double cps) { this.leftHeld = held; this.cps = Math.max(1, cps); }
@@ -173,25 +163,35 @@ public final class MinestomController implements BotController {
         net.minestom.server.instance.block.Block cur = inst.getBlock(x, y, z);
         if (cur != null && !cur.air()) return;
         net.minestom.server.instance.block.Block b = net.minestom.server.instance.block.Block.fromKey(hand.getType().blockKey());
-        if (b != null) {
-            net.minestom.server.instance.block.BlockFace mf;
-            switch (tf) {
-                case UP: mf = net.minestom.server.instance.block.BlockFace.TOP; break;
-                case DOWN: mf = net.minestom.server.instance.block.BlockFace.BOTTOM; break;
-                case EAST: mf = net.minestom.server.instance.block.BlockFace.EAST; break;
-                case WEST: mf = net.minestom.server.instance.block.BlockFace.WEST; break;
-                case SOUTH: mf = net.minestom.server.instance.block.BlockFace.SOUTH; break;
-                default: mf = net.minestom.server.instance.block.BlockFace.NORTH; break;
-            }
-            net.minestom.server.coordinate.BlockVec bp = new net.minestom.server.coordinate.BlockVec(x, y, z);
-            b = net.h2020.minestom.BlockPlacement.place(inst, b, bp, mf, 0.5, mp.getPosition());
-            inst.setBlock(x, y, z, b);
-            if (hand.getAmount() > 1) {
-                ItemStack left = hand.clone(); left.setAmount(hand.getAmount() - 1);
-                bot.player().getInventory().setItemInHand(left);
-            } else {
-                bot.player().getInventory().setItemInHand(null);
-            }
+        if (b == null) return;
+        net.minestom.server.instance.block.BlockFace mf;
+        switch (tf) {
+            case UP: mf = net.minestom.server.instance.block.BlockFace.TOP; break;
+            case DOWN: mf = net.minestom.server.instance.block.BlockFace.BOTTOM; break;
+            case EAST: mf = net.minestom.server.instance.block.BlockFace.EAST; break;
+            case WEST: mf = net.minestom.server.instance.block.BlockFace.WEST; break;
+            case SOUTH: mf = net.minestom.server.instance.block.BlockFace.SOUTH; break;
+            default: mf = net.minestom.server.instance.block.BlockFace.NORTH; break;
+        }
+        net.minestom.server.coordinate.BlockVec bp = new net.minestom.server.coordinate.BlockVec(x, y, z);
+        net.minestom.server.event.player.PlayerBlockPlaceEvent ev =
+                new net.minestom.server.event.player.PlayerBlockPlaceEvent(mp, inst, b, mf, bp,
+                        new Pos(0.5, 0.5, 0.5), PlayerHand.MAIN);
+        MinecraftServer.getGlobalEventHandler().call(ev);
+        if (ev.isCancelled()) return;
+        if (inst.getBlock(x, y, z).air()) {
+            // fallback for instances without the core placement listener: place and record it ourselves
+            net.minestom.server.instance.block.Block placed =
+                    net.h2020.minestom.BlockPlacement.place(inst, b, bp, mf, 0.5, mp.getPosition());
+            inst.setBlock(x, y, z, placed);
+            Object game = Games.gameAtInstance(inst);
+            if (game instanceof LatticeGame rule) rule.onBlockPlaced(mp, bp, placed);
+        }
+        if (hand.getAmount() > 1) {
+            ItemStack left = hand.clone(); left.setAmount(hand.getAmount() - 1);
+            bot.player().getInventory().setItemInHand(left);
+        } else {
+            bot.player().getInventory().setItemInHand(null);
         }
     }
 
@@ -590,15 +590,77 @@ public final class MinestomController implements BotController {
 
         mp.teleport(new Pos(x, y, z, yaw, pitch));
 
-        if (leftHeld) {
-            if (--leftCooldown <= 0) {
-                leftClick();
-                leftCooldown = Math.max(1, (int) Math.round(20.0 / cps));
-            }
-        }
+        if (leftHeld) leftHeldTick();
         if (rightHeld && mp.getPosition().x() == x) rightClick();
         targetedEntity = findTargetEntity(x, y, z, yaw, pitch);
         findTargetBlock(x, y, z, yaw, pitch);
+    }
+
+    /** Left held: attack a targeted entity at the configured CPS, otherwise dig the targeted block. */
+    private void leftHeldTick() {
+        if (targetedEntity != null) {
+            resetBreak();
+            if (--leftCooldown <= 0) {
+                leftClick();
+                leftCooldown = Math.max(1, (int) Math.round(20.0 / Math.max(1.0, cps)));
+            }
+            return;
+        }
+        Block tb = targetedBlock;
+        if (tb == null) { resetBreak(); return; }
+        Instance inst = mp.getInstance();
+        if (inst == null) return;
+        net.minestom.server.instance.block.Block raw = inst.getBlock(tb.getX(), tb.getY(), tb.getZ());
+        if (raw == null || raw.air() || raw.liquid()) { resetBreak(); return; }
+        String key = raw.key().value();
+        if (key.contains("bedrock") || key.contains("barrier") || key.contains("end_portal")) { resetBreak(); return; }
+        if (tb.getX() != breakX || tb.getY() != breakY || tb.getZ() != breakZ) {
+            breakX = tb.getX(); breakY = tb.getY(); breakZ = tb.getZ();
+            breakProgress = 0;
+            breakNeed = (int) Math.max(1, Math.ceil(raw.hardness() * 30.0 / breakSpeed(key)));
+        }
+        if (++breakProgress < breakNeed) return;
+        resetBreak();
+        net.minestom.server.coordinate.BlockVec bp =
+                new net.minestom.server.coordinate.BlockVec(tb.getX(), tb.getY(), tb.getZ());
+        net.minestom.server.event.player.PlayerBlockBreakEvent ev =
+                new net.minestom.server.event.player.PlayerBlockBreakEvent(mp, inst, raw,
+                        net.minestom.server.instance.block.Block.AIR, bp,
+                        net.minestom.server.instance.block.BlockFace.TOP);
+        MinecraftServer.getGlobalEventHandler().call(ev);
+        if (!ev.isCancelled()) inst.setBlock(bp, ev.getResultBlock());
+    }
+
+    private void resetBreak() {
+        breakX = Integer.MIN_VALUE;
+        breakProgress = 0; breakNeed = 0;
+    }
+
+    /** Rough 1.8 dig speed: tool tier for the block family; hand speed 1. */
+    private double breakSpeed(String blockKey) {
+        ItemStack hand = bot.player().getItemInHand();
+        String tool = hand == null || hand.getType() == Material.AIR ? "" : hand.getType().name();
+        boolean pick = tool.endsWith("_PICKAXE");
+        boolean axe = tool.endsWith("_AXE");
+        boolean shears = tool.equals("SHEARS");
+        double tier = 1;
+        if (tool.startsWith("WOOD")) tier = 2;
+        else if (tool.startsWith("STONE")) tier = 4;
+        else if (tool.startsWith("IRON")) tier = 6;
+        else if (tool.startsWith("DIAMOND")) tier = 8;
+        else if (tool.startsWith("GOLD")) tier = 12;
+        boolean stone = blockKey.contains("stone") || blockKey.contains("_ore") || blockKey.contains("terracotta")
+                || blockKey.contains("obsidian") || blockKey.contains("brick") || blockKey.contains("concrete")
+                || blockKey.contains("iron_block") || blockKey.contains("gold_block") || blockKey.contains("diamond_block");
+        boolean wood = blockKey.contains("log") || blockKey.contains("plank") || blockKey.contains("wood")
+                || blockKey.contains("fence") || blockKey.contains("chest") || blockKey.contains("bookshelf")
+                || blockKey.contains("ladder");
+        if (stone && pick) return tier;
+        if (wood && axe) return tier;
+        if (shears && (blockKey.contains("wool") || blockKey.contains("leaves")
+                || blockKey.contains("carpet") || blockKey.contains("vine"))) return 5;
+        if (blockKey.contains("wool")) return 1.5;
+        return 1;
     }
 
     private boolean solid(double x, double y, double z) {

@@ -123,7 +123,10 @@ public final class SkywarsGame implements LatticeGame {
         int i = join(p.getUuid());
         if (i < 0) return false;
         Pos spawn = spawnFor(p.getUuid());
-        if (spawn != null) p.setInstance(arena.instance(), spawn);
+        if (spawn != null) {
+            if (p.getInstance() == arena.instance()) p.teleport(spawn);
+            else p.setInstance(arena.instance(), spawn);
+        }
         return true;
     }
     @Override public void shutdown() {
@@ -131,8 +134,7 @@ public final class SkywarsGame implements LatticeGame {
         state = State.ENDING;
         finished = true;
         if (doomDragon != null && !doomDragon.isRemoved()) { doomDragon.remove(); doomDragon = null; }
-        for (Player p : new ArrayList<Player>(arena.instance().getPlayers()))
-            if (!Lobby.isBot(p)) Lobby.send(p);
+        for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) Lobby.send(p);
     }
     public void onSecond(Runnable r) { this.secondHook = r; }
     public int ticks() { return ticks; }
@@ -416,7 +418,6 @@ public final class SkywarsGame implements LatticeGame {
         finished = true;
         if (doomDragon != null) { doomDragon.remove(); doomDragon = null; }
         for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) {
-            if (Lobby.isBot(p)) continue;
             Lobby.send(p);
         }
     }

@@ -239,7 +239,7 @@ public final class BedwarsGame implements LatticeGame {
         removeNpcs();
         removeHolograms();
         health.clear();
-        for (Player p : new ArrayList<Player>(gamePlayers())) if (!Lobby.isBot(p)) Lobby.send(p);
+        for (Player p : new ArrayList<Player>(gamePlayers())) Lobby.send(p);
         LIVE.remove(this);
     }
 
@@ -1676,7 +1676,10 @@ public final class BedwarsGame implements LatticeGame {
                     + totalPlayers() + "\u00a7e/\u00a7b" + maxPlayers() + "\u00a7e)!");
         } else {
             Pos spawn = teamSpawn(team);
-            if (spawn != null) player.setInstance(arena.instance(), spawn);
+            if (spawn != null) {
+                if (player.getInstance() == arena.instance()) player.teleport(spawn);
+                else player.setInstance(arena.instance(), spawn);
+            }
         }
         refreshNpcs();
         showHologramsTo(player);
@@ -1954,7 +1957,6 @@ public final class BedwarsGame implements LatticeGame {
             if (ticks % 10 == 0) {
                 Pos wl = waitingLobbyPos();
                 for (Player p : gamePlayers()) {
-                    if (Lobby.isBot(p)) continue;
                     if (p.getPosition().y() < wl.y() - 25) p.teleport(wl);
                 }
             }
@@ -2250,10 +2252,7 @@ public final class BedwarsGame implements LatticeGame {
         health.clear();
         for (UUID id : rejoinTeams.keySet()) Profiles.setPlayerData(id, "bedwars.rejoin", null);
         rejoinTeams.clear();
-        for (Player p : gamePlayers()) {
-            if (Lobby.isBot(p)) continue;
-            Lobby.send(p);
-        }
+        for (Player p : gamePlayers()) Lobby.send(p);
     }
 
     // ---------------------------------------------------------------- build rules
@@ -2319,6 +2318,7 @@ public final class BedwarsGame implements LatticeGame {
     }
 
     public boolean isPlaced(int x, int y, int z) { return placedBlocks.contains(key(x, y, z)); }
+    public int placedBlockCount() { return placedBlocks.size(); }
 
     // ---------------------------------------------------------------- dream modes
 

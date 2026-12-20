@@ -77,7 +77,10 @@ public final class DuelsGame implements LatticeGame {
         int s = join(p.getUuid());
         if (s < 0) return false;
         Pos spawn = spawnFor(p.getUuid());
-        if (spawn != null) p.setInstance(arena.instance(), spawn);
+        if (spawn != null) {
+            if (p.getInstance() == arena.instance()) p.teleport(spawn);
+            else p.setInstance(arena.instance(), spawn);
+        }
         return true;
     }
     @Override public void shutdown() {
@@ -88,7 +91,7 @@ public final class DuelsGame implements LatticeGame {
             if (slots[i] == null) continue;
             net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager()
                     .getOnlinePlayerByUuid(slots[i]);
-            if (p != null && !Lobby.isBot(p)) Lobby.send(p);
+            if (p != null) Lobby.send(p);
         }
     }
     private int playingTicks;
@@ -263,7 +266,7 @@ public final class DuelsGame implements LatticeGame {
         for (int i = 0; i < 2; i++) {
             if (slots[i] == null) continue;
             net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(slots[i]);
-            if (p != null && !Lobby.isBot(p)) Lobby.send(p);
+            if (p != null) Lobby.send(p);
         }
     }
 
