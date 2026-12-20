@@ -326,7 +326,10 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   are reset and cost nothing.
 - **Bot knockback**: Polyp hits a bot through its normal `AttackSystem` + `KnockbackSystem`; the applied
   velocity is 0.400 b/t horizontal (8.000 b/s), the fake client integrates it as 0.400 blocks in the first
-  tick, and `KnockbackAppliedEvent` sets `tookKnockback=true`.
+  tick, and `KnockbackAppliedEvent` sets `tookKnockback=true`. A grounded victim's first tick uses 1.8 ground
+  friction (0.6*0.91) then air drag, so 10-tick horizontal travel is 1.788 blocks (sprint hit 0.900 b/t,
+  4.024 blocks; airborne hit 0.400 b/t, 2.714 blocks), matching a real 1.8 client instead of the 2.714/6.106
+  air-drag totals bots had before.
 - **Bot big knockback**: a 2 b/t (40 b/s) open-air impulse is not decayed by `Entity.tick` (`BotPlayer` skips
   Minestom's movementTick drag) and travels 11.772 blocks over 8 ticks with vanilla 0.91 drag; holding walk
   input directly against a 0.6 b/t airborne impulse still travels 3.220 blocks vs 4.071 free (air input is

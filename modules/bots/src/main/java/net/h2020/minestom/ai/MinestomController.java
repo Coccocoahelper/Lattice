@@ -547,6 +547,11 @@ public final class MinestomController implements BotController {
     @Override public Location position() { return bot.player().getLocation(); }
     @Override public boolean tookKnockback() { boolean b = tookKnockback; tookKnockback = false; return b; }
 
+    /** Velocity comparison tolerant of the b/s round-trip rounding (Vec.samePoint is exact and false every tick). */
+    private static boolean sameVelocity(Vec a, Vec b) {
+        return Math.abs(a.x() - b.x()) + Math.abs(a.y() - b.y()) + Math.abs(a.z() - b.z()) < 1e-9;
+    }
+
     // ---------------------------------------------------------------------------------------------- tick body
 
     /** Apply this tick's inputs to the Minestom player: aim, walk, fall, use held keys. */
@@ -583,12 +588,14 @@ public final class MinestomController implements BotController {
 
         // The bot is a real Minestom Player, so Polyp writes its normal player velocity (blocks/second) into
         // the entity; the fake client here consumes it as per-tick motion exactly like a 1.8 client does.
+        boolean wasOnGround = onGround;
         double entityTps = net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get();
         Vec entityVelocity = mp.getVelocity();
+        boolean externalVelocity = !sameVelocity(entityVelocity, lastWrittenVelocity);
         vx = entityVelocity.x() / entityTps;
         vy = entityVelocity.y() / entityTps;
         vz = entityVelocity.z() / entityTps;
-        if (!entityVelocity.samePoint(lastWrittenVelocity)) {
+        if (externalVelocity) {
             // Someone else (Polyp's KnockbackSystem, an explosion, a respawn reset) wrote the entity velocity.
             if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) > 0.02) knockbackTicks = 30;
             else if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) < 1e-6) knockbackTicks = 0;
@@ -685,24 +692,31 @@ public final class MinestomController implements BotController {
         collided = hitX || hitZ;
 
         // Vanilla drag and gravity: 0.91 horizontal in air, slipperiness*0.91 on ground, (vy - 0.08)*0.98 vertical.
-        if (onGround) {
+        // A 1.8 client picks horizontal friction from the onGround flag it enters the tick with: a grounded
+        // victim's first tick after a knockback packet still uses ground friction (0.6*0.91) while the upward
+        // motion leaves the floor, and only later ticks use air drag. Using air drag on that hit tick makes bots
+        // slide far beyond real 1.8 knockback (2.714 vs 1.788 blocks over the first 10 ticks for base 0.4 b/t).
+        boolean groundFriction = onGround || (wasOnGround && externalVelocity && !jumpedThisTick);
+        double horizontalDrag = 0.91;
+        if (groundFriction) {
             Instance dragInst = mp.getInstance();
             double slip = 0.6;
             if (dragInst != null) {
                 net.minestom.server.instance.block.Block below =
-                        dragInst.getBlock((int) Math.floor(x), (int) Math.floor(y - 0.001), (int) Math.floor(z));
+                        dragInst.getBlock((int) Math.floor(pos.x()), (int) Math.floor(pos.y() - 0.001),
+                                (int) Math.floor(pos.z()));
                 if (below != null) {
                     float f = below.friction();
                     if (f > 0f) slip = f;
                 }
             }
-            double drag = slip * 0.91;
-            vx *= drag;
-            vz *= drag;
+            horizontalDrag = slip * 0.91;
+        }
+        vx *= horizontalDrag;
+        vz *= horizontalDrag;
+        if (onGround) {
             vy = 0;
         } else {
-            vx *= 0.91;
-            vz *= 0.91;
             vy = (vy - 0.08) * 0.98;
             onGround = false;
         }
@@ -712,7 +726,7 @@ public final class MinestomController implements BotController {
 
         Vec integrated = new Vec(vx, vy, vz);
         Vec integratedPerSecond = integrated.mul(entityTps);
-        if (!integratedPerSecond.samePoint(mp.getVelocity())) mp.setVelocity(integratedPerSecond);
+        if (!sameVelocity(integratedPerSecond, mp.getVelocity())) mp.setVelocity(integratedPerSecond);
         lastWrittenVelocity = integratedPerSecond;
 
         mp.teleport(new Pos(x, y, z, yaw, pitch));

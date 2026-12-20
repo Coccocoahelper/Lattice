@@ -2483,8 +2483,9 @@ public final class SelfTest {
             double kbFirstDx = kbVic.entity().getPosition().x() - kbPolypStart.x();
             for (int i = 0; i < 9; i++) kbVic.controller().tickBody();
             double kbTotal = kbVic.entity().getPosition().x() - kbPolypStart.x();
+            // Grounded victim: a 1.8 client uses ground friction (0.6*0.91) on the hit tick, then air drag.
             double expectKb = 0, termKb = expectVx;
-            for (int i = 0; i < 10; i++) { expectKb += termKb; termKb *= 0.91; }
+            for (int i = 0; i < 10; i++) { expectKb += termKb; termKb *= (i == 0 ? 0.6 * 0.91 : 0.91); }
             boolean kbHit = kbHp1 < kbHp0 - 0.1;
             boolean kbOk = kbTarget && kbHit && kbFlag
                     && Math.abs(kbApplied.x() - 0.4 * tps) < 1e-3
@@ -2508,6 +2509,81 @@ public final class SelfTest {
                     + " expected=" + String.format(java.util.Locale.ROOT, "%.3f", expectKb)
                     + " ok=" + kbOk + " (expect polypHit=true knockback=true, x=0.400 b/t, x="
                     + String.format(java.util.Locale.ROOT, "%.3f", 0.4 * tps) + " b/s, ok=true)");
+
+            // Horizontal knockback against the real 1.8 client law: a grounded victim's first tick still uses
+            // ground friction (0.6*0.91), then air drag; an airborne victim uses 0.91 from the first tick. The
+            // user-visible symptom was bots sliding too far (2.714 vs 1.788 blocks over the first 10 ticks, and
+            // 6.106 vs 4.024 on a sprint hit). Measure ground, sprint and airborne single hits as total travel.
+            double groundDrag = 0.6 * 0.91;
+            double expectGround = 0, termG = 0.4;
+            for (int i = 0; i < 10; i++) { expectGround += termG; termG *= (i == 0 ? groundDrag : 0.91); }
+            double expectSprint = expectGround * (0.9 / 0.4);
+            double expectAirKb = 0, termA = 0.4;
+            for (int i = 0; i < 10; i++) { expectAirKb += termA; termA *= 0.91; }
+            Bot sprAtk = new Bot("KbSprAtk");
+            Bot sprVic = new Bot("KbSprVic");
+            sprAtk.spawn(mvInst, new net.minestom.server.coordinate.Pos(0.5, 100, 1.5, -90f, 0f));
+            sprVic.spawn(mvInst, new net.minestom.server.coordinate.Pos(2.5, 100, 1.5, 0f, 0f));
+            sprAtk.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 100, 1.5, -90f, 0f)).join();
+            sprVic.entity().teleport(new net.minestom.server.coordinate.Pos(2.5, 100, 1.5, 0f, 0f)).join();
+            sprAtk.entity().setHealth(20f); sprVic.entity().setHealth(20f);
+            sprAtk.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_SWORD));
+            sprAtk.controller().aimAt(sprVic.player(), net.h2020.minestom.ai.api.bot.AimIntent.COMBAT);
+            sprAtk.controller().setSprinting(true);
+            for (int i = 0; i < 12; i++) sprAtk.controller().tickBody();
+            boolean sprTarget = sprAtk.controller().targetedEntity() != null;
+            boolean sprFlag = sprAtk.entity().isSprinting();
+            double sprHp0 = sprVic.entity().getHealth();
+            double sprX0 = sprVic.entity().getPosition().x();
+            sprAtk.controller().leftClick();
+            double sprHp1 = sprVic.entity().getHealth();
+            net.minestom.server.coordinate.Vec sprApplied = sprVic.entity().getVelocity();
+            boolean sprReset = !sprAtk.entity().isSprinting();
+            for (int i = 0; i < 10; i++) sprVic.controller().tickBody();
+            double sprTotal = sprVic.entity().getPosition().x() - sprX0;
+            boolean sprOk = sprTarget && sprHp1 < sprHp0 - 0.1 && sprFlag && sprReset
+                    && Math.abs(sprApplied.x() - 0.9 * tps) < 1e-3
+                    && Math.abs(sprApplied.z()) < 1e-3
+                    && Math.abs(sprTotal - expectSprint) < 0.02;
+            sprAtk.remove(); sprVic.remove();
+            Bot airAtk = new Bot("KbAirAtk");
+            Bot airVic = new Bot("KbAirVic");
+            airAtk.spawn(mvInst, new net.minestom.server.coordinate.Pos(0.5, 100, 1.5, -90f, 0f));
+            airVic.spawn(mvInst, new net.minestom.server.coordinate.Pos(2.5, 101.0, 1.5, 0f, 0f));
+            airAtk.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 100, 1.5, -90f, 0f)).join();
+            airVic.entity().teleport(new net.minestom.server.coordinate.Pos(2.5, 101.0, 1.5, 0f, 0f)).join();
+            airAtk.entity().setHealth(20f); airVic.entity().setHealth(20f);
+            airAtk.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_SWORD));
+            airVic.controller().tickBody(); // starts at y=101 over a y=100 floor: airborne
+            boolean airAirborne = !airVic.controller().onGround();
+            airAtk.controller().aimAt(airVic.player(), net.h2020.minestom.ai.api.bot.AimIntent.COMBAT);
+            for (int i = 0; i < 12; i++) airAtk.controller().tickBody();
+            boolean airTarget = airAtk.controller().targetedEntity() != null;
+            double airHp0 = airVic.entity().getHealth();
+            double airVicX0 = airVic.entity().getPosition().x();
+            airAtk.controller().leftClick();
+            double airHp1 = airVic.entity().getHealth();
+            net.minestom.server.coordinate.Vec airApplied = airVic.entity().getVelocity();
+            for (int i = 0; i < 10; i++) airVic.controller().tickBody();
+            double airTotal = airVic.entity().getPosition().x() - airVicX0;
+            boolean airOk = airAirborne && airTarget && airHp1 < airHp0 - 0.1
+                    && Math.abs(airApplied.x() - 0.4 * tps) < 1e-3
+                    && Math.abs(airApplied.z()) < 1e-3
+                    && Math.abs(airTotal - expectAirKb) < 0.02;
+            airAtk.remove(); airVic.remove();
+            boolean horizontalOk = sprOk && airOk && Math.abs(kbTotal - expectGround) < 0.02;
+            System.out.println("[selftest] bot horizontal knockback: ground="
+                    + String.format(java.util.Locale.ROOT, "%.3f", kbTotal)
+                    + " sprint=" + String.format(java.util.Locale.ROOT, "%.3f", sprTotal)
+                    + " airborne=" + String.format(java.util.Locale.ROOT, "%.3f", airTotal)
+                    + " expected=" + String.format(java.util.Locale.ROOT, "%.3f,%.3f,%.3f",
+                        expectGround, expectSprint, expectAirKb)
+                    + " sprintX=" + String.format(java.util.Locale.ROOT, "%.3f", sprApplied.x() / tps)
+                    + " b/t airX=" + String.format(java.util.Locale.ROOT, "%.3f", airApplied.x() / tps)
+                    + " b/t ok=" + horizontalOk
+                    + " (expect ground=1.788, sprint=4.024, airborne=2.714, ok=true)");
 
             // Large knockback physics on a clean 51x51 stone platform: the entity tick must not decay the
             // controller's velocity (BotPlayer owns movement), open-air travel matches vanilla 0.91 drag, the
