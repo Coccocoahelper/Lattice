@@ -1,11 +1,11 @@
 package net.h2020.minestom;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
+import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.Weather;
 import net.minestom.server.timer.TaskSchedule;
@@ -16,13 +16,30 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * The main lobby: hotbar, join message, sidebar, void guard and the return-to-lobby path shared by every module.
- * Mirrors the Bukkit {@code LobbyManager} pieces the Minestom port supports.
+ * The lobbies: the main lobby plus one per game family (Bed Wars, SkyWars, Duels, Practice).
+ *
+ * <p>This is the Minestom equivalent of the Bukkit {@code LobbyManager}: each lobby is its own instance with its
+ * own spawn, NPCs and hotbar, and {@link #send(Player, String)} is the instance switch used by the Game Menu,
+ * the hub NPCs and the queue routing. The main-lobby helpers ({@link #instance()} / {@link #spawn()}) stay as they
+ * were for existing callers.
  */
 public final class Lobby {
+
+    public static final String MAIN = "MAIN";
+    public static final String BEDWARS = "BEDWARS";
+    public static final String SKYWARS = "SKYWARS";
+    public static final String DUELS = "DUELS";
+    public static final String PRACTICE = "PRACTICE";
+    public static final String[] GAME_FAMILIES = {BEDWARS, SKYWARS, DUELS, PRACTICE};
+
+    private static final Map<String, InstanceContainer> INSTANCES = new LinkedHashMap<String, InstanceContainer>();
+    private static final Map<String, Pos> SPAWNS = new LinkedHashMap<String, Pos>();
+    private static final Map<String, LobbyNpcs> NPCS = new LinkedHashMap<String, LobbyNpcs>();
 
     private static InstanceContainer lobby;
     private static Pos spawn;
@@ -32,15 +49,19 @@ public final class Lobby {
 
     private Lobby() { }
 
-    /** Bind the lobby instance and start its once-a-second board and void-guard tasks. */
+    /** Bind the main lobby instance and start its once-a-second board and void-guard tasks. */
     public static void init(InstanceContainer instance, Pos spawnPos, Games running) {
         lobby = instance;
         spawn = spawnPos;
         games = running;
-        try {
-            lobby.setTime(6000);
-            lobby.setWeather(Weather.CLEAR);
-        } catch (Throwable ignored) { }
+        if (instance != null) INSTANCES.put(MAIN, instance);
+        if (spawnPos != null) SPAWNS.put(MAIN, spawnPos);
+        if (lobby != null) {
+            try {
+                lobby.setTime(6000);
+                lobby.setWeather(Weather.CLEAR);
+            } catch (Throwable ignored) { }
+        }
         if (started) return;
         started = true;
         MinecraftServer.getSchedulerManager().buildTask(Lobby::tickLobby)
@@ -51,29 +72,161 @@ public final class Lobby {
                 .repeat(TaskSchedule.tick(5)).schedule();
     }
 
+    /** Normalise a family tag to the lobby key used here. */
+    public static String familyKey(String family) {
+        if (family == null || family.isBlank()) return MAIN;
+        String f = family.toUpperCase(java.util.Locale.ROOT);
+        if (f.equals("MAIN") || f.equals("HUB") || f.equals("LOBBY")) return MAIN;
+        if (f.startsWith("BEDWARS")) return BEDWARS;
+        if (f.startsWith("SKYWARS")) return SKYWARS;
+        if (f.startsWith("DUELS")) return DUELS;
+        if (f.startsWith("PRACTICE")) return PRACTICE;
+        return f;
+    }
+
+    /** Register a family's lobby instance and spawn. Called by the boot loader and the selftest fixtures. */
+    public static void registerLobby(String family, InstanceContainer instance, Pos spawnPos) {
+        String key = familyKey(family);
+        if (instance == null || spawnPos == null) return;
+        INSTANCES.put(key, instance);
+        SPAWNS.put(key, spawnPos);
+        try {
+            instance.setTime(6000);
+            instance.setWeather(Weather.CLEAR);
+        } catch (Throwable ignored) { }
+        if (key.equals(MAIN)) {
+            lobby = instance;
+            spawn = spawnPos;
+        }
+    }
+
+    /** Remember the NPCs spawned for a lobby, for the click handler and the selftest. */
+    public static void registerNpcs(String family, LobbyNpcs npcs) {
+        NPCS.put(familyKey(family), npcs);
+    }
+
+    public static LobbyNpcs npcsFor(String family) { return NPCS.get(familyKey(family)); }
+
     public static InstanceContainer instance() { return lobby; }
     public static Pos spawn() { return spawn; }
-    public static void setSpawn(Pos pos) { if (pos != null) spawn = pos; }
+    public static void setSpawn(Pos pos) {
+        if (pos == null) return;
+        spawn = pos;
+        SPAWNS.put(MAIN, pos);
+    }
+
+    /** The lobby instance for a family, falling back to the main lobby when that family is not loaded. */
+    public static InstanceContainer instanceFor(String family) {
+        String key = familyKey(family);
+        InstanceContainer out = INSTANCES.get(key);
+        return out != null ? out : lobby;
+    }
+
+    /** The spawn of a family lobby, falling back to the main lobby spawn. */
+    public static Pos spawnFor(String family) {
+        String key = familyKey(family);
+        Pos out = SPAWNS.get(key);
+        return out != null ? out : spawn;
+    }
+
+    /** The lobby key an instance belongs to, or null when it is not one of our lobby instances. */
+    public static String familyOf(Instance instance) {
+        if (instance == null) return null;
+        for (Map.Entry<String, InstanceContainer> e : INSTANCES.entrySet())
+            if (e.getValue() == instance) return e.getKey();
+        return null;
+    }
+
+    /** The lobby key a player is standing in, or null when they are not in a lobby instance. */
+    public static String familyOf(Player p) {
+        return p == null ? null : familyOf(p.getInstance());
+    }
+
+    public static boolean isMainLobby(Instance instance) {
+        return instance != null && instance == lobby;
+    }
+
+    public static boolean isLobbyInstance(Instance instance) {
+        return familyOf(instance) != null;
+    }
+
+    public static java.util.List<String> registeredFamilies() {
+        return new java.util.ArrayList<String>(INSTANCES.keySet());
+    }
 
     /** The server config file (same property as the admin command and module settings). */
     public static Path configPath() {
         return Path.of(System.getProperty("lattice.config", "run/plugins/Lattice/config.yml"));
     }
 
+    /** The lobby-npcs.yml path: the property, then the two plugin data locations used by the run task. */
+    public static Path npcFile() {
+        String prop = System.getProperty("lattice.npcs");
+        if (prop != null && !prop.isBlank()) return Path.of(prop);
+        Path main = Path.of("run/plugins/Lattice/lobby-npcs.yml");
+        if (Files.isRegularFile(main)) return main;
+        Path nested = Path.of("run/plugins/Lattice/Lattice/lobby-npcs.yml");
+        return Files.isRegularFile(nested) ? nested : main;
+    }
+
     /** The hub key under {@code core.lobby-spawns}, matching main's configuredHubKey for the main lobby. */
-    public static String spawnKey() {
+    public static String spawnKey() { return spawnKey(MAIN); }
+
+    /** The hub key for a family, read from maps.<family>-lobby-world or the canonical default. */
+    public static String spawnKey(String family) {
+        String key = familyKey(family);
+        if (key.equals(MAIN)) {
+            Map<String, Object> root = readConfig(configPath());
+            Object maps = root.get("maps");
+            if (maps instanceof Map<?, ?> mm) {
+                Object v = mm.get("main-lobby-world");
+                if (v != null && !String.valueOf(v).isBlank()) return String.valueOf(v);
+            }
+            return "swofty_lobby_main";
+        }
+        String field = switch (key) {
+            case BEDWARS -> "bedwars-lobby-world";
+            case SKYWARS -> "skywars-lobby-world";
+            case DUELS -> "duels-lobby-world";
+            case PRACTICE -> "practice-lobby-world";
+            default -> key.toLowerCase(java.util.Locale.ROOT) + "-lobby-world";
+        };
         Map<String, Object> root = readConfig(configPath());
         Object maps = root.get("maps");
         if (maps instanceof Map<?, ?> mm) {
-            Object v = mm.get("main-lobby-world");
+            Object v = mm.get(field);
             if (v != null && !String.valueOf(v).isBlank()) return String.valueOf(v);
         }
-        return "swofty_lobby_main";
+        return switch (key) {
+            case BEDWARS -> "swofty_lobby_bedwars";
+            case SKYWARS -> "swofty_lobby_skywars";
+            case DUELS -> "Duels Lobby 2021";
+            case PRACTICE -> "h2020_lobby_practice";
+            default -> "h2020_lobby_" + key.toLowerCase(java.util.Locale.ROOT);
+        };
     }
 
     /** The saved lobby spawn from config, or null when none has been set via /h2020 setspawn. */
     public static Pos savedSpawn() {
         return readSavedSpawn(configPath(), spawnKey());
+    }
+
+    /** The saved spawn for a family lobby, checked under its configured name, id and picked-hub key. */
+    public static Pos savedSpawn(String family) {
+        String key = familyKey(family);
+        if (key.equals(MAIN)) return savedSpawn();
+        Path file = configPath();
+        String name = spawnKey(key);
+        Set<String> candidates = new LinkedHashSet<String>();
+        candidates.add(name);
+        String id = name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_");
+        candidates.add(id);
+        candidates.add("h2020_lobby_choice/" + id);
+        for (String c : candidates) {
+            Pos p = readSavedSpawn(file, c);
+            if (p != null) return p;
+        }
+        return null;
     }
 
     /** Read {@code core.lobby-spawns.<key>} from a config file; null when absent or incomplete. */
@@ -93,10 +246,10 @@ public final class Lobby {
                 (float) yaw, (float) pitch);
     }
 
-    /** Set the live lobby spawn and persist it under {@code core.lobby-spawns.<hubKey>} (main's setSpawn). */
+    /** Set the live main-lobby spawn and persist it under {@code core.lobby-spawns.<hubKey>}. */
     public static boolean persistSpawn(Pos pos) {
         if (pos == null) return false;
-        spawn = pos;
+        setSpawn(pos);
         Path file = configPath();
         String key = spawnKey();
         Map<String, Object> root = readConfig(file);
@@ -124,7 +277,7 @@ public final class Lobby {
         return out;
     }
 
-    private static Map<String, Object> readConfig(Path file) {
+    static Map<String, Object> readConfig(Path file) {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         try {
             if (file == null || !Files.isRegularFile(file)) return out;
@@ -155,25 +308,43 @@ public final class Lobby {
         return p == null || p.getPlayerConnection() instanceof FakeConnection;
     }
 
+    /** True when the player is standing in any lobby instance and not in a running game. */
     public static boolean isInLobby(Player p) {
-        return p != null && lobby != null && p.getInstance() == lobby
+        return p != null && isLobbyInstance(p.getInstance())
                 && (games == null || games.gameAt(p.getInstance()) == null);
     }
 
     /** Send a player to the main lobby, leaving any running game first. */
-    public static void send(Player p) {
-        if (p == null || lobby == null) return;
-        Object g = games == null || p.getInstance() == null ? null : games.gameAt(p.getInstance());
+    public static void send(Player p) { send(p, MAIN); }
+
+    /** Send a player to a family's lobby (instance switch + spawn), leaving any running game first. */
+    public static void send(Player p, String family) {
+        if (p == null) return;
+        String key = familyKey(family);
+        InstanceContainer target = instanceFor(key);
+        if (target == null) return;
+        if (!key.equals(MAIN) && INSTANCES.get(key) == null) key = MAIN;
+        Pos at = spawnFor(key);
+        if (at == null) return;
+        Object g = games != null && p.getInstance() != null ? games.gameAt(p.getInstance()) : null;
         if (g instanceof LatticeGame game) game.leave(p.getUuid());
         p.setGameMode(GameMode.ADVENTURE);
         p.getInventory().clear();
-        p.setInstance(lobby, spawn);
-        enter(p);
+        p.setInstance(target, at);
+        enter(p, key);
     }
+
+    /** Alias matching the Bukkit LobbyManager.connectFamily routing. */
+    public static void connectFamily(Player p, String family) { send(p, family); }
 
     /** Put the lobby hotbar on a player and show them the lobby board. */
     public static void enter(Player p) {
-        LobbyItems.give(p);
+        enter(p, p == null ? MAIN : familyOf(p));
+    }
+
+    public static void enter(Player p, String family) {
+        String key = familyKey(family);
+        LobbyItems.give(p, key);
         LobbySidebar.show(p);
     }
 
@@ -190,10 +361,12 @@ public final class Lobby {
         if (lobby == null) return;
         int online = 0;
         for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
-            if (isInLobby(p)) {
+            String fam = familyOf(p.getInstance());
+            boolean in = fam != null && (games == null || games.gameAt(p.getInstance()) == null);
+            if (in) {
                 if (!isBot(p)) {
                     online++;
-                    if (p.getInventory().getItemStack(0).isAir()) LobbyItems.give(p);
+                    if (p.getInventory().getItemStack(0).isAir()) LobbyItems.give(p, fam);
                     if (LobbyVisibility.isHidden(p.getUuid())) LobbyVisibility.apply(p);
                     LobbySidebar.show(p);
                 }
@@ -206,14 +379,17 @@ public final class Lobby {
 
     private static void tickVoidGuard() {
         if (lobby == null || spawn == null) return;
-        double floor = Math.max(1, spawn.y() - 25);
         for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
             if (!isInLobby(p) || isBot(p)) continue;
+            String fam = familyOf(p.getInstance());
+            Pos s = spawnFor(fam);
+            if (s == null) s = spawn;
+            double floor = Math.max(1, s.y() - 25);
             GameMode mode = p.getGameMode();
             if (mode == GameMode.SPECTATOR || mode == GameMode.CREATIVE) continue;
             if (p.getPosition().y() > floor) continue;
             double from = p.getPosition().y();
-            p.teleport(spawn);
+            p.teleport(s);
             io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.resetFallDistance(p);
             p.setVelocity(net.minestom.server.coordinate.Vec.ZERO);
             System.out.println("[void] " + p.getUsername() + " fell out of the lobby from y="
@@ -221,11 +397,11 @@ public final class Lobby {
         }
     }
 
-    /** Broadcast a ranked join line to the lobby (rank prefix + name, Bukkit LobbyManager.joinMessage). */
+    /** Broadcast a ranked join line to the lobby the player is in. */
     public static void broadcastJoin(Player p) {
         if (p == null || !isInLobby(p) || isBot(p)) return;
         String msg = Profiles.get(p).prefix() + p.getUsername() + "\u00a76 joined the lobby!";
         for (Player o : MinecraftServer.getConnectionManager().getOnlinePlayers())
-            if (isInLobby(o) && !isBot(o)) o.sendMessage(Component.text(msg));
+            if (isInLobby(o) && !isBot(o) && o.getInstance() == p.getInstance()) o.sendMessage(Component.text(msg));
     }
 }

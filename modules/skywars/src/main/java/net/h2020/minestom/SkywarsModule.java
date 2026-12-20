@@ -86,11 +86,11 @@ public final class SkywarsModule implements LatticeModule {
             if (!(g instanceof SkywarsGame sw)) return;
             Player p = event.getPlayer();
             if (sw.state() != SkywarsGame.State.PLAYING || !sw.alive().contains(p.getUuid())) {
-                event.setCancelled(true);
+                BlockResync.deny(event);
                 return;
             }
             if (!sw.canBreak(p, event.getBlockPosition(), event.getBlock())) {
-                event.setCancelled(true);
+                BlockResync.deny(event);
                 p.sendMessage(Component.text("\u00a7cYou can only break blocks placed by players!"));
                 return;
             }

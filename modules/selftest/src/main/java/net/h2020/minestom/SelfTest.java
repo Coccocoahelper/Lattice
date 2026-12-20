@@ -621,6 +621,151 @@ public final class SelfTest {
         System.out.println("[selftest] lobby menus: collectibleCategories=" + LobbyMenus.collectibleCategoryCount()
                 + " (expect 10)");
 
+        // per-game lobbies: separate instances/spawns/NPCs, and the Game Menu items connect to each hub
+        boolean lobbiesDistinct = true;
+        java.util.Set<Object> lobbyInstances = new java.util.HashSet<Object>();
+        StringBuilder lobbySummary = new StringBuilder();
+        for (String fam : Lobby.GAME_FAMILIES) {
+            net.minestom.server.instance.InstanceContainer li = Lobby.instanceFor(fam);
+            net.minestom.server.coordinate.Pos ls = Lobby.spawnFor(fam);
+            boolean own = li != null && li != Lobby.instance() && ls != null;
+            if (own) {
+                lobbyInstances.add(li);
+                int lbx = (int) Math.floor(ls.x()), lby = (int) Math.floor(ls.y()), lbz = (int) Math.floor(ls.z());
+                own = !li.getBlock(lbx, lby - 1, lbz).air();
+            }
+            lobbiesDistinct &= own;
+            if (lobbySummary.length() > 0) lobbySummary.append(" ");
+            lobbySummary.append(fam.toLowerCase(java.util.Locale.ROOT)).append("=").append(own ? "ok" : "bad");
+        }
+        if (lobbyInstances.size() < Lobby.GAME_FAMILIES.length) lobbiesDistinct = false;
+        int mainNpcCount = Lobby.npcsFor(Lobby.MAIN) == null ? 0 : Lobby.npcsFor(Lobby.MAIN).count();
+        int bwNpcCount = Lobby.npcsFor(Lobby.BEDWARS) == null ? 0 : Lobby.npcsFor(Lobby.BEDWARS).count();
+        int swNpcCount = Lobby.npcsFor(Lobby.SKYWARS) == null ? 0 : Lobby.npcsFor(Lobby.SKYWARS).count();
+        int duelsNpcCount = Lobby.npcsFor(Lobby.DUELS) == null ? 0 : Lobby.npcsFor(Lobby.DUELS).count();
+        int practiceNpcCount = Lobby.npcsFor(Lobby.PRACTICE) == null ? 0 : Lobby.npcsFor(Lobby.PRACTICE).count();
+        boolean lobbyNpcsOk = mainNpcCount >= 3 && bwNpcCount >= 4 && swNpcCount >= 4
+                && duelsNpcCount >= 4 && practiceNpcCount >= 1;
+        boolean menuBedwars = gameMenuTeleports(11, Lobby.BEDWARS);
+        boolean menuSkywars = gameMenuTeleports(13, Lobby.SKYWARS);
+        boolean menuDuels = gameMenuTeleports(20, Lobby.DUELS);
+        boolean menuPractice = gameMenuTeleports(12, Lobby.PRACTICE);
+        Bot lobbyItemBot = new Bot("LobbyItemsBot");
+        lobbyItemBot.spawn(Lobby.instance(), Lobby.spawn());
+        Lobby.send(lobbyItemBot.entity(), Lobby.BEDWARS);
+        boolean familyInLobby = waitInstance(lobbyItemBot.entity(), Lobby.instanceFor(Lobby.BEDWARS), 500)
+                && Lobby.isInLobby(lobbyItemBot.entity());
+        String itemKinds = LobbyItems.kind(lobbyItemBot.entity().getInventory().getItemStack(0)) + ","
+                + LobbyItems.kind(lobbyItemBot.entity().getInventory().getItemStack(2)) + ","
+                + LobbyItems.kind(lobbyItemBot.entity().getInventory().getItemStack(3));
+        boolean familyItems = itemKinds.equals("GAME_MENU,SHOP,MAP_SELECTOR");
+        lobbyItemBot.remove();
+        System.out.println("[selftest] per-game lobbies: " + lobbySummary + " distinct=" + lobbiesDistinct
+                + " npcs=" + mainNpcCount + "/" + bwNpcCount + "/" + swNpcCount + "/" + duelsNpcCount
+                + "/" + practiceNpcCount + " npcsOk=" + lobbyNpcsOk
+                + " menuBedwars=" + menuBedwars + " menuSkywars=" + menuSkywars + " menuDuels=" + menuDuels
+                + " menuPractice=" + menuPractice + " inLobby=" + familyInLobby + " items=" + itemKinds
+                + " (expect distinct=true npcsOk=true menu*=true inLobby=true items=GAME_MENU,SHOP,MAP_SELECTOR)");
+
+        // waiting lobby: join lands in the map's waiting box with the leave bed, countdown starts at min players,
+        // the red bed returns to the main lobby, and forceStart drops everyone onto their team spawn
+        java.util.Map<String, double[]> wPts = new java.util.LinkedHashMap<String, double[]>();
+        wPts.put("team.red.spawn", new double[]{0, 65, 0, 0});
+        wPts.put("team.blue.spawn", new double[]{10, 65, 0, 0});
+        wPts.put("mid", new double[]{5, 64, 5, 0});
+        wPts.put("waiting.lobby", new double[]{5, 75, 5, 0});
+        java.util.Map<String, java.util.List<double[]>> wAll = new java.util.LinkedHashMap<String, java.util.List<double[]>>();
+        for (java.util.Map.Entry<String, double[]> e : wPts.entrySet())
+            wAll.put(e.getKey(), java.util.List.of(e.getValue()));
+        MapInfo waitMap = new MapInfo("Waiting Test", "BEDWARS", java.util.List.of(2), null, 100, 0,
+                new double[]{-20, 0, -20}, new double[]{20, 100, 20}, wPts, wAll, java.util.List.of());
+        Arena waitArena = new Arena(waitMap, MinecraftServer.getInstanceManager().createInstanceContainer(), null);
+        BedwarsGame wg = new BedwarsGame(waitArena);
+        Bot wb1 = new Bot("WaitOne");
+        wb1.spawn(waitArena.instance(), waitArena.defaultSpawn());
+        String wt1 = wg.join(wb1.entity());
+        net.minestom.server.coordinate.Pos waitPos = wg.waitingLobbyPos();
+        boolean waitingState = wg.state() == BedwarsGame.State.WAITING;
+        boolean wb1AtLobby = waitAt(wb1.entity(), waitPos, 0.01, 500);
+        boolean leaveBed = wb1.entity().getInventory().getItemStack(8).material()
+                == net.minestom.server.item.Material.RED_BED;
+        java.util.List<String> waitBoard = BedwarsScoreboard.lines(wg);
+        boolean waitingBoard = waitBoard.stream().anyMatch(s -> s.contains("Waiting..."))
+                && waitBoard.stream().anyMatch(s -> s.contains("Players:") && s.contains("1/2"));
+        net.minestom.server.item.ItemStack bedItem = wb1.entity().getInventory().getItemStack(8);
+        net.minestom.server.event.player.PlayerUseItemEvent leaveEv =
+                new net.minestom.server.event.player.PlayerUseItemEvent(wb1.entity(),
+                        net.minestom.server.entity.PlayerHand.MAIN, bedItem, 0L);
+        net.minestom.server.event.EventDispatcher.callCancellable(leaveEv, () -> { });
+        boolean leftToMain = waitInstance(wb1.entity(), Lobby.instance(), 500) && Lobby.isInLobby(wb1.entity());
+        boolean leftGame = wg.totalPlayers() == 0 && wg.state() == BedwarsGame.State.WAITING;
+        String wt1b = wg.join(wb1.entity());
+        waitInstance(wb1.entity(), waitArena.instance(), 500);
+        boolean rejoinAtLobby = waitAt(wb1.entity(), waitPos, 0.01, 500);
+        Bot wb2 = new Bot("WaitTwo");
+        wb2.spawn(waitArena.instance(), waitArena.defaultSpawn());
+        String wt2 = wg.join(wb2.entity());
+        boolean countdownStart = wg.state() == BedwarsGame.State.COUNTDOWN && wg.countdown() > 0;
+        boolean wb2AtLobby = waitAt(wb2.entity(), waitPos, 0.01, 500);
+        java.util.List<String> startBoard = BedwarsScoreboard.lines(wg);
+        boolean startingBoard = startBoard.stream().anyMatch(s -> s.contains("Starting in"));
+        wg.forceStart();
+        boolean started = wg.state() == BedwarsGame.State.PLAYING;
+        net.minestom.server.coordinate.Pos wTeamPos = wg.teamSpawn(wt1b);
+        boolean startSpawn = wTeamPos != null && waitAt(wb1.entity(), wTeamPos, 0.5, 500);
+        System.out.println("[selftest] waiting lobby: atLobby=" + wb1AtLobby + " leaveBed=" + leaveBed
+                + " boardWaiting=" + waitingBoard + " leftToMain=" + leftToMain + " leftGame=" + leftGame
+                + " rejoinAtLobby=" + rejoinAtLobby + " countdown=" + countdownStart
+                + " joinAtLobby=" + wb2AtLobby + " boardStarting=" + startingBoard
+                + " started=" + started + " startSpawn=" + startSpawn
+                + " (expect all true)");
+
+        // block resync: a denied break sends the untouched block state back to the client's connection
+        net.minestom.server.instance.block.Block resyncBlock = net.minestom.server.instance.block.Block.STONE;
+        net.minestom.server.coordinate.BlockVec resyncPos = new net.minestom.server.coordinate.BlockVec(2, 70, 5);
+        waitArena.instance().setBlock(resyncPos, resyncBlock);
+        CaptureConnection bwCap = new CaptureConnection();
+        net.minestom.server.entity.Player bwPlayer = new net.minestom.server.entity.Player(bwCap,
+                new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "ResyncBw"));
+        bwPlayer.setInstance(waitArena.instance(), waitArena.defaultSpawn()).join();
+        wg.join(bwPlayer.getUuid());
+        bwCap.packets.clear();
+        net.minestom.server.event.player.PlayerBlockBreakEvent bwBreak =
+                new net.minestom.server.event.player.PlayerBlockBreakEvent(bwPlayer, waitArena.instance(),
+                        resyncBlock, net.minestom.server.instance.block.Block.AIR, resyncPos,
+                        net.minestom.server.instance.block.BlockFace.TOP);
+        net.minestom.server.event.EventDispatcher.callCancellable(bwBreak, () -> { });
+        boolean bwDenied = bwBreak.isCancelled();
+        boolean bwResync = hasBlockChange(bwCap, 2, 70, 5, resyncBlock.stateId());
+
+        net.minestom.server.coordinate.Pos mainSpawn = Lobby.spawn();
+        int lx = mainSpawn.blockX() + 2, ly = mainSpawn.blockY(), lz = mainSpawn.blockZ();
+        net.minestom.server.instance.block.Block lobbyOld = Lobby.instance().getBlock(lx, ly, lz);
+        Lobby.instance().setBlock(lx, ly, lz, resyncBlock);
+        CaptureConnection lobbyCap = new CaptureConnection();
+        net.minestom.server.entity.Player lobbyPlayer = new net.minestom.server.entity.Player(lobbyCap,
+                new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "ResyncLobby"));
+        lobbyPlayer.setInstance(Lobby.instance(), mainSpawn).join();
+        lobbyCap.packets.clear();
+        net.minestom.server.coordinate.BlockVec lobbyPos =
+                new net.minestom.server.coordinate.BlockVec(lx, ly, lz);
+        net.minestom.server.event.player.PlayerBlockBreakEvent lobbyBreak =
+                new net.minestom.server.event.player.PlayerBlockBreakEvent(lobbyPlayer, Lobby.instance(),
+                        resyncBlock, net.minestom.server.instance.block.Block.AIR, lobbyPos,
+                        net.minestom.server.instance.block.BlockFace.TOP);
+        net.minestom.server.event.EventDispatcher.callCancellable(lobbyBreak, () -> { });
+        boolean lobbyDenied = lobbyBreak.isCancelled();
+        boolean lobbyResync = hasBlockChange(lobbyCap, lx, ly, lz, resyncBlock.stateId());
+        Lobby.instance().setBlock(lx, ly, lz, lobbyOld);
+        System.out.println("[selftest] block resync: bedwarsDenied=" + bwDenied + " bedwarsPacket=" + bwResync
+                + " lobbyDenied=" + lobbyDenied + " lobbyPacket=" + lobbyResync
+                + " (expect all true)");
+
+        bwPlayer.remove();
+        lobbyPlayer.remove();
+        wb1.remove();
+        wb2.remove();
+
         // collectibles / lobby-shop cosmetics: selections and purchases really apply their effects
         Bot cosBot = new Bot("CosBot");
         cosBot.spawn(Lobby.instance(), Lobby.spawn());
@@ -2361,6 +2506,64 @@ public final class SelfTest {
         selftestMove(p, base.add(0, blocks, 0), false);
         selftestMove(p, base, false);
         selftestMove(p, base, true);
+    }
+
+    /** Click a game-menu slot on a fresh main-lobby bot and check it switched to the family lobby's spawn. */
+    private static boolean gameMenuTeleports(int slot, String family) {
+        Bot b = new Bot("MenuTele" + slot);
+        b.spawn(Lobby.instance(), Lobby.spawn());
+        LobbyMenus.openGameMenu(b.entity());
+        net.minestom.server.inventory.AbstractInventory open = b.entity().getOpenInventory();
+        boolean ok = open instanceof net.minestom.server.inventory.Inventory inv && LobbyMenus.isMenu(inv);
+        if (ok) LobbyMenus.click(b.entity(), (net.minestom.server.inventory.Inventory) open, slot);
+        net.minestom.server.instance.InstanceContainer target = Lobby.instanceFor(family);
+        net.minestom.server.coordinate.Pos sp = Lobby.spawnFor(family);
+        ok = ok && sp != null && waitInstance(b.entity(), target, 500)
+                && b.entity().getPosition().distance(sp) < 2.0;
+        b.remove();
+        return ok;
+    }
+
+    private static boolean waitInstance(net.minestom.server.entity.Player p,
+                                        net.minestom.server.instance.Instance target, long ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            if (p.getInstance() == target) return true;
+            try { Thread.sleep(10); } catch (InterruptedException ignored) { return p.getInstance() == target; }
+        }
+        return p.getInstance() == target;
+    }
+
+    private static boolean waitAt(net.minestom.server.entity.Player p,
+                                  net.minestom.server.coordinate.Pos at, double eps, long ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            if (p.getPosition().distance(at) <= eps) return true;
+            try { Thread.sleep(10); } catch (InterruptedException ignored) { return false; }
+        }
+        return p.getPosition().distance(at) <= eps;
+    }
+
+    private static boolean hasBlockChange(CaptureConnection conn, int x, int y, int z, int stateId) {
+        for (net.minestom.server.network.packet.server.SendablePacket pkt : conn.packets) {
+            if (pkt instanceof net.minestom.server.network.packet.server.play.BlockChangePacket bc
+                    && bc.blockPosition().blockX() == x && bc.blockPosition().blockY() == y
+                    && bc.blockPosition().blockZ() == z && bc.blockStateId() == stateId)
+                return true;
+        }
+        return false;
+    }
+
+    /** A connection that keeps the packets sent to a test player, for the block-resync check. */
+    private static final class CaptureConnection extends net.minestom.server.network.player.PlayerConnection {
+        final java.util.List<net.minestom.server.network.packet.server.SendablePacket> packets =
+                new java.util.concurrent.CopyOnWriteArrayList<net.minestom.server.network.packet.server.SendablePacket>();
+        @Override public void sendPacket(net.minestom.server.network.packet.server.SendablePacket packet) {
+            packets.add(packet);
+        }
+        @Override public java.net.SocketAddress getRemoteAddress() {
+            return new java.net.InetSocketAddress("127.0.0.1", 0);
+        }
     }
 
     /** Write one legacy block into a raw slime section at local (x,y,z). */

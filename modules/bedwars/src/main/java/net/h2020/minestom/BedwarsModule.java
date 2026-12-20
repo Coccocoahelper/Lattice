@@ -52,18 +52,35 @@ public final class BedwarsModule implements LatticeModule {
                 return launch(g, player, map, mode);
             }
             private String launch(Games g, Player player, MapInfo map, GameModes.Mode mode) {
-                InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
-                BedwarsGame game = new BedwarsGame(new Arena(map, instance, g.slimeRoot()));
-                if (mode != null) game.setModeId(mode.id());
-                g.add(instance, game);
-                game.start();
+                BedwarsGame game = null;
+                for (Object o : g.all()) {
+                    if (!(o instanceof BedwarsGame bg)) continue;
+                    if (!bg.arena().map().name().equalsIgnoreCase(map.name())) continue;
+                    if (!bg.arena().map().family().equalsIgnoreCase(map.family())) continue;
+                    if (bg.state() != BedwarsGame.State.WAITING && bg.state() != BedwarsGame.State.COUNTDOWN)
+                        continue;
+                    String wantMode = mode == null ? null : mode.id();
+                    if (wantMode == null ? bg.modeId() != null : !wantMode.equalsIgnoreCase(bg.modeId()))
+                        continue;
+                    if (bg.totalPlayers() >= bg.maxPlayers()) continue;
+                    game = bg;
+                    break;
+                }
+                if (game == null) {
+                    InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+                    game = new BedwarsGame(new Arena(map, instance, g.slimeRoot()));
+                    if (mode != null) game.setModeId(mode.id());
+                    g.add(instance, game);
+                    game.start();
+                }
                 String team = game.join(player);
-                if (game.state() == BedwarsGame.State.WAITING) game.forceStart();
+                if (team == null) return "Could not join " + map.family() + "/" + map.name() + ".";
                 game.scoreboard().show(player);
                 game.onSecond(game.scoreboard()::update);
-                return "Playing " + map.family() + "/" + map.name() + " ("
-                        + (game.speed() == null ? "default" : game.speed().label()) + ") as " + team
-                        + ". " + game.forges().size() + " forge(s) running.";
+                String where = game.state() == BedwarsGame.State.WAITING
+                        ? "Waiting for players (" + game.totalPlayers() + "/" + game.minPlayers() + ")..."
+                        : "Starting in " + Math.max(1, (int) Math.ceil(game.countdown() / 20.0)) + "s...";
+                return "Joined " + map.family() + "/" + map.name() + " as " + team + ". " + where;
             }
             @Override public Object createGame(Games g, MapInfo map, GameModes.Mode mode) {
                 InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
@@ -238,6 +255,11 @@ public final class BedwarsModule implements LatticeModule {
             Player p = event.getPlayer();
             if (any instanceof BedwarsGame game) {
                 String team = game.teamOf(p.getUuid());
+                if (game.state() == BedwarsGame.State.WAITING || game.state() == BedwarsGame.State.COUNTDOWN) {
+                    if (team != null) event.setRespawnPosition(game.waitingLobbyPos());
+                    else game.makeSpectator(p);
+                    return;
+                }
                 if (game.respawning(p.getUuid())) {
                     event.setRespawnPosition(game.spectatorSpawn());
                     game.enterGhost(p);
@@ -328,6 +350,7 @@ public final class BedwarsModule implements LatticeModule {
             Object g = games.gameAt(p.getInstance());
             if (material == Material.RED_BED && g instanceof BedwarsGame wbw
                     && (wbw.state() == BedwarsGame.State.WAITING || wbw.state() == BedwarsGame.State.COUNTDOWN)) {
+                event.setCancelled(true);
                 Lobby.send(p);
                 return;
             }
@@ -433,7 +456,7 @@ public final class BedwarsModule implements LatticeModule {
             Player p = event.getPlayer();
             String own = game.teamOf(p.getUuid());
             if (game.state() != BedwarsGame.State.PLAYING || own == null || game.isOut(p.getUuid())) {
-                event.setCancelled(true);
+                BlockResync.deny(event);
                 return;
             }
             net.minestom.server.coordinate.BlockVec pos = event.getBlockPosition();
@@ -441,6 +464,7 @@ public final class BedwarsModule implements LatticeModule {
             if (team != null) {
                 event.setCancelled(true);
                 if (team.equals(own)) {
+                    BlockResync.send(p, event.getInstance(), pos, event.getBlock());
                     p.sendMessage(Component.text("\u00a7cYou can't destroy your own bed!"));
                     return;
                 }
@@ -448,7 +472,7 @@ public final class BedwarsModule implements LatticeModule {
                 return;
             }
             if (!game.canBreak(p, pos, event.getBlock())) {
-                event.setCancelled(true);
+                BlockResync.deny(event);
                 p.sendMessage(Component.text("\u00a7cYou can only break blocks placed by players!"));
                 return;
             }

@@ -465,6 +465,22 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     steering/chase only, no vanilla attack/breath damage; fire/lava block spread/burn/ignite/decay events are not
     simulated; team chests are virtual inventories rather than block entities; live client menu/chest and
     BelowNameHealth rendering remain unexercised headless.
+- **Waiting lobby, per-game lobbies and break resync (minestom branch)**:
+  - Bed Wars joins from `/play`, the Game Menu, the mode menu, the map selector or a Bed Wars lobby NPC now enter
+    the map's waiting lobby (`waiting.lobby` / `WaitingBox`) with the waiting sidebar, join broadcast, minimum-player
+    countdown, red-bed leave item back to the main lobby, and start placement onto team spawns only when the
+    countdown finishes or `forceStart` runs; queueing the same map/mode joins the existing waiting game.
+  - Separate lobby instances were added for Bed Wars, SkyWars, Duels and Practice (real `swofty_lobby_bedwars`,
+    `swofty_lobby_skywars` and `Duels Lobby 2021` captures, generated Practice hub), each with its own spawn, NPCs
+    (main portals, Bed Wars/SkyWars/Duels mode NPCs, Practice NPC) and family-aware hotbar/menus. The Game Menu
+    Bed Wars / SkyWars / Duels / Practice items teleport to the matching lobby instead of opening a submenu; hub
+    NPCs do the same, family-lobby NPCs launch their mode, and the family Game Menu opens that family's mode list
+    (with a Main Lobby return item).
+  - Denied block breaks (Bed Wars waiting/out/own-bed/unplaced, SkyWars waiting/unplaced, and every lobby or
+    non-game instance via the core listener) now cancel and send a `BlockChangePacket` with the server's block
+    state at the broken position so the client's break prediction is reverted.
+  - Selftest covers it: `[selftest] per-game lobbies: ...`, `[selftest] waiting lobby: ...`,
+    `[selftest] block resync: ...`.
 
 ### Not yet (the next steps, in order)
 

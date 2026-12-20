@@ -87,6 +87,12 @@ public final class MinestomBootstrap {
         GlobalEventHandler events = MinecraftServer.getGlobalEventHandler();
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
         Lobby.init(lobby, spawn, games);
+        // per-game lobbies: real hub captures for Bed Wars / SkyWars / Duels, a generated hub for Practice
+        for (String family : Lobby.GAME_FAMILIES) {
+            LobbyWorlds.Loaded loaded = LobbyWorlds.load(family, catalog, slimeRoot);
+            System.out.println("[lattice] lobby " + family + ": " + loaded.report() + ", spawn "
+                    + loaded.spawn().blockX() + "," + loaded.spawn().blockY() + "," + loaded.spawn().blockZ());
+        }
         MapSelectorMenu.init(catalog, games);
         Path configFile = Path.of(System.getProperty("lattice.config", "run/plugins/Lattice/config.yml"));
         PingSimulator.install(events, PingSimulator.readEnabled(configFile, false));
@@ -204,16 +210,53 @@ public final class MinestomBootstrap {
             Profiles.save();
         });
 
-        // the hub's own NPCs (lobby-npcs.yml); a click opens the family's mode picker
-        LobbyNpcs npcs = LobbyNpcs.spawn(lobby, Path.of(System.getProperty("lattice.npcs",
-                "run/plugins/Lattice/lobby-npcs.yml")),
-                LobbyNpcs.readSkinNames(Path.of(System.getProperty("lattice.config",
-                        "run/plugins/Lattice/config.yml"))));
-        System.out.println("[lattice] lobby NPCs: " + npcs.count());
+        // the hubs' NPCs (lobby-npcs.yml, with built-in defaults): a click on a main-lobby portal moves to that
+        // family's lobby; a click on a family-lobby mode NPC launches the mode
+        java.nio.file.Path npcFile = Lobby.npcFile();
+        java.util.Map<String, String> skinNames = LobbyNpcs.readSkinNames(Path.of(System.getProperty("lattice.config",
+                "run/plugins/Lattice/config.yml")));
+        int npcTotal = 0;
+        StringBuilder npcCounts = new StringBuilder();
+        for (String family : Lobby.GAME_FAMILIES) {
+            LobbyNpcs familyNpcs = LobbyNpcs.spawn(Lobby.instanceFor(family), family, npcFile, skinNames);
+            Lobby.registerNpcs(family, familyNpcs);
+            npcTotal += familyNpcs.count();
+            if (npcCounts.length() > 0) npcCounts.append(" ");
+            npcCounts.append(family.toLowerCase(java.util.Locale.ROOT)).append("=").append(familyNpcs.count());
+        }
+        LobbyNpcs mainNpcs = LobbyNpcs.spawn(lobby, Lobby.MAIN, npcFile, skinNames);
+        Lobby.registerNpcs(Lobby.MAIN, mainNpcs);
+        npcTotal += mainNpcs.count();
+        System.out.println("[lattice] lobby NPCs: " + npcTotal + " (main=" + mainNpcs.count() + " " + npcCounts + ")");
         events.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
+            LobbyNpcs npcs = LobbyNpcs.forEntity(event.getTarget());
+            if (npcs == null) return;
             String portal = npcs.portalOf(event.getTarget());
             if (portal == null) return;
-            event.getPlayer().openInventory(ModeMenu.build(portal.toUpperCase(java.util.Locale.ROOT)));
+            Player ep = event.getPlayer();
+            String fam = npcs.family();
+            if (Lobby.MAIN.equals(fam)) {
+                String dest = switch (portal.toLowerCase(java.util.Locale.ROOT)) {
+                    case "bedwars" -> Lobby.BEDWARS;
+                    case "skywars" -> Lobby.SKYWARS;
+                    case "duels" -> Lobby.DUELS;
+                    case "practice" -> Lobby.PRACTICE;
+                    default -> null;
+                };
+                if (dest != null) Lobby.send(ep, dest);
+                return;
+            }
+            if (Lobby.PRACTICE.equals(fam) || portal.equalsIgnoreCase("practice")) {
+                ep.openInventory(ModeMenu.build("PRACTICE"));
+                return;
+            }
+            GameModes.Mode mode = GameModes.byId(portal);
+            if (mode != null && mode.family().equalsIgnoreCase(fam)) {
+                Lobby.enterGame(ep);
+                ep.sendMessage(Component.text(GameStart.byMode(games, catalog, ep, mode)));
+            } else {
+                ep.openInventory(ModeMenu.build(fam));
+            }
         });
 
         LatticeCommand command = new LatticeCommand(catalog, games, lobby, spawn);
@@ -224,6 +267,11 @@ public final class MinestomBootstrap {
         events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
             if (ModeMenu.isMenu(inv)) {
+                if (event.getSlot() == ModeMenu.MAIN_LOBBY_SLOT) {
+                    event.getPlayer().closeInventory();
+                    Lobby.send(event.getPlayer());
+                    return;
+                }
                 GameModes.Mode mode = ModeMenu.modeAt(inv, event.getSlot());
                 if (mode == null) return;
                 event.getPlayer().closeInventory();
@@ -251,11 +299,22 @@ public final class MinestomBootstrap {
             LobbyItems.Kind kind = LobbyItems.kind(event.getItemStack());
             if (kind == null) return;
             event.setCancelled(true);
+            String fam = Lobby.familyOf(lp.getInstance());
+            boolean mainLobby = fam == null || Lobby.MAIN.equals(fam);
             switch (kind) {
-                case GAME_MENU -> LobbyMenus.openGameMenu(lp);
+                case GAME_MENU -> {
+                    if (mainLobby) LobbyMenus.openGameMenu(lp);
+                    else lp.openInventory(ModeMenu.build(fam));
+                }
                 case PROFILE -> LobbyMenus.openProfile(lp);
-                case SHOP -> LobbyMenus.openShop(lp, "BEDWARS");
-                case MAP_SELECTOR -> LobbyMenus.openMapSelector(lp);
+                case SHOP -> LobbyMenus.openShop(lp,
+                        Lobby.SKYWARS.equals(fam) ? "SKYWARS" : "BEDWARS");
+                case MAP_SELECTOR -> {
+                    if (Lobby.BEDWARS.equals(fam)) MapSelectorMenu.open(lp, "bedwars_eight_one");
+                    else if (Lobby.SKYWARS.equals(fam)) MapSelectorMenu.open(lp, "solo_normal");
+                    else if (!mainLobby) lp.openInventory(ModeMenu.build(fam));
+                    else LobbyMenus.openMapSelector(lp);
+                }
                 case COLLECTIBLES -> LobbyMenus.openCollectibles(lp);
                 case LOBBY_SELECTOR -> LobbyMenus.openLobbySelector(lp);
                 case VISIBILITY -> {
@@ -357,6 +416,11 @@ public final class MinestomBootstrap {
         // consumables: potions and the golden apple apply their effect when used
         events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event ->
                 ItemEffects.use(event.getPlayer(), event.getItemStack()));
+
+        // block breaking outside a game (all lobby instances) is denied, and the client gets the block back
+        events.addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
+            if (games.gameAt(event.getInstance()) == null) BlockResync.deny(event);
+        });
 
         // feature modules: bedwars, skywars, duels, practice, bots, selftest
         List<LatticeModule> modules = new ArrayList<LatticeModule>();

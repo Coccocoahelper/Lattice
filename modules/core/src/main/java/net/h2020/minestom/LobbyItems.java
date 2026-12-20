@@ -45,20 +45,40 @@ public final class LobbyItems {
     }
 
     public static void give(Player p) {
-        give(p, LobbyVisibility.isHidden(p.getUuid()));
+        give(p, Lobby.familyOf(p), LobbyVisibility.isHidden(p.getUuid()));
     }
 
     public static void give(Player p, boolean hidden) {
+        give(p, Lobby.familyOf(p), hidden);
+    }
+
+    /** The hotbar for a family lobby ("MAIN", "BEDWARS", "SKYWARS", "DUELS", "PRACTICE"). */
+    public static void give(Player p, String family) {
+        give(p, family, LobbyVisibility.isHidden(p.getUuid()));
+    }
+
+    public static void give(Player p, String family, boolean hidden) {
+        String key = Lobby.familyKey(family);
+        boolean main = Lobby.MAIN.equals(key);
+        String label = switch (key) {
+            case Lobby.BEDWARS -> "Bed Wars";
+            case Lobby.SKYWARS -> "Sky Wars";
+            case Lobby.DUELS -> "Duels";
+            case Lobby.PRACTICE -> "Practice";
+            default -> null;
+        };
         PlayerInventory inv = p.getInventory();
         inv.clear();
         inv.setItemStack(0, item(Material.COMPASS, GAME_MENU,
-                "\u00a77Right Click to bring up the Game Menu!"));
+                main ? "\u00a77Right Click to bring up the Game Menu!"
+                        : "\u00a77Right Click to choose a " + label + " mode!"));
         inv.setItemStack(1, item(Material.PLAYER_HEAD, PROFILE,
                 "\u00a77Right-click to browse quests, view",
                 "\u00a77achievements, activate Network",
                 "\u00a77Boosters and more!"));
         inv.setItemStack(2, item(Material.EMERALD, SHOP,
-                "\u00a77Right-click to open the Shop!"));
+                main ? "\u00a77Right-click to open the Shop!"
+                        : "\u00a77Right-click to open the " + label + " Shop!"));
         inv.setItemStack(3, item(Material.MAP, MAP_SELECTOR,
                 "\u00a77Right-click to browse every map,",
                 "\u00a77pick one, and queue straight onto it."));

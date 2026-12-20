@@ -93,7 +93,7 @@ public final class LobbyMenus {
                 "\u00a77to access powerful upgrades.", "",
                 "\u00a7a\u25b8 Click to Connect",
                 "\u00a77" + GameModes.of("BEDWARS").size() + " modes available!"),
-                pl -> { pl.closeInventory(); pl.openInventory(ModeMenu.build("BEDWARS")); });
+                pl -> { pl.closeInventory(); Lobby.send(pl, Lobby.BEDWARS); });
         put(inv, 13, item(Material.ENDER_EYE, "\u00a7aSkyWars",
                 "\u00a78Solo/Team Survival", "",
                 "\u00a77Gather resources and equipment on your island",
@@ -101,23 +101,25 @@ public final class LobbyMenus {
                 "\u00a77Go to the center island for special chests", "",
                 "\u00a7a\u25b8 Click to Connect",
                 "\u00a77" + GameModes.of("SKYWARS").size() + " modes available!"),
-                pl -> { pl.closeInventory(); pl.openInventory(ModeMenu.build("SKYWARS")); });
+                pl -> { pl.closeInventory(); Lobby.send(pl, Lobby.SKYWARS); });
         put(inv, 12, item(Material.IRON_SWORD, "\u00a7aPractice",
                 "\u00a78Mechanics", "",
                 "\u00a77Fireball jumping, deflecting, bridging,",
                 "\u00a77bed defence, block-ins and game sense.",
                 "\u00a77Drills, timed and recorded.", "",
-                "\u00a7a\u25b8 Click to Connect"), pl -> {
+                "\u00a7a\u25b8 Click to Connect"),
+                pl -> {
                     pl.closeInventory();
-                    pl.openInventory(ModeMenu.build("PRACTICE"));
+                    Lobby.send(pl, Lobby.PRACTICE);
                 });
         put(inv, 20, item(Material.FISHING_ROD, "\u00a7aDuels",
                 "\u00a781v1 Combat", "",
                 "\u00a77Fight your opponents in a variety of 1v1 modes,",
                 "\u00a77from classic to UHC, bow, sumo and The Bridge.", "",
-                "\u00a7a\u25b8 Click to Connect"), pl -> {
+                "\u00a7a\u25b8 Click to Connect"),
+                pl -> {
                     pl.closeInventory();
-                    pl.openInventory(ModeMenu.build("DUELS"));
+                    Lobby.send(pl, Lobby.DUELS);
                 });
         put(inv, 16, item(Material.WRITABLE_BOOK, "\u00a7aReplays",
                 "\u00a78Watch", "",

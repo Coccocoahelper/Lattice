@@ -25,6 +25,8 @@ public final class ModeMenu {
 
     /** Slots used, in reading order: the middle run of the first row, then the same spread across the second. */
     private static final int[] SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 21, 23, 25};
+    /** Bottom-right item returning to the main lobby from a family lobby's mode menu. */
+    public static final int MAIN_LOBBY_SLOT = 26;
 
     private ModeMenu() { }
 
@@ -42,6 +44,9 @@ public final class ModeMenu {
                     .withLore(Component.text(m.id() + "  " + m.teamSize() + "x" + m.teams(), NamedTextColor.GRAY)));
             bySlot.put(SLOTS[i], m);
         }
+        inv.setItemStack(MAIN_LOBBY_SLOT, ItemStack.of(Material.BOOKSHELF)
+                .withCustomName(Component.text("Main Lobby", NamedTextColor.GREEN))
+                .withLore(Component.text("Return to the main lobby.", NamedTextColor.GRAY)));
         MENUS.put(inv, bySlot);
         return inv;
     }
