@@ -2271,11 +2271,25 @@ public final class SelfTest {
             atk.controller().aimAt(vic.player(), net.h2020.minestom.ai.api.bot.AimIntent.COMBAT);
             for (int i = 0; i < 12; i++) atk.controller().tickBody();
             boolean atkTarget = atk.controller().targetedEntity() != null;
+            // real viewer with a packet-capturing connection: the bot's swing must reach it as a swing packet
+            CaptureConnection swingCap = new CaptureConnection();
+            net.minestom.server.entity.Player swingViewer = new net.minestom.server.entity.Player(swingCap,
+                    new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "SwingViewer"));
+            swingViewer.setInstance(pba.instance(), new net.minestom.server.coordinate.Pos(
+                    arenaSpawn.x(), arenaSpawn.y(), arenaSpawn.z() + 5.0)).join();
+            atk.entity().addViewer(swingViewer);
+            swingCap.packets.clear();
             double hpBefore = vic.entity().getHealth();
             atk.controller().setLeftHeld(true, 6);
             for (int i = 0; i < 6; i++) atk.controller().tickBody();
             double hpAfter = vic.entity().getHealth();
             boolean polypHit = hpAfter < hpBefore - 0.1;
+            boolean attackSwung = hasSwingPacket(swingCap, atk.entity().getEntityId(),
+                    net.minestom.server.entity.PlayerHand.MAIN);
+            swingCap.packets.clear();
+            atk.controller().swing();
+            boolean fakeSwung = hasSwingPacket(swingCap, atk.entity().getEntityId(),
+                    net.minestom.server.entity.PlayerHand.MAIN);
             net.minestom.server.coordinate.Pos kbStart = vic.entity().getPosition();
             for (int i = 0; i < 4; i++) vic.controller().tickBody();
             boolean kbMoved = vic.entity().getPosition().distance(kbStart) > 0.05;
@@ -2305,28 +2319,38 @@ public final class SelfTest {
                     net.h2020.minestom.ai.api.bot.AimIntent.PRECISE);
             for (int i = 0; i < 16; i++) placer.controller().tickBody();
             int placePlaced = pbg.placedBlockCount();
+            placer.entity().addViewer(swingViewer);
+            swingCap.packets.clear();
             placer.controller().rightClick();
             boolean placedOne = pbg.placedBlockCount() > placePlaced;
+            boolean placeSwung = hasSwingPacket(swingCap, placer.entity().getEntityId(),
+                    net.minestom.server.entity.PlayerHand.MAIN);
             // aim back at the new block and hold left: the game allows only player-placed blocks, so this checks both
             placer.controller().aimAt(new net.h2020.minestom.ai.compat.Location(
                     net.h2020.minestom.ai.compat.World.of(pba.instance()), px + 0.5, py + 0.5, pz + 0.5),
                     net.h2020.minestom.ai.api.bot.AimIntent.PRECISE);
             for (int i = 0; i < 10; i++) placer.controller().tickBody();
+            swingCap.packets.clear();
             placer.controller().setLeftHeld(true, 0);
             for (int i = 0; i < 80 && !pba.instance().getBlock(px, py, pz).air(); i++)
                 placer.controller().tickBody();
             placer.controller().setLeftHeld(false, 0);
             boolean brokeOne = pba.instance().getBlock(px, py, pz).air() && !pbg.isPlaced(px, py, pz);
+            boolean breakSwung = hasSwingPacket(swingCap, placer.entity().getEntityId(),
+                    net.minestom.server.entity.PlayerHand.MAIN);
             System.out.println("[selftest] bot action wiring: attackTarget=" + atkTarget + " hp="
                     + String.format(java.util.Locale.ROOT, "%.1f->%.1f", hpBefore, hpAfter)
                     + " polypHit=" + polypHit + " knockback=" + kbMoved + " placed=" + placedOne
                     + " woolLeft=" + placer.entity().getInventory().getItemStack(0).amount()
                     + " broke=" + brokeOne
                     + " (expect true, decrease, true, true, true, 1, true)");
+            System.out.println("[selftest] bot swing broadcast: attack=" + attackSwung
+                    + " swing=" + fakeSwung + " place=" + placeSwung + " break=" + breakSwung
+                    + " (expect all true)");
             pbg.leave(atk.uuid());
             pbg.leave(vic.uuid());
             pbg.leave(placer.uuid());
-            atk.remove(); vic.remove(); placer.remove();
+            atk.remove(); vic.remove(); placer.remove(); swingViewer.remove();
 
             // bots see and place the right blocks: the kit sword/compass must not read as stone blocks, shop wool
             // must stay team-coloured through the compat view and a placement, and Inv.BLOCK must prefer wool
@@ -3759,6 +3783,23 @@ public final class SelfTest {
     private static boolean hasPacket(CaptureConnection conn, Class<?> type) {
         for (net.minestom.server.network.packet.server.SendablePacket pkt : conn.packets)
             if (type.isInstance(pkt)) return true;
+        return false;
+    }
+
+    private static boolean hasSwingPacket(CaptureConnection conn, int entityId,
+                                          net.minestom.server.entity.PlayerHand hand) {
+        for (net.minestom.server.network.packet.server.SendablePacket raw : conn.packets) {
+            net.minestom.server.network.packet.server.SendablePacket pkt = raw;
+            if (pkt instanceof net.minestom.server.network.packet.server.CachedPacket cp) {
+                try {
+                    pkt = cp.packet(net.minestom.server.network.ConnectionState.PLAY);
+                } catch (Throwable ignored) {
+                    continue;
+                }
+            }
+            if (pkt instanceof net.minestom.server.network.packet.server.play.SwingAnimationPacket sw
+                    && sw.entityId() == entityId && sw.hand() == hand) return true;
+        }
         return false;
     }
 

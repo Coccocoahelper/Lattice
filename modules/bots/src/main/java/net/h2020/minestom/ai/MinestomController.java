@@ -147,9 +147,17 @@ public final class MinestomController implements BotController {
     @Override public Block targetedBlock() { return targetedBlock; }
     @Override public BlockFace targetedFace() { return targetedFace; }
 
+    /** Send the arm swing animation to the bot's viewers, like a real client's swing packet. */
+    private void broadcastSwing(PlayerHand hand) {
+        if (mp.isRemoved()) return;
+        if (hand == PlayerHand.OFF) mp.swingOffHand();
+        else mp.swingMainHand();
+    }
+
     // ---- clicks ----
     @Override public void leftClick() {
         swings++;
+        broadcastSwing(PlayerHand.MAIN);
         Entity t = targetedEntity();
         if (t == null || t.raw() == null) return;
         if (!(t.raw() instanceof net.minestom.server.entity.LivingEntity victim)) return;
@@ -204,9 +212,13 @@ public final class MinestomController implements BotController {
         }
         if (raw.amount() > 1) mp.getInventory().setItemStack(held, raw.withAmount(raw.amount() - 1));
         else mp.getInventory().setItemStack(held, net.minestom.server.item.ItemStack.AIR);
+        broadcastSwing(PlayerHand.MAIN);
     }
 
-    @Override public void swing() { swings++; }
+    @Override public void swing() {
+        swings++;
+        broadcastSwing(PlayerHand.MAIN);
+    }
     @Override public void setRightHeld(boolean held) { this.rightHeld = held; }
     @Override public void selectHotbar(int slot) {
         if (slot >= 0 && slot < 9 && !mp.isRemoved()) mp.setHeldItemSlot((byte) slot);
@@ -761,8 +773,12 @@ public final class MinestomController implements BotController {
             breakX = tb.getX(); breakY = tb.getY(); breakZ = tb.getZ();
             breakProgress = 0;
             breakNeed = (int) Math.max(1, Math.ceil(raw.hardness() * 30.0 / breakSpeed(key)));
+            broadcastSwing(PlayerHand.MAIN);
         }
-        if (++breakProgress < breakNeed) return;
+        if (++breakProgress < breakNeed) {
+            if (breakProgress % 4 == 0) broadcastSwing(PlayerHand.MAIN);
+            return;
+        }
         resetBreak();
         net.minestom.server.coordinate.BlockVec bp =
                 new net.minestom.server.coordinate.BlockVec(tb.getX(), tb.getY(), tb.getZ());
@@ -771,7 +787,10 @@ public final class MinestomController implements BotController {
                         net.minestom.server.instance.block.Block.AIR, bp,
                         net.minestom.server.instance.block.BlockFace.TOP);
         MinecraftServer.getGlobalEventHandler().call(ev);
-        if (!ev.isCancelled()) inst.setBlock(bp, ev.getResultBlock());
+        if (!ev.isCancelled()) {
+            inst.setBlock(bp, ev.getResultBlock());
+            broadcastSwing(PlayerHand.MAIN);
+        }
     }
 
     private void resetBreak() {
