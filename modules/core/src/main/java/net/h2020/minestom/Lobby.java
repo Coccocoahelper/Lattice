@@ -214,7 +214,7 @@ public final class Lobby {
             if (p.getPosition().y() > floor) continue;
             double from = p.getPosition().y();
             p.teleport(spawn);
-            FallDamage.reset(p.getUuid());
+            io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.resetFallDistance(p);
             p.setVelocity(net.minestom.server.coordinate.Vec.ZERO);
             System.out.println("[void] " + p.getUsername() + " fell out of the lobby from y="
                     + Math.round(from) + ", returned to the hub spawn");

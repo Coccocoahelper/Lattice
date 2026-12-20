@@ -95,16 +95,37 @@ public final class MinestomBootstrap {
         // item pickup: Minestom fires PickupItemEvent but never puts the stack into the inventory
         ItemPickup.install(events, games);
 
-        // MinestomPvP: legacy (1.8) combat - weapons, armour, bows, projectiles, knockback, fall damage
-        io.github.togar2.pvp.MinestomPvP.init();
-        // MinestomPvP's FALL feature calls Block.isAir(), gone in Minestom 26.4.1, and spams a
-        // NoSuchMethodError every tick - build the legacy config without it
-        io.github.togar2.pvp.feature.config.CombatConfiguration pvpCfg =
-                io.github.togar2.pvp.feature.CombatFeatures.getVanilla(
-                        io.github.togar2.pvp.utils.CombatVersion.LEGACY,
-                        io.github.togar2.pvp.feature.provider.DifficultyProvider.DEFAULT);
-        pvpCfg.remove(io.github.togar2.pvp.feature.FeatureType.FALL);
-        events.addChild(pvpCfg.build().createNode());
+        // Polyp (Swofty's vendored pvp): legacy (1.8) combat - weapons, armour, bows, projectiles, knockback,
+        // attack cooldown, blocking, hunger, fall damage. Polyp's fall producer owns fall damage now; the lobby
+        // instance disables it below (the hub's void guard owns lobby falls), and game ghosts are cancelled.
+        io.github.term4.polyp.Polyp polyp = io.github.term4.polyp.Polyp.getInstance();
+        // Polyp 0.3.0 was built against Minestom 26_3-SNAPSHOT; 26.4.1 changed ConnectionManager.getOnlinePlayers'
+        // return type (Collection -> Set), which PlayerConfigApplier.applyAll calls. Keep the plain Minestom Player
+        // provider (as before) so that path is not installed; mechanics/events still work through plain players.
+        polyp.installPlayerProvider = false;
+        polyp.metaFix = false;
+        polyp.init();
+        io.github.term4.polyp.MechanicsProfile pvpProfile =
+                io.github.term4.polyp.presets.vanilla18.Vanilla18.profile();
+        polyp.profiles().setGlobal(pvpProfile);
+        // lobby falls are free (the hub's void guard owns them); game falls use Polyp's fall damage
+        polyp.profiles().setInstance(lobby, io.github.term4.polyp.MechanicsKeys.DAMAGE, pvpDamageWithoutFall());
+        io.github.term4.polyp.mechanics.attack.AttackSystem.install(polyp);
+        io.github.term4.polyp.mechanics.damage.DamageSystem.install(polyp);
+        io.github.term4.polyp.mechanics.knockback.KnockbackSystem.install(polyp);
+        io.github.term4.polyp.mechanics.projectile.ProjectileSystem.install(polyp);
+        io.github.term4.polyp.mechanics.attribute.AttributeSystem.install(polyp);
+        io.github.term4.polyp.mechanics.blocking.BlockingSystem.install(polyp);
+        io.github.term4.polyp.mechanics.hunger.HungerSystem.install(polyp);
+        io.github.term4.polyp.mechanics.consumable.ConsumableSystem.install(polyp);
+        // Lattice game ghosts (Bed Wars respawn/eliminated, game spectators) take no fall damage; Polyp's fall
+        // producer exempts spectator/flying/creative, this also covers any ghost state that isn't flying.
+        events.addListener(io.github.term4.polyp.api.event.damage.DamageEvent.class, event -> {
+            if (!(event.target() instanceof Player p)) return;
+            if (!io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.KEY.equals(event.type().key())) return;
+            Object running = games.gameAt(p.getInstance());
+            if (running instanceof LatticeGame game && game.isGhost(p)) event.setCancelled(true);
+        });
 
         // offline/ViaProxy logins can arrive with an all-zero UUID; Minestom passes event.getGameProfile() to
         // createPlayer and LoginSuccess, so replace it with the vanilla offline UUID before configuration
@@ -118,7 +139,6 @@ public final class MinestomBootstrap {
             event.setSpawningInstance(lobby);
         });
         events.addListener(PlayerSpawnEvent.class, event -> {
-            FallDamage.reset(event.getPlayer().getUuid());
             if (!event.isFirstSpawn()) return;
             net.minestom.server.entity.Player p = event.getPlayer();
             p.teleport(spawn);
@@ -132,23 +152,9 @@ public final class MinestomBootstrap {
             }
         });
 
-        // fall damage: MinestomPvP's FALL feature calls Block.isAir(), gone in 26.4.1, so our own
-        // tracker covers it. Lobby falls are free (the hub's void guard owns them); game falls hurt.
-        events.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event -> {
-            net.minestom.server.entity.Player p = event.getPlayer();
-            Object runningGame = games.gameAt(p.getInstance());
-            if (runningGame == null) {
-                FallDamage.reset(p.getUuid());
-                return;
-            }
-            FallDamage.onMove(p, event.isOnGround(), event.getNewPosition(), runningGame);
-        });
         events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
-            FallDamage.reset(event.getPlayer().getUuid());
             Profiles.save();
         });
-        events.addListener(net.minestom.server.event.player.PlayerDeathEvent.class,
-                event -> FallDamage.reset(event.getPlayer().getUuid()));
 
         // the hub's own NPCs (lobby-npcs.yml); a click opens the family's mode picker
         LobbyNpcs npcs = LobbyNpcs.spawn(lobby, Path.of(System.getProperty("lattice.npcs",
@@ -331,6 +337,19 @@ public final class MinestomBootstrap {
 
         // headless check of the ported loop: tick a game a fixed number of times and print what the forges made
         for (LatticeModule m : modules) m.selfTest(catalog);
+    }
+
+    /**
+     * Vanilla 1.8 damage config with Polyp's minecraft:fall producer switched off, for the lobby instance
+     * (the hub's void guard owns lobby falls; game instances keep Polyp's fall damage enabled).
+     */
+    private static io.github.term4.polyp.mechanics.damage.DamageConfig pvpDamageWithoutFall() {
+        io.github.term4.polyp.mechanics.damage.DamageConfig base =
+                io.github.term4.polyp.presets.vanilla18.Vanilla18.damage();
+        return io.github.term4.polyp.mechanics.damage.DamageConfig.builder(base)
+                .typeConfig(io.github.term4.polyp.mechanics.damage.types.fall.FallDamageConfig.builder()
+                        .enabled(false).build())
+                .build();
     }
 
     /** Port from -Dlattice.port, or 25565. */

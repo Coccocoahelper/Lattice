@@ -529,11 +529,14 @@ run it — it is extremely heavy.
 
 ## PvP library
 
-`io.github.togar2:MinestomPvP:2026.05.30-26.1.1` is a dependency and `MinestomPvP.init()` +
-`CombatFeatures.legacyVanilla()` are added to the global event handler at boot: legacy (1.8) melee, weapons,
-armour, knockback, bows, projectiles. Its FALL feature is removed because it calls `Block.isAir()`, gone in
-Minestom 26.4.1 (NoSuchMethodError every tick); fall damage is handled by our own `FallDamage` listener on
-`PlayerMoveEvent` in game instances (lobby falls stay free), with the peak-y tracker selftested headless.
+`io.github.term4:polyp:0.3.0` (Swofty's vendored HypixelRecreation pvp) is the combat dependency. `Polyp.init()`
+plus the `Vanilla18` mechanics profile and the attack/damage/knockback/projectile/attribute/blocking/hunger/consumable
+systems replace MinestomPvP: legacy (1.8) melee, weapons, armour, knockback, attack cooldown, bows, projectiles,
+blocking, hunger and fall damage. Fall damage is Polyp's `minecraft:fall` producer for game instances; the lobby
+instance disables it (the hub void guard owns lobby falls), and Lattice game ghosts are cancelled on Polyp's
+`DamageEvent` (plus Polyp's own spectator/flying/creative exemption). Polyp 0.3.0 targets Minestom 26_3-SNAPSHOT;
+against 26.4.1 the player-provider path is left off (`ConnectionManager.getOnlinePlayers` return type changed) and a
+small `VanillaBlocking` compatibility shim covers the `BlocksAttacks` constructor `RegistryTag` -> `HolderSet` change.
 
 ## Ported to Minestom so far (branch `minestom`)
 

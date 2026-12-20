@@ -188,10 +188,10 @@ public final class PracticeGame implements LatticeGame {
         ticks++;
         if (state == State.PLAYING) playingTicks++;
         if (bow != null && state == State.PLAYING) {
-            // real arrows (MinestomPvP's legacy bow) that reach a standing bot target count as hits
+            // real arrows (Polyp's legacy bow) that reach a standing bot target count as hits
             for (net.minestom.server.entity.Entity e
                     : new java.util.ArrayList<net.minestom.server.entity.Entity>(instance.getEntities())) {
-                if (!(e instanceof io.github.togar2.pvp.entity.projectile.AbstractArrow arrow)) continue;
+                if (!(e instanceof io.github.term4.polyp.mechanics.projectile.entities.arrow.ArrowEntity arrow)) continue;
                 if (!(arrow.getShooter() instanceof net.minestom.server.entity.Player shooter)) continue;
                 if (!players.contains(shooter.getUuid())) continue;
                 if (countedShots.add(arrow.getUuid())) bow.onShoot(shooter.getUuid());

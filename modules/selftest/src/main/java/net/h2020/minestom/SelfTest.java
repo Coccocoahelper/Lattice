@@ -474,15 +474,36 @@ public final class SelfTest {
                 + " outside=" + ExplosionKnockback.velocity(new net.minestom.server.coordinate.Vec(0, 0, 0),
                         new net.minestom.server.coordinate.Vec(5, 0.6, 0), 4.5));
 
-        System.out.println("[selftest] fall damage: 3 blocks=" + FallDamage.damageFor(3.0)
-                + " 4 blocks=" + FallDamage.damageFor(4.0) + " 10 blocks=" + FallDamage.damageFor(10.0)
+        // Polyp's 1.8 fall damage formula comes from the live global DAMAGE profile; evaluate it headless
+        io.github.term4.polyp.MechanicsProfile liveProfile =
+                io.github.term4.polyp.Polyp.getInstance().profiles().global();
+        io.github.term4.polyp.mechanics.damage.DamageConfig liveDamage =
+                liveProfile == null ? null : liveProfile.get(io.github.term4.polyp.MechanicsKeys.DAMAGE);
+        java.util.function.DoubleFunction<Float> polypFall = d -> {
+            io.github.term4.polyp.mechanics.damage.DamageSnapshot snap =
+                    io.github.term4.polyp.mechanics.damage.DamageSnapshot
+                            .of(null, io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.INSTANCE)
+                            .withDetail(io.github.term4.polyp.mechanics.damage.types.fall.FallDetail.of((float) d))
+                            .withConfig(liveDamage);
+            return io.github.term4.polyp.mechanics.damage.DamageConfigResolver.DamageContext
+                    .of(snap, null).baseAmount();
+        };
+        System.out.println("[selftest] fall damage: 3 blocks=" + polypFall.apply(3.0)
+                + " 4 blocks=" + polypFall.apply(4.0) + " 10 blocks=" + polypFall.apply(10.0)
                 + " (expect 0.0, 1.0, 7.0)");
-        java.util.UUID fallU = java.util.UUID.randomUUID();
-        FallDamage.track(fallU, false, 64);
-        FallDamage.track(fallU, false, 74);
-        float trackedFall = FallDamage.track(fallU, true, 64);
+        Bot fallBot = new Bot("FallBot");
+        fallBot.spawn(Lobby.instance(), Lobby.spawn());
+        net.minestom.server.entity.Player fallP = fallBot.entity();
+        net.minestom.server.coordinate.Pos fallBase = fallP.getPosition();
+        io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.resetFallDistance(fallP);
+        selftestMove(fallP, fallBase.add(0, 10, 0), false);
+        selftestMove(fallP, fallBase, false);
+        float trackedFall = io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.fallDistance(fallP);
+        selftestMove(fallP, fallBase, true);
+        float repeatedLanding = io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.fallDistance(fallP);
         System.out.println("[selftest] fall tracking: 64->74->64 = " + trackedFall
-                + " repeatedLanding=" + FallDamage.track(fallU, true, 64) + " (expect 7.0, 0.0)");
+                + " repeatedLanding=" + repeatedLanding + " (expect 10.0, 0.0)");
+        fallBot.remove();
 
         // item pickup: event-driven via PickupItemEvent (the scan callback removes the item when not cancelled)
         Bot pickupBot = new Bot("PickupBot");
@@ -866,19 +887,20 @@ public final class SelfTest {
             gr.enterGhost(respBot.entity());
             String[] ghostTitle = Titles.last(respBot.uuid());
             boolean ghostFlying = respBot.entity().isFlying() && respBot.entity().isInvisible();
-            boolean ghostImmune = FallDamage.immune(respBot.entity(), gr)
-                    && !FallDamage.immune(ghostWatcher.entity(), gr);
+            boolean ghostImmune = io.github.term4.polyp.mechanics.damage.DamageProducers.exempt(respBot.entity())
+                    && !io.github.term4.polyp.mechanics.damage.DamageProducers.exempt(ghostWatcher.entity());
             float ghostHpBefore = respBot.entity().getHealth();
-            net.minestom.server.coordinate.Pos gpos = respBot.entity().getPosition();
-            FallDamage.reset(respBot.uuid());
-            FallDamage.onMove(respBot.entity(), false, gpos.withY(gpos.y() + 30), gr);
-            FallDamage.onMove(respBot.entity(), true, gpos, gr);
+            selftestDrop(respBot.entity(), 30);
             boolean ghostNoFall = respBot.entity().getHealth() == ghostHpBefore;
-            boolean aliveVulnerable = !FallDamage.immune(ghostWatcher.entity(), gr);
+            ghostWatcher.entity().setHealth(20f);
+            float aliveHpBefore = ghostWatcher.entity().getHealth();
+            selftestDrop(ghostWatcher.entity(), 4);
+            boolean aliveVulnerable = ghostWatcher.entity().getHealth() < aliveHpBefore;
             System.out.println("[selftest] spectator fall damage: ghostImmune=" + ghostImmune
                     + " ghostNoFall=" + ghostNoFall + " aliveVulnerable=" + aliveVulnerable
                     + " ghostHp=" + ghostHpBefore + "->" + respBot.entity().getHealth()
-                    + " (expect true, true, true, 20.0->20.0)");
+                    + " aliveHp=" + aliveHpBefore + "->" + ghostWatcher.entity().getHealth()
+                    + " (expect true, true, true, 20.0->20.0, 20.0->19.0)");
             for (int i = 0; i < 80; i++) gr.tick();
             int secsAt1s = gr.respawnSecondsLeft(respBot.uuid());
             boolean stillGhost = gr.respawning(respBot.uuid());
@@ -892,9 +914,12 @@ public final class SelfTest {
             boolean spectatorAdventure = respBot.entity().getGameMode()
                     == net.minestom.server.entity.GameMode.ADVENTURE
                     && respBot.entity().isFlying() && respBot.entity().isInvisible();
-            boolean spectatorGhostFlag = FallDamage.immune(respBot.entity(), gr);
+            boolean spectatorGhostFlag =
+                    io.github.term4.polyp.mechanics.damage.DamageProducers.exempt(respBot.entity());
             respBot.entity().setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
-            boolean spectatorModeImmune = FallDamage.immune(respBot.entity(), null);
+            float spectatorHpBefore = respBot.entity().getHealth();
+            selftestDrop(respBot.entity(), 4);
+            boolean spectatorModeImmune = respBot.entity().getHealth() == spectatorHpBefore;
             System.out.println("[selftest] respawn: ghost=" + respawningNow + " secs=" + secsAtDeath
                     + " ghostTitle='" + (ghostTitle == null ? "null" : ghostTitle[0] + "|" + ghostTitle[1]) + "'"
                     + " flying=" + ghostFlying + " at1s=" + secsAt1s + "," + stillGhost + " back=" + back
@@ -2016,6 +2041,22 @@ public final class SelfTest {
         System.out.println("[selftest] scheduler ticked " + (game.ticks() - before)
                 + " times in one second (server clock)");
         System.exit(0);
+    }
+
+    /** Drive one synthetic move through Polyp's fall tracker (PlayerMoveEvent is its client-move input). */
+    private static void selftestMove(net.minestom.server.entity.Player p,
+                                     net.minestom.server.coordinate.Pos to, boolean onGround) {
+        net.minestom.server.event.EventDispatcher.call(
+                new net.minestom.server.event.player.PlayerMoveEvent(p, to, onGround));
+    }
+
+    /** Drop {@code p} straight down {@code blocks} via Polyp's fall tracker, landing at its current position. */
+    private static void selftestDrop(net.minestom.server.entity.Player p, double blocks) {
+        net.minestom.server.coordinate.Pos base = p.getPosition();
+        io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.resetFallDistance(p);
+        selftestMove(p, base.add(0, blocks, 0), false);
+        selftestMove(p, base, false);
+        selftestMove(p, base, true);
     }
 
     /** Write one legacy block into a raw slime section at local (x,y,z). */

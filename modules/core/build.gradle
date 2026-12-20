@@ -11,7 +11,8 @@ dependencies {
     // Minestom is the server library: transport, instances, entities and the command/event systems,
     // with no Bukkit anywhere. Version suffix is the Minecraft version it targets.
     api 'net.minestom:minestom:2026.12.17a-26.4.1'
-    api 'io.github.togar2:MinestomPvP:2026.05.30-26.1.1'
+    // Polyp (Swofty's vendored HypixelRecreation pvp): legacy 1.8 combat mechanics for Minestom
+    api 'io.github.term4:polyp:0.3.0'
     runtimeOnly 'org.slf4j:slf4j-simple:2.0.20'
     // YAML for the existing maps/<family>/<map>/map.yml metadata, which the port reuses as-is
     api 'org.yaml:snakeyaml:2.3'

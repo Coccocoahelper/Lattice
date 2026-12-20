@@ -151,6 +151,12 @@ public final class BedwarsGame implements LatticeGame {
         ensureWaitingBox();
         LIVE.add(this);
         Games.register(arena.instance(), this);
+        // Bed Wars never loses hunger or saturation (Hypixel keeps players full): disable Polyp exhaustion for
+        // this arena only (natural regen still works at exhaustionScale 0).
+        io.github.term4.polyp.Polyp.getInstance().profiles().setInstance(arena.instance(),
+                io.github.term4.polyp.MechanicsKeys.HUNGER,
+                io.github.term4.polyp.presets.vanilla18.Vanilla18.hunger().toBuilder()
+                        .exhaustionScale(0f).build());
         GameEvents.fire(new GameStateChangeEvent(eventView, null, GameState.WAITING));
     }
 
@@ -556,7 +562,7 @@ public final class BedwarsGame implements LatticeGame {
         p.setInvisible(true);
         hideFromEveryone(p);
         keepFoodFull(p);
-        FallDamage.reset(p.getUuid());
+        io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.resetFallDistance(p);
         // spectators see each other, living players do not see spectators (Bukkit makeSpectator)
         for (Player o : arena.instance().getPlayers()) {
             if (o == p) continue;
@@ -752,7 +758,7 @@ public final class BedwarsGame implements LatticeGame {
         p.setFlying(false);
         p.setHealth(20f);
         keepFoodFull(p);
-        FallDamage.reset(p.getUuid());
+        io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.resetFallDistance(p);
         for (net.minestom.server.potion.TimedPotion eff : new ArrayList<>(p.getActiveEffects()))
             p.removeEffect(eff.potion().effect());
         Pos spawn = teamSpawn(team);
@@ -800,7 +806,7 @@ public final class BedwarsGame implements LatticeGame {
         hideFromEveryone(p);
         p.setHealth(20f);
         keepFoodFull(p);
-        FallDamage.reset(p.getUuid());
+        io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.resetFallDistance(p);
         Pos sp = spectatorSpawn();
         if (p.getInstance() != arena.instance()) p.setInstance(arena.instance(), sp);
         else p.teleport(sp);
