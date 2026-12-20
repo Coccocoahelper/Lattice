@@ -839,7 +839,22 @@ public final class SelfTest {
         net.minestom.server.inventory.Inventory um = UpgradeMenu.build(game, upTeam);
         int umMapped = 0;
         for (int i = 0; i < um.getSize(); i++) if (UpgradeMenu.entryAt(um, i) != null) umMapped++;
-        System.out.println("[selftest] upgrade menu: size=" + um.getSize() + " mapped=" + umMapped + " (expect 27, 6)");
+        System.out.println("[selftest] upgrade menu: size=" + um.getSize() + " mapped=" + umMapped + " (expect 27, 7)");
+
+        // Cushioned Boots: team upgrade drapes Feather Falling on the spawn boots
+        int cushBefore = game.upgradeLevel(upTeam, Upgrades.CUSHIONED_BOOTS);
+        game.buyUpgrade(upTeam, Upgrades.CUSHIONED_BOOTS);
+        net.minestom.server.inventory.PlayerInventory bootsInv =
+                new net.minestom.server.inventory.PlayerInventory();
+        BedwarsKits.applyArmor(game, upTeam, tierPlayer, bootsInv);
+        net.minestom.server.item.ItemStack cushBoots = bootsInv.getEquipment(
+                net.minestom.server.entity.EquipmentSlot.BOOTS, (byte) 0);
+        var cushEn = cushBoots.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        int feather = cushEn == null ? 0
+                : cushEn.level(net.minestom.server.item.enchant.Enchantment.FEATHER_FALLING);
+        System.out.println("[selftest] cushioned boots: before=" + cushBefore + " after="
+                + game.upgradeLevel(upTeam, Upgrades.CUSHIONED_BOOTS) + " feather=" + feather
+                + " (expect 0, 1, 1)");
 
         // death + respawn rules on a second, light game (Lighthouse has no slime capture, so no big load)
         MapInfo light = catalog.resolve("bedwars/Lighthouse");
@@ -930,6 +945,20 @@ public final class SelfTest {
             System.out.println("[selftest] spectator mode: adventureFlying=" + spectatorAdventure
                     + " ghostImmune=" + spectatorGhostFlag + " gameModeImmune=" + spectatorModeImmune
                     + " (expect true, true, true)");
+            // spectator settings menu: night vision, speed cycle and flight apply to the spectator
+            net.minestom.server.inventory.Inventory ssInv = SpectatorSettingsMenu.build(respBot.entity());
+            SpectatorSettingsMenu.click(respBot.entity(), ssInv, 10);
+            boolean nightVision = false;
+            for (net.minestom.server.potion.TimedPotion ssEff : respBot.entity().getActiveEffects())
+                if (ssEff.potion().effect() == net.minestom.server.potion.PotionEffect.NIGHT_VISION) nightVision = true;
+            net.minestom.server.inventory.Inventory ssInv2 = SpectatorSettingsMenu.build(respBot.entity());
+            SpectatorSettingsMenu.click(respBot.entity(), ssInv2, 12);
+            boolean speedUp = SpectatorSettingsMenu.speedIndex(respBot.entity()) == 2
+                    && respBot.entity().getFlyingSpeed() > 0.051f;
+            System.out.println("[selftest] spectator settings: nightVision=" + nightVision
+                    + " speed=" + SpectatorSettingsMenu.speedIndex(respBot.entity())
+                    + " flySpeed=" + respBot.entity().getFlyingSpeed() + " speedUp=" + speedUp
+                    + " (expect true, 2, >0.051, true)");
             ghostWatcher.remove();
             respBot.remove();
         }
@@ -1055,6 +1084,25 @@ public final class SelfTest {
                     + " victimOut=" + gt.isOut(victimBot.uuid())
                     + " events(killDelta=" + killDelta + " bedDelta=" + bedDelta + ")"
                     + " (expect false, 1, 0, 1, 1, true, 1, 1)");
+            // enemy tracker: purchase path, nearest target and action-bar line, cleared on death
+            Bot trackBot = new Bot("TrackBot");
+            trackBot.spawn(ta.instance(), ta.defaultSpawn());
+            gt.join(trackBot.uuid());
+            String trackTeam = gt.teamOf(trackBot.uuid());
+            killerBot.entity().getInventory().addItemStack(
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.EMERALD, 4));
+            boolean trackSet = gt.setTracker(killerBot.uuid(), trackTeam);
+            String trackLine = gt.trackerStatus(killerBot.uuid());
+            net.minestom.server.inventory.Inventory trackerUi = TrackerMenu.build(gt, killerBot.entity());
+            boolean trackerMenuOk = TrackerMenu.isMenu(trackerUi);
+            String trackMsg = TrackerMenu.purchaseTracker(killerBot.entity(), gt, trackTeam);
+            boolean alreadyTracked = trackMsg != null && trackMsg.contains("already");
+            gt.clearTracker(killerBot.uuid());
+            trackBot.remove();
+            System.out.println("[selftest] enemy tracker: set=" + trackSet + " target=" + trackTeam
+                    + " status=" + (trackLine != null ? "yes" : "no") + " menu=" + trackerMenuOk
+                    + " already=" + alreadyTracked
+                    + " cleared=" + (gt.trackedTeam(killerBot.uuid()) == null) + " (expect true, yes, true, true, true)");
             System.out.println("[selftest] bot ai event bridge: kills=" + net.h2020.minestom.ai.BotEvents.bridgedKills()
                     + " killDelta=" + bridgeKillDelta + " stateDelta=" + bridgeStateDelta
                     + " states=" + net.h2020.minestom.ai.BotEvents.bridgedStates()

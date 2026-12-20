@@ -25,6 +25,9 @@ public enum Upgrades {
     HEAL_POOL("heal_pool", "Heal Pool", Material.BEACON,
             "Creates a Regeneration field around your base!",
             new int[]{1}, new int[]{3}, new String[]{"Heal Pool"}),
+    CUSHIONED_BOOTS("cushioned_boots", "Cushioned Boots", Material.IRON_BOOTS,
+            "Your team permanently gains Feather Falling on all boots!",
+            new int[]{2, 4}, new int[]{2, 4}, new String[]{"Feather Falling I", "Feather Falling II"}),
     DRAGON_BUFF("dragon_buff", "Dragon Buff", Material.DRAGON_EGG,
             "Your team will have 2 dragons instead of 1 during deathmatch!",
             new int[]{5}, new int[]{5}, new String[]{"Dragon Buff"});

@@ -21,7 +21,7 @@ public final class UpgradeShopMenu {
     private static final Map<Inventory, Map<Integer, Entry>> MENUS =
             new LinkedHashMap<Inventory, Map<Integer, Entry>>();
 
-    private static final int[] UPGRADE_SLOTS = {10, 11, 12, 19, 20, 21};
+    private static final int[] UPGRADE_SLOTS = {10, 11, 12, 13, 19, 20, 21};
     private static final int[] TRAP_SLOTS = {14, 15, 16, 23};
     private static final int[] QUEUE_SLOTS = {39, 40, 41};
 

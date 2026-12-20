@@ -37,6 +37,10 @@ public final class BedwarsKits {
 
         inv.setItemStack(0, Shop.sword(Material.WOODEN_SWORD, sharpness));
         applyArmor(game, team, player, inv);
+        inv.setItemStack(8, ItemStack.of(Material.COMPASS)
+                .withCustomName(net.kyori.adventure.text.Component.text("\u00a7a\u00a7lCompass \u00a77(Right Click)"))
+                .withLore(net.kyori.adventure.text.Component.text(
+                        "\u00a77Right-click to open Tracker & Communications!")));
 
         if (player != null) {
             ToolTiers.Tier pick = game.tool(player, true);
@@ -50,9 +54,11 @@ public final class BedwarsKits {
     /** Re-apply the player's permanent armour (tier, team dye and Protection) to the equipped slots. */
     public static void applyArmor(BedwarsGame game, String team, java.util.UUID player, PlayerInventory inv) {
         int protection = game.upgradeLevel(team, Upgrades.PROTECTION);
+        int feather = game.upgradeLevel(team, Upgrades.CUSHIONED_BOOTS);
         int tier = player == null ? 0 : game.armorTier(player);
         Material[] lower = ARMOR[Math.max(0, Math.min(3, tier))];
-        inv.setEquipment(EquipmentSlot.BOOTS, (byte) 0, armorPiece(lower[0], team, protection));
+        inv.setEquipment(EquipmentSlot.BOOTS, (byte) 0, ench(armorPiece(lower[0], team, protection),
+                Enchantment.FEATHER_FALLING, feather));
         inv.setEquipment(EquipmentSlot.LEGGINGS, (byte) 0, armorPiece(lower[1], team, protection));
         inv.setEquipment(EquipmentSlot.CHESTPLATE, (byte) 0,
                 armorPiece(Material.LEATHER_CHESTPLATE, team, protection));

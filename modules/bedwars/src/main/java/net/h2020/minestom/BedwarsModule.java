@@ -322,6 +322,18 @@ public final class BedwarsModule implements LatticeModule {
                     Lobby.send(p);
                     return;
                 }
+                if (material == Material.BOOK) {
+                    p.openInventory(SpectatorSettingsMenu.build(p));
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+            if (material == Material.COMPASS && g instanceof BedwarsGame cbw
+                    && cbw.state() == BedwarsGame.State.PLAYING
+                    && cbw.teamOf(p.getUuid()) != null) {
+                p.openInventory(TrackerMenu.build(cbw, p));
+                event.setCancelled(true);
+                return;
             }
             if (material == Material.PAPER && g instanceof BedwarsGame) {
                 GameModes.Mode mode = LastMode.of(p);
@@ -506,7 +518,8 @@ public final class BedwarsModule implements LatticeModule {
 
     private static boolean isBedwarsMenu(Inventory inv) {
         return inv != null && (ShopMenu.pageOf(inv) != null || UpgradeShopMenu.isMenu(inv)
-                || TrapMenu.isMenu(inv) || UpgradeMenu.isMenu(inv) || SpectatorMenu.isMenu(inv));
+                || TrapMenu.isMenu(inv) || UpgradeMenu.isMenu(inv) || SpectatorMenu.isMenu(inv)
+                || TrackerMenu.isMenu(inv) || SpectatorSettingsMenu.isMenu(inv));
     }
 
     private static net.minestom.server.inventory.click.Click unwrapClick(
@@ -545,6 +558,8 @@ public final class BedwarsModule implements LatticeModule {
             return;
         }
         if (SpectatorMenu.isMenu(inv)) { SpectatorMenu.click(p, inv, slot); return; }
+        if (TrackerMenu.isMenu(inv)) { TrackerMenu.click(p, inv, slot); return; }
+        if (SpectatorSettingsMenu.isMenu(inv)) { SpectatorSettingsMenu.click(p, inv, slot); return; }
         UpgradeShopMenu.Entry ue = UpgradeShopMenu.entryAt(inv, slot);
         if (ue != null) {
             BedwarsGame game = ue.game();

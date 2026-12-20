@@ -122,6 +122,8 @@ public final class BedwarsGame implements LatticeGame {
 
     /** Per-team trap queues, in the order they were bought. */
     private final Map<String, List<Traps>> trapQueues = new LinkedHashMap<String, List<Traps>>();
+    /** Enemy tracker purchases: viewer -> enemy team being tracked until death. */
+    private final Map<UUID, String> trackers = new LinkedHashMap<UUID, String>();
     /** Teams that had players when the game began (empty teams lose their bed and count as out). */
     private final java.util.Set<String> participated = new java.util.LinkedHashSet<String>();
 
@@ -524,6 +526,7 @@ public final class BedwarsGame implements LatticeGame {
         lastDamageKind.remove(id);
         lastDamageMob.remove(id);
         lastDamageTick.remove(id);
+        trackers.remove(id);
         boolean respawn = playerDied(id);
         if (respawn) {
             beginRespawn(id);
@@ -642,6 +645,10 @@ public final class BedwarsGame implements LatticeGame {
         inv.setItemStack(7, net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.PAPER)
                 .withCustomName(net.kyori.adventure.text.Component.text("\u00a7b\u00a7lPlay Again \u00a77(Right Click)"))
                 .withLore(net.kyori.adventure.text.Component.text("\u00a77Right-click to play another game!")));
+        inv.setItemStack(6, net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.BOOK)
+                .withCustomName(net.kyori.adventure.text.Component.text(
+                        "\u00a7e\u00a7lSpectator Settings \u00a77(Right Click)"))
+                .withLore(net.kyori.adventure.text.Component.text("\u00a77Right-click to change your settings!")));
         inv.setItemStack(8, net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.RED_BED)
                 .withCustomName(net.kyori.adventure.text.Component.text("\u00a7c\u00a7lReturn to Lobby \u00a77(Right Click)"))
                 .withLore(net.kyori.adventure.text.Component.text("\u00a77Right-click to leave to the lobby!")));
@@ -988,6 +995,8 @@ public final class BedwarsGame implements LatticeGame {
         String by = "\u00a77 was destroyed by " + (breaker == null ? "\u00a77Mystery" : feedName(breaker.getUuid()))
                 + "\u00a77!";
         String head = "\u00a7f\u00a7lBED DESTRUCTION > ";
+        String customHead = breaker == null ? null : Cosmetics.bedDestroyMessage(breaker.getUuid(),
+                breaker.getUsername(), TeamColors.displayName(team));
         for (Player p : gamePlayers()) {
             if (Lobby.isBot(p)) continue;
             p.sendMessage(net.kyori.adventure.text.Component.text(""));
@@ -996,6 +1005,9 @@ public final class BedwarsGame implements LatticeGame {
                 String[] title = Titles.bedDestroyed();
                 Titles.show(p, title[0], title[1], 0, 60, 20);
                 BedwarsSounds.play(p, BedwarsSounds.WITHER_DEATH);
+            } else if (customHead != null) {
+                p.sendMessage(net.kyori.adventure.text.Component.text(customHead));
+                BedwarsSounds.play(p, BedwarsSounds.ENDERDRAGON_GROWL);
             } else {
                 p.sendMessage(net.kyori.adventure.text.Component.text(head + TeamColors.coloredName(team)
                         + " Bed" + by));
@@ -1643,6 +1655,7 @@ public final class BedwarsGame implements LatticeGame {
         respawnAt.remove(player);
         lastRespawnSecond.remove(player);
         respawnBodies.remove(player);
+        trackers.remove(player);
         checkWin();
     }
 
@@ -1870,6 +1883,7 @@ public final class BedwarsGame implements LatticeGame {
             }
             if (ticks % 40 == 0) {
                 for (Player p : gamePlayers()) applyTeamEffects(p);
+                updateTrackers();
             }
         } else if (state == State.ENDING) {
             dragons.tick();
@@ -2173,6 +2187,56 @@ public final class BedwarsGame implements LatticeGame {
     }
 
     public boolean isPlaced(int x, int y, int z) { return placedBlocks.contains(key(x, y, z)); }
+
+    // ---------------------------------------------------------------- enemy tracker
+
+    /** Buy/assign an enemy-team tracker for a player (until they die). */
+    public boolean setTracker(UUID viewer, String team) {
+        if (viewer == null || team == null || !teams.containsKey(team)) return false;
+        if (team.equals(teamOf(viewer))) return false;
+        trackers.put(viewer, team);
+        return true;
+    }
+
+    public void clearTracker(UUID viewer) { trackers.remove(viewer); }
+    public String trackedTeam(UUID viewer) { return trackers.get(viewer); }
+
+    /** The nearest living enemy of the tracked team to a viewer, for the action-bar line. */
+    public Player nearestTracked(UUID viewer) {
+        String team = trackers.get(viewer);
+        if (team == null) return null;
+        Player self = playerById(viewer);
+        if (self == null || self.getInstance() != arena.instance()) return null;
+        Player best = null;
+        double bestD = Double.MAX_VALUE;
+        for (Player p : arena.instance().getPlayers()) {
+            if (p == self || isOut(p.getUuid()) || respawning(p.getUuid())) continue;
+            String pt = teamOf(p.getUuid());
+            if (pt == null || !pt.equalsIgnoreCase(team)) continue;
+            double d = self.getPosition().distanceSquared(p.getPosition());
+            if (d < bestD) { bestD = d; best = p; }
+        }
+        return best;
+    }
+
+    /** Action-bar tracking line for a viewer, or null when there is no target left. */
+    public String trackerStatus(UUID viewer) {
+        Player target = nearestTracked(viewer);
+        if (target == null) return null;
+        String team = trackers.get(viewer);
+        int dist = (int) Math.sqrt(playerById(viewer).getPosition().distanceSquared(target.getPosition()));
+        return "\u00a77Tracking \u00a7c" + TeamColors.displayName(team) + " Team \u00a77- \u00a7f"
+                + target.getUsername() + " \u00a77is \u00a7e" + dist + " \u00a77blocks away!";
+    }
+
+    private void updateTrackers() {
+        for (UUID id : new ArrayList<UUID>(trackers.keySet())) {
+            Player viewer = playerById(id);
+            if (viewer == null || viewer.getInstance() != arena.instance() || isOut(id)) continue;
+            String status = trackerStatus(id);
+            if (status != null) viewer.sendActionBar(net.kyori.adventure.text.Component.text(status));
+        }
+    }
 
     public void stop() {
         if (task != null) { task.cancel(); task = null; }
