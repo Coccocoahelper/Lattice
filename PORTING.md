@@ -330,6 +330,13 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   friction (0.6*0.91) then air drag, so 10-tick horizontal travel is 1.788 blocks (sprint hit 0.900 b/t,
   4.024 blocks; airborne hit 0.400 b/t, 2.714 blocks), matching a real 1.8 client instead of the 2.714/6.106
   air-drag totals bots had before.
+- **Bot vertical knockback**: Polyp's melee config adds 0.4 vertical to half the victim's tracked `motY`; a
+  grounded 1.8 victim's tracked `motY` is the -0.0784 gravity step, so the wire value is 0.36075 b/t (7.215 b/s),
+  not a naive 0.4. The bot's tick-by-tick rise matches the analytic 1.8 arc for that impulse exactly: peak
+  0.964552 blocks over 10 ticks (holding jump does not replace it with 0.42; an airborne hit from y=101 peaks
+  +0.964552 and lands 13 ticks later; a 2-block ceiling clamps the peak to 0.200000 and lands in 3 ticks).
+  Hypixel sprint adds 0.07 vertical (0.430750 b/t, peak 1.313563, 12 ticks). The 1.8 momentum threshold is
+  0.005 b/t on all axes after drag/gravity (not 0.003 on ground only), so a 0.42 jump peaks at 1.249187.
 - **Bot big knockback**: a 2 b/t (40 b/s) open-air impulse is not decayed by `Entity.tick` (`BotPlayer` skips
   Minestom's movementTick drag) and travels 11.772 blocks over 8 ticks with vanilla 0.91 drag; holding walk
   input directly against a 0.6 b/t airborne impulse still travels 3.220 blocks vs 4.071 free (air input is

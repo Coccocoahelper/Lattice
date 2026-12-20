@@ -2585,6 +2585,189 @@ public final class SelfTest {
                     + " b/t ok=" + horizontalOk
                     + " (expect ground=1.788, sprint=4.024, airborne=2.714, ok=true)");
 
+            // Vertical knockback against the vanilla 1.8 client law: the impulse moves the body up by vy, then
+            // gravity (vy - 0.08)*0.98 runs at the end of each tick and |vy| < 0.005 zeroes, with ground/ceiling
+            // collision clamping the sweep and jump input unable to override the impulse. Polyp's melee config
+            // adds 0.4 vertical to half the victim's tracked motY; a grounded 1.8 victim's tracked motY is the
+            // -0.0784 gravity step, so the wire value is 0.4 - 0.0392 = 0.3608 -> snapped 0.36075 b/t (7.215 b/s).
+            // Measure tick-by-tick dy, peak and airtime for a grounded victim (also holding jump), an airborne
+            // victim, a low-ceiling victim, a sprint hit, and the 0.42 jump apex.
+            String vGError, vJError, vAError, vCError, vSError;
+            double vGPeak, vGApplied, vJPeak, vJApplied, vAPeak, vAApplied, vCPeak, vCApplied, vSPeak, vSApplied;
+            double vJpPeak;
+            int vGTicks, vJTicks, vATicks, vCTicks, vSTicks, vJpTicks;
+            boolean vGLanded, vJLanded, vALanded, vCLanded, vSLanded, vJpLanded;
+            String vGArc, vJArc, vAArc, vCArc, vSArc, vJpArc, vJpError;
+            {
+                Bot[] p = spawnTestPair(mvInst, "VBotGAtk", "VBotGVic",
+                        new net.minestom.server.coordinate.Pos(0.5, 100, 3.5, 180f, 0f),
+                        new net.minestom.server.coordinate.Pos(0.5, 100, 2.5, 0f, 0f));
+                Bot vAtk = p[0], vVic = p[1];
+                vVic.controller().tickBody(); // settle onGround=true on the floor
+                double vY0 = vVic.entity().getPosition().y();
+                net.minestom.server.coordinate.Vec vAp = polypHit(vAtk, vVic, false);
+                vGApplied = vAp == null ? Double.NaN : vAp.y() / tps;
+                double[] m = measureVerticalArc(vVic, vY0, 40);
+                double[] e = expectedVerticalArc(vY0, vGApplied, 100.0, Double.NaN, 40);
+                vGError = arcError(m, e, 1e-6);
+                vGPeak = m[1]; vGTicks = (int) m[0]; vGLanded = m[2] > 0.5;
+                vGArc = fmtArc(m);
+                boolean ok = vAp != null && Math.abs(vGApplied - 0.36075) < 1e-6 && vErrorEmpty(vGError);
+                vAtk.remove(); vVic.remove();
+                System.out.println("[selftest] bot vertical knockback: appliedY="
+                        + String.format(java.util.Locale.ROOT, "%.6f", vGApplied)
+                        + " b/t peak=" + String.format(java.util.Locale.ROOT, "%.6f", vGPeak)
+                        + " ticks=" + vGTicks + " landed=" + vGLanded
+                        + " arc=" + vGArc + " expectedPeak="
+                        + String.format(java.util.Locale.ROOT, "%.6f", e[1]) + " ticks=" + (int) e[0]
+                        + " err='" + vGError + "' ok=" + ok
+                        + " (expect Polyp 1.8 vertical=0.360750, peak=0.964552, ticks=10, ok=true)");
+            }
+            {
+                Bot[] p = spawnTestPair(mvInst, "VBotJAtk", "VBotJVic",
+                        new net.minestom.server.coordinate.Pos(0.5, 100, 3.5, 180f, 0f),
+                        new net.minestom.server.coordinate.Pos(0.5, 100, 2.5, 0f, 0f));
+                Bot vAtk = p[0], vVic = p[1];
+                vVic.controller().tickBody();
+                vVic.controller().setJumping(true); // holding jump through the hit must not override the impulse
+                double vY0 = vVic.entity().getPosition().y();
+                net.minestom.server.coordinate.Vec vAp = polypHit(vAtk, vVic, false);
+                vJApplied = vAp == null ? Double.NaN : vAp.y() / tps;
+                double[] m = measureVerticalArc(vVic, vY0, 40);
+                vVic.controller().setJumping(false);
+                double[] e = expectedVerticalArc(vY0, vJApplied, 100.0, Double.NaN, 40);
+                vJError = arcError(m, e, 1e-6);
+                vJPeak = m[1]; vJTicks = (int) m[0]; vJLanded = m[2] > 0.5;
+                vJArc = fmtArc(m);
+                boolean ok = vAp != null && Math.abs(vJApplied - 0.36075) < 1e-6 && vErrorEmpty(vJError);
+                vAtk.remove(); vVic.remove();
+                System.out.println("[selftest] bot vertical knockback jump-held: appliedY="
+                        + String.format(java.util.Locale.ROOT, "%.6f", vJApplied)
+                        + " b/t peak=" + String.format(java.util.Locale.ROOT, "%.6f", vJPeak)
+                        + " ticks=" + vJTicks + " landed=" + vJLanded
+                        + " arc=" + vJArc + " expectedPeak="
+                        + String.format(java.util.Locale.ROOT, "%.6f", e[1]) + " ticks=" + (int) e[0]
+                        + " err='" + vJError + "' ok=" + ok
+                        + " (expect same 0.360750 Polyp arc, not 0.42 jump, ok=true)");
+            }
+            {
+                Bot[] p = spawnTestPair(mvInst, "VBotAAtk", "VBotAVic",
+                        new net.minestom.server.coordinate.Pos(0.5, 100, 3.5, 180f, 0f),
+                        new net.minestom.server.coordinate.Pos(0.5, 101.0, 2.5, 0f, 0f));
+                Bot vAtk = p[0], vVic = p[1];
+                vVic.controller().tickBody(); // y=101 over a y=100 floor: airborne, falling at -0.0784 b/t
+                boolean air = !vVic.controller().onGround();
+                double preVy = vVic.entity().getVelocity().y() / tps;
+                double vY0 = vVic.entity().getPosition().y();
+                net.minestom.server.coordinate.Vec vAp = polypHit(vAtk, vVic, false);
+                vAApplied = vAp == null ? Double.NaN : vAp.y() / tps;
+                double[] m = measureVerticalArc(vVic, vY0, 60);
+                double[] e = expectedVerticalArc(vY0, vAApplied, 100.0, Double.NaN, 60);
+                vAError = arcError(m, e, 1e-6);
+                vAPeak = m[1]; vATicks = (int) m[0]; vALanded = m[2] > 0.5;
+                vAArc = fmtArc(m);
+                boolean ok = air && vAp != null && Math.abs(vAApplied - 0.36075) < 1e-6 && vErrorEmpty(vAError);
+                vAtk.remove(); vVic.remove();
+                System.out.println("[selftest] bot vertical knockback airborne: preVy="
+                        + String.format(java.util.Locale.ROOT, "%.6f", preVy)
+                        + " b/t appliedY=" + String.format(java.util.Locale.ROOT, "%.6f", vAApplied)
+                        + " b/t peak=" + String.format(java.util.Locale.ROOT, "%.6f", vAPeak)
+                        + " ticks=" + vATicks + " landed=" + vALanded + " arc=" + vAArc
+                        + " expectedPeak=" + String.format(java.util.Locale.ROOT, "%.6f", e[1])
+                        + " ticks=" + (int) e[0] + " err='" + vAError + "' ok=" + ok
+                        + " (expect airborne arc matches Polyp 0.360750, peak=0.964552 above start, ticks=13, ok=true)");
+            }
+            {
+                for (int ccz = 1; ccz <= 4; ccz++)
+                    mvInst.setBlock(-3, 102, ccz, net.minestom.server.instance.block.Block.STONE);
+                Bot[] p = spawnTestPair(mvInst, "VBotCAtk", "VBotCVic",
+                        new net.minestom.server.coordinate.Pos(-2.5, 100, 4.5, 180f, 0f),
+                        new net.minestom.server.coordinate.Pos(-2.5, 100, 3.5, 0f, 0f));
+                Bot vAtk = p[0], vVic = p[1];
+                vVic.controller().tickBody();
+                double vY0 = vVic.entity().getPosition().y();
+                net.minestom.server.coordinate.Vec vAp = polypHit(vAtk, vVic, false);
+                vCApplied = vAp == null ? Double.NaN : vAp.y() / tps;
+                double[] m = measureVerticalArc(vVic, vY0, 40);
+                double ceilFoot = 102.0 - 1.8; // ceiling block at y=102, body height 1.8
+                double[] e = expectedVerticalArc(vY0, vCApplied, 100.0, ceilFoot, 40);
+                vCError = arcError(m, e, 1e-6);
+                vCPeak = m[1]; vCTicks = (int) m[0]; vCLanded = m[2] > 0.5;
+                vCArc = fmtArc(m);
+                boolean ok = vAp != null && Math.abs(vCApplied - 0.36075) < 1e-6 && vErrorEmpty(vCError)
+                        && Math.abs(vCPeak - 0.2) < 1e-6;
+                vAtk.remove(); vVic.remove();
+                for (int ccz = 1; ccz <= 4; ccz++)
+                    mvInst.setBlock(-3, 102, ccz, net.minestom.server.instance.block.Block.AIR);
+                System.out.println("[selftest] bot vertical knockback ceiling: appliedY="
+                        + String.format(java.util.Locale.ROOT, "%.6f", vCApplied)
+                        + " b/t peak=" + String.format(java.util.Locale.ROOT, "%.6f", vCPeak)
+                        + " ticks=" + vCTicks + " landed=" + vCLanded + " arc=" + vCArc
+                        + " expectedPeak=" + String.format(java.util.Locale.ROOT, "%.6f", e[1])
+                        + " ticks=" + (int) e[0] + " err='" + vCError + "' ok=" + ok
+                        + " (expect ceiling clamp peak=0.200000, ticks=3, ok=true)");
+            }
+            {
+                Bot[] p = spawnTestPair(mvInst, "VBotSAtk", "VBotSVic",
+                        new net.minestom.server.coordinate.Pos(0.5, 100, 3.5, 180f, 0f),
+                        new net.minestom.server.coordinate.Pos(0.5, 100, 2.5, 0f, 0f));
+                Bot vAtk = p[0], vVic = p[1];
+                vVic.controller().tickBody();
+                double vY0 = vVic.entity().getPosition().y();
+                net.minestom.server.coordinate.Vec vAp = polypHit(vAtk, vVic, true);
+                vSApplied = vAp == null ? Double.NaN : vAp.y() / tps;
+                double[] m = measureVerticalArc(vVic, vY0, 60);
+                double[] e = expectedVerticalArc(vY0, vSApplied, 100.0, Double.NaN, 60);
+                vSError = arcError(m, e, 1e-6);
+                vSPeak = m[1]; vSTicks = (int) m[0]; vSLanded = m[2] > 0.5;
+                vSArc = fmtArc(m);
+                boolean ok = vAp != null && Math.abs(vSApplied - 0.43075) < 1e-6 && vErrorEmpty(vSError);
+                vAtk.remove(); vVic.remove();
+                System.out.println("[selftest] bot vertical knockback sprint: appliedY="
+                        + String.format(java.util.Locale.ROOT, "%.6f", vSApplied)
+                        + " b/t peak=" + String.format(java.util.Locale.ROOT, "%.6f", vSPeak)
+                        + " ticks=" + vSTicks + " landed=" + vSLanded + " arc=" + vSArc
+                        + " expectedPeak=" + String.format(java.util.Locale.ROOT, "%.6f", e[1])
+                        + " ticks=" + (int) e[0] + " err='" + vSError + "' ok=" + ok
+                        + " (expect Hypixel sprint 0.360750+0.07=0.430750, peak=1.313563, ticks=12, ok=true)");
+            }
+            {
+                Bot jumpBot = new Bot("VBotJump");
+                net.minestom.server.coordinate.Pos jp =
+                        new net.minestom.server.coordinate.Pos(0.5, 100, -3.5, 0f, 0f);
+                jumpBot.spawn(mvInst, jp);
+                jumpBot.entity().teleport(jp).join();
+                jumpBot.controller().tickBody(); // settle onGround=true
+                double jY0 = jumpBot.entity().getPosition().y();
+                jumpBot.controller().setJumping(true);
+                double[] m = measureVerticalArc(jumpBot, jY0, 40);
+                jumpBot.controller().setJumping(false);
+                jumpBot.remove();
+                double[] e = expectedVerticalArc(jY0, 0.42, 100.0, Double.NaN, 40);
+                vJpError = arcError(m, e, 1e-6);
+                vJpPeak = m[1]; vJpTicks = (int) m[0]; vJpLanded = m[2] > 0.5;
+                vJpArc = fmtArc(m);
+                boolean ok = vErrorEmpty(vJpError) && vJpLanded;
+                System.out.println("[selftest] bot vertical jump apex: peak="
+                        + String.format(java.util.Locale.ROOT, "%.6f", vJpPeak)
+                        + " ticks=" + vJpTicks + " landed=" + vJpLanded + " arc=" + vJpArc
+                        + " expectedPeak=" + String.format(java.util.Locale.ROOT, "%.6f", e[1])
+                        + " ticks=" + (int) e[0] + " err='" + vJpError + "' ok=" + ok
+                        + " (expect 1.8 0.005 threshold peak=1.249187, ticks=12, ok=true)");
+            }
+            boolean verticalKbOk = vErrorEmpty(vGError) && vErrorEmpty(vJError)
+                    && vErrorEmpty(vAError) && vErrorEmpty(vCError) && vErrorEmpty(vSError)
+                    && vErrorEmpty(vJpError)
+                    && Math.abs(vGApplied - 0.36075) < 1e-6 && Math.abs(vJApplied - 0.36075) < 1e-6
+                    && Math.abs(vAApplied - 0.36075) < 1e-6 && Math.abs(vCApplied - 0.36075) < 1e-6
+                    && Math.abs(vSApplied - 0.43075) < 1e-6
+                    && vGLanded && vJLanded && vALanded && vCLanded && vSLanded && vJpLanded
+                    && Math.abs(vCPeak - 0.2) < 1e-6;
+            System.out.println("[selftest] bot vertical knockback all: grounded=" + vGPeak
+                    + " jumpHeld=" + vJPeak + " airborne=" + vAPeak + " ceiling=" + vCPeak
+                    + " sprint=" + vSPeak + " jumpApex=" + vJpPeak
+                    + " ok=" + verticalKbOk + " (expect ok=true)");
+
             // Large knockback physics on a clean 51x51 stone platform: the entity tick must not decay the
             // controller's velocity (BotPlayer owns movement), open-air travel matches vanilla 0.91 drag, the
             // bot's own airborne input cannot cancel the knockback arc, and an embedded body can still escape.
@@ -3436,6 +3619,111 @@ public final class SelfTest {
                 && b.entity().getPosition().distance(sp) < 2.0;
         b.remove();
         return ok;
+    }
+
+    private static Bot[] spawnTestPair(net.minestom.server.instance.Instance inst, String atkName, String vicName,
+                                       net.minestom.server.coordinate.Pos aPos, net.minestom.server.coordinate.Pos vPos) {
+        Bot atk = new Bot(atkName);
+        Bot vic = new Bot(vicName);
+        atk.spawn(inst, aPos);
+        vic.spawn(inst, vPos);
+        atk.entity().teleport(aPos).join();
+        vic.entity().teleport(vPos).join();
+        atk.entity().setHealth(20f);
+        vic.entity().setHealth(20f);
+        atk.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_SWORD));
+        return new Bot[]{atk, vic};
+    }
+
+    /** Aim an attacker at the victim, wait for the aim to settle, and click once; returns the velocity Polyp wrote (b/s). */
+    private static net.minestom.server.coordinate.Vec polypHit(Bot atk, Bot vic, boolean sprint) {
+        atk.controller().setSprinting(sprint);
+        atk.controller().aimAt(vic.player(), net.h2020.minestom.ai.api.bot.AimIntent.COMBAT);
+        for (int i = 0; i < 12; i++) atk.controller().tickBody();
+        if (atk.controller().targetedEntity() == null) return null;
+        atk.controller().leftClick();
+        return vic.entity().getVelocity();
+    }
+
+    /** Tick a bot until it lands (or maxTicks); returns {ticks, peakDy, landedFlag, dy1, dy2, ...}. */
+    private static double[] measureVerticalArc(Bot victim, double startY, int maxTicks) {
+        java.util.ArrayList<Double> rel = new java.util.ArrayList<>();
+        double peak = 0;
+        int ticks = 0;
+        boolean landed = false;
+        for (int i = 0; i < maxTicks; i++) {
+            victim.controller().tickBody();
+            ticks++;
+            double dy = victim.entity().getPosition().y() - startY;
+            rel.add(dy);
+            if (dy > peak) peak = dy;
+            if (victim.controller().onGround()) { landed = true; break; }
+        }
+        double[] out = new double[3 + rel.size()];
+        out[0] = ticks; out[1] = peak; out[2] = landed ? 1 : 0;
+        for (int i = 0; i < rel.size(); i++) out[3 + i] = rel.get(i);
+        return out;
+    }
+
+    /**
+     * Analytic vanilla 1.8 vertical arc: each tick zeroes |vy| &lt; 0.005, adds vy to y (clamped by ceiling then
+     * floor), then applies gravity (vy - 0.08) * 0.98. Returns {ticks, peakDy, landedFlag, dy1, dy2, ...}.
+     */
+    private static double[] expectedVerticalArc(double startY, double v0, double floorY, double ceilingFootY,
+                                                int maxTicks) {
+        java.util.ArrayList<Double> rel = new java.util.ArrayList<>();
+        double y = startY, vy = v0, peak = 0;
+        int ticks = 0;
+        boolean landed = false;
+        boolean hasCeil = !Double.isNaN(ceilingFootY);
+        for (int i = 0; i < maxTicks; i++) {
+            if (Math.abs(vy) < 0.005) vy = 0;
+            ticks++;
+            double next = y + vy;
+            boolean hitCeil = false;
+            if (hasCeil && next > ceilingFootY) { next = ceilingFootY; hitCeil = true; }
+            if (next <= floorY) {
+                y = floorY;
+                rel.add(y - startY);
+                if (y - startY > peak) peak = y - startY;
+                landed = true;
+                break;
+            }
+            y = next;
+            rel.add(y - startY);
+            if (y - startY > peak) peak = y - startY;
+            if (hitCeil && vy > 0) vy = 0;
+            vy = (vy - 0.08) * 0.98;
+        }
+        double[] out = new double[3 + rel.size()];
+        out[0] = ticks; out[1] = peak; out[2] = landed ? 1 : 0;
+        for (int i = 0; i < rel.size(); i++) out[3 + i] = rel.get(i);
+        return out;
+    }
+
+    /** Empty when the measured arc matches the expected one in length, landing flag, peak and every tick's dy. */
+    private static String arcError(double[] got, double[] want, double tol) {
+        if (got.length != want.length)
+            return "len " + (got.length - 3) + "!=" + (want.length - 3);
+        if (got[2] != want[2]) return "landed " + got[2] + "!=" + want[2];
+        if (Math.abs(got[1] - want[1]) > tol)
+            return String.format(java.util.Locale.ROOT, "peak %.6f!=%.6f", got[1], want[1]);
+        for (int i = 3; i < got.length; i++)
+            if (Math.abs(got[i] - want[i]) > tol)
+                return String.format(java.util.Locale.ROOT, "tick%d %.6f!=%.6f", i - 2, got[i], want[i]);
+        return "";
+    }
+
+    private static boolean vErrorEmpty(String err) { return err == null || err.isEmpty(); }
+
+    private static String fmtArc(double[] arc) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 3; i < arc.length; i++) {
+            if (i > 3) sb.append(',');
+            sb.append(String.format(java.util.Locale.ROOT, "%.6f", arc[i]));
+        }
+        return sb.append(']').toString();
     }
 
     private static boolean waitInstance(net.minestom.server.entity.Player p,

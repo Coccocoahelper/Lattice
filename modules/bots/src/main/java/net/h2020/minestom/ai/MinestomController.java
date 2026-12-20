@@ -720,9 +720,11 @@ public final class MinestomController implements BotController {
             vy = (vy - 0.08) * 0.98;
             onGround = false;
         }
-        if (Math.abs(vx) < 0.003) vx = 0;
-        if (Math.abs(vz) < 0.003) vz = 0;
-        if (Math.abs(vy) < 0.003 && onGround) vy = 0;
+        // 1.8 momentum threshold: after drag/gravity, any axis under 0.005 b/t is zeroed (1.9+ lowered it to
+        // 0.003, which is why 1.8 jumps peak at 1.2492 instead of 1.2522). Applies to Y in the air too.
+        if (Math.abs(vx) < 0.005) vx = 0;
+        if (Math.abs(vz) < 0.005) vz = 0;
+        if (Math.abs(vy) < 0.005) vy = 0;
 
         Vec integrated = new Vec(vx, vy, vz);
         Vec integratedPerSecond = integrated.mul(entityTps);
