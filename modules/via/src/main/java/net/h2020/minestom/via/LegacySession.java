@@ -134,8 +134,17 @@ final class LegacySession {
     }
 
     void start() {
-        Thread.ofVirtual().name("lattice-via-play-backend").start(this::loopBackend);
-        Thread.ofVirtual().name("lattice-via-play-client").start(this::loopClient);
+        Thread.ofVirtual().name("lattice-via-session").start(() -> {
+            try {
+                modern.connect(backendHost, backendPort, 8000);
+            } catch (Throwable t) {
+                logDebug("backend connect failed: " + t);
+                close();
+                return;
+            }
+            Thread.ofVirtual().name("lattice-via-play-backend").start(this::loopBackend);
+            loopClient();
+        });
     }
 
     private void loopClient() {
@@ -162,7 +171,6 @@ final class LegacySession {
 
     private void loopBackend() {
         try {
-            modern.connect(backendHost, backendPort, 8000);
             while (!closed) {
                 byte[] payload = modern.readFrame();
                 handleBackendPacket(payload);

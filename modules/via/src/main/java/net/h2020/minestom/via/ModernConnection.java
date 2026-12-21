@@ -27,8 +27,8 @@ final class ModernConnection implements AutoCloseable {
     private InputStream in;
     private OutputStream out;
     private Registries registries;
-    private int compressionThreshold = -1;
-    private int readCompressionThreshold = -1;
+    private volatile int compressionThreshold = -1;
+    private volatile int readCompressionThreshold = -1;
     private volatile boolean closed;
 
     void connect(String host, int port, int timeoutMs) throws IOException {

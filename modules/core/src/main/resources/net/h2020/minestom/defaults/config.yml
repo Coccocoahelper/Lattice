@@ -134,6 +134,6 @@ via:
     offhand-command: "/offhand"
     emulate-levitation-effect: true
     handle-player-combat-packet: true
-  # Optional extra ViaVersion / ViaBackwards options (same keys as via/viaversion.yml and via/viabackwards.yml).
+  # Optional extra keys accepted for config compatibility with the old Via* setup; currently informational only.
   viaversion: {}
   viabackwards: {}
