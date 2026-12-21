@@ -202,7 +202,9 @@ public final class AiGames {
         @Override public void shutdown() { g.stop(); }
 
         @Override public boolean bedAlive(TeamColor team) { return g.hasBed(team(team)); }
-        @Override public boolean isPlaced(Location at) { return true; }
+        @Override public boolean isPlaced(Location at) {
+            return at != null && g.isPlaced(at.getBlockX(), at.getBlockY(), at.getBlockZ());
+        }
         @Override public Location bedLocation(TeamColor team) {
             Pos p = g.bedPos(team(team));
             if (p == null) return loc(arena, arena.map().point("team." + team(team) + ".bed"));
@@ -225,21 +227,21 @@ public final class AiGames {
             if (!e.isEmpty()) return e.get(0).clone();
             return teamSpawn(TeamColor.RED);
         }
-        @Override public boolean isRespawning(Player p) { return false; }
+        @Override public boolean isRespawning(Player p) { return p != null && g.respawning(p.getUniqueId()); }
         @Override public boolean purchase(Player p, BedwarsShopItem item) {
-            if (p == null || item == null) return false;
+            if (p == null || item == null || g.state() != BedwarsGame.State.PLAYING) return false;
             ShopItem si;
             try { si = ShopItem.valueOf(item.name()); } catch (Exception e) { return false; }
             return Shop.purchase(g, p.getUniqueId(), p.raw().getInventory(), si) == null;
         }
         @Override public boolean canAfford(Player p, BedwarsShopItem item) {
-            if (p == null || item == null) return false;
+            if (p == null || item == null || g.state() != BedwarsGame.State.PLAYING) return false;
             ShopItem si;
             try { si = ShopItem.valueOf(item.name()); } catch (Exception e) { return false; }
             return Shop.count(p.raw().getInventory(), si.currency.material) >= si.cost;
         }
         @Override public boolean purchaseUpgrade(Player p, String upgradeId) {
-            if (p == null || upgradeId == null) return false;
+            if (p == null || upgradeId == null || g.state() != BedwarsGame.State.PLAYING) return false;
             String t = g.teamOf(p.getUniqueId());
             if (t == null) return false;
             Traps trap = Traps.byId(upgradeId);
@@ -252,8 +254,8 @@ public final class AiGames {
             Upgrades u = Upgrades.byId(upgradeId);
             return u == null ? 0 : g.upgradeLevel(team(team), u);
         }
-        @Override public String nextEventName() { return ""; }
-        @Override public int nextEventSeconds() { return -1; }
+        @Override public String nextEventName() { return g.nextEventName(); }
+        @Override public int nextEventSeconds() { return g.nextEventSeconds(); }
 
         private final class BwTeam implements GameTeam {
             private final String name;

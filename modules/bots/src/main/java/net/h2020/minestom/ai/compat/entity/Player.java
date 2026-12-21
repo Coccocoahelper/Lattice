@@ -132,7 +132,47 @@ public class Player extends LivingEntity implements CommandSender {
         return out;
     }
 
-    public boolean hasPotionEffect(PotionEffectType t) { return t != null && effects.containsKey(t); }
+    public boolean hasPotionEffect(PotionEffectType t) {
+        if (t == null) return false;
+        if (effects.containsKey(t)) return true;
+        net.minestom.server.potion.PotionEffect raw = rawEffect(t);
+        if (raw == null || mp == null) return false;
+        for (net.minestom.server.potion.TimedPotion e : mp.getActiveEffects()) {
+            int d = e.potion().duration();
+            if (e.potion().effect() == raw && (d > 0 || d == -1)) return true;
+        }
+        return false;
+    }
+
+    /** Map a compat effect type onto the Minestom effect applied by the server's consumables. */
+    private static net.minestom.server.potion.PotionEffect rawEffect(PotionEffectType t) {
+        switch (t) {
+            case SPEED: return net.minestom.server.potion.PotionEffect.SPEED;
+            case SLOW: return net.minestom.server.potion.PotionEffect.SLOWNESS;
+            case FAST_DIGGING: return net.minestom.server.potion.PotionEffect.HASTE;
+            case SLOW_DIGGING: return net.minestom.server.potion.PotionEffect.MINING_FATIGUE;
+            case INCREASE_DAMAGE: return net.minestom.server.potion.PotionEffect.STRENGTH;
+            case HEAL: return net.minestom.server.potion.PotionEffect.INSTANT_HEALTH;
+            case HARM: return net.minestom.server.potion.PotionEffect.INSTANT_DAMAGE;
+            case JUMP: return net.minestom.server.potion.PotionEffect.JUMP_BOOST;
+            case NAUSEA: return net.minestom.server.potion.PotionEffect.NAUSEA;
+            case REGENERATION: return net.minestom.server.potion.PotionEffect.REGENERATION;
+            case RESISTANCE: case DAMAGE_RESISTANCE: return net.minestom.server.potion.PotionEffect.RESISTANCE;
+            case FIRE_RESISTANCE: return net.minestom.server.potion.PotionEffect.FIRE_RESISTANCE;
+            case WATER_BREATHING: return net.minestom.server.potion.PotionEffect.WATER_BREATHING;
+            case INVISIBILITY: return net.minestom.server.potion.PotionEffect.INVISIBILITY;
+            case BLINDNESS: return net.minestom.server.potion.PotionEffect.BLINDNESS;
+            case NIGHT_VISION: return net.minestom.server.potion.PotionEffect.NIGHT_VISION;
+            case HUNGER: return net.minestom.server.potion.PotionEffect.HUNGER;
+            case WEAKNESS: return net.minestom.server.potion.PotionEffect.WEAKNESS;
+            case POISON: return net.minestom.server.potion.PotionEffect.POISON;
+            case WITHER: return net.minestom.server.potion.PotionEffect.WITHER;
+            case HEALTH_BOOST: return net.minestom.server.potion.PotionEffect.HEALTH_BOOST;
+            case ABSORPTION: return net.minestom.server.potion.PotionEffect.ABSORPTION;
+            case SATURATION: return net.minestom.server.potion.PotionEffect.SATURATION;
+            default: return null;
+        }
+    }
     public void addPotionEffect(PotionEffect e) { addPotionEffect(e, false); }
     public void addPotionEffect(PotionEffect e, boolean force) {
         if (e != null && e.getType() != null) effects.put(e.getType(), e);

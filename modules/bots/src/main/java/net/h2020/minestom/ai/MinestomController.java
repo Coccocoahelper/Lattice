@@ -43,7 +43,7 @@ public final class MinestomController implements BotController {
     private final net.minestom.server.entity.Player mp;
 
     private float forward, strafe;
-    private boolean jumpHeld, sneak, sprint, leftHeld, rightHeld;
+    private boolean jumpHeld, sneak, sprint, leftHeld, rightHeld, rightUseFired;
     private double cps = 8;
     private int leftCooldown;
 
@@ -64,6 +64,10 @@ public final class MinestomController implements BotController {
     private boolean onGround = true;
     private boolean collided;
     private double vx, vy, vz;
+    /** Client motion seen by the AI (post-drag b/t, like ClientPhysics.motionX/Y/Z): input walking included. */
+    private double repX, repY, repZ;
+    /** Per-tick horizontal motion produced by walking input (pre-drag b/t), accelerated and dragged like 1.8. */
+    private double moveVx, moveVz;
     /** Last entity velocity we wrote back (blocks/second), so an external Polyp/explosion write is detectable. */
     private Vec lastWrittenVelocity = Vec.ZERO;
     /** Ticks after an external knockback impulse during which input is acceleration-only, not a direct displacement. */
@@ -79,6 +83,7 @@ public final class MinestomController implements BotController {
     private boolean tookKnockback;
     private Block targetedBlock;
     private BlockFace targetedFace;
+    private double targetHitX, targetHitY, targetHitZ;
     private Entity targetedEntity;
     private int breakX = Integer.MIN_VALUE, breakY, breakZ;
     private int breakProgress, breakNeed;
@@ -170,23 +175,29 @@ public final class MinestomController implements BotController {
 
     @Override public void setLeftHeld(boolean held, double cps) { this.leftHeld = held; this.cps = Math.max(1, cps); }
     @Override public void rightClick() {
+        if (tryPlaceTargeted()) return;
+        useHeldItem();
+    }
+
+    /** Place the held block against the targeted block face, like the client's use-on-block. */
+    private boolean tryPlaceTargeted() {
         Block tb = targetedBlock();
         BlockFace tf = targetedFace();
-        if (tb == null || tf == null) return;
-        int x = tb.getX() + tf.getModX(), y = tb.getY() + tf.getModY(), z = tb.getZ() + tf.getModZ();
+        if (tb == null || tf == null) return false;
         Instance inst = mp.getInstance();
-        if (inst == null) return;
-        ItemStack hand = bot.player().getItemInHand();
-        if (hand == null || !Items.isBuildBlock(hand)) return;
+        if (inst == null) return false;
         int held = mp.getHeldSlot() & 0xFF;
         net.minestom.server.item.ItemStack raw = mp.getInventory().getItemStack(held);
-        if (raw == null || raw.isAir()) return;
-        // place what is actually held (team-coloured wool, bought clay/end stone), not a colourless compat key
-        String key = raw.material().key().value();
+        if (raw == null || raw.isAir()) return false;
+        net.minestom.server.item.Material mat = raw.material();
+        net.minestom.server.instance.block.Block itemBlock = mat.block();
+        if (itemBlock == null || itemBlock.air()) return false;   // not a block item: right-click uses it instead
+        int x = tb.getX() + tf.getModX(), y = tb.getY() + tf.getModY(), z = tb.getZ() + tf.getModZ();
         net.minestom.server.instance.block.Block cur = inst.getBlock(x, y, z);
-        if (cur != null && !cur.air()) return;
-        net.minestom.server.instance.block.Block b = net.minestom.server.instance.block.Block.fromKey(key);
-        if (b == null || b.air()) return;
+        if (cur != null && !cur.air()) return false;
+        // place what is actually held (team-coloured wool, bought clay/end stone, TNT, ladders), not a colourless key
+        net.minestom.server.instance.block.Block b = itemBlock;
+        if (b == null || b.air()) return false;
         net.minestom.server.instance.block.BlockFace mf;
         switch (tf) {
             case UP: mf = net.minestom.server.instance.block.BlockFace.TOP; break;
@@ -197,15 +208,17 @@ public final class MinestomController implements BotController {
             default: mf = net.minestom.server.instance.block.BlockFace.NORTH; break;
         }
         net.minestom.server.coordinate.BlockVec bp = new net.minestom.server.coordinate.BlockVec(x, y, z);
+        double cx = targetHitX - x, cy = targetHitY - y, cz = targetHitZ - z;
+        if (cx == 0 && cy == 0 && cz == 0) { cx = 0.5; cy = 0.5; cz = 0.5; }
         net.minestom.server.event.player.PlayerBlockPlaceEvent ev =
                 new net.minestom.server.event.player.PlayerBlockPlaceEvent(mp, inst, b, mf, bp,
-                        new Pos(0.5, 0.5, 0.5), PlayerHand.MAIN);
+                        new Pos(clamp01(cx), clamp01(cy), clamp01(cz)), PlayerHand.MAIN);
         MinecraftServer.getGlobalEventHandler().call(ev);
-        if (ev.isCancelled()) return;
+        if (ev.isCancelled()) return false;
         if (inst.getBlock(x, y, z).air()) {
             // fallback for instances without the core placement listener: place and record it ourselves
             net.minestom.server.instance.block.Block placed =
-                    net.h2020.minestom.BlockPlacement.place(inst, b, bp, mf, 0.5, mp.getPosition());
+                    net.h2020.minestom.BlockPlacement.place(inst, b, bp, mf, clamp01(cy), mp.getPosition());
             inst.setBlock(x, y, z, placed);
             Object game = Games.gameAtInstance(inst);
             if (game instanceof LatticeGame rule) rule.onBlockPlaced(mp, bp, placed);
@@ -213,13 +226,39 @@ public final class MinestomController implements BotController {
         if (raw.amount() > 1) mp.getInventory().setItemStack(held, raw.withAmount(raw.amount() - 1));
         else mp.getInventory().setItemStack(held, net.minestom.server.item.ItemStack.AIR);
         broadcastSwing(PlayerHand.MAIN);
+        return true;
+    }
+
+    /** Right-click with a non-block item: dispatch the server's use-item event (potions, gapple, eggs, gadgets). */
+    private void useHeldItem() {
+        int held = mp.getHeldSlot() & 0xFF;
+        net.minestom.server.item.ItemStack raw = mp.getInventory().getItemStack(held);
+        if (raw == null || raw.isAir()) return;
+        net.minestom.server.item.Material mat = raw.material();
+        net.minestom.server.instance.block.Block itemBlock = mat.block();
+        if (itemBlock != null && !itemBlock.air()) return;        // a block that could not be placed: nothing to use
+        net.minestom.server.event.player.PlayerUseItemEvent ev =
+                new net.minestom.server.event.player.PlayerUseItemEvent(mp, PlayerHand.MAIN, raw, 32L);
+        MinecraftServer.getGlobalEventHandler().call(ev);
+        if (ev.isCancelled()) return;
+        // consumables the server applies through ItemEffects do not remove the stack themselves
+        if (mat == net.minestom.server.item.Material.GOLDEN_APPLE
+                || mat == net.minestom.server.item.Material.POTION
+                || mat == net.minestom.server.item.Material.SPLASH_POTION) {
+            if (raw.amount() > 1) mp.getInventory().setItemStack(held, raw.withAmount(raw.amount() - 1));
+            else mp.getInventory().setItemStack(held, net.minestom.server.item.ItemStack.AIR);
+        }
+        broadcastSwing(PlayerHand.MAIN);
     }
 
     @Override public void swing() {
         swings++;
         broadcastSwing(PlayerHand.MAIN);
     }
-    @Override public void setRightHeld(boolean held) { this.rightHeld = held; }
+    @Override public void setRightHeld(boolean held) {
+        if (held && !this.rightHeld) rightUseFired = false;
+        this.rightHeld = held;
+    }
     @Override public void selectHotbar(int slot) {
         if (slot >= 0 && slot < 9 && !mp.isRemoved()) mp.setHeldItemSlot((byte) slot);
     }
@@ -551,11 +590,7 @@ public final class MinestomController implements BotController {
     // ---- client-side state ----
     @Override public boolean onGround() { return onGround; }
     @Override public boolean collidedHorizontally() { return collided; }
-    @Override public Vector velocity() {
-        double tps = net.minestom.server.property.ServerProperties.SERVER_TICKS_PER_SECOND.get();
-        Vec v = mp.getVelocity();
-        return new Vector(v.x() / tps, v.y() / tps, v.z() / tps);
-    }
+    @Override public Vector velocity() { return new Vector(repX, repY, repZ); }
     @Override public Location position() { return bot.player().getLocation(); }
     @Override public boolean tookKnockback() { boolean b = tookKnockback; tookKnockback = false; return b; }
 
@@ -584,6 +619,7 @@ public final class MinestomController implements BotController {
         }
 
         double x = pos.x(), y = pos.y(), z = pos.z();
+        final double motionFromX = x, motionFromZ = z;
         double yawRad = Math.toRadians(yaw);
         double fwdX = -Math.sin(yawRad), fwdZ = Math.cos(yawRad);
         double leftX = Math.cos(yawRad), leftZ = Math.sin(yawRad);
@@ -593,7 +629,9 @@ public final class MinestomController implements BotController {
         double moveSpeed = 0;
         if (len > 1e-4) {
             mx /= len; mz /= len;
-            moveSpeed = sneak ? 0.13 : (sprint ? 0.28 : 0.215);
+            // 1.8 sneak scales movement input by 0.3: the walking attribute (0.1) with ground friction
+            // settles at ~0.065 b/t, not the 0.13 of later versions.
+            moveSpeed = sneak ? 0.065 : (sprint ? 0.28 : 0.215);
         } else {
             mx = 0; mz = 0;
         }
@@ -649,13 +687,16 @@ public final class MinestomController implements BotController {
             }
         }
 
-        // Horizontal input. On the ground (and for normal jumps/falls) the fake client applies the walk/strafe
-        // input directly, matching the AI's ground-speed assumptions. While airborne after a knockback impulse
-        // it is applied only as vanilla air acceleration: adding full walk speed in the air lets the bot's own
-        // strafing cancel the knockback and drop out of the sky as if it hit an invisible wall.
+        // Horizontal input. Vanilla carries motion: walking input adds acceleration every tick and the body keeps
+        // its momentum through ground/air drag (terminal 0.215 walk / 0.28 sprint / 0.065 sneak), so it ramps up
+        // instead of snapping to full speed; the timing of a lip crouch and a breezily step depends on that.
+        // While airborne after a knockback impulse it is applied only as vanilla air acceleration: adding full
+        // walk speed in the air lets the bot's own strafing cancel the knockback and drop out of the sky.
         double inputDx = 0, inputDz = 0;
-        if (moveSpeed > 0) {
-            if (knockbackTicks > 0 && !onGround) {
+        boolean knockAir = knockbackTicks > 0 && !onGround;
+        if (knockAir) {
+            moveVx = 0; moveVz = 0;
+            if (moveSpeed > 0) {
                 if (jumpedThisTick || leftGroundThisTick) {
                     vx += mx * moveSpeed;
                     vz += mz * moveSpeed;
@@ -663,15 +704,68 @@ public final class MinestomController implements BotController {
                     vx += mx * 0.02;
                     vz += mz * 0.02;
                 }
-            } else {
-                inputDx = mx * moveSpeed;
-                inputDz = mz * moveSpeed;
             }
+        } else {
+            double dragInput = 0.91;
+            if (wasOnGround) {
+                Instance dragInst = mp.getInstance();
+                double slip = 0.6;
+                if (dragInst != null) {
+                    net.minestom.server.instance.block.Block below =
+                            dragInst.getBlock((int) Math.floor(pos.x()), (int) Math.floor(pos.y() - 0.001),
+                                    (int) Math.floor(pos.z()));
+                    if (below != null) {
+                        float f = below.friction();
+                        if (f > 0f) slip = f;
+                    }
+                }
+                dragInput = slip * 0.91;
+            }
+            if (onGround || wasOnGround) {
+                double accel = moveSpeed * (1.0 - dragInput);
+                moveVx = moveVx * dragInput + mx * accel;
+                moveVz = moveVz * dragInput + mz * accel;
+            } else {
+                double airAccel = (sprint ? 0.026 : 0.02) * 0.98;
+                moveVx = moveVx * 0.91 + mx * airAccel;
+                moveVz = moveVz * 0.91 + mz * airAccel;
+            }
+            if (Math.abs(moveVx) < 0.005) moveVx = 0;
+            if (Math.abs(moveVz) < 0.005) moveVz = 0;
+            inputDx = moveVx;
+            inputDz = moveVz;
         }
 
         // Horizontal move: sweep X then Z against the real block collision boxes (width 0.6, no tunnelling).
         // A blocked step tries the vanilla 0.6 step-up; a full block needs an actual jump.
         double dx = inputDx + vx, dz = inputDz + vz;
+        // Entity.moveEntity's sneak clamp: a crouching player cannot walk off an edge. Shrink the horizontal
+        // motion in 0.05 steps until some block still sits under the 0.6-wide footprint, like the vanilla loops.
+        boolean sneakClamped = false;
+        if (onGround && sneak && (dx != 0 || dz != 0)) {
+            double fullX = dx, fullZ = dz;
+            if (dx != 0 && !supportedAt(x + dx, y, z, height)) {
+                dx = clampSneak(dx, x, y, z, height, 0);
+                sneakClamped = true;
+            }
+            if (dz != 0 && !supportedAt(x, y, z + dz, height)) {
+                dz = clampSneak(dz, x, y, z, height, 2);
+                sneakClamped = true;
+            }
+            if (dx != 0 && dz != 0 && !supportedAt(x + dx, y, z + dz, height)) {
+                double ax = dx, az = dz;
+                while ((ax != 0 || az != 0) && !supportedAt(x + ax, y, z + az, height)) {
+                    if (ax != 0) ax = Math.abs(ax) < 0.05 ? 0 : ax - Math.signum(ax) * 0.05;
+                    if (az != 0) az = Math.abs(az) < 0.05 ? 0 : az - Math.signum(az) * 0.05;
+                }
+                dx = ax; dz = az;
+                sneakClamped = true;
+            }
+            if (sneakClamped) {
+                if (dx != fullX) { vx = 0; moveVx = 0; }
+                if (dz != fullZ) { vz = 0; moveVz = 0; }
+            }
+        }
         double sx = x, sy = y, sz = z;
         double appliedX = sweep(x, y, z, dx, 0, height);
         x += appliedX;
@@ -699,9 +793,9 @@ public final class MinestomController implements BotController {
                 }
             }
         }
-        if (hitX) vx = 0;
-        if (hitZ) vz = 0;
-        collided = hitX || hitZ;
+        if (hitX) { vx = 0; moveVx = 0; }
+        if (hitZ) { vz = 0; moveVz = 0; }
+        collided = hitX || hitZ || sneakClamped;
 
         // Vanilla drag and gravity: 0.91 horizontal in air, slipperiness*0.91 on ground, (vy - 0.08)*0.98 vertical.
         // A 1.8 client picks horizontal friction from the onGround flag it enters the tick with: a grounded
@@ -726,6 +820,11 @@ public final class MinestomController implements BotController {
         }
         vx *= horizontalDrag;
         vz *= horizontalDrag;
+        // What a 1.8 client reports as its motion: the displacement just applied times the drag it then suffers
+        // (walking 0.215 b/t reports ~0.118, sneaking ~0.065 -> ~0.035, sprint ~0.281 -> ~0.153). Bridging and
+        // clutches read this to time a lip crouch and to see a fall, so input movement has to be in it too.
+        repX = (x - motionFromX) * horizontalDrag;
+        repZ = (z - motionFromZ) * horizontalDrag;
         if (onGround) {
             vy = 0;
         } else {
@@ -737,6 +836,7 @@ public final class MinestomController implements BotController {
         if (Math.abs(vx) < 0.005) vx = 0;
         if (Math.abs(vz) < 0.005) vz = 0;
         if (Math.abs(vy) < 0.005) vy = 0;
+        repY = vy;
 
         Vec integrated = new Vec(vx, vy, vz);
         Vec integratedPerSecond = integrated.mul(entityTps);
@@ -746,7 +846,7 @@ public final class MinestomController implements BotController {
         mp.teleport(new Pos(x, y, z, yaw, pitch));
 
         if (leftHeld) leftHeldTick();
-        if (rightHeld && mp.getPosition().x() == x) rightClick();
+        if (rightHeld && !rightUseFired) { rightUseFired = true; rightClick(); }
         targetedEntity = findTargetEntity(x, y, z, yaw, pitch);
         findTargetBlock(x, y, z, yaw, pitch);
     }
@@ -900,6 +1000,22 @@ public final class MinestomController implements BotController {
         }
     }
 
+    private static double clamp01(double v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+
+    /** One axis of the 1.8 sneak clamp: walk the proposed motion back in 0.05 steps until it is supported. */
+    private double clampSneak(double delta, double x, double y, double z, double height, int axis) {
+        double d = delta;
+        while (d != 0 && !supportedAt(axis == 0 ? x + d : x, y, axis == 2 ? z + d : z, height))
+            d = Math.abs(d) < 0.05 ? 0 : d - Math.signum(d) * 0.05;
+        return d;
+    }
+
+    /** Does any collision box sit directly under the body footprint at this position? */
+    private boolean supportedAt(double x, double y, double z, double height) {
+        double probe = sweep(x, y, z, -0.05, 1, height);
+        return Math.abs(probe + 0.05) > 1e-7;
+    }
+
     private static double clampAxis(double delta, double applied, double boxMin, double boxMax,
                                     double bodyMin, double bodyMax) {
         if (delta > 0) {
@@ -992,23 +1108,59 @@ public final class MinestomController implements BotController {
         Vector look = AIMath.lookVector(yaw, pitch);
         Instance inst = mp.getInstance();
         if (inst == null) return;
-        double px = eye.getX(), py = eye.getY(), pz = eye.getZ();
-        for (int i = 1; i <= 23; i++) {
-            double d = i * 0.2;
-            double cx = px + look.getX() * d, cy = py + look.getY() * d, cz = pz + look.getZ() * d;
-            int bx = (int) Math.floor(cx), by = (int) Math.floor(cy), bz = (int) Math.floor(cz);
-            net.minestom.server.instance.block.Block b = inst.getBlock(bx, by, bz);
-            if (b != null && !b.air() && !b.liquid() && Material.fromBlockKey(b.key().value()).isSolid()) {
-                targetedBlock = new Block(bot.player().getWorld(), bx, by, bz);
-                double fx = cx - bx, fy = cy - by, fz = cz - bz;
-                if (fx < 0.05) targetedFace = BlockFace.WEST;
-                else if (fx > 0.95) targetedFace = BlockFace.EAST;
-                else if (fz < 0.05) targetedFace = BlockFace.NORTH;
-                else if (fz > 0.95) targetedFace = BlockFace.SOUTH;
-                else if (fy < 0.05) targetedFace = BlockFace.DOWN;
-                else targetedFace = BlockFace.UP;
-                return;
+        double ex = eye.getX(), ey = eye.getY(), ez = eye.getZ();
+        double lx = look.getX(), ly = look.getY(), lz = look.getZ();
+        // Exact voxel traversal (the client's objectMouseOver): step cell by cell to the first collidable block
+        // and report the face the ray entered through, not whichever face the nearest sample point happened to be
+        // beside. Bridging lives on this: a bridge click must land on the support's travel-side face, and the old
+        // 0.2-step sample reported UP for a side hit most of the time, so no bridge block ever went down.
+        final double reach = 4.5;
+        int bx = (int) Math.floor(ex), by = (int) Math.floor(ey), bz = (int) Math.floor(ez);
+        int stepX = lx > 0 ? 1 : (lx < 0 ? -1 : 0);
+        int stepY = ly > 0 ? 1 : (ly < 0 ? -1 : 0);
+        int stepZ = lz > 0 ? 1 : (lz < 0 ? -1 : 0);
+        double tDeltaX = stepX == 0 ? Double.MAX_VALUE : Math.abs(1.0 / lx);
+        double tDeltaY = stepY == 0 ? Double.MAX_VALUE : Math.abs(1.0 / ly);
+        double tDeltaZ = stepZ == 0 ? Double.MAX_VALUE : Math.abs(1.0 / lz);
+        double tMaxX = stepX == 0 ? Double.MAX_VALUE : (stepX > 0 ? (bx + 1 - ex) : (ex - bx)) * tDeltaX;
+        double tMaxY = stepY == 0 ? Double.MAX_VALUE : (stepY > 0 ? (by + 1 - ey) : (ey - by)) * tDeltaY;
+        double tMaxZ = stepZ == 0 ? Double.MAX_VALUE : (stepZ > 0 ? (bz + 1 - ez) : (ez - bz)) * tDeltaZ;
+        BlockFace face;
+        double t;
+        if (solidAt(inst, bx, by, bz)) {
+            // eye inside a block: treat as the top face of that cell
+            face = BlockFace.UP; t = 0;
+        } else {
+            face = null; t = 0;
+            while (true) {
+                if (tMaxX <= tMaxY && tMaxX <= tMaxZ) {
+                    t = tMaxX;
+                    if (t > reach) return;
+                    bx += stepX; tMaxX += tDeltaX;
+                    face = stepX > 0 ? BlockFace.WEST : BlockFace.EAST;
+                } else if (tMaxY <= tMaxZ) {
+                    t = tMaxY;
+                    if (t > reach) return;
+                    by += stepY; tMaxY += tDeltaY;
+                    face = stepY > 0 ? BlockFace.DOWN : BlockFace.UP;
+                } else {
+                    t = tMaxZ;
+                    if (t > reach) return;
+                    bz += stepZ; tMaxZ += tDeltaZ;
+                    face = stepZ > 0 ? BlockFace.NORTH : BlockFace.SOUTH;
+                }
+                if (solidAt(inst, bx, by, bz)) break;
             }
         }
+        targetedBlock = new Block(bot.player().getWorld(), bx, by, bz);
+        targetedFace = face;
+        targetHitX = ex + lx * t;
+        targetHitY = ey + ly * t;
+        targetHitZ = ez + lz * t;
+    }
+
+    private static boolean solidAt(Instance inst, int bx, int by, int bz) {
+        net.minestom.server.instance.block.Block b = inst.getBlock(bx, by, bz);
+        return b != null && !b.air() && !b.liquid() && Material.fromBlockKey(b.key().value()).isSolid();
     }
 }

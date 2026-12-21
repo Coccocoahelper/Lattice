@@ -2902,6 +2902,269 @@ public final class SelfTest {
                     + " blockMoved=" + String.format(java.util.Locale.ROOT, "%.3f", embBDx)
                     + " ok=" + (embOk && embBok) + " (expect floorMaxY>100.4, blockMoved>0.5, ok=true)");
 
+            // bot bridging parity: every technique crosses a real 6-block gap, places all 6 blocks, never falls
+            final net.h2020.minestom.LatticeGame ruleStub = new net.h2020.minestom.LatticeGame() {
+                @Override public String report() { return "selftest"; }
+                @Override public void leave(java.util.UUID u) { }
+            };
+            String[] brTechs = {"NINJA", "SPEED", "NOOB", "BREEZILY", "SHIFT"};
+            int brOkCount = 0;
+            StringBuilder brLine = new StringBuilder();
+            for (String brTechName : brTechs) {
+                net.minestom.server.instance.InstanceContainer brInst =
+                        MinecraftServer.getInstanceManager().createInstanceContainer();
+                net.h2020.minestom.Games.current().add(brInst, ruleStub);
+                for (int brx = -2; brx <= 14; brx++)
+                    for (int brz = -2; brz <= 2; brz++)
+                        brInst.setBlock(brx, 119, brz, net.minestom.server.instance.block.Block.STONE);
+                for (int brx = 4; brx <= 9; brx++)
+                    for (int brz = -2; brz <= 2; brz++)
+                        brInst.setBlock(brx, 119, brz, net.minestom.server.instance.block.Block.AIR);
+                Bot brBot = new Bot("Br" + brTechName);
+                brBot.spawn(brInst, new net.minestom.server.coordinate.Pos(0.5, 120, 0.5, -90f, 0f));
+                brBot.entity().teleport(new net.minestom.server.coordinate.Pos(0.5, 120, 0.5, -90f, 0f)).join();
+                brBot.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                        net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.WHITE_WOOL, 64));
+                brBot.controller().selectHotbar(0);
+                brBot.setBrain(new net.h2020.minestom.ai.brain.BridgeBrain(1, 0, 6,
+                        net.h2020.minestom.ai.motor.Bridger.Tech.valueOf(brTechName)));
+                boolean brCrossed = false, brFell = false;
+                for (int bt = 0; bt < 1400; bt++) {
+                    brBot.tickBrain();
+                    if (bt % 20 == 19) net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
+                    net.minestom.server.coordinate.Pos brPos = brBot.entity().getPosition();
+                    if (brPos.y() < 115) { brFell = true; break; }
+                    if (brPos.x() >= 10.1 && brBot.controller().onGround()) { brCrossed = true; break; }
+                }
+                int brGap = 0;
+                for (int brx = 4; brx <= 9; brx++)
+                    if (!brInst.getBlock(brx, 119, 0).air()) brGap++;
+                boolean brGood = brCrossed && !brFell && brGap == 6;
+                if (brGood) brOkCount++;
+                if (brLine.length() > 0) brLine.append(' ');
+                brLine.append(brTechName).append('=').append(brGap).append("/6")
+                        .append(brCrossed ? "+" : "-").append(brFell ? "fall" : "");
+                brBot.remove();
+            }
+            System.out.println("[selftest] bot bridge: ok=" + brOkCount + "/" + brTechs.length + " " + brLine
+                    + " (expect 5/5, every tech 6/6+ and no fall)");
+
+            // sneak at the edge: 1.8 scales input to ~0.065 b/t, reports client motion, and clamps the body to
+            // the block footprint (it can lean out to the edge but not walk off)
+            net.minestom.server.instance.InstanceContainer snInst =
+                    MinecraftServer.getInstanceManager().createInstanceContainer();
+            net.h2020.minestom.Games.current().add(snInst, ruleStub);
+            for (int snx = 0; snx <= 3; snx++)
+                for (int snz = -1; snz <= 1; snz++)
+                    snInst.setBlock(snx, 119, snz, net.minestom.server.instance.block.Block.STONE);
+            Bot snBot = new Bot("SneakEdge");
+            snBot.spawn(snInst, new net.minestom.server.coordinate.Pos(2.5, 120, 0.5, -90f, 0f));
+            snBot.entity().teleport(new net.minestom.server.coordinate.Pos(2.5, 120, 0.5, -90f, 0f)).join();
+            snBot.controller().aimRotation(-90f, 0f, net.h2020.minestom.ai.api.bot.AimIntent.NAVIGATE);
+            snBot.controller().setSneaking(true);
+            snBot.controller().setMovement(1, 0);
+            double snVel = 0;
+            for (int st = 0; st < 45; st++) {
+                snBot.controller().tickBody();
+                snVel = Math.max(snVel, Math.abs(snBot.controller().velocity().getX()));
+            }
+            net.minestom.server.coordinate.Pos snPos = snBot.entity().getPosition();
+            boolean snHeld = snPos.x() > 4.20 && snPos.x() <= 4.301
+                    && Math.abs(snPos.y() - 120) < 1e-6 && snBot.controller().onGround();
+            boolean snOk = snHeld && snVel > 0.02 && snVel < 0.05;
+            System.out.println("[selftest] bot sneak edge: x="
+                    + String.format(java.util.Locale.ROOT, "%.3f", snPos.x())
+                    + " y=" + String.format(java.util.Locale.ROOT, "%.2f", snPos.y())
+                    + " held=" + snHeld + " vel=" + String.format(java.util.Locale.ROOT, "%.3f", snVel)
+                    + " ok=" + snOk + " (expect clamped <=4.300, y=120, vel~0.035)"); 
+
+            // placing while airborne: jump in front of a wall and click its east face mid-jump
+            net.minestom.server.instance.InstanceContainer airInst =
+                    MinecraftServer.getInstanceManager().createInstanceContainer();
+            net.h2020.minestom.Games.current().add(airInst, ruleStub);
+            for (int ax = 4; ax <= 7; ax++)
+                for (int az = -1; az <= 1; az++)
+                    airInst.setBlock(ax, 119, az, net.minestom.server.instance.block.Block.STONE);
+            airInst.setBlock(5, 120, 0, net.minestom.server.instance.block.Block.STONE);
+            airInst.setBlock(5, 121, 0, net.minestom.server.instance.block.Block.STONE);
+            Bot airBot = new Bot("AirPlace");
+            airBot.spawn(airInst, new net.minestom.server.coordinate.Pos(6.4, 120, 0.5, 90f, 60f));
+            airBot.entity().teleport(new net.minestom.server.coordinate.Pos(6.4, 120, 0.5, 90f, 60f)).join();
+            airBot.entity().setItemInHand(net.minestom.server.entity.PlayerHand.MAIN,
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.WHITE_WOOL, 4));
+            airBot.controller().selectHotbar(0);
+            airBot.controller().aimRotation(90f, 60f, net.h2020.minestom.ai.api.bot.AimIntent.PRECISE);
+            airBot.controller().tickBody();
+            airBot.controller().setJumping(true);
+            airBot.controller().tickBody();
+            airBot.controller().tickBody();
+            boolean airAbove = !airBot.controller().onGround() && airBot.entity().getPosition().y() > 120.2;
+            net.h2020.minestom.ai.compat.block.BlockFace airFace = airBot.controller().targetedFace();
+            net.h2020.minestom.ai.compat.block.Block airTb = airBot.controller().targetedBlock();
+            int airTX = airTb == null ? 0 : airTb.getX() + (airFace == null ? 0 : airFace.getModX());
+            int airTY = airTb == null ? 0 : airTb.getY() + (airFace == null ? 0 : airFace.getModY());
+            int airTZ = airTb == null ? 0 : airTb.getZ() + (airFace == null ? 0 : airFace.getModZ());
+            airBot.controller().rightClick();
+            boolean airPlaced = airTb != null && airFace == net.h2020.minestom.ai.compat.block.BlockFace.EAST
+                    && airInst.getBlock(airTX, airTY, airTZ).compare(
+                            net.minestom.server.instance.block.Block.fromKey("minecraft:white_wool"));
+            boolean botAirOk = airAbove && airPlaced;
+            System.out.println("[selftest] bot air place: airborne=" + airAbove + " face=" + airFace
+                    + " placed=" + airPlaced + " at=" + airTX + "," + airTY + "," + airTZ
+                    + " ok=" + botAirOk + " (expect airborne=true, face=EAST, placed=true)");
+            airBot.controller().setJumping(false);
+            airBot.remove();
+
+            // a bot picks up a forge drop through the server's pickup scan (generator collection needs this)
+            for (int ax = 0; ax <= 3; ax++)
+                for (int az = -1; az <= 1; az++)
+                    if (snInst.getBlock(ax, 119, az).air())
+                        snInst.setBlock(ax, 119, az, net.minestom.server.instance.block.Block.STONE);
+            Bot pickBot = new Bot("PickupBot");
+            pickBot.spawn(snInst, new net.minestom.server.coordinate.Pos(1.5, 120, 0.5));
+            pickBot.entity().teleport(new net.minestom.server.coordinate.Pos(1.5, 120, 0.5)).join();
+            pickBot.entity().getInventory().clear();
+            net.minestom.server.entity.ItemEntity dropItem = new net.minestom.server.entity.ItemEntity(
+                    net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 2));
+            dropItem.setPickupDelay(java.time.Duration.ZERO);
+            dropItem.setInstance(snInst, pickBot.entity().getPosition().add(0, 0.2, 0));
+            pickBot.entity().update(System.currentTimeMillis());
+            int pickIron = net.h2020.minestom.ai.brain.bedwars.ShopPlanner.iron(pickBot.player());
+            boolean pickOk = pickIron == 2 && dropItem.isRemoved();
+            System.out.println("[selftest] bot pickup: iron=" + pickIron + " removed=" + dropItem.isRemoved()
+                    + " ok=" + pickOk + " (expect iron=2, removed=true)");
+            dropItem.remove();
+            pickBot.remove();
+
+            // right-click use item: a golden apple applies its effects and consumes one, like a client use
+            Bot useBot = new Bot("ItemUseBot");
+            useBot.spawn(snInst, new net.minestom.server.coordinate.Pos(1.5, 120, 0.5));
+            useBot.entity().teleport(new net.minestom.server.coordinate.Pos(1.5, 120, 0.5)).join();
+            useBot.entity().getInventory().clear();
+            useBot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                    net.minestom.server.item.Material.GOLDEN_APPLE, 2));
+            useBot.controller().selectHotbar(0);
+            useBot.controller().rightClick();
+            boolean useConsumed = useBot.entity().getInventory().getItemStack(0).amount() == 1;
+            boolean useRegen = useBot.player().hasPotionEffect(
+                    net.h2020.minestom.ai.compat.potion.PotionEffectType.REGENERATION);
+            System.out.println("[selftest] bot item use: appleLeft="
+                    + useBot.entity().getInventory().getItemStack(0).amount()
+                    + " regen=" + useRegen + " ok=" + (useConsumed && useRegen)
+                    + " (expect appleLeft=1, regen=true)");
+            useBot.remove();
+
+            // shop plan tools: a rusher with 50 iron and a wool-wrapped bed buys wool + shears before leaving
+            Bot planBot = new Bot("PlanProbe");
+            planBot.spawn(snInst, new net.minestom.server.coordinate.Pos(1.5, 120, 0.5));
+            planBot.entity().getInventory().clear();
+            planBot.entity().getInventory().setItemStack(1, net.minestom.server.item.ItemStack.of(
+                    net.minestom.server.item.Material.IRON_INGOT, 50));
+            java.util.List<net.h2020.minestom.ai.api.game.BedwarsShopItem> toolPlan =
+                    net.h2020.minestom.ai.brain.bedwars.ShopPlanner.plan(planBot.player(),
+                            net.h2020.minestom.ai.brain.bedwars.Role.RUSHER, true, 10, false, true, null, false, true);
+            boolean planWool = false, planTool = false;
+            for (net.h2020.minestom.ai.api.game.BedwarsShopItem it : toolPlan) {
+                if (it == net.h2020.minestom.ai.api.game.BedwarsShopItem.WOOL) planWool = true;
+                if (it == net.h2020.minestom.ai.api.game.BedwarsShopItem.SHEARS
+                        || it == net.h2020.minestom.ai.api.game.BedwarsShopItem.PICKAXE) planTool = true;
+            }
+            System.out.println("[selftest] bot shop plan: items=" + toolPlan + " wool=" + planWool
+                    + " tool=" + planTool + " ok=" + (planWool && planTool) + " (expect wool and shears/pickaxe)");
+            planBot.remove();
+
+            // shop before rush: a rusher at its shop with 12 iron buys wool through the Minestom shop, then rushes
+            net.h2020.minestom.ai.api.bot.BotSkill rskill = new net.h2020.minestom.ai.api.bot.BotSkill(
+                    0.80, 0.8, 190, 10.0, 0.6f, net.h2020.minestom.ai.api.bot.BotSkill.BridgeStyle.SPEED,
+                    0.95, 0.7, 0.2);
+            for (int sx = -87; sx <= -83; sx++)
+                for (int sz = -33; sz <= -29; sz++)
+                    pba.instance().setBlock(sx, 64, sz, net.minestom.server.instance.block.Block.STONE);
+            Bot shopBot = new Bot("ShopTest", rskill);
+            pbg.teams().get("gray").add(shopBot.uuid());
+            shopBot.spawn(pba.instance(), new net.minestom.server.coordinate.Pos(-85.0, 65, -31.5));
+            shopBot.entity().teleport(new net.minestom.server.coordinate.Pos(-85.0, 65, -31.5)).join();
+            shopBot.entity().getInventory().clear();
+            shopBot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                    net.minestom.server.item.Material.WOODEN_SWORD));
+            shopBot.entity().getInventory().setItemStack(1, net.minestom.server.item.ItemStack.of(
+                    net.minestom.server.item.Material.IRON_INGOT, 12));
+            shopBot.controller().selectHotbar(0);
+            net.h2020.minestom.ai.api.game.Game sgm = net.h2020.minestom.ai.api.H2020.find(
+                    net.h2020.minestom.ai.api.game.GameManager.class).gameOf(shopBot.player());
+            net.h2020.minestom.ai.brain.BedwarsBrain sbrain = new net.h2020.minestom.ai.brain.BedwarsBrain(
+                    (net.h2020.minestom.ai.api.game.BedwarsView) sgm);
+            shopBot.setBrain(sbrain);
+            boolean sawShop = false, sawRushFromShop = false;
+            int maxWool = 0, minIron = 12;
+            for (int i = 0; i < 500; i++) {
+                shopBot.tickBrain();
+                net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
+                if (sbrain.task() instanceof net.h2020.minestom.ai.brain.bedwars.ShopTask) sawShop = true;
+                if (sbrain.task() instanceof net.h2020.minestom.ai.brain.bedwars.RushTask) sawRushFromShop = true;
+                maxWool = Math.max(maxWool, net.h2020.minestom.ai.brain.bedwars.ShopPlanner.wool(shopBot.player()));
+                minIron = Math.min(minIron, net.h2020.minestom.ai.brain.bedwars.ShopPlanner.iron(shopBot.player()));
+                if (sawShop && sawRushFromShop && maxWool >= 16) break;
+            }
+            boolean shopOk = sawShop && sawRushFromShop && maxWool >= 16 && minIron < 12;
+            System.out.println("[selftest] bot shop before rush: shop=" + sawShop + " rush=" + sawRushFromShop
+                    + " wool=0->" + maxWool + " iron=12->" + minIron + " ok=" + shopOk
+                    + " (expect shop=true, rush=true, wool>=16, iron<12)");
+            shopBot.remove();
+            pbg.teams().get("gray").remove(shopBot.uuid());
+
+            // rush a bed: a rusher 13 blocks from BLUE's bed targets that bed, moves and bridges toward it
+            for (int bx2 = 26; bx2 <= 32; bx2++)
+                for (int bz2 = -68; bz2 <= -61; bz2++)
+                    pba.instance().setBlock(bx2, 64, bz2, net.minestom.server.instance.block.Block.STONE);
+            Bot rushBot = new Bot("RushTest", rskill);
+            pbg.teams().get("gray").add(rushBot.uuid());
+            rushBot.spawn(pba.instance(), new net.minestom.server.coordinate.Pos(29.5, 65, -63.0));
+            rushBot.entity().teleport(new net.minestom.server.coordinate.Pos(29.5, 65, -63.0)).join();
+            rushBot.entity().getInventory().clear();
+            rushBot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                    net.minestom.server.item.Material.GRAY_WOOL, 32));
+            rushBot.entity().getInventory().setItemStack(1, net.minestom.server.item.ItemStack.of(
+                    net.minestom.server.item.Material.WOODEN_SWORD));
+            rushBot.controller().selectHotbar(0);
+            net.h2020.minestom.ai.api.game.Game rmgm = net.h2020.minestom.ai.api.H2020.find(
+                    net.h2020.minestom.ai.api.game.GameManager.class).gameOf(rushBot.player());
+            net.h2020.minestom.ai.brain.BedwarsBrain rbrain = new net.h2020.minestom.ai.brain.BedwarsBrain(
+                    (net.h2020.minestom.ai.api.game.BedwarsView) rmgm);
+            rushBot.setBrain(rbrain);
+            net.minestom.server.coordinate.Pos rStart = rushBot.entity().getPosition();
+            int placedBeforeRush = pbg.placedBlockCount();
+            boolean sawRush = false, rushTargetBed = false;
+            String rushedTeam = "-";
+            double rushMoved = 0;
+            for (int i = 0; i < 300; i++) {
+                rushBot.tickBrain();
+                net.h2020.minestom.ai.compat.scheduler.BukkitScheduler.tick();
+                net.h2020.minestom.ai.brain.bedwars.BwTask rt = rbrain.task();
+                if (rt instanceof net.h2020.minestom.ai.brain.bedwars.RushTask) {
+                    sawRush = true;
+                    net.h2020.minestom.ai.api.game.TeamColor tg =
+                            ((net.h2020.minestom.ai.brain.bedwars.RushTask) rt).target;
+                    if (tg != null) {
+                        rushedTeam = tg.name().toLowerCase(java.util.Locale.ROOT);
+                        rushTargetBed = tg != net.h2020.minestom.ai.api.game.TeamColor.GRAY
+                                && pbg.hasBed(rushedTeam);
+                    }
+                }
+                rushMoved = Math.max(rushMoved, rushBot.entity().getPosition().distance(rStart));
+                if (sawRush && rushTargetBed && rushMoved >= 2 && pbg.placedBlockCount() - placedBeforeRush >= 1)
+                    break;
+            }
+            int rushPlaced = pbg.placedBlockCount() - placedBeforeRush;
+            boolean rushOk = sawRush && rushTargetBed && rushMoved >= 2 && rushPlaced >= 1;
+            System.out.println("[selftest] bot rush: task=" + rbrain.taskName() + " target=" + rushedTeam
+                    + " bedAlive=" + rushTargetBed + " moved="
+                    + String.format(java.util.Locale.ROOT, "%.1f", rushMoved)
+                    + " placed=" + rushPlaced + " ok=" + rushOk
+                    + " (expect rush-<team>, bedAlive=true, moved>=2, placed>=1)");
+            rushBot.remove();
+            pbg.teams().get("gray").remove(rushBot.uuid());
+
             pbg.shutdown();
             waitInstance(pbot1.entity(), Lobby.instanceFor(Lobby.BEDWARS), 1500);
             waitInstance(pbot2.entity(), Lobby.instanceFor(Lobby.BEDWARS), 1500);

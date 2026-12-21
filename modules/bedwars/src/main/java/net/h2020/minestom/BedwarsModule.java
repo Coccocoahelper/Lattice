@@ -437,6 +437,12 @@ public final class BedwarsModule implements LatticeModule {
                 consume(p);
                 return;
             }
+            if (material == Material.FIRE_CHARGE && g instanceof BedwarsGame fbw
+                    && fbw.state() == BedwarsGame.State.PLAYING
+                    && fbw.teamOf(p.getUuid()) != null && !fbw.isOut(p.getUuid())) {
+                if (FireballGadget.launch(p) != null) consume(p);
+                return;
+            }
             if (material == Material.SNOWBALL && g instanceof BedwarsGame sbw && sbw.teamOf(p.getUuid()) != null) {
                 Pos spp = p.getPosition();
                 Pos seye = new Pos(spp.x(), spp.y() + p.getEyeHeight(), spp.z(), spp.yaw(), spp.pitch());
