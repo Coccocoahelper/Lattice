@@ -53,14 +53,36 @@ tasks.register('runServer', JavaExec) {
     }
 }
 
+def moduleServiceFile = layout.buildDirectory.file('generated/lattice-modules/META-INF/services/net.h2020.minestom.LatticeModule')
+tasks.register('mergeModuleServices') {
+    outputs.file(moduleServiceFile)
+    doLast {
+        def out = moduleServiceFile.get().asFile
+        out.parentFile.mkdirs()
+        def sources = (featureModules + (apiModule == null ? [] : [apiModule]))
+                .collect { it.file('src/main/resources/META-INF/services/net.h2020.minestom.LatticeModule') }
+                .findAll { it.exists() }
+        def names = sources.collectMany { it.readLines('UTF-8') }
+                .collect { it.trim() }.findAll { it && !it.startsWith('#') }.unique()
+        out.text = names.join('\n') + '\n'
+    }
+}
+
 jar {
     archiveFileName = 'LatticeMinestom.jar'
     manifest { attributes 'Main-Class': 'net.h2020.minestom.MinestomBootstrap' }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     dependsOn featureModules.collect { "${it.path}:classes" }
+    dependsOn 'mergeModuleServices'
     if (apiModule != null) dependsOn "${apiModule.path}:classes"
-    from { featureModules.collect { it.sourceSets.main.output } }
-    if (apiModule != null) from { apiModule.sourceSets.main.output }
+    // each module ships the same service path: drop those copies and add one merged file
+    from(moduleServiceFile) { into 'META-INF/services' }
+    from({ featureModules.collect { it.sourceSets.main.output } }) {
+        exclude 'META-INF/services/net.h2020.minestom.LatticeModule'
+    }
+    if (apiModule != null) from(apiModule.sourceSets.main.output) {
+        exclude 'META-INF/services/net.h2020.minestom.LatticeModule'
+    }
     from {
         configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
     }
