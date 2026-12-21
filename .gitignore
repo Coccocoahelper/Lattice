@@ -15,6 +15,9 @@ session.lock
 bot-behaviour.patch
 # downloaded at start-up by start-server.sh
 libs/swm/*.jar
+libs/viaproxy/*.jar
+run/viaproxy/
+run/viaproxy.log
 run/slime_worlds/
 maps-import/
 

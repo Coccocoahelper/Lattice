@@ -11,6 +11,10 @@ It aims to be as lightweight as possible (at the very least self-hostable in a l
 
 Note: this is primarily coded using an LLM. I will not take any responsibility for failures of any kind caused by the usage of this software.
 
+## Running (Minestom branch)
+
+Needs JDK 25+. `./start-server.sh --build` builds `LatticeMinestom.jar` and starts Lattice on 25577 with ViaProxy on 25566 for 1.8 clients; ViaProxy is downloaded to `libs/viaproxy` on first run and stopped with Lattice. `--no-viaproxy` skips the proxy and `--selftest bedwars/Lighthouse` runs one selftest. `start-server.bat` takes the same options.
+
 ## Standout Features
 
 These are the features that stand out, compared to [the original](https://github.com/discursion/hypixel2020):

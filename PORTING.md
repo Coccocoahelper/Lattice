@@ -578,7 +578,10 @@ branch itself the Bukkit modules are tourism and can be deleted as each piece mo
 The current server is 1.8.9. Minestom speaks a modern protocol (1.20+, this build targets 26.4.1). To let 1.8
 clients keep connecting, the agreed approach is **ViaProxy** as a protocol-translation proxy in front of Minestom —
 *not* a bespoke 1.8 shim or other workarounds. That belongs to deployment, not to the server code: Minestom stays on
-its native protocol, ViaProxy adapts 1.8 clients onto it.
+its native protocol, ViaProxy adapts 1.8 clients onto it. `start-server.sh` / `start-server.bat` download ViaProxy
+3.5.1, run it on 25566 pointing at Lattice on 25577 with `-Xmx256m` (its hard minimum) and
+`-Dviaproxy.enableViaRewind=true -Dviaproxy.enableViaLegacy=false -Dviaproxy.enableViaAprilFools=false
+-Dviaproxy.enableViaBedrock=false`, and stop it when Lattice exits.
 
 ### Reference
 
