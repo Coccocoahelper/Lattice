@@ -129,8 +129,11 @@ final class ViaClientProbe {
 
             boolean settingsSent = false;
             boolean sawJoin = false;
+            boolean menuTested = false;
             int positions = 0;
             int chunks = 0;
+            int menus = 0;
+            int clicks = 0;
             long settleDeadline = 0L;
             long playDeadline = System.currentTimeMillis() + 20000L;
             while (System.currentTimeMillis() < playDeadline) {
@@ -138,10 +141,7 @@ final class ViaClientProbe {
                     Packet p = readPacket(in, compressed);
                     if (p.id == 0x00) {
                         int id = new Cursor(p.data, p.offset).readVarInt();
-                        ByteArrayOutputStream ka = new ByteArrayOutputStream();
-                        writeVarInt(ka, 0x00);
-                        writeVarInt(ka, id);
-                        send(out, ka.toByteArray(), compressed, threshold);
+                        sendKeepAlive(out, id, compressed, threshold);
                     } else if (p.id == 0x01) {
                         Cursor c = new Cursor(p.data, p.offset);
                         c.readInt();
@@ -195,6 +195,8 @@ final class ViaClientProbe {
                         int len = c.readVarInt();
                         int expected = Integer.bitCount(mask) * (4096 * 2 + 2048 + 2048) + 256;
                         if (len >= 0 && len == c.remaining() && (mask == 0 ? len == 0 : len == expected)) chunks++;
+                    } else if (p.id == 0x2D) {
+                        menus++;
                     } else if (p.id == 0x40) {
                         return new Result(false, "playDisconnect=" + new Cursor(p.data, p.offset).readString());
                     }
@@ -204,8 +206,59 @@ final class ViaClientProbe {
                     boolean inLobby = player.getInstance() == net.h2020.minestom.Lobby.instance();
                     if (settleDeadline == 0L) settleDeadline = System.currentTimeMillis() + 4000L;
                     if ((sawJoin && positions > 0 && chunks > 0) || System.currentTimeMillis() >= settleDeadline) {
+                        if (!menuTested && sawJoin) {
+                            menuTested = true;
+                            // Right-click the held lobby compass (1.8 Use Item On with the -1,-1,-1 special target).
+                            ByteArrayOutputStream use = new ByteArrayOutputStream();
+                            writeVarInt(use, 0x08);
+                            use.write(new byte[8]); // position (-1,-1,-1) packs to all-ones; fixed below
+                            byte[] b = use.toByteArray();
+                            for (int i = 1; i < 9; i++) b[i] = (byte) 0xFF;
+                            use.reset();
+                            use.write(b);
+                            use.write(255); // face none
+                            // LegacyItems.readSlot expects a short item id; use an empty slot.
+                            byte[] slot = new byte[]{(byte) 0xFF, (byte) 0xFF};
+                            use.write(slot);
+                            use.write(new byte[]{0, 0, 0});
+                            send(out, use.toByteArray(), compressed, threshold);
+                            long menuEnd = System.currentTimeMillis() + 1500L;
+                            while (System.currentTimeMillis() < menuEnd) {
+                                try {
+                                    Packet mp = readPacket(in, compressed);
+                                    if (mp.id == 0x00) {
+                                        int id = new Cursor(mp.data, mp.offset).readVarInt();
+                                        sendKeepAlive(out, id, compressed, threshold);
+                                    } else if (mp.id == 0x2D) {
+                                        Cursor c = new Cursor(mp.data, mp.offset);
+                                        int windowId = c.readUnsignedByte();
+                                        menus++;
+                                        if (clicks == 0) {
+                                            // Click slot 0 (pickup) once to exercise the menu-click path.
+                                            ByteArrayOutputStream click = new ByteArrayOutputStream();
+                                            writeVarInt(click, 0x0E);
+                                            click.write(windowId);
+                                            click.write(0);
+                                            click.write(0); // slot 0
+                                            click.write(0); // left button
+                                            click.write(0);
+                                            click.write(1); // action number
+                                            click.write(0); // normal click mode
+                                            click.write(0xFF);
+                                            click.write(0xFF); // empty clicked item slot
+                                            send(out, click.toByteArray(), compressed, threshold);
+                                            clicks++;
+                                        }
+                                    } else if (mp.id == 0x40) {
+                                        return new Result(false, "playDisconnect=" + new Cursor(mp.data, mp.offset).readString());
+                                    }
+                                } catch (SocketTimeoutException te) {
+                                }
+                            }
+                        }
                         String info = "player=" + player.getUsername() + " inLobby=" + inLobby
                                 + " sawJoin=" + sawJoin + " positions=" + positions + " chunks=" + chunks
+                                + " menus=" + menus + " clicks=" + clicks
                                 + " x=" + fmt(player.getPosition().x()) + " y=" + fmt(player.getPosition().y())
                                 + " z=" + fmt(player.getPosition().z());
                         sock.close();
@@ -261,6 +314,14 @@ final class ViaClientProbe {
         b.write(port & 0xFF);
         writeVarInt(b, nextState);
         send(out, b.toByteArray(), false, -1);
+    }
+
+    private static void sendKeepAlive(OutputStream out, int id, boolean compressed, int threshold)
+            throws IOException {
+        ByteArrayOutputStream ka = new ByteArrayOutputStream();
+        writeVarInt(ka, 0x00);
+        writeVarInt(ka, id);
+        send(out, ka.toByteArray(), compressed, threshold);
     }
 
     private static void send(OutputStream out, byte[] payload, boolean compressed, int threshold)

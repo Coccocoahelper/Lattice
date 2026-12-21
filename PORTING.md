@@ -636,11 +636,12 @@ raw 1.8 clients onto it. Only protocol 47 is accepted.
   smoke or are dropped). `replace-adventure` is not needed for 1.8 (1.8 supports Adventure mode). Book limits,
   levitation emulation, combat packet and cooldown-indicator titles are parsed but not enforced (gaps below).
 - **Selftest.** The module's `selfTest` sends a raw protocol-47 status+pong request, then an offline login
-  (`ViaSelfTest`), sends 1.8 client settings/brand, responds to Player Position And Look, and counts validated
-  1.8 chunk packets and the lobby player. Verified output on the alternate ports:
+  (`ViaSelfTest`), sends 1.8 client settings/brand, responds to Player Position And Look, validates and counts 1.8
+  chunk packets, right-clicks the lobby compass (1.8 Use Item On special target) to open a menu, clicks slot 0
+  (1.8 Click Window) and checks the lobby player. Verified output on the alternate ports:
   `[selftest] via: loaded=true bind=127.0.0.1:25569 backend=127.0.0.1:25581 error=none`,
   `[selftest] via status: ok=true ... validJson=true pong=true protocol=779 version=26.4.1 ...`,
-  `[selftest] via login: ok=true player=ViaSelfTest inLobby=true sawJoin=true positions=1 chunks=9 x=-52.50 y=95.00 z=0.50`.
+  `[selftest] via login: ok=true player=ViaSelfTest inLobby=true sawJoin=true positions=1 chunks=9 menus=1 clicks=1 x=-52.50 y=95.00 z=0.50`.
 - **Build/size/memory.** The fat jar is 47 MB after removing ViaProxy (down from 94 MB) and contains no
   ViaProxy/ViaVersion/ViaRewind/ViaBackwards classes. Nine module services are still merged. With the fat jar on
   `-Xmx512m`, combined Lattice + 1.8 layer RSS peaked ~625 MB during the Bed Wars Lighthouse selftest (one
