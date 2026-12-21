@@ -18,6 +18,15 @@ dependencies {
     api 'org.yaml:snakeyaml:2.3'
     // zstd: slime world files compress their chunks with it
     api 'com.github.luben:zstd-jni:1.5.7-29'
+    // spark profiler (HypixelRecreation's spark-minestom integration + patched common classes live in core);
+    // pagination is vendored below so exclude the runtime snapshot artifact to avoid duplicate classes
+    api('me.lucko:spark-common:1.10.172-SNAPSHOT') {
+        exclude group: 'net.kyori', module: 'adventure-text-feature-pagination'
+    }
+    // spark-common's command modules compile against these (HR declares the same pair in its spark module)
+    implementation 'com.google.guava:guava:33.7.1-jre'
+    implementation 'com.google.protobuf:protobuf-javalite:4.35.1'
+    implementation 'org.slf4j:slf4j-api:2.0.20'
 }
 
 tasks.withType(JavaCompile).configureEach {

@@ -132,6 +132,8 @@ public final class LatticeConfig {
         public Map<String, Object> npcPositions = new LinkedHashMap<String, Object>();
         public boolean opLocalPlayers = true;
         public boolean simulatedPing = false;
+        // spark profiler: /spark works out of the box; set core.spark: false to keep it off
+        public boolean spark = true;
 
         // network.yml brand:
         public String networkName = "MC.HYPIXEL.NET";
@@ -340,6 +342,7 @@ public final class LatticeConfig {
             if (pos != null) c.npcPositions = new LinkedHashMap<String, Object>(pos);
             c.opLocalPlayers = bool(core.get("op-local-players"), c.opLocalPlayers);
             c.simulatedPing = bool(core.get("simulated-ping"), c.simulatedPing);
+            c.spark = bool(core.get("spark"), c.spark);
         }
 
         Map<String, Object> network = readYaml(dir == null ? null : dir.resolve("network.yml"));

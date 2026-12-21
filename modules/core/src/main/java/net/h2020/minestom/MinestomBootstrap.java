@@ -281,6 +281,22 @@ public final class MinestomBootstrap {
         MinecraftServer.getCommandManager().register(command);
         ManagementCommands.register();
 
+        // spark profiler (HypixelRecreation's spark-minestom integration): /spark, /spark health, /spark profiler,
+        // /spark tickmonitor, ...; the platform hooks Minestom's scheduler for ticks and global events for tick timing
+        if (LatticeConfig.get().spark) {
+            try {
+                net.h2020.spark.Spark.enable(java.nio.file.Files.createTempDirectory("spark"));
+                Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                    try {
+                        if (net.h2020.spark.Spark.isEnabled()) net.h2020.spark.Spark.disable();
+                    } catch (Throwable ignored) { }
+                }, "lattice-spark-shutdown"));
+                System.out.println("[lattice] spark profiler enabled: /spark");
+            } catch (Throwable t) {
+                System.out.println("[lattice] spark profiler failed to start: " + t);
+            }
+        }
+
         // a mode picked from a hub NPC's menu starts a game on a fitting arena; lobby menus route their clicks
         events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;

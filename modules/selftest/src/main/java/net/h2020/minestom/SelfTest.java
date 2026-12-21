@@ -3724,6 +3724,59 @@ public final class SelfTest {
                 + " saveAll=" + mgmtSave + " worldspawn=" + mgmtWorldSpawn + " deop=" + mgmtDeop
                 + " (expect all true, 33/33)");
 
+        // spark profiler: boot wiring, /spark command registration and a health report through the platform
+        boolean sparkEnabled = net.h2020.spark.Spark.isEnabled();
+        boolean sparkCmd = mcm.commandExists("spark");
+        boolean sparkRoot = mcm.execute(mconsole, "spark").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        boolean sparkHealthCmd = mcm.execute(mconsole, "spark health").getType()
+                == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+        java.util.List<String> sparkOut = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        me.lucko.spark.common.command.sender.AbstractCommandSender<net.minestom.server.command.CommandSender> sparkCap =
+                new me.lucko.spark.common.command.sender.AbstractCommandSender<net.minestom.server.command.CommandSender>(mconsole) {
+                    @Override protected Object getObjectForComparison() { return sparkOut; }
+                    @Override public String getName() { return "Console"; }
+                    @Override public java.util.UUID getUniqueId() { return null; }
+                    @Override public void sendMessage(net.kyori.adventure.text.Component message) {
+                        sparkOut.add(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                                .plainText().serialize(message));
+                    }
+                    @Override public boolean hasPermission(String permission) { return true; }
+                };
+        boolean sparkHealth = false;
+        try {
+            net.h2020.spark.Spark.platform().executeCommand(sparkCap, new String[]{"health"})
+                    .get(20, java.util.concurrent.TimeUnit.SECONDS);
+            String sparkReport = String.join("\n", sparkOut);
+            sparkHealth = sparkReport.contains("TPS") && sparkReport.contains("CPU usage");
+        } catch (Throwable t) {
+            sparkOut.add("error: " + t);
+        }
+        java.util.List<String> sparkCompletions =
+                net.h2020.spark.Spark.platform().tabCompleteCommand(sparkCap, new String[0]);
+        boolean sparkModules = sparkCompletions.contains("profiler") && sparkCompletions.contains("healthreport")
+                && sparkCompletions.contains("tickmonitor");
+        boolean sparkProfiler = false;
+        try {
+            sparkOut.clear();
+            net.h2020.spark.Spark.platform().executeCommand(sparkCap, new String[]{"profiler", "start"})
+                    .get(20, java.util.concurrent.TimeUnit.SECONDS);
+            long deadline = System.currentTimeMillis() + 5000;
+            while (System.currentTimeMillis() < deadline) {
+                String prof = String.join("\n", sparkOut);
+                if (prof.contains("now running") || prof.contains("Profiler")) { sparkProfiler = true; break; }
+                Thread.sleep(50);
+            }
+            net.h2020.spark.Spark.platform().executeCommand(sparkCap, new String[]{"profiler", "cancel"})
+                    .get(20, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Throwable t) {
+            sparkOut.add("profiler error: " + t);
+        }
+        System.out.println("[selftest] spark: enabled=" + sparkEnabled + " registered=" + sparkCmd
+                + " root=" + sparkRoot + " healthCmd=" + sparkHealthCmd + " health=" + sparkHealth
+                + " modules=" + sparkModules + "(" + sparkCompletions + ") profiler=" + sparkProfiler
+                + " lines=" + sparkOut.size() + " (expect all true)");
+
         // config surface: bundled defaults are copied and every Spigot section is read, reloaded and applied
         {
             String oldCfgProp = System.getProperty("lattice.config");
