@@ -14,37 +14,6 @@ dependencies {
 tasks.withType(JavaCompile).configureEach {
     options.release = 25
     options.encoding = 'UTF-8'
-    // self-attach fallback for :core:runServer (the fat jar uses Launcher-Agent-Class instead)
-    options.compilerArgs += ['--add-modules', 'jdk.attach']
-}
-
-def viaProxyVersion = '3.5.1'
-def viaProxyJar = rootProject.file("libs/viaproxy/ViaProxy-${viaProxyVersion}.jar")
-def viaProxyUrl = "https://github.com/ViaVersion/ViaProxy/releases/download/v${viaProxyVersion}/ViaProxy-${viaProxyVersion}.jar"
-def bundledViaProxy = layout.buildDirectory.file("generated/via-proxy/ViaProxy-${viaProxyVersion}.jar")
-
-tasks.register('prepareViaProxyJar') {
-    outputs.file(bundledViaProxy)
-    doLast {
-        def out = bundledViaProxy.get().asFile
-        out.parentFile.mkdirs()
-        if (viaProxyJar.exists()) {
-            java.nio.file.Files.copy(viaProxyJar.toPath(), out.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        } else if (!out.exists() || out.length() < 1_000_000L) {
-            println "Downloading ViaProxy ${viaProxyVersion}..."
-            new URL(viaProxyUrl).withInputStream { input ->
-                out.withOutputStream { output -> output << input }
-            }
-        }
-    }
-}
-
-processResources {
-    dependsOn 'prepareViaProxyJar'
-    from(bundledViaProxy) {
-        into 'net/h2020/minestom/via'
-    }
 }
 
 jar { archiveFileName = 'lattice-via.jar' }

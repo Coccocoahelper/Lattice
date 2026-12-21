@@ -52,7 +52,7 @@ tasks.register('runServer', JavaExec) {
             configurations.runtimeClasspath)
     mainClass = 'net.h2020.minestom.MinestomBootstrap'
     // keep the footprint modest: this is meant to run beside other processes
-    jvmArgs '-Xmx512m', '-XX:MaxMetaspaceSize=160m', '-Djdk.attach.allowAttachSelf=true'
+    jvmArgs '-Xmx512m', '-XX:MaxMetaspaceSize=160m'
     workingDir = rootProject.projectDir
     systemProperty 'lattice.port', project.findProperty('latticePort') ?: '25565'
     systemProperty 'lattice.maps', project.findProperty('latticeMaps') ?: 'maps'
@@ -61,6 +61,9 @@ tasks.register('runServer', JavaExec) {
     }
     if (project.findProperty('latticeViaBackend')) {
         systemProperty 'lattice.via.backend', project.findProperty('latticeViaBackend')
+    }
+    if (project.findProperty('latticeViaDebug')) {
+        systemProperty 'lattice.via.debug', 'true'
     }
     if (project.findProperty('latticeSelftest')) {
         systemProperty 'lattice.selftest', project.findProperty('latticeSelftest')
@@ -87,7 +90,6 @@ jar {
     archiveFileName = 'LatticeMinestom.jar'
     manifest {
         attributes 'Main-Class': 'net.h2020.minestom.MinestomBootstrap',
-                'Launcher-Agent-Class': 'net.h2020.minestom.via.ViaAgent',
                 'Enable-Native-Access': 'ALL-UNNAMED'
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE

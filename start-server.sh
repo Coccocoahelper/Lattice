@@ -6,9 +6,9 @@
 #   ./start-server.sh --no-viaproxy  do not start the in-process 1.8 translation listener
 #   ./start-server.sh --selftest bedwars/Lighthouse   run one selftest and exit
 #
-# Minestom speaks the modern protocol. The built-in via module (ViaVersion + ViaBackwards + ViaRewind, shipped
-# inside LatticeMinestom.jar and configured from config.yml's `via:` section) listens on 25566 and forwards 1.8
-# clients to Lattice on 25577. No external ViaProxy process is started. The 1.8 client endpoint is localhost:25566.
+# Minestom speaks the modern protocol. The built-in via module (our own 1.8-only compatibility layer,
+# configured from config.yml's `via:` section) listens on 25566 and forwards 1.8 clients to Lattice on
+# 25577. No external ViaProxy process or Via* runtime jar is used. The 1.8 client endpoint is localhost:25566.
 #
 # Env:
 #   LATTICE_MEM           heap for Lattice, default "128m 512m" (initial and max)

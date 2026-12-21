@@ -135,7 +135,7 @@ public final class LatticeConfig {
         // spark profiler: /spark works out of the box; set core.spark: false to keep it off
         public boolean spark = true;
 
-        // via module: in-process ViaProxy (ViaVersion+ViaBackwards+ViaRewind) 1.8 endpoint
+        // via module: built-in 1.8 (protocol 47) compatibility endpoint
         public boolean viaEnabled = true;
         public String viaBind = "0.0.0.0:25566";
         public String viaBackend = "";

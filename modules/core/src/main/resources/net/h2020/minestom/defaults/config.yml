@@ -118,8 +118,9 @@ via:
   enable-via-legacy: false
   enable-via-april-fools: false
   enable-via-bedrock: false
-  # ViaRewind 1.8-on-1.9+ handling: cooldown indicator, offhand, particles/adventure replacement, world border
-  # emulation, book limits, combat packet and levitation. These are written into via/viarewind.yml.
+  # 1.8 compatibility layer options (cooldown indicator, offhand command, particle/adventure replacement,
+  # world border emulation, book limits, combat packet and levitation). Parsed by the via module; only the
+  # options implemented by our 1.8-only layer take effect (see PORTING.md).
   rewind:
     cooldown-indicator: TITLE
     replace-adventure: true

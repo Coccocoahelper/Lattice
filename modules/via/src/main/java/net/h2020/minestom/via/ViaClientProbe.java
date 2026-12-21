@@ -80,8 +80,8 @@ final class ViaClientProbe {
             if (pong != null && pong.id == 0x01) echoed = new Cursor(pong.data, pong.offset).readLong();
             boolean pongOk = echoed == PING_PAYLOAD;
             boolean protocolOk = protocol.matches("\\d+");
-            // ViaProxy forwards the backend's status version (protocol 779 here), as upstream ViaProxy 3.5.1 does;
-            // the 1.8 handshake itself reaches the backend and its status JSON + pong come back intact.
+            // The 1.8 layer forwards the backend's status version (protocol 779 here); the 1.8
+            // handshake itself reaches the backend and its status JSON + pong come back intact.
             return new Result(valid && pongOk && protocolOk,
                     "validJson=" + valid + " pong=" + pongOk + " protocol=" + protocol
                             + " version=" + version + " bytes=" + json.length());
@@ -130,6 +130,8 @@ final class ViaClientProbe {
             boolean settingsSent = false;
             boolean sawJoin = false;
             int positions = 0;
+            int chunks = 0;
+            long settleDeadline = 0L;
             long playDeadline = System.currentTimeMillis() + 20000L;
             while (System.currentTimeMillis() < playDeadline) {
                 try {
@@ -184,6 +186,8 @@ final class ViaClientProbe {
                         pos.write(1);
                         send(out, pos.toByteArray(), compressed, threshold);
                         positions++;
+                    } else if (p.id == 0x21) {
+                        chunks++;
                     } else if (p.id == 0x40) {
                         return new Result(false, "playDisconnect=" + new Cursor(p.data, p.offset).readString());
                     }
@@ -191,16 +195,19 @@ final class ViaClientProbe {
                 Player player = findOnline();
                 if (player != null && player.getInstance() != null) {
                     boolean inLobby = player.getInstance() == net.h2020.minestom.Lobby.instance();
-                    String info = "player=" + player.getUsername() + " inLobby=" + inLobby
-                            + " sawJoin=" + sawJoin + " positions=" + positions
-                            + " x=" + fmt(player.getPosition().x()) + " y=" + fmt(player.getPosition().y())
-                            + " z=" + fmt(player.getPosition().z());
-                    sock.close();
-                    waitGone();
-                    return new Result(inLobby && sawJoin, info);
+                    if (settleDeadline == 0L) settleDeadline = System.currentTimeMillis() + 4000L;
+                    if ((sawJoin && positions > 0 && chunks > 0) || System.currentTimeMillis() >= settleDeadline) {
+                        String info = "player=" + player.getUsername() + " inLobby=" + inLobby
+                                + " sawJoin=" + sawJoin + " positions=" + positions + " chunks=" + chunks
+                                + " x=" + fmt(player.getPosition().x()) + " y=" + fmt(player.getPosition().y())
+                                + " z=" + fmt(player.getPosition().z());
+                        sock.close();
+                        waitGone();
+                        return new Result(inLobby && sawJoin, info);
+                    }
                 }
             }
-            return new Result(false, "sawJoin=" + sawJoin + " positions=" + positions + " online=false");
+            return new Result(false, "sawJoin=" + sawJoin + " positions=" + positions + " chunks=" + chunks + " online=false");
         }
     }
 

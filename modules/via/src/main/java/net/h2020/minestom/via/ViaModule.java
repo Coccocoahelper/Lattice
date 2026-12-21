@@ -6,9 +6,9 @@ import net.h2020.minestom.LatticeModule;
 import net.h2020.minestom.MapCatalog;
 
 /**
- * Via protocol translation module: starts ViaProxy 3.5.1 (ViaVersion + ViaBackwards + ViaRewind) in-process on the
- * 1.8 endpoint (default 25566) forwarding to Minestom's listener (default 25577). Configured from config.yml's
- * {@code via:} section; feature flags are read at boot.
+ * Built-in 1.8 compatibility module: starts the protocol-47 endpoint (default 25566) forwarding to Minestom's
+ * listener (default 25577) through our own 1.8 translation layer. Configured from config.yml's {@code via:}
+ * section; feature flags are read at boot.
  */
 public final class ViaModule implements LatticeModule {
 

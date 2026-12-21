@@ -6,9 +6,9 @@ rem   start-server.bat build               run the Gradle jar build first, then 
 rem   start-server.bat --no-viaproxy       do not start the in-process 1.8 translation listener
 rem   start-server.bat --selftest bedwars/Lighthouse   run one selftest and exit
 rem
-rem Minestom speaks the modern protocol. The built-in via module (ViaVersion + ViaBackwards + ViaRewind,
-rem shipped inside LatticeMinestom.jar and configured from config.yml's via: section) listens on 25566 and
-rem forwards 1.8 clients to Lattice on 25577. No external ViaProxy process is started.
+rem Minestom speaks the modern protocol. The built-in via module (our own 1.8-only compatibility layer,
+rem configured from config.yml's via: section) listens on 25566 and
+rem forwards 1.8 clients to Lattice on 25577. No external ViaProxy process or Via* runtime jar is used.
 rem The 1.8 client endpoint is localhost:25566.
 rem
 rem Env:

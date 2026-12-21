@@ -5,7 +5,7 @@ import net.h2020.minestom.LatticeConfig;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Effective ViaProxy settings, from config.yml's {@code via:} section plus test-time system properties. */
+/** Effective 1.8 compatibility settings, from config.yml's {@code via:} section plus test-time system properties. */
 public final class ViaSettings {
 
     public boolean enabled = true;
@@ -97,6 +97,35 @@ public final class ViaSettings {
         Map<String, Object> out = new LinkedHashMap<>();
         for (Map.Entry<?, ?> e : m.entrySet()) out.put(String.valueOf(e.getKey()), e.getValue());
         return out;
+    }
+
+    boolean rewindBool(String key, boolean fallback) {
+        Object o = rewind.get(key);
+        return bool(o, fallback);
+    }
+
+    int rewindInt(String key, int fallback) {
+        Object o = rewind.get(key);
+        if (o instanceof Number n) return n.intValue();
+        if (o instanceof String s) {
+            try {
+                return Integer.parseInt(s.trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return fallback;
+    }
+
+    String rewindString(String key, String fallback) {
+        Object o = rewind.get(key);
+        return o == null ? fallback : String.valueOf(o);
+    }
+
+    boolean isOffhandCommand(String message) {
+        if (!rewindBool("enable-offhand", true)) return false;
+        String cmd = rewindString("offhand-command", "/offhand").trim();
+        if (cmd.isEmpty()) return false;
+        return message.trim().equalsIgnoreCase(cmd);
     }
 
     static boolean bool(Object o, boolean fallback) {
