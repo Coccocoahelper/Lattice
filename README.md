@@ -13,7 +13,7 @@ Note: this is primarily coded using an LLM. I will not take any responsibility f
 
 ## Running (Minestom branch)
 
-Needs JDK 25+. `./start-server.sh --build` builds `LatticeMinestom.jar` and starts Lattice on 25577 with ViaProxy on 25566 for 1.8 clients; ViaProxy is downloaded to `libs/viaproxy` on first run and stopped with Lattice. `--no-viaproxy` skips the proxy and `--selftest bedwars/Lighthouse` runs one selftest. `start-server.bat` takes the same options.
+Needs JDK 25+. `./start-server.sh --build` builds `LatticeMinestom.jar` and starts Lattice on 25577. The built-in via module (ViaVersion + ViaBackwards + ViaRewind, embedded in the jar as an in-process ViaProxy 3.5.1) listens on 25566 and translates 1.8 clients onto Lattice; no external ViaProxy process is needed. Configure it from the `via:` section of `run/plugins/Lattice/config.yml`; `--no-viaproxy` skips the 1.8 listener and `--selftest bedwars/Lighthouse` runs one selftest (including a raw 1.8 status ping and offline login through the translation listener). `start-server.bat` takes the same options.
 
 ## Standout Features
 

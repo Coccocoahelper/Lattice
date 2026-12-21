@@ -135,6 +135,15 @@ public final class LatticeConfig {
         // spark profiler: /spark works out of the box; set core.spark: false to keep it off
         public boolean spark = true;
 
+        // via module: in-process ViaProxy (ViaVersion+ViaBackwards+ViaRewind) 1.8 endpoint
+        public boolean viaEnabled = true;
+        public String viaBind = "0.0.0.0:25566";
+        public String viaBackend = "";
+        public String viaAuthMethod = "NONE";
+        public boolean viaOnlineMode = false;
+        public int viaCompressionThreshold = 256;
+        public Map<String, Object> viaRaw = new LinkedHashMap<String, Object>();
+
         // network.yml brand:
         public String networkName = "MC.HYPIXEL.NET";
         public String motd = "&e&lHYPIXEL &7- &fBed Wars, SkyWars and more";
@@ -390,6 +399,17 @@ public final class LatticeConfig {
                 try { c.skywarsMinPlayers = Math.max(0, Integer.parseInt(s.trim())); }
                 catch (NumberFormatException ignored) { }
             }
+        }
+
+        Map<String, Object> via = map(root.get("via"));
+        if (via != null) {
+            c.viaEnabled = bool(via.get("enabled"), c.viaEnabled);
+            c.viaBind = str(via.get("bind-address"), c.viaBind);
+            c.viaBackend = str(via.get("backend-address"), c.viaBackend);
+            c.viaAuthMethod = str(via.get("auth-method"), c.viaAuthMethod);
+            c.viaOnlineMode = bool(via.get("online-mode"), c.viaOnlineMode);
+            c.viaCompressionThreshold = intVal(via.get("compression-threshold"), c.viaCompressionThreshold);
+            c.viaRaw = new LinkedHashMap<String, Object>(via);
         }
 
         Map<String, Object> watchdog = map(root.get("watchdog"));

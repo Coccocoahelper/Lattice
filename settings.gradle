@@ -17,3 +17,6 @@ include 'bots'
 project(':bots').projectDir = file('modules/bots')
 include 'selftest'
 project(':selftest').projectDir = file('modules/selftest')
+
+include 'via'
+project(':via').projectDir = file('modules/via')

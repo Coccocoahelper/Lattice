@@ -1,0 +1,475 @@
+package net.h2020.minestom.via;
+
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.Player;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
+
+/**
+ * Raw Minecraft 1.8 (protocol 47) probe used by the Via module's selftest: server-list ping and an offline login
+ * through the in-process translation listener, checking the player actually lands in the Lattice lobby.
+ */
+final class ViaClientProbe {
+
+    private static final String USERNAME = "ViaSelfTest";
+    private static final long PING_PAYLOAD = 0x0123456789ABCDEFL;
+
+    private ViaClientProbe() { }
+
+    static void run(ViaSettings s) {
+        String host = s.loopbackHost();
+        int port = s.bindPort();
+        boolean statusOk = false;
+        String summary = "";
+        try {
+            Result r = status(host, port);
+            statusOk = r.ok;
+            summary = r.summary;
+        } catch (Throwable t) {
+            summary = "error=" + t;
+        }
+        System.out.println("[selftest] via status: ok=" + statusOk + " endpoint=" + host + ":" + port
+                + " " + summary + " (expect ok=true, valid status+pong through 1.8 handshake)");
+        boolean loginOk = false;
+        String loginSummary = "";
+        try {
+            Result r = login(s, host, port);
+            loginOk = r.ok;
+            loginSummary = r.summary;
+        } catch (Throwable t) {
+            loginSummary = "error=" + t;
+        }
+        System.out.println("[selftest] via login: ok=" + loginOk + " " + loginSummary
+                + " (expect ok=true, player in lobby)");
+    }
+
+    private static Result status(String host, int port) throws Exception {
+        try (Socket sock = new Socket()) {
+            sock.connect(new InetSocketAddress(host, port), 5000);
+            sock.setSoTimeout(8000);
+            OutputStream out = sock.getOutputStream();
+            DataInputStream in = new DataInputStream(sock.getInputStream());
+            handshake(out, 47, host, port, 1);
+            send(out, new byte[]{0x00}, false, -1);
+            Packet response = readPacket(in, false);
+            if (response == null || response.id != 0x00)
+                return new Result(false, "id=" + (response == null ? -1 : response.id));
+            Cursor c = new Cursor(response.data, response.offset);
+            String json = c.readString();
+            boolean valid = json.startsWith("{") && json.endsWith("}")
+                    && json.contains("\"version\"") && json.contains("\"protocol\"")
+                    && json.contains("\"players\"") && json.contains("\"description\"");
+            String version = field(json, "name");
+            String protocol = field(json, "protocol");
+            ByteArrayOutputStream ping = new ByteArrayOutputStream();
+            writeVarInt(ping, 0x01);
+            writeLong(ping, PING_PAYLOAD);
+            send(out, ping.toByteArray(), false, -1);
+            Packet pong = readPacket(in, false);
+            long echoed = -1;
+            if (pong != null && pong.id == 0x01) echoed = new Cursor(pong.data, pong.offset).readLong();
+            boolean pongOk = echoed == PING_PAYLOAD;
+            boolean protocolOk = protocol.matches("\\d+");
+            // ViaProxy forwards the backend's status version (protocol 779 here), as upstream ViaProxy 3.5.1 does;
+            // the 1.8 handshake itself reaches the backend and its status JSON + pong come back intact.
+            return new Result(valid && pongOk && protocolOk,
+                    "validJson=" + valid + " pong=" + pongOk + " protocol=" + protocol
+                            + " version=" + version + " bytes=" + json.length());
+        }
+    }
+
+    private static Result login(ViaSettings s, String host, int port) throws Exception {
+        try (Socket sock = new Socket()) {
+            sock.connect(new InetSocketAddress(host, port), 5000);
+            sock.setSoTimeout(1500);
+            OutputStream out = sock.getOutputStream();
+            DataInputStream in = new DataInputStream(sock.getInputStream());
+            handshake(out, 47, host, port, 2);
+            ByteArrayOutputStream ls = new ByteArrayOutputStream();
+            writeVarInt(ls, 0x00);
+            writeString(ls, USERNAME);
+            send(out, ls.toByteArray(), false, -1);
+
+            boolean compressed = false;
+            int threshold = -1;
+            boolean loginSuccess = false;
+            long deadline = System.currentTimeMillis() + 15000L;
+            while (System.currentTimeMillis() < deadline && !loginSuccess) {
+                Packet p;
+                try {
+                    p = readPacket(in, compressed);
+                } catch (SocketTimeoutException te) {
+                    continue;
+                }
+                if (p.id == 0x03) {
+                    threshold = new Cursor(p.data, p.offset).readVarInt();
+                    compressed = true;
+                } else if (p.id == 0x02) {
+                    Cursor c = new Cursor(p.data, p.offset);
+                    String uuid = c.readString();
+                    String name = c.readString();
+                    loginSuccess = uuid != null && USERNAME.equals(name);
+                } else if (p.id == 0x00) {
+                    return new Result(false, "loginDisconnect=" + new Cursor(p.data, p.offset).readString());
+                } else if (p.id == 0x01) {
+                    return new Result(false, "encryptionRequested");
+                }
+            }
+            if (!loginSuccess) return new Result(false, "no login success within timeout");
+
+            boolean settingsSent = false;
+            boolean sawJoin = false;
+            int positions = 0;
+            long playDeadline = System.currentTimeMillis() + 20000L;
+            while (System.currentTimeMillis() < playDeadline) {
+                try {
+                    Packet p = readPacket(in, compressed);
+                    if (p.id == 0x00) {
+                        int id = new Cursor(p.data, p.offset).readVarInt();
+                        ByteArrayOutputStream ka = new ByteArrayOutputStream();
+                        writeVarInt(ka, 0x00);
+                        writeVarInt(ka, id);
+                        send(out, ka.toByteArray(), compressed, threshold);
+                    } else if (p.id == 0x01) {
+                        Cursor c = new Cursor(p.data, p.offset);
+                        c.readInt();
+                        c.readUnsignedByte();
+                        c.readByte();
+                        c.readUnsignedByte();
+                        c.readUnsignedByte();
+                        c.readString();
+                        c.readBoolean();
+                        sawJoin = true;
+                        if (!settingsSent) {
+                            ByteArrayOutputStream cs = new ByteArrayOutputStream();
+                            writeVarInt(cs, 0x15);
+                            writeString(cs, "en_US");
+                            cs.write(8);
+                            cs.write(0);
+                            cs.write(1);
+                            cs.write(0x7F);
+                            send(out, cs.toByteArray(), compressed, threshold);
+                            ByteArrayOutputStream brand = new ByteArrayOutputStream();
+                            writeVarInt(brand, 0x17);
+                            writeString(brand, "MC|Brand");
+                            writeString(brand, "vanilla");
+                            send(out, brand.toByteArray(), compressed, threshold);
+                            settingsSent = true;
+                        }
+                    } else if (p.id == 0x08) {
+                        Cursor c = new Cursor(p.data, p.offset);
+                        double x = c.readDouble();
+                        double y = c.readDouble();
+                        double z = c.readDouble();
+                        float yaw = c.readFloat();
+                        float pitch = c.readFloat();
+                        c.readUnsignedByte();
+                        ByteArrayOutputStream pos = new ByteArrayOutputStream();
+                        writeVarInt(pos, 0x06);
+                        writeDouble(pos, x);
+                        writeDouble(pos, y);
+                        writeDouble(pos, y + 1.62);
+                        writeFloat(pos, yaw);
+                        writeFloat(pos, pitch);
+                        pos.write(1);
+                        send(out, pos.toByteArray(), compressed, threshold);
+                        positions++;
+                    } else if (p.id == 0x40) {
+                        return new Result(false, "playDisconnect=" + new Cursor(p.data, p.offset).readString());
+                    }
+                } catch (SocketTimeoutException te) { }
+                Player player = findOnline();
+                if (player != null && player.getInstance() != null) {
+                    boolean inLobby = player.getInstance() == net.h2020.minestom.Lobby.instance();
+                    String info = "player=" + player.getUsername() + " inLobby=" + inLobby
+                            + " sawJoin=" + sawJoin + " positions=" + positions
+                            + " x=" + fmt(player.getPosition().x()) + " y=" + fmt(player.getPosition().y())
+                            + " z=" + fmt(player.getPosition().z());
+                    sock.close();
+                    waitGone();
+                    return new Result(inLobby && sawJoin, info);
+                }
+            }
+            return new Result(false, "sawJoin=" + sawJoin + " positions=" + positions + " online=false");
+        }
+    }
+
+    private static Player findOnline() {
+        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (USERNAME.equalsIgnoreCase(p.getUsername())) return p;
+        return null;
+    }
+
+    private static void waitGone() {
+        long end = System.currentTimeMillis() + 3000L;
+        while (System.currentTimeMillis() < end && findOnline() != null) {
+            try { Thread.sleep(50L); } catch (InterruptedException ignored) { return; }
+        }
+    }
+
+    private static String fmt(double d) {
+        return String.format(java.util.Locale.ROOT, "%.2f", d);
+    }
+
+    private static String field(String json, String key) {
+        String needle = "\"" + key + "\":";
+        int i = json.indexOf(needle);
+        if (i < 0) return "?";
+        int start = i + needle.length();
+        while (start < json.length() && json.charAt(start) == ' ') start++;
+        if (start >= json.length()) return "?";
+        if (json.charAt(start) == '"') {
+            int end = json.indexOf('"', start + 1);
+            return end < 0 ? "?" : json.substring(start + 1, end);
+        }
+        int end = start;
+        while (end < json.length() && ",}\n\r\t ".indexOf(json.charAt(end)) < 0) end++;
+        return json.substring(start, Math.min(end, start + 40));
+    }
+
+    private static void handshake(OutputStream out, int protocol, String host, int port, int nextState)
+            throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        writeVarInt(b, 0x00);
+        writeVarInt(b, protocol);
+        writeString(b, host);
+        b.write((port >> 8) & 0xFF);
+        b.write(port & 0xFF);
+        writeVarInt(b, nextState);
+        send(out, b.toByteArray(), false, -1);
+    }
+
+    private static void send(OutputStream out, byte[] payload, boolean compressed, int threshold)
+            throws IOException {
+        if (!compressed) {
+            writeVarInt(out, payload.length);
+            out.write(payload);
+            out.flush();
+            return;
+        }
+        ByteArrayOutputStream frame = new ByteArrayOutputStream();
+        if (threshold >= 0 && payload.length >= threshold) {
+            byte[] deflated = deflate(payload);
+            writeVarInt(frame, payload.length);
+            writeVarInt(frame, deflated.length);
+            frame.write(deflated);
+        } else {
+            writeVarInt(frame, 0);
+            frame.write(payload);
+        }
+        byte[] full = frame.toByteArray();
+        writeVarInt(out, full.length);
+        out.write(full);
+        out.flush();
+    }
+
+    private static byte[] deflate(byte[] data) {
+        Deflater d = new Deflater();
+        d.setInput(data);
+        d.finish();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[512];
+        while (!d.finished()) {
+            int n = d.deflate(buf);
+            out.write(buf, 0, n);
+        }
+        d.end();
+        return out.toByteArray();
+    }
+
+    private static Packet readPacket(DataInputStream in, boolean compressed) throws IOException {
+        int len = readVarInt(in);
+        if (len < 0 || len > 4 * 1024 * 1024) throw new IOException("bad packet length " + len);
+        byte[] buf = new byte[len];
+        in.readFully(buf);
+        if (!compressed) {
+            int[] pos = {0};
+            int id = readVarInt(buf, pos);
+            return new Packet(id, buf, pos[0]);
+        }
+        int[] pos = {0};
+        int dataLength = readVarInt(buf, pos);
+        byte[] payload;
+        if (dataLength == 0) {
+            payload = buf;
+        } else {
+            byte[] body = Arrays.copyOfRange(buf, pos[0], buf.length);
+            Inflater inf = new Inflater();
+            inf.setInput(body);
+            byte[] out = new byte[dataLength];
+            int n;
+            try {
+                n = inf.inflate(out);
+            } catch (Exception e) {
+                throw new IOException("inflate failed", e);
+            } finally {
+                inf.end();
+            }
+            if (n != dataLength) throw new IOException("inflate " + n + " != " + dataLength);
+            payload = out;
+            pos[0] = 0;
+        }
+        int id = readVarInt(payload, pos);
+        return new Packet(id, payload, pos[0]);
+    }
+
+    static void writeVarInt(OutputStream out, int value) throws IOException {
+        int v = value;
+        while ((v & ~0x7F) != 0) {
+            out.write((v & 0x7F) | 0x80);
+            v >>>= 7;
+        }
+        out.write(v & 0x7F);
+    }
+
+    private static int readVarInt(DataInputStream in) throws IOException {
+        int result = 0, shift = 0;
+        while (true) {
+            int b = in.read();
+            if (b < 0) throw new IOException("eof in VarInt");
+            result |= (b & 0x7F) << shift;
+            if ((b & 0x80) == 0) return result;
+            shift += 7;
+            if (shift > 35) throw new IOException("VarInt too long");
+        }
+    }
+
+    private static int readVarInt(byte[] buf, int[] pos) throws IOException {
+        int result = 0, shift = 0;
+        while (true) {
+            if (pos[0] >= buf.length) throw new IOException("eof in VarInt");
+            int b = buf[pos[0]++] & 0xFF;
+            result |= (b & 0x7F) << shift;
+            if ((b & 0x80) == 0) return result;
+            shift += 7;
+            if (shift > 35) throw new IOException("VarInt too long");
+        }
+    }
+
+    private static void writeString(ByteArrayOutputStream out, String s) throws IOException {
+        byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
+        writeVarInt(out, bytes.length);
+        out.write(bytes);
+    }
+
+    private static void writeLong(ByteArrayOutputStream out, long v) {
+        for (int i = 7; i >= 0; i--) out.write((int) ((v >>> (i * 8)) & 0xFF));
+    }
+
+    private static void writeDouble(ByteArrayOutputStream out, double v) {
+        writeLong(out, Double.doubleToLongBits(v));
+    }
+
+    private static void writeFloat(ByteArrayOutputStream out, float v) {
+        int bits = Float.floatToIntBits(v);
+        out.write((bits >>> 24) & 0xFF);
+        out.write((bits >>> 16) & 0xFF);
+        out.write((bits >>> 8) & 0xFF);
+        out.write(bits & 0xFF);
+    }
+
+    private static final class Packet {
+        final int id;
+        final byte[] data;
+        final int offset;
+
+        Packet(int id, byte[] data, int offset) {
+            this.id = id;
+            this.data = data;
+            this.offset = offset;
+        }
+    }
+
+    private static final class Cursor {
+        private final byte[] data;
+        private int pos;
+
+        Cursor(byte[] data, int pos) {
+            this.data = data;
+            this.pos = pos;
+        }
+
+        private void need(int n) throws IOException {
+            if (pos + n > data.length) throw new IOException("packet truncated");
+        }
+
+        int readVarInt() throws IOException {
+            byte[] b = data;
+            int[] p = {pos};
+            int v = ViaClientProbe.readVarInt(b, p);
+            pos = p[0];
+            return v;
+        }
+
+        String readString() throws IOException {
+            int len = readVarInt();
+            if (len < 0 || len > 2 * 1024 * 1024) throw new IOException("bad string length " + len);
+            need(len);
+            String s = new String(data, pos, len, StandardCharsets.UTF_8);
+            pos += len;
+            return s;
+        }
+
+        int readUnsignedByte() throws IOException {
+            need(1);
+            return data[pos++] & 0xFF;
+        }
+
+        int readByte() throws IOException {
+            need(1);
+            return data[pos++];
+        }
+
+        int readInt() throws IOException {
+            need(4);
+            int v = ((data[pos] & 0xFF) << 24) | ((data[pos + 1] & 0xFF) << 16)
+                    | ((data[pos + 2] & 0xFF) << 8) | (data[pos + 3] & 0xFF);
+            pos += 4;
+            return v;
+        }
+
+        long readLong() throws IOException {
+            need(8);
+            long v = 0;
+            for (int i = 0; i < 8; i++) v = (v << 8) | (data[pos + i] & 0xFFL);
+            pos += 8;
+            return v;
+        }
+
+        double readDouble() throws IOException {
+            return Double.longBitsToDouble(readLong());
+        }
+
+        float readFloat() throws IOException {
+            need(4);
+            int bits = ((data[pos] & 0xFF) << 24) | ((data[pos + 1] & 0xFF) << 16)
+                    | ((data[pos + 2] & 0xFF) << 8) | (data[pos + 3] & 0xFF);
+            pos += 4;
+            return Float.intBitsToFloat(bits);
+        }
+
+        boolean readBoolean() throws IOException {
+            return readUnsignedByte() != 0;
+        }
+    }
+
+    private static final class Result {
+        final boolean ok;
+        final String summary;
+
+        Result(boolean ok, String summary) {
+            this.ok = ok;
+            this.summary = summary;
+        }
+    }
+}

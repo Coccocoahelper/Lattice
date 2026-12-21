@@ -101,3 +101,38 @@ bedwars:
   countdown: 20
   full-countdown: 10
   respawn-seconds: 5
+
+# Via protocol translation module: 1.8 clients connect to bind-address (default 25566) and are translated in-process
+# onto the modern Minestom server (ViaVersion + ViaBackwards + ViaRewind, rewritten from this section on boot).
+via:
+  enabled: true
+  # 1.8 endpoint. Set enabled: false to free the port; changes need a server restart.
+  bind-address: "0.0.0.0:25566"
+  # Blank means 127.0.0.1:<lattice.port> (the Minestom listener started by this server).
+  backend-address: ""
+  auth-method: NONE
+  online-mode: false
+  compression-threshold: 256
+  enable-via-backwards: true
+  enable-via-rewind: true
+  enable-via-legacy: false
+  enable-via-april-fools: false
+  enable-via-bedrock: false
+  # ViaRewind 1.8-on-1.9+ handling: cooldown indicator, offhand, particles/adventure replacement, world border
+  # emulation, book limits, combat packet and levitation. These are written into via/viarewind.yml.
+  rewind:
+    cooldown-indicator: TITLE
+    replace-adventure: true
+    replace-particles: true
+    max-book-pages: 100
+    max-book-page-length: 5000
+    emulate-world-border: true
+    always-show-original-mob-name: true
+    world-border-particle: fireworksSpark
+    enable-offhand: true
+    offhand-command: "/offhand"
+    emulate-levitation-effect: true
+    handle-player-combat-packet: true
+  # Optional extra ViaVersion / ViaBackwards options (same keys as via/viaversion.yml and via/viabackwards.yml).
+  viaversion: {}
+  viabackwards: {}

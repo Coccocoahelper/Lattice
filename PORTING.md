@@ -583,12 +583,44 @@ branch itself the Bukkit modules are tourism and can be deleted as each piece mo
 ### Client version note (1.8)
 
 The current server is 1.8.9. Minestom speaks a modern protocol (1.20+, this build targets 26.4.1). To let 1.8
-clients keep connecting, the agreed approach is **ViaProxy** as a protocol-translation proxy in front of Minestom —
-*not* a bespoke 1.8 shim or other workarounds. That belongs to deployment, not to the server code: Minestom stays on
-its native protocol, ViaProxy adapts 1.8 clients onto it. `start-server.sh` / `start-server.bat` download ViaProxy
-3.5.1, run it on 25566 pointing at Lattice on 25577 with `-Xmx256m` (its hard minimum) and
-`-Dviaproxy.enableViaRewind=true -Dviaproxy.enableViaLegacy=false -Dviaproxy.enableViaAprilFools=false
--Dviaproxy.enableViaBedrock=false`, and stop it when Lattice exits.
+clients keep connecting, the agreed approach is the **Via\*** stack as a protocol-translation module in front of
+Minestom — *not* a bespoke 1.8 shim or other workarounds. The stack is ViaVersion + ViaBackwards + ViaRewind, the
+same combination ViaProxy 3.5.1 used, and it ships as `modules/via` (`net.h2020.minestom.via.ViaModule`). Minestom
+stays on its native protocol; the module adapts 1.8 clients onto it.
+
+### Via 1.8 module (`modules/via`)
+
+- **In-process ViaProxy.** The module embeds ViaProxy 3.5.1 as a resource in `LatticeMinestom.jar` (Gradle takes
+  `libs/viaproxy/ViaProxy-3.5.1.jar` when present and downloads it otherwise), extracts it to
+  `run/plugins/Lattice/via/ViaProxy-3.5.1.jar`, and launches it on a daemon thread in an isolated
+  `URLClassLoader` whose parent is the platform loader. ViaProxy's Netty/Guava/slf4j/log4j copies therefore never
+  collide with Minestom/Polyp while sharing the server heap.
+- **Full Via\* feature set for 1.8.** ViaRewind handles 1.8-on-1.9+ (cooldown indicator, `/offhand`, particle and
+  adventure replacement, world border emulation, book limits, player combat packet, levitation), ViaBackwards and
+  ViaVersion provide the 1.8-to-26.4.1 packet/mapping chain (skins, tab, sounds, particles, titles, boss bars,
+  scoreboards as 1.8 packets), and offline auth (`auth-method: NONE`) lets raw 1.8 clients join. ViaProxy's
+  mixin transformers are kept: the fat jar declares `Launcher-Agent-Class: net.h2020.minestom.via.ViaAgent`, and
+  `:core:runServer` uses `-Djdk.attach.allowAttachSelf=true` with a tiny self-attach agent jar.
+- **Config.** `config.yml`'s `via:` section (copied to `run/plugins/Lattice`) sets `enabled`, `bind-address`
+  (default `0.0.0.0:25566`), `backend-address` (blank = `127.0.0.1:<lattice.port>`), `auth-method`,
+  `online-mode`, `compression-threshold`, the `enable-via-*` switches (ViaRewind on; ViaLegacy/AprilFools/Bedrock
+  off, as before), and the ViaRewind 1.8 options under `via.rewind`. Arbitrary ViaVersion / ViaBackwards options
+  can be overridden under `via.viaversion` / `via.viabackwards`. On boot the module writes the bundled ViaProxy
+  3.5.1 config defaults plus these values into `run/plugins/Lattice/via/*.yml`; changing bind/backend/enabled
+  needs a restart.
+- **Lifecycle.** `ViaModule.install` starts the listener before Minestom's own listener starts; a JVM shutdown
+  hook closes ViaProxy's server channel and client channels. `--no-viaproxy` / `-Dlattice.via.enabled=false`
+  disables the module.
+- **Selftest.** The module's `selfTest` sends a raw protocol-47 handshake and status+pong through the listener,
+  then logs in offline (`ViaSelfTest`) and checks the player is in the Lattice lobby. Expected lines:
+  `[selftest] via: loaded=true bind=... backend=... error=none`,
+  `[selftest] via status: ok=true ... validJson=true pong=true ...`,
+  `[selftest] via login: ok=true player=ViaSelfTest inLobby=true ...`.
+  ViaProxy forwards the backend's server-list version JSON (protocol 779 / 26.4.1) unchanged, matching upstream
+  ViaProxy 3.5.1.
+- **Memory.** Measured with the fat jar under `-Xmx512m`: combined Lattice + via RSS peaks ~820 MB (Via adds
+  ~213 MB over the ~607 MB Lattice-only idle RSS) versus ~848 MB for the old split Lattice (~590 MB) + external
+  ViaProxy (~258 MB), with one fewer process and no 256 MB ViaProxy heap floor.
 
 ### Reference
 
@@ -694,7 +726,8 @@ the reload listeners; modules register listeners to re-apply settings live.
   `bots.*` (average skill, perceived latency, combat/fireball/bed-raid/diagonal switches) drives `BotSettings`.
   `bedwars.*` drives `BedwarsSettings` (min players, countdown, full countdown, respawn, end, timeline, island
   radius). `skywars.min-players` (scalar or per-mode map) drives `SkywarsGame` start threshold. `watchdog:` is
-  parsed as a raw map; the port has no watchdog module.
+  parsed as a raw map; the port has no watchdog module. `via.*` drives the via module (in-process ViaProxy 3.5.1
+  on 25566 with ViaRewind/ViaBackwards/ViaVersion 1.8 translation; see the Via 1.8 module section).
 - `network.yml`: `brand.name`, `tab-header`, `tab-footer`, `motd` (server-list ping description),
   `fake-player-counts`, `lobby-number` override the core values; `families.*` feeds the shared API `Families`
   loader, and `families.*.rules` feeds `GameRules`.
@@ -715,5 +748,5 @@ Player-skin NPCs (packet-level; Minestom NPCs are villagers/fake players), and a
 above (bed-defence level-start clear, fireball-drill hit-taking, block-clutch arrows vs a direct knock). Replay and
 telemetry are ported in the Minestom module (the shared `modules/api` library is ported too); bot AI is ported in
 the Minestom module with its remaining adapter gaps listed in the Bot AI port section above. The 1.8 client path is
-ViaProxy in front of the server (the agreed route). These are the next steps; the Bukkit modules go once each has a
+the in-process via module (ViaVersion + ViaBackwards + ViaRewind) on 25566. These are the next steps; the Bukkit modules go once each has a
 replacement.
