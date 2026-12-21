@@ -446,7 +446,14 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     look-at-nearest-player and anchor refresh; BedwarsTools service methods (teamChest, testDeposit, generators,
     tower, reload, applySprint) implemented.
 - **Bed Wars remaining Minestom limits** (documented, not closed):
-  - No player drop-item event exists in this Minestom build (checked: no `PlayerDropItemEvent`/`EntityDropItemEvent`/`BlockDropItemEvent`), so dropping the kit sword/compass/armour or dropping while spectating cannot be cancelled.
+  - Item drops are implemented in core (`ItemDrop` + `DroppedItemEntity`, mirroring HypixelRecreation's VRI
+    `ItemDrop`/`ItemDropPhysics` and Bed Wars `ActionGamePlayerEvent` list): Q/drop packet (single/stack), bot
+    `dropHeld`, container-close cursor drops and the player's own-screen cursor close spawn real item entities
+    with 1.8 throw velocity, 40-tick pickup delay, 6000-tick despawn and 0.5-block merging; lobby menu items and
+    Bed Wars tools cannot be dropped ("You cannot drop your tools!"), and non-playing Bed Wars players cannot
+    drop at all. Selftest checks single/stack/bot drops, pickup, lobby menu protection and the tool guard.
+  - Bed Wars food stays at 20 and saturation at the default 5 (exhaustion disabled per arena, floor restored to
+    5, never forced to max 20); selftest checks default, stable over ticks and no exhaustion accumulation.
   - TNT/fireball explosions deal no direct explosion damage through Bukkit's damage pipeline; they apply the Hypixel knockback and break placed blocks, but only players hit later by knockback/fall/other causes take damage.
   - Bedbug/Dream Defender use a 10-tick step toward the nearest enemy instead of pathfinding/target AI.
   - Team chests are virtual shared inventories (Minestom has no block-entity chest); right-click opens, punch deposits/opens on empty hand, and selftest covers both events. Live client inventory behaviour is not exercised headless.

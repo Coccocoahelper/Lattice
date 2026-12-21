@@ -575,8 +575,13 @@ public final class MinestomController implements BotController {
         int held = mp.getHeldSlot() & 0xFF;
         net.minestom.server.item.ItemStack raw = mp.getInventory().getItemStack(held);
         if (raw == null || raw.isAir()) return;
-        if (wholeStack || raw.amount() <= 1) mp.getInventory().setItemStack(held, net.minestom.server.item.ItemStack.AIR);
-        else mp.getInventory().setItemStack(held, raw.withAmount(raw.amount() - 1));
+        int dropAmount = wholeStack ? raw.amount() : 1;
+        net.minestom.server.item.ItemStack dropped = raw.withAmount(dropAmount);
+        // same path as a client Q key: ItemDropEvent listener spawns the DroppedItemEntity; a cancelled event
+        // (Bed Wars tools/spectators) leaves the held stack untouched
+        if (!mp.dropItem(dropped)) return;
+        if (raw.amount() <= dropAmount) mp.getInventory().setItemStack(held, net.minestom.server.item.ItemStack.AIR);
+        else mp.getInventory().setItemStack(held, raw.withAmount(raw.amount() - dropAmount));
     }
 
     // ---- misc ----

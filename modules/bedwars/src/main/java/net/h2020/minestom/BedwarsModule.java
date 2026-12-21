@@ -29,8 +29,8 @@ public final class BedwarsModule implements LatticeModule {
         final Games games = ctx.games();
         BedwarsSettings.reload();
         LatticeConfig.onReload(BedwarsSettings::reload);
-        // Bed Wars never loses hunger or saturation (Hypixel keeps players full); also re-applied in BedwarsGame.tick.
-        // Polyp's exhaustion is disabled per Bed Wars arena in BedwarsGame's constructor.
+        // Bed Wars keeps hunger full and saturation at the default 5 (not the old forced max 20); re-applied in
+        // BedwarsGame.tick. Polyp's exhaustion is disabled per Bed Wars arena in BedwarsGame's constructor.
         BedwarsToolsImpl bwTools = new BedwarsToolsImpl();
         net.h2020.api.H2020.register(net.h2020.api.game.BedwarsTools.class, bwTools);
         SettingsMenu.setQuickBuyImporter(new SettingsMenu.QuickBuyImporter() {

@@ -116,6 +116,8 @@ public final class MinestomBootstrap {
 
         // item pickup: Minestom fires PickupItemEvent but never puts the stack into the inventory
         ItemPickup.install(events, games);
+        // item drops: Minestom fires ItemDropEvent and clears the hand but never spawns an ItemEntity
+        ItemDrop.install(events, games);
 
         // Polyp (Swofty's vendored pvp): legacy (1.8) combat - weapons, armour, bows, projectiles, knockback,
         // attack cooldown, blocking, hunger, fall damage. Polyp's fall producer owns fall damage now; the lobby

@@ -607,6 +607,83 @@ public final class SelfTest {
                 + " fullInvStays=" + fullInvStays + " spectatorSkipped=" + spectatorSkipped
                 + " (expect true, true, true, true, true)");
 
+        // item drop: Minestom's drop packet clears the held stack but spawns nothing; the core ItemDrop listener
+        // spawns a DroppedItemEntity (1.8 velocity, 40-tick pickup delay, 6000-tick despawn), and pickup works.
+        Bot dropBot = new Bot("DropBot");
+        dropBot.spawn(Lobby.instance(), Lobby.spawn());
+        net.minestom.server.entity.Player dropP = dropBot.entity();
+        dropP.getInventory().clear();
+        dropP.setHeldItemSlot((byte) 0);
+        dropP.getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.DIAMOND, 5));
+        net.minestom.server.coordinate.Pos dropAt = dropP.getPosition();
+        net.minestom.server.listener.PlayerActionListener.playerActionListener(
+                new net.minestom.server.network.packet.client.play.ClientPlayerActionPacket(
+                        net.minestom.server.network.packet.client.play.ClientPlayerActionPacket.Status.DROP_ITEM,
+                        new net.minestom.server.coordinate.BlockVec(0, 0, 0),
+                        net.minestom.server.instance.block.BlockFace.NORTH, 0), dropP);
+        DroppedItemEntity dropOne = null;
+        for (net.minestom.server.entity.Entity e : Lobby.instance().getNearbyEntities(dropAt, 2.0)) {
+            if (e instanceof DroppedItemEntity d && !d.isRemoved()
+                    && d.getItemStack().material() == net.minestom.server.item.Material.DIAMOND) {
+                dropOne = d;
+                break;
+            }
+        }
+        double dropSpeed2 = dropOne == null ? 0 : dropOne.getVelocity().x() * dropOne.getVelocity().x()
+                + dropOne.getVelocity().y() * dropOne.getVelocity().y()
+                + dropOne.getVelocity().z() * dropOne.getVelocity().z();
+        boolean dropSingle = dropOne != null && dropOne.getItemStack().amount() == 1
+                && dropP.getInventory().getItemStack(0).amount() == 4
+                && dropOne.getPickupDelay() >= 1900 && dropSpeed2 > 1.0;
+        boolean dropPickup = false;
+        if (dropOne != null) {
+            dropOne.setPickupDelay(java.time.Duration.ZERO);
+            Bot dropPicker = new Bot("DropPicker");
+            dropPicker.spawn(Lobby.instance(), dropAt);
+            dropPicker.entity().teleport(dropAt).join();
+            dropPicker.entity().getInventory().clear();
+            dropPicker.entity().update(System.currentTimeMillis());
+            dropPickup = dropOne.isRemoved() && Shop.count(dropPicker.entity().getInventory(),
+                    net.minestom.server.item.Material.DIAMOND) == 1;
+            dropPicker.remove();
+        }
+        net.minestom.server.listener.PlayerActionListener.playerActionListener(
+                new net.minestom.server.network.packet.client.play.ClientPlayerActionPacket(
+                        net.minestom.server.network.packet.client.play.ClientPlayerActionPacket.Status.DROP_ITEM_STACK,
+                        new net.minestom.server.coordinate.BlockVec(0, 0, 0),
+                        net.minestom.server.instance.block.BlockFace.NORTH, 0), dropP);
+        int dropStackCount = 0;
+        for (net.minestom.server.entity.Entity e : Lobby.instance().getNearbyEntities(dropAt, 2.0))
+            if (e instanceof DroppedItemEntity d && !d.isRemoved()
+                    && d.getItemStack().material() == net.minestom.server.item.Material.DIAMOND)
+                dropStackCount += d.getItemStack().amount();
+        boolean dropStack = dropStackCount == 4
+                && dropP.getInventory().getItemStack(0).isAir();
+        // bot dropHeld goes through ItemDropEvent too: one, then the whole stack
+        dropP.getInventory().clear();
+        dropP.getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.GOLD_INGOT, 3));
+        dropP.setHeldItemSlot((byte) 0);
+        dropBot.controller().dropHeld(false);
+        boolean botDropOne = dropP.getInventory().getItemStack(0).amount() == 2
+                && droppedAmount(Lobby.instance(), dropAt, net.minestom.server.item.Material.GOLD_INGOT) == 1;
+        dropBot.controller().dropHeld(true);
+        boolean botDropAll = dropP.getInventory().getItemStack(0).isAir()
+                && droppedAmount(Lobby.instance(), dropAt, net.minestom.server.item.Material.GOLD_INGOT) == 3;
+        // lobby menu items stay in the hand
+        dropP.getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.COMPASS));
+        boolean menuDropBlocked = !dropP.dropItem(dropP.getItemInMainHand())
+                && dropP.getInventory().getItemStack(0).material() == net.minestom.server.item.Material.COMPASS;
+        dropBot.remove();
+        for (net.minestom.server.entity.Entity e : new java.util.ArrayList<net.minestom.server.entity.Entity>(
+                Lobby.instance().getNearbyEntities(dropAt, 3.0)))
+            if (e instanceof DroppedItemEntity) e.remove();
+        System.out.println("[selftest] item drop: single=" + dropSingle + " pickup=" + dropPickup
+                + " stack=" + dropStack + " botOne=" + botDropOne + " botAll=" + botDropAll
+                + " menuBlocked=" + menuDropBlocked + " (expect all true)");
+
         System.out.println("[selftest] lobby items: visibility=" + LobbyItems.kind(LobbyItems.visibility(false))
                 + " compass=" + LobbyItems.kind(net.minestom.server.item.ItemStack.of(
                         net.minestom.server.item.Material.COMPASS))
@@ -1179,11 +1256,34 @@ public final class SelfTest {
             respBot.entity().setFood(4);
             respBot.entity().setFoodSaturation(2f);
             gr.tick();
-            boolean foodMax = respBot.entity().getFood() == 20
-                    && respBot.entity().getFoodSaturation() == 20f;
+            boolean foodDefault = respBot.entity().getFood() == 20
+                    && respBot.entity().getFoodSaturation() == BedwarsGame.DEFAULT_SATURATION;
+            for (int fi = 0; fi < 10; fi++) gr.tick();
+            boolean foodStable = respBot.entity().getFood() == 20
+                    && respBot.entity().getFoodSaturation() == BedwarsGame.DEFAULT_SATURATION;
+            io.github.term4.polyp.mechanics.hunger.HungerSystem liveHunger =
+                    io.github.term4.polyp.Polyp.getInstance()
+                            .module(io.github.term4.polyp.mechanics.hunger.HungerSystem.class);
+            if (liveHunger != null) liveHunger.exhaust(respBot.entity(),
+                    io.github.term4.polyp.mechanics.hunger.HungerSystem.ATTACK_COST, 100f);
+            boolean noExhaustion = io.github.term4.polyp.mechanics.hunger.HungerSystem
+                    .exhaustion(respBot.entity()) == 0f;
             System.out.println("[selftest] bedwars food: food=" + respBot.entity().getFood()
-                    + " saturation=" + respBot.entity().getFoodSaturation() + " max=" + foodMax
-                    + " (expect 20, 20.0, true)");
+                    + " saturation=" + respBot.entity().getFoodSaturation() + " default=" + foodDefault
+                    + " stable=" + foodStable + " noExhaustion=" + noExhaustion
+                    + " (expect 20, 5.0, true, true, true)");
+            // HypixelRecreation's Bed Wars drop guard: playing players cannot drop their tools; other items drop
+            respBot.entity().getInventory().clear();
+            respBot.entity().setHeldItemSlot((byte) 0);
+            respBot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
+                    net.minestom.server.item.Material.WOODEN_SWORD));
+            boolean toolDropBlocked = !respBot.entity().dropItem(respBot.entity().getItemInMainHand())
+                    && respBot.entity().getInventory().getItemStack(0).material()
+                    == net.minestom.server.item.Material.WOODEN_SWORD
+                    && droppedAmount(a2r.instance(), respBot.entity().getPosition(),
+                    net.minestom.server.item.Material.WOODEN_SWORD) == 0;
+            System.out.println("[selftest] bedwars tool drop: blocked=" + toolDropBlocked
+                    + " (expect true)");
             gr.handleDeath(respBot.entity());
             boolean ghostHidden = !respBot.entity().getViewers().contains(ghostWatcher.entity());
             boolean watcherVisibleToGhost = ghostWatcher.entity().getViewers().contains(respBot.entity());
@@ -4031,6 +4131,18 @@ public final class SelfTest {
             try { Thread.sleep(10); } catch (InterruptedException ignored) { return false; }
         }
         return p.getPosition().distance(at) <= eps;
+    }
+
+    /** Total amount of DroppedItemEntity nearby with the given material. */
+    private static int droppedAmount(net.minestom.server.instance.Instance instance,
+                                     net.minestom.server.coordinate.Pos at,
+                                     net.minestom.server.item.Material material) {
+        int total = 0;
+        for (net.minestom.server.entity.Entity e : instance.getNearbyEntities(at, 3.0)) {
+            if (e instanceof DroppedItemEntity d && !d.isRemoved()
+                    && d.getItemStack().material() == material) total += d.getItemStack().amount();
+        }
+        return total;
     }
 
     private static boolean hasBlockChange(CaptureConnection conn, int x, int y, int z, int stateId) {

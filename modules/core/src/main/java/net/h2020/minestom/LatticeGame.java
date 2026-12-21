@@ -64,6 +64,12 @@ public interface LatticeGame {
     /** True when a player in this game may pick up dropped items (spectators and waiting lobbies may not). */
     default boolean canPickupItem(net.minestom.server.entity.Player player) { return true; }
 
+    /**
+     * Null when the player may drop this stack in this game, else the denial line to show (empty = cancel silently).
+     */
+    default String itemDropDenial(net.minestom.server.entity.Player player,
+                                  net.minestom.server.item.ItemStack stack) { return null; }
+
     /** True when the player is a ghost/spectator in this game (no damage, no fall tracking). */
     default boolean isGhost(net.minestom.server.entity.Player player) { return false; }
 

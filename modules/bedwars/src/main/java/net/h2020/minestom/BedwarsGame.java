@@ -164,7 +164,7 @@ public final class BedwarsGame implements LatticeGame {
         LIVE.add(this);
         Games.register(arena.instance(), this);
         // Bed Wars never loses hunger or saturation (Hypixel keeps players full): disable Polyp exhaustion for
-        // this arena only (natural regen still works at exhaustionScale 0).
+        // this arena only, and leave saturation at the default 5 instead of the old forced max 20.
         io.github.term4.polyp.Polyp.getInstance().profiles().setInstance(arena.instance(),
                 io.github.term4.polyp.MechanicsKeys.HUNGER,
                 io.github.term4.polyp.presets.vanilla18.Vanilla18.hunger().toBuilder()
@@ -1295,11 +1295,17 @@ public final class BedwarsGame implements LatticeGame {
         }
     }
 
-    /** Hypixel Bed Wars players always have full food and saturation; re-applied every tick. */
+    /** Default food saturation players join and respawn with (vanilla 1.8; not the old forced max 20). */
+    public static final float DEFAULT_SATURATION = 5f;
+
+    /**
+     * Bed Wars keeps full food and the default saturation: exhaustion is disabled per arena, so this only
+     * restores the default floor if another system lowered it and never tops saturation up to max.
+     */
     public static void keepFoodFull(Player p) {
         if (p == null) return;
         if (p.getFood() != 20) p.setFood(20);
-        if (p.getFoodSaturation() != 20f) p.setFoodSaturation(20f);
+        if (p.getFoodSaturation() < DEFAULT_SATURATION) p.setFoodSaturation(DEFAULT_SATURATION);
     }
 
     /** Keeps the inventory Hypixel-consistent: wooden sword fallback, sharpness on swords/axes, armor. */
@@ -1405,6 +1411,31 @@ public final class BedwarsGame implements LatticeGame {
     public boolean canPickupItem(Player p) {
         return p != null && state == State.PLAYING && teamOf(p.getUuid()) != null
                 && !isOut(p.getUuid()) && !respawning(p.getUuid());
+    }
+
+    /**
+     * Drops follow HypixelRecreation's Bed Wars listener: tools cannot be dropped ("You cannot drop your tools!"),
+     * everything else (compass included) can; players who are not on the field (waiting lobby, ghost/spectator)
+     * cannot drop at all, matching the Bukkit GameListener guard.
+     */
+    @Override
+    public String itemDropDenial(Player p, net.minestom.server.item.ItemStack stack) {
+        if (p == null) return "";
+        if (state != State.PLAYING || teamOf(p.getUuid()) == null
+                || isOut(p.getUuid()) || respawning(p.getUuid())) return "";
+        if (stack == null) return "";
+        net.minestom.server.item.Material m = stack.material();
+        if (m == net.minestom.server.item.Material.WOODEN_SWORD
+                || m == net.minestom.server.item.Material.WOODEN_PICKAXE
+                || m == net.minestom.server.item.Material.WOODEN_AXE
+                || m == net.minestom.server.item.Material.STONE_AXE
+                || m == net.minestom.server.item.Material.IRON_PICKAXE
+                || m == net.minestom.server.item.Material.IRON_AXE
+                || m == net.minestom.server.item.Material.DIAMOND_PICKAXE
+                || m == net.minestom.server.item.Material.DIAMOND_AXE) {
+            return "\u00a7cYou cannot drop your tools!";
+        }
+        return null;
     }
 
     /** TNT / fireball explosion restriction: only player-placed blocks, never beds or blast-proof blocks. */
