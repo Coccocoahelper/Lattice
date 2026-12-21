@@ -187,7 +187,14 @@ final class ViaClientProbe {
                         send(out, pos.toByteArray(), compressed, threshold);
                         positions++;
                     } else if (p.id == 0x21) {
-                        chunks++;
+                        Cursor c = new Cursor(p.data, p.offset);
+                        c.readInt(); // chunkX
+                        c.readInt(); // chunkZ
+                        c.readBoolean(); // groundUp
+                        int mask = c.readUnsignedShort();
+                        int len = c.readVarInt();
+                        int expected = Integer.bitCount(mask) * (4096 * 2 + 2048 + 2048) + 256;
+                        if (len >= 0 && len == c.remaining() && (mask == 0 ? len == 0 : len == expected)) chunks++;
                     } else if (p.id == 0x40) {
                         return new Result(false, "playDisconnect=" + new Cursor(p.data, p.offset).readString());
                     }
@@ -416,6 +423,16 @@ final class ViaClientProbe {
             int v = ViaClientProbe.readVarInt(b, p);
             pos = p[0];
             return v;
+        }
+
+        int readUnsignedShort() throws IOException {
+            int a = readUnsignedByte();
+            int b = readUnsignedByte();
+            return (a << 8) | b;
+        }
+
+        int remaining() {
+            return data.length - pos;
         }
 
         String readString() throws IOException {

@@ -582,45 +582,84 @@ branch itself the Bukkit modules are tourism and can be deleted as each piece mo
 
 ### Client version note (1.8)
 
-The current server is 1.8.9. Minestom speaks a modern protocol (1.20+, this build targets 26.4.1). To let 1.8
-clients keep connecting, the agreed approach is the **Via\*** stack as a protocol-translation module in front of
-Minestom — *not* a bespoke 1.8 shim or other workarounds. The stack is ViaVersion + ViaBackwards + ViaRewind, the
-same combination ViaProxy 3.5.1 used, and it ships as `modules/via` (`net.h2020.minestom.via.ViaModule`). Minestom
-stays on its native protocol; the module adapts 1.8 clients onto it.
+The current server is 1.8.9. Minestom speaks a modern protocol (26.4.1, protocol 779). To let 1.8 clients keep
+connecting, `modules/via` is our own 1.8-only compatibility layer (between 1.8 protocol 47 and Minestom's protocol
+779), inspired by ViaVersion/ViaBackwards/ViaRewind's 1.8 code and GPL-3.0 mapping tables but with no Via* jars,
+no ViaProxy jar, and no Netty/Guava/log4j copies embedded. Minestom stays on its native protocol; the module adapts
+raw 1.8 clients onto it. Only protocol 47 is accepted.
 
-### Via 1.8 module (`modules/via`)
+### 1.8 compatibility layer (`modules/via`)
 
-- **In-process ViaProxy.** The module embeds ViaProxy 3.5.1 as a resource in `LatticeMinestom.jar` (Gradle takes
-  `libs/viaproxy/ViaProxy-3.5.1.jar` when present and downloads it otherwise), extracts it to
-  `run/plugins/Lattice/via/ViaProxy-3.5.1.jar`, and launches it on a daemon thread in an isolated
-  `URLClassLoader` whose parent is the platform loader. ViaProxy's Netty/Guava/slf4j/log4j copies therefore never
-  collide with Minestom/Polyp while sharing the server heap.
-- **Full Via\* feature set for 1.8.** ViaRewind handles 1.8-on-1.9+ (cooldown indicator, `/offhand`, particle and
-  adventure replacement, world border emulation, book limits, player combat packet, levitation), ViaBackwards and
-  ViaVersion provide the 1.8-to-26.4.1 packet/mapping chain (skins, tab, sounds, particles, titles, boss bars,
-  scoreboards as 1.8 packets), and offline auth (`auth-method: NONE`) lets raw 1.8 clients join. ViaProxy's
-  mixin transformers are kept: the fat jar declares `Launcher-Agent-Class: net.h2020.minestom.via.ViaAgent`, and
-  `:core:runServer` uses `-Djdk.attach.allowAttachSelf=true` with a tiny self-attach agent jar.
-- **Config.** `config.yml`'s `via:` section (copied to `run/plugins/Lattice`) sets `enabled`, `bind-address`
-  (default `0.0.0.0:25566`), `backend-address` (blank = `127.0.0.1:<lattice.port>`), `auth-method`,
-  `online-mode`, `compression-threshold`, the `enable-via-*` switches (ViaRewind on; ViaLegacy/AprilFools/Bedrock
-  off, as before), and the ViaRewind 1.8 options under `via.rewind`. Arbitrary ViaVersion / ViaBackwards options
-  can be overridden under `via.viaversion` / `via.viabackwards`. On boot the module writes the bundled ViaProxy
-  3.5.1 config defaults plus these values into `run/plugins/Lattice/via/*.yml`; changing bind/backend/enabled
-  needs a restart.
-- **Lifecycle.** `ViaModule.install` starts the listener before Minestom's own listener starts; a JVM shutdown
-  hook closes ViaProxy's server channel and client channels. `--no-viaproxy` / `-Dlattice.via.enabled=false`
-  disables the module.
-- **Selftest.** The module's `selfTest` sends a raw protocol-47 handshake and status+pong through the listener,
-  then logs in offline (`ViaSelfTest`) and checks the player is in the Lattice lobby. Expected lines:
-  `[selftest] via: loaded=true bind=... backend=... error=none`,
-  `[selftest] via status: ok=true ... validJson=true pong=true ...`,
-  `[selftest] via login: ok=true player=ViaSelfTest inLobby=true ...`.
-  ViaProxy forwards the backend's server-list version JSON (protocol 779 / 26.4.1) unchanged, matching upstream
-  ViaProxy 3.5.1.
-- **Memory.** Measured with the fat jar under `-Xmx512m`: combined Lattice + via RSS peaks ~820 MB (Via adds
-  ~213 MB over the ~607 MB Lattice-only idle RSS) versus ~848 MB for the old split Lattice (~590 MB) + external
-  ViaProxy (~258 MB), with one fewer process and no 256 MB ViaProxy heap floor.
+- **Architecture.** `ViaRuntime` is a plain socket listener on `via.bind-address` (default `0.0.0.0:25566`). Each
+  accepted client gets a `LegacySession` with two virtual threads: one decodes protocol-47 frames and turns them
+  into Minestom `ClientPacket` objects (`LegacyPlayC2S`), the other reads 779 frames from the backend, decodes them
+  with Minestom's own packet registries (`ModernConnection`) and encodes 1.8 packets (`LegacyPlayS2C`). There is no
+  external process, no ViaProxy jar extraction, no launcher agent (`ViaAgent` removed), and no changes to
+  Minestom's protocol version.
+- **Login/config/status flow.** 1.8 handshake (protocol 47) is rewritten to 779; status request/ping are relayed
+  with the backend JSON (protocol 779 / 26.4.1) and pong intact. Login start computes the offline UUID and sends a
+  779 login start; backend compression and Login Success are consumed on the modern side, the proxy sends
+  Login Acknowledged, answers known-packs, completes the configuration phase (select known packs / finish
+  configuration), and only then sends the 1.8 Set Compression + Login Success followed by the translated Join Game.
+  1.8 offline auth only (`auth-method: NONE`); online-mode encryption is not implemented and the layer always
+  authenticates offline, logging a warning at startup if `online-mode` or `auth-method` asks for more.
+- **Clientbound (779 -> 1.8) coverage.** Join game, respawn, spawn position, chunk data (modern paletted sections
+  decoded through Minestom's palette serializer and flattened to 1.8 block ids/metadata + block/sky light + biome
+  array), unload chunk, block changes, multi-block changes (expanded to block changes), block action, block break
+  animation, world events, explosion (visual/zero player motion), world border init/size/lerp/center/warnings,
+  time, difficulty, game state, chat / system chat / disguised chat / signed player chat / action bar, titles
+  (title, subtitle, times, clear/reset), tab list header/footer, player info add/update/remove, teams, scoreboard
+  objectives/scores/display, boss bars (invisible wither emulation per ViaRewind), open/close window, window items,
+  set slot, cursor item, window property, keep-alive, health, experience, abilities, held item change, spawn
+  entity/player/mob/object/xp orb/painting, destroy entities, entity teleport/relative moves (emitted as absolute
+  1.8 teleports), entity look/head look, metadata (base flags/name/air, living health/arrows, player skin parts,
+  item entity stacks), equipment, velocity, status, animation/swing/hit, collect item, attach entity, entity
+  effects add/remove, sounds (modern -> 1.8 sound-name table), particles (modern -> 1.8 particle ids + replacement
+  fallback), tab complete responses, resource pack push. Chunk-batch finished packets are acknowledged with a
+  synthetic modern `ClientChunkBatchReceived` so Minestom keeps streaming chunks to 1.8 clients.
+- **Serverbound (1.8 -> 779) coverage.** Keep-alive (echoing the original backend long id), chat and `/command`
+  (including `/offhand` swap when enabled), interact/attack/interact-at, movement status/position/look/position+look
+  (tracking yaw/pitch for Use Item), digging statuses, use item on block / use item (air or face 255), held item
+  change, swing arm, entity actions (sneak ignored, leave bed, sprint start/stop, horse actions), close window,
+  click window (modes 0..6 mapped to modern pickup/quick-move/swap/clone/throw/quick-craft/pickup-all; 1.8
+  slot numbering matches modern raw window slots for window 0 and chest menus), creative inventory action,
+  enchant/button click, player abilities, tab complete, client settings (locale/view distance/chat mode/skin
+  parts), client status/respawn, plugin messages (`MC|Brand` -> `minecraft:brand`, generic `MC|...` namespaced),
+  spectate/teleport-to-entity, resource pack status. Teleport confirmations are generated automatically for the
+  backend after each modern Player Position And Look.
+- **Config and flags.** The `via:` config surface is unchanged: `enabled`, `bind-address`, `backend-address`,
+  `auth-method`, `online-mode`, `compression-threshold`, `enable-via-*`, `via.rewind` options, and
+  `via.viaversion`/`via.viabackwards` overrides. Since there is no Via* runtime, `enable-via-*`, `viaversion`
+  and `viabackwards` are accepted for compatibility but have no effect. `--no-viaproxy` and
+  `-Dlattice.via.enabled=false` still disable the listener. `rewind` options implemented: `enable-offhand` /
+  `offhand-command` (chat command maps to a hand swap), `replace-particles` (unknown modern particles fall back to
+  smoke or are dropped). `replace-adventure` is not needed for 1.8 (1.8 supports Adventure mode). Book limits,
+  levitation emulation, combat packet and cooldown-indicator titles are parsed but not enforced (gaps below).
+- **Selftest.** The module's `selfTest` sends a raw protocol-47 status+pong request, then an offline login
+  (`ViaSelfTest`), sends 1.8 client settings/brand, responds to Player Position And Look, and counts validated
+  1.8 chunk packets and the lobby player. Verified output on the alternate ports:
+  `[selftest] via: loaded=true bind=127.0.0.1:25569 backend=127.0.0.1:25581 error=none`,
+  `[selftest] via status: ok=true ... validJson=true pong=true protocol=779 version=26.4.1 ...`,
+  `[selftest] via login: ok=true player=ViaSelfTest inLobby=true sawJoin=true positions=1 chunks=9 x=-52.50 y=95.00 z=0.50`.
+- **Build/size/memory.** The fat jar is 47 MB after removing ViaProxy (down from 94 MB) and contains no
+  ViaProxy/ViaVersion/ViaRewind/ViaBackwards classes. Nine module services are still merged. With the fat jar on
+  `-Xmx512m`, combined Lattice + 1.8 layer RSS peaked ~625 MB during the Bed Wars Lighthouse selftest (one
+  process, no second ViaProxy JVM).
+- **Known gaps (not covered yet).**
+  - Live light updates (`UpdateLightPacket` is ignored; chunk-load light is embedded in initial chunk data).
+  - Online-mode encryption / Mojang authentication (offline only; config values accepted but rejected at login).
+  - World border particles / 1.7 border emulation, book page limits, levitation velocity emulation, combat
+    packet translation, cooldown-indicator TITLE/BOSS_BAR rendering (SetCooldown only logs/handles ACTION_BAR
+    trivially; Lattice/Polyp does not currently emit modern cooldown packets).
+  - Explosion knockback fields are sent as zero (block changes/sounds still arrive separately); no entity
+    attributes packet translation (1.8 max health etc. defaults apply); no block-entity NBT (signs, banners,
+    skulls, command blocks; chests use plain block textures), no map data, no advancements/recipes/book UI,
+    no server transfer/resource-pack prompts beyond push URL/hash, no 1.8 offhand rendering (hand swap only),
+    no particles with extra data (block/icon/dust colors fall back), no spectator/vehicle passenger packets
+    (`SetPassengers` ignored; Attach Entity supported), and 1.8 chunk sections above y=255 are dropped.
+  - No `SetPlayerInventorySlotPacket` translation (window items/set slot cover inventory refreshes), and no
+    `UpdateViewDistance/ViewPosition` (1.8 has no equivalent; client view distance controls chunks).
+
 
 ### Reference
 

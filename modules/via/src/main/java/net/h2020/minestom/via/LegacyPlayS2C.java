@@ -228,12 +228,8 @@ final class LegacyPlayS2C {
             w.writeVarInt(ci.collectedEntityId());
             w.writeVarInt(ci.collectorEntityId());
             s.sendLegacy(0x0D, w.toByteArray());
-        } else if (p instanceof SetPassengersPacket sp) {
-            Wire.Writer w = new Wire.Writer();
-            w.writeVarInt(sp.vehicleEntityId());
-            w.writeVarInt(sp.passengersId().size());
-            for (int id : sp.passengersId()) w.writeVarInt(id);
-            s.sendLegacy(0x40, w.toByteArray());
+        } else if (p instanceof SetPassengersPacket) {
+            // 1.8 has no Set Passengers packet (attached entities use Attach Entity); ignored.
         } else if (p instanceof AttachEntityPacket attach) {
             Wire.Writer w = new Wire.Writer();
             w.writeInt(attach.attachedEntityId());
@@ -428,6 +424,18 @@ final class LegacyPlayS2C {
                 w.writeString(reset.objective());
                 s.sendLegacy(0x3C, w.toByteArray());
             }
+        } else if (p instanceof net.minestom.server.network.packet.server.play.TabCompletePacket tab) {
+            Wire.Writer w = new Wire.Writer();
+            w.writeVarInt(tab.matches().size());
+            for (net.minestom.server.network.packet.server.play.TabCompletePacket.Match m : tab.matches()) {
+                w.writeString(m.match());
+            }
+            s.sendLegacy(0x3A, w.toByteArray());
+        } else if (p instanceof net.minestom.server.network.packet.server.common.ResourcePackPushPacket rp) {
+            Wire.Writer w = new Wire.Writer();
+            w.writeString(rp.url());
+            w.writeString(rp.hash() == null ? "" : rp.hash());
+            s.sendLegacy(0x48, w.toByteArray());
         } else if (p instanceof TeamsPacket team) {
             handleTeam(s, team);
         } else if (p instanceof BossBarPacket bar) {
@@ -865,6 +873,7 @@ final class LegacyPlayS2C {
         }
         s.openWindowId = open.windowId();
         s.openWindowType = type;
+        s.openWindowSlots = slots;
         Wire.Writer w = new Wire.Writer();
         w.writeByte(open.windowId());
         w.writeString(legacyType);
@@ -878,9 +887,8 @@ final class LegacyPlayS2C {
         List<ItemStack> list = items.items();
         int count = list.size();
         if (items.windowId() == 0) count = Math.min(45, count);
-        else if (s.openWindowId == items.windowId()) {
-            int max = 54 + 36;
-            if (count > max) count = max;
+        else if (s.openWindowId == items.windowId() && s.openWindowSlots > 0) {
+            count = Math.min(count, s.openWindowSlots + 36);
         }
         Wire.Writer w = new Wire.Writer();
         w.writeByte(items.windowId());

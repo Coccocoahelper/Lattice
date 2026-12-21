@@ -345,6 +345,28 @@ final class LegacyBlocks {
         return (id << 4) | (meta & 0xF);
     }
 
+    /** Maps the wool/carpet color index (white=0..black=15) to the 1.8 dye metadata order. */
+    private static int dyeMeta(int colorIndex) {
+        return switch (colorIndex) {
+            case 0 -> 15;  // white (bone meal)
+            case 1 -> 14;  // orange
+            case 2 -> 13;  // magenta
+            case 3 -> 12;  // light blue
+            case 4 -> 11;  // yellow (dandelion yellow)
+            case 5 -> 10;  // lime
+            case 6 -> 9;   // pink
+            case 7 -> 8;   // gray
+            case 8 -> 7;   // light gray
+            case 9 -> 6;   // cyan
+            case 10 -> 5;  // purple
+            case 11 -> 4;  // blue (lapis)
+            case 12 -> 3;  // brown (cocoa)
+            case 13 -> 2;  // green (cactus green)
+            case 14 -> 1;  // red (rose red)
+            default -> 0;  // black (ink sac)
+        };
+    }
+
     private static Integer colorIndex(String color) {
         if (color == null) return null;
         return switch (color) {
@@ -378,7 +400,7 @@ final class LegacyBlocks {
             String c = COLORS[i];
             if (base.startsWith(c + "_") && (base.contains("wool") || base.contains("glass")
                     || base.contains("terracotta") || base.contains("carpet") || base.contains("banner")
-                    || base.contains("bed") || base.contains("shulker"))) {
+                    || base.contains("bed") || base.contains("shulker") || base.endsWith("_dye"))) {
                 return i;
             }
         }
@@ -540,6 +562,11 @@ final class LegacyBlocks {
         if (color != null && base.endsWith("_banner")) return new LegacyItem(425, color);
         if (base.equals("stained_clay") || base.equals("hardened_clay")) return new LegacyItem(172, 0);
         if (base.equals("terracotta")) return new LegacyItem(172, 0);
+        if (base.equals("dye")) return new LegacyItem(351, 0);
+        if (base.endsWith("_dye")) {
+            Integer dyeColor = colorFromName(base);
+            return new LegacyItem(351, dyeColor == null ? 0 : dyeMeta(dyeColor));
+        }
 
         return switch (base) {
             case "iron_shovel" -> new LegacyItem(256, 0);

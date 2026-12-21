@@ -61,6 +61,10 @@ public final class ViaRuntime {
                 System.out.println("[lattice] via: 1.8 protocol-47 layer listening on " + s.bind + " -> "
                         + s.backend + " (compressionThreshold=" + s.compressionThreshold
                         + ", auth " + s.authMethod + ")");
+                if (s.onlineMode || (s.authMethod != null && !"NONE".equalsIgnoreCase(s.authMethod))) {
+                    System.out.println("[lattice] via: warning: online-mode/auth-method are not supported by the "
+                            + "built-in 1.8 layer; running offline auth");
+                }
             } catch (Throwable e) {
                 lastError = String.valueOf(e);
                 System.out.println("[lattice] via: failed to start: " + lastError);

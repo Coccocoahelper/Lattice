@@ -86,6 +86,7 @@ final class LegacySession {
     int heldSlot = 0;
     int openWindowId = 0;
     int openWindowType = 0;
+    int openWindowSlots = 0;
     int stateId = 0;
     int sequence = 0;
     private final LegacyEntityTracker entities = new LegacyEntityTracker();

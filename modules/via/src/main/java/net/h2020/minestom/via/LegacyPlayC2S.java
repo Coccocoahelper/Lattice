@@ -188,12 +188,11 @@ final class LegacyPlayC2S {
                 int action = r.readVarInt();
                 int jump = r.readVarInt();
                 ClientEntityActionPacket.Action modern = switch (action) {
-                    case 3 -> ClientEntityActionPacket.Action.LEAVE_BED;
-                    case 4 -> ClientEntityActionPacket.Action.START_SPRINTING;
-                    case 5 -> ClientEntityActionPacket.Action.STOP_SPRINTING;
-                    case 6 -> ClientEntityActionPacket.Action.START_JUMP_HORSE;
-                    case 7 -> ClientEntityActionPacket.Action.STOP_JUMP_HORSE;
-                    case 8 -> ClientEntityActionPacket.Action.OPEN_HORSE_INVENTORY;
+                    case 2 -> ClientEntityActionPacket.Action.LEAVE_BED;
+                    case 3 -> ClientEntityActionPacket.Action.START_SPRINTING;
+                    case 4 -> ClientEntityActionPacket.Action.STOP_SPRINTING;
+                    case 5 -> ClientEntityActionPacket.Action.START_JUMP_HORSE;
+                    case 6 -> ClientEntityActionPacket.Action.OPEN_HORSE_INVENTORY;
                     default -> null;
                 };
                 if (modern != null) {
