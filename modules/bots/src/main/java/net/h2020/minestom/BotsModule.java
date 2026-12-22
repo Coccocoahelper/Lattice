@@ -406,6 +406,18 @@ public final class BotsModule implements LatticeModule {
             adminFill(ctx, sender, args);
             return true;
         });
+        // /lattice spar and /h2020 spar toggle the bots' demo flags (the admin command lives in the api module)
+        net.h2020.api.core.AdminHooks.register("spar", (sender, args) -> {
+            boolean on = args.length < 2 || !args[1].equalsIgnoreCase("off");
+            net.h2020.minestom.ai.api.core.DemoFlags.sparMode = on;
+            net.h2020.minestom.ai.api.core.DemoFlags.resistanceOn = on;
+            if (on) net.h2020.minestom.ai.api.core.DemoFlags.resistanceAmp =
+                    Math.max(2, net.h2020.minestom.ai.api.core.DemoFlags.resistanceAmp);
+            sender.sendMessage("\u00a7aspar " + (on
+                    ? "on (no retreats, resistance " + net.h2020.minestom.ai.api.core.DemoFlags.resistanceAmp + ")"
+                    : "off"));
+            return true;
+        });
     }
 
     private static String joinMode(LatticeContext ctx, Bot bot, GameModes.Mode mode) {

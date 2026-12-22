@@ -104,6 +104,7 @@ public final class MinestomBootstrap {
                     + loaded.spawn().blockX() + "," + loaded.spawn().blockY() + "," + loaded.spawn().blockZ());
         }
         MapSelectorMenu.init(catalog, games);
+        MapEditService editor = new MapEditService(catalog, games, slimeRoot);
         PingSimulator.install(events, LatticeConfig.get().simulatedPing);
         SettingsMenu.install(events);
         // server list MOTD from network.yml brand.motd
@@ -245,6 +246,36 @@ public final class MinestomBootstrap {
         LobbyNpcs mainNpcs = LobbyNpcs.spawn(lobby, Lobby.MAIN, npcFile, skinNames);
         Lobby.registerNpcs(Lobby.MAIN, mainNpcs);
         npcTotal += mainNpcs.count();
+        // map editor hub hooks: the hub spawn and NPC pads live in the lobby and NPC systems, not maps/
+        MapEditService.installHubHooks(new MapEditService.HubHooks(
+                new MapEditService.HubSpawn() {
+                    @Override public Pos spawn(InstanceContainer w) {
+                        String fam = Lobby.familyOf(w);
+                        return fam == null || Lobby.MAIN.equals(fam) ? Lobby.spawn() : Lobby.spawnFor(fam);
+                    }
+                    @Override public void setSpawn(InstanceContainer w, Pos at) {
+                        String fam = Lobby.familyOf(w);
+                        Lobby.persistSpawn(fam == null ? Lobby.MAIN : fam, at);
+                    }
+                    @Override public InstanceContainer mainLobby() { return Lobby.instance(); }
+                    @Override public InstanceContainer familyLobby(String f) { return Lobby.instanceFor(f); }
+                    @Override public String familyOf(InstanceContainer w) { return Lobby.familyOf(w); }
+                    @Override public boolean isMainLobby(InstanceContainer w) { return Lobby.isMainLobby(w); }
+                },
+                new MapEditService.HubNpcs() {
+                    @Override public java.util.Map<String, Pos> positions(InstanceContainer w) {
+                        String fam = Lobby.familyOf(w);
+                        LobbyNpcs npcs = fam == null ? null : Lobby.npcsFor(fam);
+                        return npcs == null ? new java.util.LinkedHashMap<String, Pos>() : npcs.positions();
+                    }
+                    @Override public boolean move(String id, Pos at, InstanceContainer w) {
+                        String fam = Lobby.familyOf(w);
+                        LobbyNpcs npcs = fam == null ? null : Lobby.npcsFor(fam);
+                        return npcs != null && npcs.move(id, at);
+                    }
+                    @Override public java.util.List<String> ids() { return LobbyNpcs.ids(); }
+                }));
+        editor.install(events);
         System.out.println("[lattice] lobby NPCs: " + npcTotal + " (main=" + mainNpcs.count() + " " + npcCounts + ")");
         events.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
             LobbyNpcs npcs = LobbyNpcs.forEntity(event.getTarget());
@@ -277,7 +308,7 @@ public final class MinestomBootstrap {
             }
         });
 
-        LatticeCommand command = new LatticeCommand(catalog, games, lobby, spawn);
+        LatticeCommand command = new LatticeCommand(catalog, games, lobby, spawn, editor);
         MinecraftServer.getCommandManager().register(command);
         ManagementCommands.register();
 

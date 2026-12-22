@@ -16,13 +16,24 @@ public final class LatticeCommand extends Command {
 
     private final net.minestom.server.instance.InstanceContainer lobbyInstance;
     private final net.minestom.server.coordinate.Pos lobbySpawn;
+    private final MapCatalog catalog;
+    private final MapEditService editor;
 
     public LatticeCommand(final MapCatalog catalog, final Games games,
                           final net.minestom.server.instance.InstanceContainer lobby,
                           final net.minestom.server.coordinate.Pos lobbySpawn) {
+        this(catalog, games, lobby, lobbySpawn, MapEditService.instance());
+    }
+
+    public LatticeCommand(final MapCatalog catalog, final Games games,
+                          final net.minestom.server.instance.InstanceContainer lobby,
+                          final net.minestom.server.coordinate.Pos lobbySpawn,
+                          final MapEditService editor) {
         super("lattice");
         this.lobbyInstance = lobby;
         this.lobbySpawn = lobbySpawn;
+        this.catalog = catalog;
+        this.editor = editor;
 
         setDefaultExecutor((sender, context) -> sender.sendMessage(
                 "Lattice (Minestom). " + catalog.size() + " maps loaded, " + games.size() + " game(s) running. "
@@ -85,14 +96,8 @@ public final class LatticeCommand extends Command {
             sender.sendMessage("Left the game.");
         }, ArgumentType.Literal("leave"));
 
-        // /lattice modes - the queue modes the port knows
-        addSyntax((sender, context) -> {
-            StringBuilder sb = new StringBuilder("Modes: " + GameModes.all().size());
-            for (GameModes.Mode m : GameModes.all())
-                sb.append("  ").append(m.family().toLowerCase(java.util.Locale.ROOT)).append("/").append(m.id())
-                  .append("(").append(m.teamSize()).append("x").append(m.teams()).append(")");
-            sender.sendMessage(sb.toString());
-        }, ArgumentType.Literal("modes"));
+        // /lattice modes - the queue modes the port knows (main's per-family layout)
+        addSyntax((sender, context) -> MapAdmin.modes(sender), ArgumentType.Literal("modes"));
 
         // /lattice games - what is running and how much iron each forge has produced
         addSyntax((sender, context) -> {
@@ -123,6 +128,63 @@ public final class LatticeCommand extends Command {
             Profiles.setNetworkLevel(t, lvl);
             sender.sendMessage("\u00a7aSet " + t.getUsername() + "'s network level to " + lvl + ".");
         }, ArgumentType.Literal("level"), ArgumentType.Word("player"), ArgumentType.Word("levelValue"));
+
+        // /lattice edit <map> [leave|selftest] - the in-game map editor and hub editor (main AdminCommand parity)
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.edit(sender, new String[0], catalog, editor);
+        }, ArgumentType.Literal("edit"));
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.edit(sender, context.get("args"), catalog, editor);
+        }, ArgumentType.Literal("edit"), ArgumentType.StringArray("args"));
+
+        // /lattice setlobby <spawn|npc> [npc-id]
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.setlobby(sender, new String[0]);
+        }, ArgumentType.Literal("setlobby"));
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.setlobby(sender, context.get("args"));
+        }, ArgumentType.Literal("setlobby"), ArgumentType.StringArray("args"));
+
+        // /lattice setpoi <map> <key> [head]
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.setpoi(sender, new String[0], catalog);
+        }, ArgumentType.Literal("setpoi"));
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.setpoi(sender, context.get("args"), catalog);
+        }, ArgumentType.Literal("setpoi"), ArgumentType.StringArray("args"));
+
+        // /lattice teamshift <map> swap|rotate|offset ...
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.teamshift(sender, new String[0], catalog, editor);
+        }, ArgumentType.Literal("teamshift"));
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.teamshift(sender, context.get("args"), catalog, editor);
+        }, ArgumentType.Literal("teamshift"), ArgumentType.StringArray("args"));
+
+        // /lattice maptag <map> <tag,tag|-> and /lattice tags
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.maptag(sender, new String[0], catalog);
+        }, ArgumentType.Literal("maptag"));
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.maptag(sender, context.get("args"), catalog);
+        }, ArgumentType.Literal("maptag"), ArgumentType.StringArray("args"));
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.tags(sender, catalog);
+        }, ArgumentType.Literal("tags"));
+
+        // /lattice maplist <mode-id> - selector view of maps for a mode
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.maplist(sender, new String[0], catalog);
+        }, ArgumentType.Literal("maplist"));
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapAdmin.maplist(sender, context.get("args"), catalog);
+        }, ArgumentType.Literal("maplist"), ArgumentType.StringArray("args"));
+    }
+
+    private static boolean requireOp(net.minestom.server.command.CommandSender sender) {
+        if (ManagementCommands.isOperator(sender)) return true;
+        sender.sendMessage("\u00a7cYou do not have permission to use this command.");
+        return false;
     }
 
     private static Player findPlayer(String name) {

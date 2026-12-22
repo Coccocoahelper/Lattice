@@ -34,6 +34,7 @@ public final class LobbyNpcs {
 
     private final String family;
     private final Map<Entity, Spec> byEntity = new LinkedHashMap<Entity, Spec>();
+    private final Map<String, Entity> byKey = new LinkedHashMap<String, Entity>();
     private final List<Entity> spawned = new ArrayList<Entity>();
 
     private LobbyNpcs(String family) { this.family = family; }
@@ -106,6 +107,7 @@ public final class LobbyNpcs {
             npc.setInstance(lobby, at).join();
             out.spawned.add(npc);
             out.byEntity.put(npc, new Spec(fam, key, label, at));
+            out.byKey.put(key, npc);
             OWNERS.put(npc, out);
         }
         return out;
@@ -246,6 +248,44 @@ public final class LobbyNpcs {
     public List<String> keys() {
         List<String> out = new ArrayList<String>();
         for (Spec s : byEntity.values()) out.add(s.key());
+        return out;
+    }
+
+    /** Every NPC pad in this hub: id -> live feet position. */
+    public Map<String, net.minestom.server.coordinate.Pos> positions() {
+        Map<String, net.minestom.server.coordinate.Pos> out = new LinkedHashMap<String, net.minestom.server.coordinate.Pos>();
+        for (Spec s : byEntity.values()) if (s.pos() != null) out.put(s.key(), s.pos());
+        return out;
+    }
+
+    /**
+     * Move one NPC pad in this hub, updating its live entity and persisting the position under
+     * {@code core.npc-positions.<id>.worlds.<hubKey>} so it survives a restart.
+     */
+    public boolean move(String id, net.minestom.server.coordinate.Pos at) {
+        if (id == null || at == null) return false;
+        String wanted = id.toLowerCase(Locale.ROOT);
+        Entity entity = byKey.get(wanted);
+        if (entity == null) {
+            for (Map.Entry<String, Entity> e : byKey.entrySet())
+                if (e.getKey().equalsIgnoreCase(id)) { entity = e.getValue(); wanted = e.getKey(); break; }
+        }
+        if (entity == null) return false;
+        entity.teleport(at);
+        Spec old = byEntity.get(entity);
+        if (old != null) byEntity.put(entity, new Spec(old.family(), old.key(), old.label(), at));
+        LatticeConfig.persistNpcPosition(wanted, Lobby.spawnKey(family), at.x(), at.y(), at.z(), at.yaw());
+        return true;
+    }
+
+    /** Every NPC id across all hubs (for /lattice setlobby npc tab/help and validation). */
+    public static List<String> ids() {
+        List<String> out = new ArrayList<String>();
+        for (String fam : new String[]{Lobby.MAIN, Lobby.BEDWARS, Lobby.SKYWARS, Lobby.DUELS, Lobby.PRACTICE}) {
+            LobbyNpcs npcs = Lobby.npcsFor(fam);
+            if (npcs == null) continue;
+            for (String k : npcs.keys()) if (!out.contains(k)) out.add(k);
+        }
         return out;
     }
 

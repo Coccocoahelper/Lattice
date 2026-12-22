@@ -782,6 +782,57 @@ the reload listeners; modules register listeners to re-apply settings live.
   section and its applied subsystem (profiles, sidebar, messages, menus, families, maps, bots, bedwars, ping,
   lobby selector, tab packet, reload commands) and restore the operator files.
 
+## Map editor and map-admin commands (ported from `main`)
+
+The Spigot branch's in-game map editor (`MapEditService` / `MapEditor`) and the map-admin subcommands are ported
+to core and exposed on `/lattice` (and forwarded from `/h2020` in the api module). Files stay schema-compatible with
+`main`: points are stored under `points.<key>` as `{x, y, z, yaw}` with yaw rounded to 15 degrees, two-point keys
+(beds, base boxes) are lists, bounds are `bounds.min`/`bounds.max`, and `maptag` rewrites only the `tags:` line
+(including replacing a block-list form dumped by YAML). `MapCatalog` reads both flat dotted keys and nested point
+sections/string points, reloads live after writes, and resolves map folders for admin lookups ignoring disabled tags.
+
+- `/lattice edit <map> [leave|selftest]` (also `/lattice edit`, `wizard`, `opentest`, `picktest`, `/h2020 edit`):
+  opens a private copy of the map (`Arena` loader/synthetic fallback) in creative flight with the setup book, wand,
+  Save-and-leave paper and exit compass; `leave` returns to the main lobby in survival. Arena menus cover overview,
+  teams, a team's spawn/bed/generator/shop/upgrades/bounds, diamond/emerald generators (add/arm/delete), waiting
+  lobby/spectator/mid/build-limit, bounds, Duels pads, SkyWars islands and lobby spawn/NPC pads, with arm/shift-set,
+  two-block pair pick, bed block facing/head handling, fast-setup/arena wizard, typed build-height chat step and
+  the headless `selftest` menu/action check.
+- `/lattice edit main` (or any `*lobby*` name) opens the hub editor on the live lobby: `spawn` goes through
+  `Lobby.persistSpawn(family, Pos)` (`core.lobby-spawns.<hubKey>`), and `npc.<id>` goes through the hub NPC manager
+  (`LobbyNpcs.move`) which teleports the live NPC and persists `core.npc-positions.<id>.worlds.<hubKey>`.
+- `/lattice setlobby <spawn|npc> [npc-id]`: same hub spawn/NPC writes from the caller's standing position.
+- `/lattice setpoi <map> <key> [head]`: uses the player's feet position and head yaw (or console x y z) and writes
+  through `MapEditor.setPoint`, then reloads the catalogue.
+- `/lattice teamshift <map> swap <a> <b> | rotate <1-7> | offset <colour> <dx> <dy> <dz>`: moves all six team point
+  sets per team (spawn, bed, generator, shop, upgrades, base) with yaw preserved and refuses while the editor for
+  that map is open.
+- `/lattice maptag <map> <tag,tag|->`, `/lattice tags` (counts and DISABLED state from `maps.disabled-tags`),
+  `/lattice maplist <mode-id>` (selector view plus excluded lobbies), `/lattice modes`.
+- `/lattice gens` and `/lattice teamchest` call the Bed Wars module's `BedwarsTools`; `/lattice fill <mode> [n]`
+  goes through the bots module's fill hook; `/lattice spar [off]` toggles the demo flags in both api and bots
+  modules; `/lattice arena [join|bot|fill|status|probe|die|reset]` is a Minestom `PvpArena` (flat pad, diamond kit,
+  Resistance/Saturation kept up, idle bots moved in, `/h2020 arena` too).
+- Permissions: all new map-admin subcommands require `ManagementCommands.isOperator` (console, vanilla op level 2+,
+  op list or ADMIN rank), matching `/h2020`.
+
+Verified by the headless selftest (map `bedwars/Lighthouse` in the isolated run):
+`map editor open/leave`, `map editor schema` (point/scalar/bounds/pair/bed/generator remove/tags + MapCatalog
+round-trip), `map editor menu` (arena and hub pages, zero dead items/orphan actions), `map admin teamshift`
+(swap/rotate/offset on a temp copy), and `map admin commands` (setpoi from a standing player with yaw 90,
+setlobby spawn/npc against a temp config, arena/spar/gens/teamchest/fill/maplist/tags/modes plus `/h2020`
+forwarding). The map.yml backup is restored and the catalogue reloaded after tests.
+
+Gaps/limits:
+- Anvil-to-Swofty/slime world conversion is intentionally not ported: `mapimport`, `mapimportdir`, `slimeimport`
+  and `convert` are rejected with an explicit message and documented here rather than implemented.
+- Editor floating point labels (marker holograms) are not spawned; the menu's Holograms toggle and flag exist but
+  the world has no marker stands. Blocks placed in the editor copy are not saved (same as `main`), and the copy is
+  loaded with the port's existing slime/arena loader rather than Bukkit world folders.
+- `holotest` and the Bukkit-only probes (`islandcolors`, `waitingbox`, `blockat`, `slimeprobe`, `npcprobe`,
+  `menuprobe`, `settingsprobe`, `fastboard`, `playagainprobe`, `forgespeedprobe`) remain unported; `/h2020 npc`
+  still reports not ported (use `/lattice setlobby npc` or the hub editor instead).
+
 ## Still on `main` (Bukkit)
 
 Player-skin NPCs (packet-level; Minestom NPCs are villagers/fake players), and a few fidelity bits noted per drill

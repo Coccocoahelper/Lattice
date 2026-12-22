@@ -110,9 +110,15 @@ public final class Lobby {
     public static InstanceContainer instance() { return lobby; }
     public static Pos spawn() { return spawn; }
     public static void setSpawn(Pos pos) {
+        setSpawn(MAIN, pos);
+    }
+
+    /** Set a lobby's live spawn (MAIN also updates the legacy main-lobby fields). */
+    public static void setSpawn(String family, Pos pos) {
         if (pos == null) return;
-        spawn = pos;
-        SPAWNS.put(MAIN, pos);
+        String key = familyKey(family);
+        SPAWNS.put(key, pos);
+        if (key.equals(MAIN)) spawn = pos;
     }
 
     /** The lobby instance for a family, falling back to the main lobby when that family is not loaded. */
@@ -248,10 +254,16 @@ public final class Lobby {
 
     /** Set the live main-lobby spawn and persist it under {@code core.lobby-spawns.<hubKey>}. */
     public static boolean persistSpawn(Pos pos) {
+        return persistSpawn(MAIN, pos);
+    }
+
+    /** Set a lobby's live spawn and persist it under {@code core.lobby-spawns.<spawnKey(family)>}. */
+    public static boolean persistSpawn(String family, Pos pos) {
         if (pos == null) return false;
-        setSpawn(pos);
+        String fam = familyKey(family);
+        setSpawn(fam, pos);
         Path file = configPath();
-        String key = spawnKey();
+        String key = spawnKey(fam);
         Map<String, Object> root = readConfig(file);
         Map<String, Object> core = child(root, "core");
         Map<String, Object> spawns = child(core, "lobby-spawns");
@@ -263,6 +275,11 @@ public final class Lobby {
         entry.put("pitch", 0);
         spawns.put(key, entry);
         return writeConfig(file, root);
+    }
+
+    /** The stable hub key a player's current lobby is stored under. */
+    public static String configuredHubKey(Player p) {
+        return spawnKey(familyOf(p));
     }
 
     private static double round2(double v) { return Math.round(v * 100) / 100.0; }

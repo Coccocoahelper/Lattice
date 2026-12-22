@@ -2,6 +2,7 @@ package net.h2020.minestom;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.InputStream;
@@ -252,6 +253,60 @@ public final class LatticeConfig {
     public static Config get() { return current; }
     public static Path dataDir() { return dataDir; }
     public static Path configFile() { return configFile; }
+
+    /**
+     * Persist one hub NPC pad under {@code core.npc-positions.<id>.worlds.<world>} and update the live config
+     * snapshot, matching the shape {@link Config#npcPosition(String, String)} reads. Used by {@code /lattice
+     * setlobby npc} and the map editor on a hub.
+     */
+    @SuppressWarnings("unchecked")
+    public static synchronized boolean persistNpcPosition(String id, String world, double x, double y, double z,
+                                                           float yaw) {
+        if (id == null || world == null) return false;
+        Map<String, Object> root = readYaml(configFile);
+        Map<String, Object> core = mapOrNew(root, "core");
+        root.put("core", core);
+        Map<String, Object> positions = mapOrNew(core, "npc-positions");
+        core.put("npc-positions", positions);
+        Map<String, Object> npc = mapOrNew(positions, id);
+        positions.put(id, npc);
+        Map<String, Object> worlds = mapOrNew(npc, "worlds");
+        npc.put("worlds", worlds);
+        Map<String, Object> at = new LinkedHashMap<String, Object>();
+        at.put("x", Math.round(x * 100) / 100.0);
+        at.put("y", Math.round(y * 100) / 100.0);
+        at.put("z", Math.round(z * 100) / 100.0);
+        at.put("yaw", Math.round(yaw));
+        worlds.put(world, at);
+        // update the live snapshot too, so the next LobbyNpcs.spawn/read sees the move without a full reload
+        Map<String, Object> live = current.npcPositions;
+        Map<String, Object> liveNpc = mapOrNew(live, id);
+        live.put(id, liveNpc);
+        Map<String, Object> liveWorlds = mapOrNew(liveNpc, "worlds");
+        liveNpc.put("worlds", liveWorlds);
+        liveWorlds.put(world, new LinkedHashMap<String, Object>(at));
+        try {
+            DumperOptions opts = new DumperOptions();
+            opts.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+            opts.setIndent(2);
+            opts.setPrettyFlow(true);
+            opts.setAllowUnicode(true);
+            opts.setWidth(4096);
+            Files.writeString(configFile, new Yaml(opts).dump(root), StandardCharsets.UTF_8);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static Map<String, Object> mapOrNew(Map<String, Object> parent, String key) {
+        Object cur = parent.get(key);
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        if (cur instanceof Map<?, ?> m)
+            for (Map.Entry<?, ?> e : m.entrySet()) out.put(String.valueOf(e.getKey()), e.getValue());
+        parent.put(key, out);
+        return out;
+    }
 
     /** Register a callback run after every successful reload (modules use this to re-apply settings). */
     public static void onReload(Runnable listener) {

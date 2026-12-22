@@ -4017,6 +4017,268 @@ public final class SelfTest {
             }
         }
 
+        // map editor and map-admin commands (main AdminCommand parity): schema writes, picker coordinates, hub hooks
+        MapEditService editor = MapEditService.instance();
+        String specMap = map.family().toLowerCase(java.util.Locale.ROOT) + "/" + map.name();
+        java.nio.file.Path realMapDir = catalog.folderOf(map);
+        byte[] mapYmlBackup = null;
+        java.nio.file.Path schemaRoot = null;
+        java.nio.file.Path schemaDir = null;
+        java.nio.file.Path editorCfgDir = null;
+        String savedCfgProp = System.getProperty("lattice.config");
+        net.minestom.server.coordinate.Pos savedLobby = Lobby.spawn();
+        Bot editBot = null;
+        Bot editOp = null;
+        boolean editEntered = false, editExited = false, editMenu = false, editHubMenu = false;
+        boolean schemaRoundTrip = false, pickerOk = false, headOk = false, scalarOk = false, boundsOk = false;
+        boolean pairOk = false, bedOk = false, removeOk = false, tagOk = false, summaryOk = false;
+        boolean teamshiftSwapOk = false, teamshiftRotateOk = false, teamshiftOffsetOk = false;
+        boolean setpoiCmdOk = false, setlobbySpawnOk = false, setlobbyNpcOk = false;
+        boolean coordsAfterSetpoi = false;
+        boolean arenaCmdOk = false, sparCmdOk = false, gensCmdOk = false, teamchestCmdOk = false;
+        boolean fillCmdOk = false, maplistCmdOk = false, tagsCmdOk = false, modesCmdOk = false;
+        boolean editSelftestCmd = false, editLeaveCmd = false;
+        try {
+            if (realMapDir != null && java.nio.file.Files.isRegularFile(realMapDir.resolve("map.yml")))
+                mapYmlBackup = java.nio.file.Files.readAllBytes(realMapDir.resolve("map.yml"));
+            if (editor == null) throw new IllegalStateException("no MapEditService instance");
+            // 1. schema round-trip on a copy of the map: points, scalar, bounds, pair, bed, generators, tags
+            schemaRoot = java.nio.file.Files.createTempDirectory("lattice-mapedit-");
+            schemaDir = schemaRoot.resolve(map.family().toLowerCase(java.util.Locale.ROOT))
+                    .resolve(map.name());
+            java.nio.file.Files.createDirectories(schemaDir);
+            if (realMapDir != null)
+                java.nio.file.Files.copy(realMapDir.resolve("map.yml"), schemaDir.resolve("map.yml"));
+            MapCatalog schemaCat = new MapCatalog(schemaRoot);
+            editBot = new Bot("MapEditorBot");
+            editBot.spawn(Lobby.instance(), Lobby.spawn());
+            net.minestom.server.coordinate.Pos stand = new net.minestom.server.coordinate.Pos(10.5, 70.0, -4.5, 90f, 0f);
+            editBot.entity().teleport(stand).join();
+            MapEditor.Point editPicked = MapEditService.picker(editBot.entity());
+            pickerOk = Math.abs(editPicked.x() - 10.5) < 1e-9 && Math.abs(editPicked.y() - 70.0) < 1e-9
+                    && Math.abs(editPicked.z() + 4.5) < 1e-9 && Math.abs(editPicked.yaw() - 90f) < 1e-6;
+            MapEditor.setPoint(schemaDir, "team.red.spawn", editPicked.x(), editPicked.y(), editPicked.z(), editPicked.yaw(), false);
+            MapEditor.setPoint(schemaDir, "team.red.bed", editPicked.x(), editPicked.y(), editPicked.z(), 45f, true);
+            schemaCat.reload();
+            MapInfo afterPoint = schemaCat.resolve(map.name());
+            double[] redSpawn = afterPoint == null ? null : afterPoint.point("team.red.spawn");
+            schemaRoundTrip = redSpawn != null && Math.abs(redSpawn[0] - 10.5) < 1e-9
+                    && Math.abs(redSpawn[1] - 70.0) < 1e-9 && Math.abs(redSpawn[2] + 4.5) < 1e-9
+                    && Math.abs(redSpawn[3] - 90.0) < 1e-9;
+            java.util.List<double[]> bed = afterPoint == null ? null : afterPoint.pointsOf("team.red.bed");
+            headOk = bed != null && bed.size() == 2
+                    && Math.abs(bed.get(0)[0] - 10.5) < 1e-9 && Math.abs(bed.get(1)[0] - 10.5) < 1e-9
+                    && Math.abs(bed.get(1)[2] - (-4.5 - 1)) < 1e-9
+                    && Math.abs(bed.get(1)[3] - 45.0) < 1e-9;
+            scalarOk = MapEditor.setScalar(schemaDir, "build-limit", "123")
+                    && MapEditor.setScalar(schemaDir, "build-floor", "42");
+            boundsOk = MapEditor.setBounds(schemaDir, 1, 2, 3, true);
+            pairOk = MapEditor.setPair(schemaDir, "team.blue.base",
+                    new MapEditor.Point(0.5, 60, 0.5, 0f), new MapEditor.Point(10.5, 80, 10.5, 0f));
+            bedOk = MapEditor.setBed(schemaDir, "team.blue.bed", 5, 66, 5, "east", false);
+            MapEditor.writePoint(schemaDir, "gen.test", 1, 2, 3, 0f, false, -2);
+            MapEditor.writePoint(schemaDir, "gen.test", 4, 5, 6, 0f, false, -2);
+            boolean twoGens = MapEditor.readPoints(schemaDir).get("gen.test").size() == 2;
+            boolean removed = MapEditor.removePoint(schemaDir, "gen.test", 0);
+            removeOk = twoGens && removed && MapEditor.readPoints(schemaDir).get("gen.test").size() == 1;
+            MapEditor.writeTags(schemaDir, java.util.Arrays.asList("dreams", "seasonal"));
+            schemaCat.reload();
+            MapInfo afterAll = schemaCat.resolve(map.name());
+            summaryOk = afterAll != null && afterAll.buildLimit() == 123 && afterAll.buildFloor() == 42
+                    && afterAll.boundsMax() != null && afterAll.boundsMax()[0] == 1
+                    && afterAll.pointsOf("team.blue.base").size() == 2
+                    && afterAll.pointsOf("team.blue.bed").size() == 2
+                    && afterAll.pointsOf("gen.test").size() == 1;
+            tagOk = afterAll != null && afterAll.tags().contains("dreams") && afterAll.tags().contains("seasonal")
+                    && schemaCat.tagSummary().get("dreams")[0] == 1;
+
+            // 2. teamshift on the copy: swap red/blue, rotate, offset
+            MapEditor.Point oldRed = MapEditor.readPoints(schemaDir).get("team.red.spawn").get(0);
+            MapEditor.Point oldBlue = MapEditor.readPoints(schemaDir).get("team.blue.spawn").get(0);
+            MapAdmin.teamshift(console, new String[]{map.name(), "swap", "red", "blue"}, schemaCat, null);
+            MapEditor.Point newRed = MapEditor.readPoints(schemaDir).get("team.red.spawn").get(0);
+            MapEditor.Point newBlue = MapEditor.readPoints(schemaDir).get("team.blue.spawn").get(0);
+            teamshiftSwapOk = near(newRed, oldBlue) && near(newBlue, oldRed);
+            MapAdmin.teamshift(console, new String[]{map.name(), "rotate", "2"}, schemaCat, null);
+            MapEditor.Point rotated = MapEditor.readPoints(schemaDir).get("team.red.spawn").get(0);
+            teamshiftRotateOk = rotated != null && !near(rotated, newRed);
+            MapAdmin.teamshift(console, new String[]{map.name(), "offset", "red", "2", "0", "-3"}, schemaCat, null);
+            MapEditor.Point offset = MapEditor.readPoints(schemaDir).get("team.red.spawn").get(0);
+            teamshiftOffsetOk = offset != null && near(offset, new MapEditor.Point(
+                    rotated.x() + 2, rotated.y(), rotated.z() - 3, rotated.yaw()));
+            // maptag on the copy
+            MapAdmin.maptag(console, new String[]{map.name(), "dreams,seasonal"}, schemaCat);
+            schemaCat.reload();
+            tagOk = tagOk && schemaCat.resolve(map.name()) != null
+                    && schemaCat.resolve(map.name()).tags().contains("seasonal");
+            MapAdmin.maptag(console, new String[]{map.name(), "-"}, schemaCat);
+            schemaCat.reload();
+            tagOk = tagOk && schemaCat.resolve(map.name()).tags().isEmpty();
+
+            // 3. editor menu selftest + hub pages
+            String menuLine = editor.selftest(map.name());
+            editMenu = menuLine.contains("deadItems=0") && menuLine.contains("orphanActions=0")
+                    && menuLine.contains("fastallItem=") && !menuLine.contains("fastallItem=NONE");
+            String hubLine = editor.selftest("main");
+            editHubMenu = hubLine.startsWith("Lobby editor pages for main:");
+
+            // 4. /lattice edit enters and exits the editor on a real player
+            editOp = new Bot("MapOpBot");
+            editOp.spawn(Lobby.instance(), Lobby.spawn());
+            editOp.entity().setPermissionLevel(4);
+            editSelftestCmd = cm.execute(console, "lattice edit " + specMap + " selftest").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            editEntered = cm.execute(editOp.entity(), "lattice edit " + specMap).getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            boolean inEditor = editor.inSession(editOp.entity()) && editor.sessionCount() >= 1
+                    && editOp.entity().getInstance() != Lobby.instance()
+                    && editOp.entity().getGameMode() == net.minestom.server.entity.GameMode.CREATIVE
+                    && editOp.entity().isFlying()
+                    && editOp.entity().getInventory().getItemStack(0).material() == net.minestom.server.item.Material.BOOK
+                    && editOp.entity().getInventory().getItemStack(1).material() == net.minestom.server.item.Material.BLAZE_ROD
+                    && editOp.entity().getInventory().getItemStack(7).material() == net.minestom.server.item.Material.PAPER
+                    && editOp.entity().getInventory().getItemStack(8).material() == net.minestom.server.item.Material.COMPASS;
+            editLeaveCmd = cm.execute(editOp.entity(), "lattice edit leave").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            editExited = editLeaveCmd && !editor.inSession(editOp.entity())
+                    && waitInstance(editOp.entity(), Lobby.instance(), 1000)
+                    && editOp.entity().getGameMode() == net.minestom.server.entity.GameMode.SURVIVAL;
+            System.out.println("[selftest] map editor open/leave: entered=" + editEntered + " inEditor=" + inEditor
+                    + " left=" + editLeaveCmd + " exited=" + editExited + " selftestCmd=" + editSelftestCmd
+                    + " (expect all true)");
+
+            // 5. /lattice setpoi from a standing player: position and head yaw written, round-trip through MapCatalog
+            editOp.entity().teleport(new net.minestom.server.coordinate.Pos(11.25, 70.0, -7.5, 90f, 0f)).join();
+            boolean setpoiExec = cm.execute(editOp.entity(), "lattice setpoi " + specMap + " team.red.spawn").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            MapInfo afterSetpoi = catalog.resolve(specMap);
+            double[] sp2 = afterSetpoi == null ? null : afterSetpoi.point("team.red.spawn");
+            coordsAfterSetpoi = sp2 != null && Math.abs(sp2[0] - 11.25) < 1e-9
+                    && Math.abs(sp2[1] - 70.0) < 1e-9 && Math.abs(sp2[2] + 7.5) < 1e-9
+                    && Math.abs(sp2[3] - 90.0) < 1e-9;
+            setpoiCmdOk = setpoiExec && coordsAfterSetpoi;
+            if (realMapDir != null && mapYmlBackup != null) {
+                java.nio.file.Files.write(realMapDir.resolve("map.yml"), mapYmlBackup);
+                catalog.reload();
+            }
+
+            // 6. /lattice setlobby spawn and npc against a temp config (backed up/restored)
+            editorCfgDir = java.nio.file.Files.createTempDirectory("lattice-editor-cfg-");
+            java.nio.file.Path editorCfg = editorCfgDir.resolve("config.yml");
+            java.nio.file.Files.writeString(editorCfg,
+                    "maps:\n  main-lobby-world: swofty_lobby_main\ncore:\n  date: 07/14/20\n");
+            System.setProperty("lattice.config", editorCfg.toString());
+            LatticeConfig.reload();
+            editOp.entity().teleport(new net.minestom.server.coordinate.Pos(5.5, 70.0, 6.5, 180f, 0f)).join();
+            boolean lobbyCmd = cm.execute(editOp.entity(), "lattice setlobby spawn").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            net.minestom.server.coordinate.Pos spAfter = Lobby.spawn();
+            setlobbySpawnOk = lobbyCmd && spAfter != null
+                    && Math.abs(spAfter.x() - 5.5) < 1e-6 && Math.abs(spAfter.y() - 70.0) < 1e-6
+                    && Math.abs(spAfter.z() - 6.5) < 1e-6 && Math.round(spAfter.yaw()) == 180
+                    && Lobby.savedSpawn() != null;
+            net.h2020.minestom.LobbyNpcs mainNpcs = Lobby.npcsFor(Lobby.MAIN);
+            net.minestom.server.coordinate.Pos oldNpc = mainNpcs == null ? null : mainNpcs.positions().get("bedwars");
+            boolean npcCmd = cm.execute(editOp.entity(), "lattice setlobby npc bedwars").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            net.minestom.server.coordinate.Pos newNpc = mainNpcs == null ? null : mainNpcs.positions().get("bedwars");
+            double[] cfgNpc = LatticeConfig.get().npcPosition("bedwars", Lobby.spawnKey(Lobby.MAIN));
+            setlobbyNpcOk = npcCmd && newNpc != null
+                    && Math.abs(newNpc.x() - 5.5) < 0.05 && Math.abs(newNpc.z() - 6.5) < 0.05
+                    && cfgNpc != null && Math.abs(cfgNpc[0] - 5.5) < 0.05;
+            if (mainNpcs != null && oldNpc != null) mainNpcs.move("bedwars", oldNpc);
+            if (savedCfgProp == null) System.clearProperty("lattice.config");
+            else System.setProperty("lattice.config", savedCfgProp);
+            LatticeConfig.reload();
+            Lobby.setSpawn(savedLobby);
+
+            // 7. /lattice arena, spar, gens, teamchest, fill, maplist, tags, modes
+            arenaCmdOk = cm.execute(console, "lattice arena status").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                    && cm.execute(console, "lattice arena bot MapOpBot").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                    && net.h2020.minestom.PvpArena.isArena(editOp.entity().getInstance())
+                    && cm.execute(console, "lattice arena reset").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                    && cm.execute(console, "lattice arena bot MapOpBot").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                    && cm.execute(console, "lattice arena status").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            sparCmdOk = cm.execute(console, "lattice spar off").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                    && !net.h2020.api.core.DemoFlags.sparMode
+                    && cm.execute(console, "lattice spar").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                    && net.h2020.api.core.DemoFlags.sparMode
+                    && cm.execute(console, "lattice spar off").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            gensCmdOk = cm.execute(console, "lattice gens").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            teamchestCmdOk = cm.execute(console, "lattice teamchest").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            maplistCmdOk = cm.execute(console, "lattice maplist bedwars_eight_one").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            tagsCmdOk = cm.execute(console, "lattice tags").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            modesCmdOk = cm.execute(console, "lattice modes").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                    && cm.execute(console, "h2020 edit").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                    && cm.execute(console, "h2020 tags").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS
+                    && cm.execute(console, "h2020 teamshift").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            java.util.Set<String> idsBeforeFill = new java.util.HashSet<String>();
+            Games reg = Games.current();
+            if (reg != null) for (Object o : reg.all())
+                if (o instanceof LatticeGame lg) idsBeforeFill.add(lg.gameId());
+            fillCmdOk = cm.execute(console, "lattice fill bedwars_eight_one 1").getType()
+                    == net.minestom.server.command.builder.CommandResult.Type.SUCCESS;
+            if (reg != null) for (Object o : new java.util.ArrayList<Object>(reg.all())) {
+                if (o instanceof LatticeGame lg && !idsBeforeFill.contains(lg.gameId())) {
+                    cm.execute(console, "h2020 end " + lg.gameId());
+                }
+            }
+        } catch (Throwable t) {
+            System.out.println("[selftest] map editor failed: " + t);
+            t.printStackTrace();
+        } finally {
+            if (realMapDir != null && mapYmlBackup != null) {
+                try {
+                    java.nio.file.Files.write(realMapDir.resolve("map.yml"), mapYmlBackup);
+                    catalog.reload();
+                } catch (Throwable ignored) { }
+            }
+            if (editBot != null) editBot.remove();
+            if (editOp != null) {
+                if (editor != null && editor.inSession(editOp.entity())) editor.leave(editOp.entity());
+                editOp.remove();
+            }
+            if (savedCfgProp != null) System.setProperty("lattice.config", savedCfgProp);
+            else System.clearProperty("lattice.config");
+            try { LatticeConfig.reload(); } catch (Throwable ignored) { }
+            Lobby.setSpawn(savedLobby);
+            if (schemaRoot != null) try (java.util.stream.Stream<java.nio.file.Path> w = java.nio.file.Files.walk(schemaRoot)) {
+                w.sorted(java.util.Comparator.reverseOrder()).forEach(p -> { try { java.nio.file.Files.deleteIfExists(p); } catch (Throwable ignored) { } });
+            } catch (Throwable ignored) { }
+            if (editorCfgDir != null) try (java.util.stream.Stream<java.nio.file.Path> w = java.nio.file.Files.walk(editorCfgDir)) {
+                w.sorted(java.util.Comparator.reverseOrder()).forEach(p -> { try { java.nio.file.Files.deleteIfExists(p); } catch (Throwable ignored) { } });
+            } catch (Throwable ignored) { }
+        }
+        System.out.println("[selftest] map editor schema: roundTrip=" + schemaRoundTrip + " picker=" + pickerOk
+                + " headYaw=" + headOk + " scalar=" + scalarOk + " bounds=" + boundsOk + " pair=" + pairOk
+                + " bed=" + bedOk + " remove=" + removeOk + " tags=" + tagOk + " summary=" + summaryOk
+                + " (expect all true)");
+        System.out.println("[selftest] map editor menu: arena=" + editMenu + " hub=" + editHubMenu
+                + " (expect true true)");
+        System.out.println("[selftest] map admin teamshift: swap=" + teamshiftSwapOk + " rotate=" + teamshiftRotateOk
+                + " offset=" + teamshiftOffsetOk + " (expect true true true)");
+        System.out.println("[selftest] map admin commands: setpoi=" + setpoiCmdOk
+                + " setlobbySpawn=" + setlobbySpawnOk + " setlobbyNpc=" + setlobbyNpcOk
+                + " arena=" + arenaCmdOk + " spar=" + sparCmdOk + " gens=" + gensCmdOk
+                + " teamchest=" + teamchestCmdOk + " fill=" + fillCmdOk + " maplist=" + maplistCmdOk
+                + " tags=" + tagsCmdOk + " modesAndH2020=" + modesCmdOk + " (expect all true)");
+
         // replay module: legacy id mapping, JSONL parse/verify, menu and a real playback tick against a fake player
         net.h2020.replay.ReplaySelfTest.run();
 
@@ -4156,6 +4418,14 @@ public final class SelfTest {
     }
 
     private static boolean vErrorEmpty(String err) { return err == null || err.isEmpty(); }
+
+    private static boolean near(MapEditor.Point a, MapEditor.Point b) {
+        if (a == null || b == null) return false;
+        double dyaw = Math.abs(a.yaw() - b.yaw());
+        dyaw = Math.min(dyaw, 360.0 - dyaw);
+        return Math.abs(a.x() - b.x()) < 0.002 && Math.abs(a.y() - b.y()) < 0.002
+                && Math.abs(a.z() - b.z()) < 0.002 && dyaw <= 7.5 + 1e-6;
+    }
 
     private static String fmtArc(double[] arc) {
         StringBuilder sb = new StringBuilder("[");

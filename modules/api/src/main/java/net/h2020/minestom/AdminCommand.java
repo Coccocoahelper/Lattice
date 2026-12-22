@@ -107,8 +107,16 @@ public final class AdminCommand extends Command {
             case "date": date(s, a); return;
             case "messages": messages(s, a); return;
             case "sidebar": sidebar(s, a); return;
-            case "modes": modes(s); return;
-            case "maplist": maplist(s, a); return;
+            case "modes": MapAdmin.modes(s); return;
+            case "maplist": MapAdmin.maplist(s, slice(a, 1), ctx.catalog()); return;
+            case "edit": MapAdmin.edit(s, slice(a, 1), ctx.catalog(), MapEditService.instance()); return;
+            case "setlobby": MapAdmin.setlobby(s, slice(a, 1)); return;
+            case "setpoi": MapAdmin.setpoi(s, slice(a, 1), ctx.catalog()); return;
+            case "teamshift": MapAdmin.teamshift(s, slice(a, 1), ctx.catalog(), MapEditService.instance()); return;
+            case "maptag": MapAdmin.maptag(s, slice(a, 1), ctx.catalog()); return;
+            case "tags": MapAdmin.tags(s, ctx.catalog()); return;
+            case "arena": PvpArena.command(s, slice(a, 1)); return;
+            case "spar": CoreApiModule.spar(s, slice(a, 1)); return;
             case "genspeed": genspeed(s, a); return;
             case "forgespeed": forgespeed(s, a); return;
             case "statsprobe": statsProbe(s, a); return;
@@ -129,23 +137,18 @@ public final class AdminCommand extends Command {
             case "joincode":
                 s.sendMessage("\u00a7cPrivate games are not ported on Minestom (no queue filler / private codes).");
                 return;
-            case "edit":
-            case "islandcolors":
-            case "setpoi":
-            case "teamshift":
-            case "genspeedmap":
             case "mapimport":
             case "mapimportdir":
-            case "maptag":
-            case "tags":
             case "slimeimport":
             case "convert":
+                s.sendMessage("\u00a7c/h2020 " + sub + " is intentionally not ported on Minestom (Anvil/slime world conversion is out of scope).");
+                return;
+            case "islandcolors":
+            case "genspeedmap":
             case "waitingbox":
             case "blockat":
             case "slimeprobe":
             case "npcprobe":
-            case "arena":
-            case "spar":
             case "menuprobe":
             case "settingsprobe":
             case "fastboard":
@@ -163,6 +166,12 @@ public final class AdminCommand extends Command {
         AdminHooks.Hook h = AdminHooks.get(name);
         if (h == null) { s.sendMessage("\u00a7c" + missing); return; }
         h.run(s, a);
+    }
+
+    /** Everything after the subcommand token, for forwarding to the shared core/api handlers. */
+    private static String[] slice(String[] a, int from) {
+        if (a == null || from >= a.length) return new String[0];
+        return Arrays.copyOfRange(a, from, a.length);
     }
 
     private static void bedwarsTools(CommandSender s, java.util.function.Consumer<BedwarsTools> action) {

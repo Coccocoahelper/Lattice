@@ -31,13 +31,24 @@ public final class MapCatalog {
      * The Bukkit server keys on family/name for exactly this reason and the port follows it.
      */
     private final Map<String, MapInfo> byKey = new LinkedHashMap<>();
+    /** family/name key -> map folder, so editing commands can write the same map.yml the catalogue read. */
+    private final Map<String, Path> byKeyDir = new LinkedHashMap<>();
+    private final Path mapsDir;
 
     public MapCatalog(Path mapsDir) {
+        this.mapsDir = mapsDir;
+        load(mapsDir);
+    }
+
+    /** Re-read every map.yml (after a map editor or tag command wrote one). */
+    public void reload() {
+        byKey.clear();
+        byKeyDir.clear();
         load(mapsDir);
     }
 
     private void load(Path mapsDir) {
-        if (!Files.isDirectory(mapsDir)) return;
+        if (mapsDir == null || !Files.isDirectory(mapsDir)) return;
         try (Stream<Path> families = Files.list(mapsDir)) {
             families.filter(Files::isDirectory).forEach(familyDir -> {
                 try (Stream<Path> maps = Files.list(familyDir)) {
@@ -62,25 +73,21 @@ public final class MapCatalog {
             Object teamsRaw = root.get("teams");
             if (teamsRaw instanceof List) for (Object o : (List<Object>) teamsRaw)
                 if (o instanceof Number n) teams.add(n.intValue());
+            else if (teamsRaw instanceof Number n) teams.add(n.intValue());
 
             Map<String, double[]> points = new LinkedHashMap<>();
             Map<String, List<double[]>> allPoints = new LinkedHashMap<>();
             Object pts = root.get("points");
             if (pts instanceof Map) {
-                for (Map.Entry<String, Object> e : ((Map<String, Object>) pts).entrySet()) {
-                    List<double[]> every = everyPoint(e.getValue());
-                    if (!every.isEmpty()) {
-                        points.put(e.getKey(), every.get(0));
-                        allPoints.put(e.getKey(), every);
-                    }
-                }
+                readPoints((Map<String, Object>) pts, "", points, allPoints);
             }
 
             String speed = root.get("generator-speed") == null ? null : String.valueOf(root.get("generator-speed"));
             List<String> tags = new ArrayList<String>();
             Object tagsRaw = root.get("tags");
             if (tagsRaw instanceof List) for (Object o : (List<Object>) tagsRaw)
-                if (o != null) tags.add(String.valueOf(o).toLowerCase(Locale.ROOT));
+                if (o != null) addTag(tags, String.valueOf(o));
+            else if (tagsRaw instanceof String ts) for (String part : ts.split(",")) addTag(tags, part);
             int limit = intOf(root.get("build-limit"), 0);
             int floor = intOf(root.get("build-floor"), 0);
             double[] bmin = null, bmax = null;
@@ -90,22 +97,64 @@ public final class MapCatalog {
                 bmin = corner(bm.get("min"));
                 bmax = corner(bm.get("max"));
             }
-            byKey.put(key(family, name),
-                    new MapInfo(name, family, teams, speed, limit, floor, bmin, bmax, points, allPoints, tags));
+            String k = key(family, name);
+            byKey.put(k, new MapInfo(name, family, teams, speed, limit, floor, bmin, bmax, points, allPoints, tags));
+            byKeyDir.put(k, mapDir);
         } catch (Exception ignored) {
             // a malformed file is skipped rather than taking the server down
         }
     }
 
-    /** A point value is a list of {x,y,z,yaw} maps; keep every entry. */
+    private static void addTag(List<String> out, String raw) {
+        if (raw == null) return;
+        String t = raw.trim().toLowerCase(Locale.ROOT);
+        if (!t.isEmpty() && !out.contains(t)) out.add(t);
+    }
+
+    /** Flat point keys and nested point sections are both accepted, matching MapFiles on main. */
+    @SuppressWarnings("unchecked")
+    private static void readPoints(Map<String, Object> sec, String prefix,
+                                   Map<String, double[]> points, Map<String, List<double[]>> allPoints) {
+        for (Map.Entry<String, Object> e : sec.entrySet()) {
+            String key = prefix.isEmpty() ? e.getKey() : prefix + "." + e.getKey();
+            Object v = e.getValue();
+            if (v instanceof Map<?, ?> m) {
+                Map<String, Object> mm = (Map<String, Object>) m;
+                if (mm.containsKey("x") && (mm.containsKey("z") || mm.containsKey("y"))) {
+                    List<double[]> every = everyPoint(java.util.List.of(mm));
+                    if (!every.isEmpty()) { points.put(key, every.get(0)); allPoints.put(key, every); }
+                } else {
+                    readPoints(mm, key, points, allPoints);
+                }
+                continue;
+            }
+            List<double[]> every = everyPoint(v);
+            if (!every.isEmpty()) {
+                points.put(key, every.get(0));
+                allPoints.put(key, every);
+            }
+        }
+    }
+
+    /** A point value is a list of {x,y,z,yaw} maps or "x,y,z[,yaw]" strings; keep every entry. */
     @SuppressWarnings("unchecked")
     private static List<double[]> everyPoint(Object value) {
         List<double[]> out = new ArrayList<double[]>();
-        if (!(value instanceof List)) return out;
-        for (Object o : (List<Object>) value) {
-            if (!(o instanceof Map)) continue;
-            Map<String, Object> m = (Map<String, Object>) o;
-            out.add(new double[]{dbl(m.get("x")), dbl(m.get("y")), dbl(m.get("z")), dbl(m.get("yaw"))});
+        List<Object> entries = new ArrayList<Object>();
+        if (value instanceof List) entries.addAll((List<Object>) value);
+        else if (value != null) entries.add(value);
+        for (Object o : entries) {
+            if (o instanceof Map) {
+                Map<String, Object> m = (Map<String, Object>) o;
+                out.add(new double[]{dbl(m.get("x")), dbl(m.get("y")), dbl(m.get("z")), dbl(m.get("yaw"))});
+            } else if (o instanceof String s) {
+                String[] parts = s.trim().split("[,\\s]+");
+                if (parts.length < 3) continue;
+                try {
+                    out.add(new double[]{Double.parseDouble(parts[0]), Double.parseDouble(parts[1]),
+                            Double.parseDouble(parts[2]), parts.length > 3 ? Double.parseDouble(parts[3]) : 0});
+                } catch (NumberFormatException ignored) { }
+            }
         }
         return out;
     }
@@ -168,9 +217,62 @@ public final class MapCatalog {
         return byName(spec);
     }
 
+    /** Resolve ignoring disabled tags, matching main's MapService.byName for admin/map-editor lookups. */
+    public MapInfo resolveAny(String spec) {
+        if (spec == null) return null;
+        int slash = spec.indexOf('/');
+        if (slash > 0) return byKey.get(key(spec.substring(0, slash), spec.substring(slash + 1)));
+        String want = spec.toLowerCase(Locale.ROOT);
+        for (MapInfo m : byKey.values())
+            if (m.name().toLowerCase(Locale.ROOT).equals(want)) return m;
+        return null;
+    }
+
     public List<MapInfo> all() {
         List<MapInfo> out = new ArrayList<>();
         for (MapInfo m : byKey.values()) if (!disabled(m)) out.add(m);
+        return out;
+    }
+
+    /** The map folder for a map (family/name spec or name), ignoring disabled tags. Null when unknown. */
+    public Path folderOf(String spec) {
+        if (spec == null) return null;
+        int slash = spec.indexOf('/');
+        String key;
+        if (slash > 0) key = key(spec.substring(0, slash), spec.substring(slash + 1));
+        else {
+            key = null;
+            String want = spec.toLowerCase(Locale.ROOT);
+            for (Map.Entry<String, MapInfo> e : byKey.entrySet())
+                if (e.getValue().name().toLowerCase(Locale.ROOT).equals(want)) { key = e.getKey(); break; }
+        }
+        return key == null ? null : byKeyDir.get(key);
+    }
+
+    /** The map folder for a loaded MapInfo. */
+    public Path folderOf(MapInfo m) {
+        if (m == null) return null;
+        return byKeyDir.get(key(m.family(), m.name()));
+    }
+
+    /** Every map including ones switched off by a disabled tag, for tags/maplist admin views. */
+    public List<MapInfo> allIncludingDisabled() {
+        return new ArrayList<>(byKey.values());
+    }
+
+    /** tag -> {number of maps, disabled?1:0}, matching main's MapServiceImpl.tagSummary. */
+    public Map<String, int[]> tagSummary() {
+        Map<String, int[]> out = new java.util.TreeMap<>();
+        List<String> off = LatticeConfig.get().disabledTags;
+        for (MapInfo m : byKey.values()) {
+            if (m.tags() == null) continue;
+            for (String tag : m.tags()) {
+                if (tag == null) continue;
+                int[] v = out.computeIfAbsent(tag, k -> new int[2]);
+                v[0]++;
+                if (off != null && off.contains(tag.toLowerCase(Locale.ROOT))) v[1] = 1;
+            }
+        }
         return out;
     }
 
