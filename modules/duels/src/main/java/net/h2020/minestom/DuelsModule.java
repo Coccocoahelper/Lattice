@@ -4,6 +4,8 @@ import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.arguments.ArgumentType;
+import net.minestom.server.command.builder.arguments.ArgumentWord;
+import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.entity.EntityDamageEvent;
@@ -109,7 +111,27 @@ public final class DuelsModule implements LatticeModule {
         });
 
         // /duel <player> [mode]  |  /duel <mode>  |  /duel (mode menu)
-        Command duel = new Command("duel");
+        Command duel = new Command("duel", "duels");
+        ArgumentWord a1 = (ArgumentWord) ArgumentType.Word("a");
+        a1.setSuggestionCallback((sender, context, suggestion) -> {
+            String pre = suggestion.getInput() == null ? "" : suggestion.getInput().toLowerCase(java.util.Locale.ROOT);
+            for (Player o : MinecraftServer.getConnectionManager().getOnlinePlayers())
+                if (o.getUsername().toLowerCase(java.util.Locale.ROOT).startsWith(pre))
+                    suggestion.addEntry(new SuggestionEntry(o.getUsername()));
+            for (DuelsModes.Mode m : DuelsModes.ALL)
+                if (m.id().toLowerCase(java.util.Locale.ROOT).startsWith(pre))
+                    suggestion.addEntry(new SuggestionEntry(m.id()));
+        });
+        ArgumentWord b2 = (ArgumentWord) ArgumentType.Word("b");
+        b2.setSuggestionCallback((sender, context, suggestion) -> {
+            String pre = suggestion.getInput() == null ? "" : suggestion.getInput().toLowerCase(java.util.Locale.ROOT);
+            for (DuelsModes.Mode m : DuelsModes.ALL)
+                if (m.id().toLowerCase(java.util.Locale.ROOT).startsWith(pre))
+                    suggestion.addEntry(new SuggestionEntry(m.id()));
+            for (Player o : MinecraftServer.getConnectionManager().getOnlinePlayers())
+                if (o.getUsername().toLowerCase(java.util.Locale.ROOT).startsWith(pre))
+                    suggestion.addEntry(new SuggestionEntry(o.getUsername()));
+        });
         duel.setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }
             p.openInventory(ModeMenu.build("DUELS"));
@@ -126,7 +148,7 @@ public final class DuelsModule implements LatticeModule {
                 return;
             }
             duelMode(ctx, games, p, target, DuelsModes.CLASSIC);
-        }, ArgumentType.Word("a"));
+        }, a1);
         duel.addSyntax((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }
             String first = context.get("a"), second = context.get("b");
@@ -147,7 +169,7 @@ public final class DuelsModule implements LatticeModule {
                 return;
             }
             duelMode(ctx, games, p, target, m2);
-        }, ArgumentType.Word("a"), ArgumentType.Word("b"));
+        }, a1, b2);
         MinecraftServer.getCommandManager().register(duel);
     }
 

@@ -97,6 +97,7 @@ public final class MinestomBootstrap {
         GlobalEventHandler events = MinecraftServer.getGlobalEventHandler();
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
         Lobby.init(lobby, spawn, games);
+        Lobby.setCatalog(catalog);
         // per-game lobbies: real hub captures for Bed Wars / SkyWars / Duels, a generated hub for Practice
         for (String family : Lobby.GAME_FAMILIES) {
             LobbyWorlds.Loaded loaded = LobbyWorlds.load(family, catalog, slimeRoot);
@@ -115,6 +116,7 @@ public final class MinestomBootstrap {
             } catch (Throwable ignored) { }
         });
 
+        LobbyProtection.install(events, games);
         // item pickup: Minestom fires PickupItemEvent but never puts the stack into the inventory
         ItemPickup.install(events, games);
         // item drops: Minestom fires ItemDropEvent and clears the hand but never spawns an ItemEntity
@@ -219,7 +221,8 @@ public final class MinestomBootstrap {
             if (!Lobby.isBot(p)) {
                 ManagementCommands.onSpawn(p);
                 Profiles.get(p);
-                Lobby.enter(p);
+                Lobby.send(p);
+                LobbyVisibility.sync(p);
                 p.sendMessage(Component.text(
                         "Lattice (Minestom port). " + catalog.size() + " maps loaded. Try /lattice maps bedwars"));
             }
@@ -283,6 +286,7 @@ public final class MinestomBootstrap {
             String portal = npcs.portalOf(event.getTarget());
             if (portal == null) return;
             Player ep = event.getPlayer();
+            if (!LobbyNpcs.clickAllowed(ep)) return;
             String fam = npcs.family();
             if (Lobby.MAIN.equals(fam)) {
                 String dest = switch (portal.toLowerCase(java.util.Locale.ROOT)) {
@@ -311,6 +315,11 @@ public final class MinestomBootstrap {
         LatticeCommand command = new LatticeCommand(catalog, games, lobby, spawn, editor);
         MinecraftServer.getCommandManager().register(command);
         ManagementCommands.register();
+        TabFilter.start();
+        PlaytimeAwarder.start(games);
+        MinecraftServer.getSchedulerManager().buildTask(LobbyWorldSettings::applyAll)
+                .delay(net.minestom.server.timer.TaskSchedule.seconds(1))
+                .repeat(net.minestom.server.timer.TaskSchedule.seconds(30)).schedule();
 
         // spark profiler (HypixelRecreation's spark-minestom integration): /spark, /spark health, /spark profiler,
         // /spark tickmonitor, ...; the platform hooks Minestom's scheduler for ticks and global events for tick timing
@@ -383,7 +392,7 @@ public final class MinestomBootstrap {
                 case COLLECTIBLES -> LobbyMenus.openCollectibles(lp);
                 case LOBBY_SELECTOR -> LobbyMenus.openLobbySelector(lp);
                 case VISIBILITY -> {
-                    boolean hidden = LobbyVisibility.toggle(lp.getUuid());
+                    boolean hidden = LobbyVisibility.toggle(lp);
                     lp.getInventory().setItemStack(7, LobbyItems.visibility(hidden));
                     lp.sendMessage(Component.text(hidden
                             ? "\u00a7cPlayers are now hidden from you."

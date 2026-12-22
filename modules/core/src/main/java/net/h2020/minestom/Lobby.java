@@ -40,6 +40,11 @@ public final class Lobby {
     private static final Map<String, InstanceContainer> INSTANCES = new LinkedHashMap<String, InstanceContainer>();
     private static final Map<String, Pos> SPAWNS = new LinkedHashMap<String, Pos>();
     private static final Map<String, LobbyNpcs> NPCS = new LinkedHashMap<String, LobbyNpcs>();
+    private static final Map<String, InstanceContainer> CHOICE_INSTANCES = new LinkedHashMap<String, InstanceContainer>();
+    private static final Map<String, Pos> CHOICE_SPAWNS = new LinkedHashMap<String, Pos>();
+    private static final Map<InstanceContainer, String> CHOICE_FAMILY = new java.util.IdentityHashMap<InstanceContainer, String>();
+    private static final Map<java.util.UUID, String> ACTIVE_CHOICE = new java.util.concurrent.ConcurrentHashMap<java.util.UUID, String>();
+    private static MapCatalog catalog;
 
     private static InstanceContainer lobby;
     private static Pos spawn;
@@ -48,6 +53,9 @@ public final class Lobby {
     private static long lastJoinMessage;
 
     private Lobby() { }
+
+    /** Bind the map catalog used to materialise a player-picked hub. */
+    public static void setCatalog(MapCatalog c) { catalog = c; }
 
     /** Bind the main lobby instance and start its once-a-second board and void-guard tasks. */
     public static void init(InstanceContainer instance, Pos spawnPos, Games running) {
@@ -61,6 +69,7 @@ public final class Lobby {
                 lobby.setTime(6000);
                 lobby.setWeather(Weather.CLEAR);
             } catch (Throwable ignored) { }
+            LobbyWorldSettings.apply(lobby);
         }
         if (started) return;
         started = true;
@@ -94,6 +103,7 @@ public final class Lobby {
             instance.setTime(6000);
             instance.setWeather(Weather.CLEAR);
         } catch (Throwable ignored) { }
+        LobbyWorldSettings.apply(instance);
         if (key.equals(MAIN)) {
             lobby = instance;
             spawn = spawnPos;
@@ -140,7 +150,8 @@ public final class Lobby {
         if (instance == null) return null;
         for (Map.Entry<String, InstanceContainer> e : INSTANCES.entrySet())
             if (e.getValue() == instance) return e.getKey();
-        return null;
+        String ch = CHOICE_FAMILY.get(instance);
+        return ch;
     }
 
     /** The lobby key a player is standing in, or null when they are not in a lobby instance. */
@@ -331,24 +342,181 @@ public final class Lobby {
                 && (games == null || games.gameAt(p.getInstance()) == null);
     }
 
-    /** Send a player to the main lobby, leaving any running game first. */
-    public static void send(Player p) { send(p, MAIN); }
+    /** Send a player to their picked hub / most recent lobby family, else the main lobby. */
+    public static void send(Player p) { sendInternal(p, null); }
 
-    /** Send a player to a family's lobby (instance switch + spawn), leaving any running game first. */
-    public static void send(Player p, String family) {
+    /** Send a player to a family's lobby (honouring their picked hub), leaving any running game first. */
+    public static void send(Player p, String family) { sendInternal(p, family); }
+
+    /** The family key a player is routed to when no explicit family is named. */
+    public static String loginFamily(Player p) {
+        if (p == null) return MAIN;
+        String fam = Profiles.mostRecentLobbyFamily(p);
+        if (fam == null || fam.isBlank()) return MAIN;
+        return familyKey(fam);
+    }
+
+    private static void sendInternal(Player p, String family) {
         if (p == null) return;
-        String key = familyKey(family);
-        InstanceContainer target = instanceFor(key);
+        String key;
+        String choice = null;
+        if (family == null || family.isBlank() || family.equalsIgnoreCase("auto")) {
+            key = loginFamily(p);
+            if (!MAIN.equals(key)) choice = Profiles.lobbyChoice(p, key);
+        } else {
+            key = family.equalsIgnoreCase("main") ? MAIN : familyKey(family);
+            choice = MAIN.equals(key) ? null : Profiles.lobbyChoice(p, key);
+        }
+        InstanceContainer target = null;
+        Pos at = null;
+        if (choice != null && !choice.isBlank() && !choice.equalsIgnoreCase(spawnKey(key))) {
+            String loc = choiceInstance(key, choice);
+            if (loc != null) {
+                String ck = choiceKey(key, choice);
+                target = CHOICE_INSTANCES.get(ck);
+                at = CHOICE_SPAWNS.get(ck);
+            }
+        }
+        if (target == null) {
+            target = instanceFor(key);
+            at = spawnFor(key);
+        }
         if (target == null) return;
-        if (!key.equals(MAIN) && INSTANCES.get(key) == null) key = MAIN;
-        Pos at = spawnFor(key);
+        if (!key.equals(MAIN) && target == instanceFor(key) && INSTANCES.get(key) == null) {
+            key = MAIN;
+            target = instanceFor(MAIN);
+            at = spawnFor(MAIN);
+            choice = null;
+        }
         if (at == null) return;
         Object g = games != null && p.getInstance() != null ? games.gameAt(p.getInstance()) : null;
         if (g instanceof LatticeGame game) game.leave(p.getUuid());
         p.setGameMode(GameMode.ADVENTURE);
         p.getInventory().clear();
-        p.setInstance(target, at);
+        if (p.getInstance() == target) p.teleport(at);
+        else p.setInstance(target, at);
+        if (choice == null) ACTIVE_CHOICE.remove(p.getUuid());
+        else ACTIVE_CHOICE.put(p.getUuid(), choice);
+        LobbyWorldSettings.apply(target);
         enter(p, key);
+    }
+
+    private static String choiceKey(String family, String world) {
+        return family.toUpperCase(java.util.Locale.ROOT) + "|" + world.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Materialise a player-picked hub from its slime capture; null when it cannot be loaded. */
+    private static String choiceInstance(String family, String world) {
+        String key = choiceKey(family, world);
+        if (CHOICE_INSTANCES.containsKey(key)) return key;
+        MapCatalog cat = catalog != null ? catalog : MapSelectorMenu.catalog();
+        if (cat == null) return null;
+        MapInfo info = cat.byName(family, world);
+        if (info == null) info = cat.resolveAny(world);
+        if (info == null) return null;
+        java.nio.file.Path slimeRoot = games == null ? null : games.slimeRoot();
+        if (slimeRoot == null) return null;
+        java.nio.file.Path file = SlimeWorldBuilder.slimeFile(slimeRoot, info.family(), info.name());
+        if (file == null) {
+            java.nio.file.Path flat = slimeRoot.resolve(info.name() + ".swofty");
+            if (Files.isRegularFile(flat)) file = flat;
+        }
+        if (file == null) return null;
+        Pos fallback = spawnFor(family);
+        Pos at = pointPos(info, "spawn");
+        if (at == null) at = pointPos(info, "waiting.lobby");
+        if (at == null) at = fallback;
+        if (at == null) return null;
+        try {
+            InstanceContainer inst = MinecraftServer.getInstanceManager().createInstanceContainer();
+            java.util.List<SlimeReader.Section> sections = SlimeReader.read(file);
+            int cx = Math.floorDiv((int) Math.floor(at.x()), 16);
+            int cz = Math.floorDiv((int) Math.floor(at.z()), 16);
+            SlimeWorldBuilder.Stats st = SlimeWorldBuilder.placeWithin(inst, sections, cx, cz, 3);
+            if (st.blocks() <= 0) return null;
+            try {
+                inst.setTime(6000);
+                inst.setWeather(Weather.CLEAR);
+            } catch (Throwable ignored) { }
+            CHOICE_INSTANCES.put(key, inst);
+            CHOICE_SPAWNS.put(key, at);
+            CHOICE_FAMILY.put(inst, familyKey(family));
+            return key;
+        } catch (Throwable t) {
+            System.out.println("[lobby] picked hub " + world + " load failed: " + t);
+            return null;
+        }
+    }
+
+    private static Pos pointPos(MapInfo info, String name) {
+        double[] pt = info == null ? null : info.point(name);
+        if (pt == null) return null;
+        return new Pos(pt[0], pt[1], pt[2], (float) pt[3], 0f);
+    }
+
+    /** Resolve a configured world name in /setspawn [yaw] [world] to a lobby family key. */
+    public static String familyForWorldName(String world) {
+        if (world == null || world.isBlank()) return null;
+        String w = world.trim().toLowerCase(java.util.Locale.ROOT);
+        for (String fam : new String[]{MAIN, BEDWARS, SKYWARS, DUELS, PRACTICE}) {
+            if (w.equals(spawnKey(fam).toLowerCase(java.util.Locale.ROOT))) return fam;
+        }
+        if (w.contains("bedwars") || w.contains("bw_lobby")) return BEDWARS;
+        if (w.contains("skywars") || w.contains("sw_lobby")) return SKYWARS;
+        if (w.contains("duels") || w.contains("duel_lobby")) return DUELS;
+        if (w.contains("practice")) return PRACTICE;
+        if (w.contains("main") || w.contains("lobby_main") || w.equals("hub")) return MAIN;
+        MapCatalog cat = catalog != null ? catalog : MapSelectorMenu.catalog();
+        if (cat != null) {
+            for (String fam : new String[]{BEDWARS, SKYWARS, DUELS, MAIN}) {
+                if (cat.byName(fam, world) != null || cat.byName(fam.toLowerCase(java.util.Locale.ROOT), world) != null)
+                    return fam;
+            }
+        }
+        return null;
+    }
+
+    /** Whether a lobby pick can be materialised from the slime store (no load performed). */
+    public static boolean choiceMaterialisable(String family, String world) {
+        if (world == null || world.isBlank()) return false;
+        String key = familyKey(family);
+        if (world.equalsIgnoreCase(spawnKey(key))) return true;
+        String ck = choiceKey(key, world);
+        if (CHOICE_INSTANCES.containsKey(ck)) return true;
+        MapCatalog cat = catalog != null ? catalog : MapSelectorMenu.catalog();
+        java.nio.file.Path slimeRoot = games == null ? null : games.slimeRoot();
+        if (cat == null || slimeRoot == null) return false;
+        MapInfo info = cat.byName(key, world);
+        if (info == null) info = cat.resolveAny(world);
+        if (info == null) return false;
+        if (SlimeWorldBuilder.slimeFile(slimeRoot, info.family(), info.name()) != null) return true;
+        return Files.isRegularFile(slimeRoot.resolve(info.name() + ".swofty"))
+                || Files.isRegularFile(slimeRoot.resolve(world + ".swofty"));
+    }
+
+    /** Pick resolution for admin probes: chosen world when usable, else the family default hub name. */
+    public static String probeResolvedName(Player p, String family) {
+        String key = familyKey(family);
+        String choice = p == null ? null : Profiles.lobbyChoice(p, key);
+        if (choice == null || choice.isBlank()) return spawnKey(key);
+        if (choiceMaterialisable(key, choice)) return choice;
+        return spawnKey(key);
+    }
+
+    /** The picked hub world name currently routed for a player, or null for the family default. */
+    public static String activeChoice(Player p) {
+        return p == null ? null : ACTIVE_CHOICE.get(p.getUuid());
+    }
+
+    /** The world name a player's pick for a family resolves to (choice when usable, else default hub name). */
+    public static String resolvedLobbyName(Player p, String family) {
+        String key = familyKey(family);
+        String choice = p == null ? null : Profiles.lobbyChoice(p, key);
+        if (choice != null && !choice.isBlank()) {
+            String ck = choiceInstance(key, choice);
+            if (ck != null) return choice;
+        }
+        return spawnKey(key);
     }
 
     /** Alias matching the Bukkit LobbyManager.connectFamily routing. */
@@ -362,7 +530,17 @@ public final class Lobby {
     public static void enter(Player p, String family) {
         String key = familyKey(family);
         LobbyItems.give(p, key);
-        LobbySidebar.show(p);
+        LobbySidebar.show(p, key);
+        try {
+            Profiles.Profile pr = Profiles.get(p);
+            p.setLevel(pr.networkLevel);
+            p.setExp((float) Math.max(0, Math.min(0.999, pr.levelProgress)));
+            if (!isBot(p)) {
+                LobbyNametag.apply(p, pr);
+                LobbyVisibility.sync(p);
+                broadcastJoin(p);
+            }
+        } catch (Throwable ignored) { }
     }
 
     /** Called when a player starts a game: the lobby board and hotbar give way to the game's own. */
@@ -385,7 +563,8 @@ public final class Lobby {
                     online++;
                     if (p.getInventory().getItemStack(0).isAir()) LobbyItems.give(p, fam);
                     if (LobbyVisibility.isHidden(p.getUuid())) LobbyVisibility.apply(p);
-                    LobbySidebar.show(p);
+                    if (p.getFood() != 20) p.setFood(20);
+                    LobbySidebar.show(p, fam);
                 }
             } else {
                 LobbySidebar.hide(p);
@@ -414,10 +593,19 @@ public final class Lobby {
         }
     }
 
-    /** Broadcast a ranked join line to the lobby the player is in. */
+    /** MVP+/MVP++ join line in the lobby the player is in (main's LobbyManager.joinMessage). */
     public static void broadcastJoin(Player p) {
         if (p == null || !isInLobby(p) || isBot(p)) return;
-        String msg = Profiles.get(p).prefix() + p.getUsername() + "\u00a76 joined the lobby!";
+        Profiles.Profile d = Profiles.get(p);
+        String msg;
+        if (d.rank == Rank.MVP_PLUS_PLUS) {
+            msg = " \u00a7b>\u00a7c>\u00a7a>\u00a7r " + d.prefix() + p.getUsername()
+                    + "\u00a76 joined the lobby! \u00a7a<\u00a7c<\u00a7b<";
+        } else if (d.rank == Rank.MVP_PLUS) {
+            msg = d.prefix() + p.getUsername() + "\u00a76 joined the lobby!";
+        } else {
+            return;
+        }
         for (Player o : MinecraftServer.getConnectionManager().getOnlinePlayers())
             if (isInLobby(o) && !isBot(o) && o.getInstance() == p.getInstance()) o.sendMessage(Component.text(msg));
     }

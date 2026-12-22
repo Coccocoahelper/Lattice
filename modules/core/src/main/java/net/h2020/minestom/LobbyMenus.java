@@ -80,9 +80,9 @@ public final class LobbyMenus {
 
     public static void openGameMenu(Player p) {
         Inventory inv = menu("\u00a78Game Menu", 6);
-        int players = MinecraftServerPlayers.network();
+        int players = PlayerCounts.network();
         put(inv, 4, item(Material.PLAYER_HEAD, "\u00a7aHypixel Network",
-                "\u00a77Players online: \u00a7a" + players, "",
+                "\u00a77Players online: \u00a7a" + Profiles.commas(players), "",
                 "\u00a77Select a game below to connect",
                 "\u00a77to its lobby!"), pl -> { });
         put(inv, 11, item(Material.RED_BED, "\u00a7aBed Wars",
@@ -125,10 +125,39 @@ public final class LobbyMenus {
                 "\u00a78Watch", "",
                 "\u00a77Replay recorded games: every bot",
                 "\u00a77match on the server is recorded.", "",
-                "\u00a7a\u25b8 Use /lattice replay list"), pl -> {
+                "\u00a7a\u25b8 Click to Connect"), pl -> {
                     pl.closeInventory();
-                    pl.sendMessage(Component.text("Use /lattice replay list to browse recorded games."));
+                    try { net.minestom.server.MinecraftServer.getCommandManager().execute(pl, "h2020 replay list"); }
+                    catch (Throwable t) { pl.sendMessage(Component.text("Use /replay list to browse recorded games.")); }
                 });
+        deco(inv, 15, Material.OAK_SAPLING, "SkyBlock", "Sandbox",
+                "Collect resources, craft items, and grow your island in the brand-new SkyBlock world!", 31000, 1);
+        deco(inv, 19, Material.BOW, "Murder Mystery", "Social Deduction",
+                "Can you find the Murderer before everyone is killed?", 12500, 2);
+        deco(inv, 21, Material.CRAFTING_TABLE, "Build Battle", "Creative Building",
+                "Build a masterpiece on a given theme and vote on everyone's builds!", 2600, 4);
+        deco(inv, 22, Material.GOLDEN_APPLE, "UHC Champions", "Survival PvP",
+                "Gather resources, craft gear and fight to be the last one standing in the Ultra Hardcore world.", 900, 5);
+        deco(inv, 23, Material.DIAMOND_SWORD, "Blitz Survival Games", "Survival PvP",
+                "Loot chests, choose a kit, and survive. Grab the Blitz Star to unleash a powerful ability!", 700, 6);
+        deco(inv, 24, Material.SOUL_SAND, "Mega Walls", "Team Survival",
+                "Gather resources and prepare for the walls to fall. Protect your Wither and destroy the others!", 1400, 7);
+        deco(inv, 25, Material.SLIME_BALL, "Arcade Games", "Party Games",
+                "Play a variety of fun mini games, including Party Games, Hide and Seek, Zombies and more!", 3300, 8);
+        deco(inv, 28, Material.TNT, "TNT Games", "Classic Minigames",
+                "TNT Run, PVP Run, Bow Spleef, TNT Tag and TNT Wizards!", 1500, 9);
+        deco(inv, 29, Material.JUKEBOX, "Classic Games", "Retro Games",
+                "Play the classics: VampireZ, Quakecraft, Paintball, The Walls, Arena Brawl and more!", 600, 10);
+        deco(inv, 30, Material.IRON_HORSE_ARMOR, "Cops and Crims", "Team Combat",
+                "Defend the bomb site or plant the bomb in this team-based shooter!", 300, 11);
+        deco(inv, 31, Material.STONE_AXE, "Warlords", "Team Combat",
+                "Choose a class and fight in a large scale battle to capture the flag!", 350, 12);
+        deco(inv, 32, Material.PLAYER_HEAD, "Smash Heroes", "Arena Brawler",
+                "Knock your opponents off the map using unique heroes and abilities!", 250, 13);
+        deco(inv, 33, Material.DIRT, "The Pit", "Survival PvP",
+                "Jump in the Pit and fight! Earn gold, upgrades and prestige.", 2700, 14);
+        deco(inv, 34, Material.DARK_OAK_DOOR, "Housing", "Creative",
+                "Build your own house, invite your friends and visit others!", 1900, 15);
         put(inv, 49, item(Material.BOOKSHELF, "\u00a7aMain Lobby",
                 "\u00a77Return to the main lobby.", "",
                 "\u00a7a\u25b8 Click to Connect"), pl -> {
@@ -143,16 +172,31 @@ public final class LobbyMenus {
         p.openInventory(inv);
     }
 
+    private static void deco(Inventory inv, int slot, Material icon, String name, String sub, String desc,
+                             int base, int salt) {
+        int c = PlayerCounts.decorative(base, salt);
+        put(inv, slot, item(icon, "\u00a7a" + name,
+                "\u00a78" + sub, "",
+                "\u00a77" + desc, "",
+                "\u00a7cNot available on this server",
+                "\u00a77" + Profiles.commas(c) + " currently playing!"), pl -> {
+                    pl.closeInventory();
+                    pl.sendMessage(Component.text("\u00a7c" + name + " is not available on this server!"));
+                });
+    }
+
     public static void openProfile(Player p) {
         Profiles.Profile pr = Profiles.get(p);
         Inventory inv = menu("My Profile", 6);
+        int need = HypixelFormat.networkExpForLevel(pr.networkLevel);
+        int toGo = (int) Math.round(need * (1.0 - Math.max(0, Math.min(1, pr.levelProgress))));
         put(inv, 13, item(Material.PLAYER_HEAD, "\u00a7aCharacter Information",
-                "\u00a77Name: \u00a7a" + p.getUsername(),
                 "\u00a77Rank: " + pr.rankDisplay(),
+                "\u00a77Hypixel Level: \u00a76" + pr.networkLevel,
+                "\u00a77Experience until next Level: \u00a76" + Profiles.commas(toGo),
                 "\u00a77Achievement Points: \u00a7e" + Profiles.commas(pr.achievementPoints),
-                "\u00a77Network Level: \u00a7a" + pr.networkLevel,
-                "",
-                "\u00a77Hypixel Level: \u00a7a" + pr.networkLevel), pl -> { });
+                "\u00a77Quests Completed: \u00a76" + Profiles.commas(pr.achievementPoints / 7),
+                "\u00a77Karma: \u00a7d" + Profiles.commas(pr.karma)), pl -> { });
         put(inv, 21, item(Material.RED_BED, "\u00a7aBed Wars Stats",
                 "\u00a77Star: " + BedwarsLevels.progress(pr.bwStar, pr.bwExp),
                 "\u00a77Kills: \u00a7a" + Profiles.commas(pr.bwKills)
@@ -182,6 +226,30 @@ public final class LobbyMenus {
                     pl.closeInventory();
                     if (BOT_SETTINGS_OPENER != null) BOT_SETTINGS_OPENER.accept(pl);
                     else pl.sendMessage(Component.text("\u00a7cThe bots module is not loaded."));
+                });
+        put(inv, 30, item(Material.DIAMOND, "\u00a7aAchievements",
+                "\u00a77Track your progress as you unlock",
+                "\u00a77achievements across the network.", "",
+                "\u00a77Points: \u00a7e" + Profiles.commas(pr.achievementPoints)), pl -> {
+                    pl.closeInventory();
+                    pl.sendMessage(Component.text("\u00a7cAchievements is not available on this server!"));
+                });
+        put(inv, 31, item(Material.BOOK, "\u00a7aQuests & Challenges",
+                "\u00a77Complete quests and challenges to",
+                "\u00a77earn Hypixel Experience and coins."), pl -> {
+                    pl.closeInventory();
+                    pl.sendMessage(Component.text("\u00a7cQuests is not available on this server!"));
+                });
+        put(inv, 32, item(Material.PLAYER_HEAD, "\u00a7aSocial",
+                "\u00a77Manage your friends, party and guild."), pl -> {
+                    pl.closeInventory();
+                    pl.sendMessage(Component.text("\u00a7cSocial is not available on this server!"));
+                });
+        put(inv, 33, item(Material.POTION, "\u00a7aNetwork Boosters",
+                "\u00a77Activate Network Boosters to give",
+                "\u00a77everyone in a game triple coins!"), pl -> {
+                    pl.closeInventory();
+                    pl.sendMessage(Component.text("\u00a7cNetwork Boosters is not available on this server!"));
                 });
         put(inv, 34, item(Material.COMPARATOR, "\u00a7aSettings & Visibility",
                 "\u00a77Customise your Hypixel experience."), pl -> {

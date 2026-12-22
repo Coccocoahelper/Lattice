@@ -121,10 +121,18 @@ public final class LatticeConfig {
         public int lobbyCount = 12;
         public int lobbyBots = 15;
         public boolean fakePlayerCounts = false;
+        public boolean bedwarsFakePlayerCounts = false;
+        public boolean skywarsFakePlayerCounts = false;
         public int backgroundGames = 0;
         public List<String> backgroundTypes = new ArrayList<String>(List.of(
                 "bedwars_eight_one", "bedwars_eight_two", "solo_normal", "solo_insane"));
         public boolean botFillEnabled = true;
+        public boolean fetchSkins = true;
+        public List<String> skinSources = new ArrayList<String>(List.of(
+                "Notch", "jeb_", "Dinnerbone", "Grumm", "NathanSword", "Searge"));
+        public long botsAiPathBudgetMicros = 4000L;
+        public int botsAiRaycastsPerTick = 240;
+        public String quickBuyCacheApi = "https://api.bordic.xyz/v3/cache/hypixel";
         public double fillMinSeconds = 20, fillMaxSeconds = 60, fillSpeed = 1.0, cheaterPercent = 0;
         public List<String> cheatTypes = new ArrayList<String>(List.of(
                 "KILLAURA", "REACH", "AUTOCLICKER", "FLY", "SPEED", "SCAFFOLD", "VELOCITY", "NOFALL", "FASTPLACE"));
@@ -373,6 +381,11 @@ public final class LatticeConfig {
             c.lobbyCount = Math.max(1, Math.min(28, intVal(core.get("lobby-count"), c.lobbyCount)));
             c.lobbyBots = Math.max(0, intVal(core.get("lobby-bots"), c.lobbyBots));
             c.fakePlayerCounts = bool(core.get("fake-player-counts"), c.fakePlayerCounts);
+            Object fakeMap = core.get("fake-player-counts");
+            if (fakeMap instanceof Map<?, ?> fm) {
+                Object bw = fm.get("bedwars"); if (bw instanceof Boolean b) c.bedwarsFakePlayerCounts = b;
+                Object sw = fm.get("skywars"); if (sw instanceof Boolean b) c.skywarsFakePlayerCounts = b;
+            }
             c.backgroundGames = Math.max(0, intVal(core.get("background-games"), c.backgroundGames));
             List<String> bg = stringList(core.get("background-types"), true);
             if (!bg.isEmpty()) c.backgroundTypes = bg;
@@ -428,11 +441,30 @@ public final class LatticeConfig {
             c.fireballPlay = bool(bots.get("fireball-play"), c.fireballPlay);
             c.bedRaid = bool(bots.get("bed-raid"), c.bedRaid);
             c.diagonalStance = bool(bots.get("diagonal-stance"), c.diagonalStance);
+            c.fetchSkins = bool(bots.get("fetchSkins"), c.fetchSkins);
+            c.fetchSkins = bool(bots.get("fetch-skins"), c.fetchSkins);
+            List<String> sources = stringList(bots.get("skinSources"), false);
+            if (sources.isEmpty()) sources = stringList(bots.get("skin-sources"), false);
+            if (!sources.isEmpty()) c.skinSources = sources;
+        }
+
+        Map<String, Object> botsAi = map(root.get("bots-ai"));
+        if (botsAi != null) {
+            long budget = intVal(botsAi.get("path-budget-micros"), (int) c.botsAiPathBudgetMicros);
+            if (botsAi.get("path-budget-micros") instanceof Number n) budget = n.longValue();
+            c.botsAiPathBudgetMicros = Math.max(200L, budget);
+            c.botsAiRaycastsPerTick = Math.max(16, intVal(botsAi.get("raycasts-per-tick"), c.botsAiRaycastsPerTick));
+        }
+        Map<String, Object> quickBuy = map(root.get("quick-buy"));
+        if (quickBuy != null) {
+            String api = str(quickBuy.get("cache-api"), c.quickBuyCacheApi);
+            if (api != null && !api.isBlank()) c.quickBuyCacheApi = api;
         }
 
         Map<String, Object> bw = map(root.get("bedwars"));
         if (bw != null) {
             c.bwMinPlayers = Math.max(0, intVal(bw.get("min-players"), c.bwMinPlayers));
+            c.bedwarsFakePlayerCounts = bool(bw.get("fake-player-counts"), c.bedwarsFakePlayerCounts);
             c.bwCountdown = Math.max(1, intVal(bw.get("countdown"), c.bwCountdown));
             c.bwFullCountdown = Math.max(1, intVal(bw.get("full-countdown"), c.bwFullCountdown));
             c.bwRespawnSeconds = Math.max(1, intVal(bw.get("respawn-seconds"), c.bwRespawnSeconds));
@@ -443,6 +475,7 @@ public final class LatticeConfig {
 
         Map<String, Object> sw = map(root.get("skywars"));
         if (sw != null) {
+            c.skywarsFakePlayerCounts = bool(sw.get("fake-player-counts"), c.skywarsFakePlayerCounts);
             if (sw.get("min-players") instanceof Number n) c.skywarsMinPlayers = Math.max(0, n.intValue());
             else if (sw.get("min-players") instanceof Map<?, ?> per) {
                 for (Map.Entry<?, ?> e : per.entrySet())

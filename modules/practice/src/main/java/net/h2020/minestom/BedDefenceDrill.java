@@ -57,6 +57,8 @@ public final class BedDefenceDrill {
     static final String[][] TEMPLATES = { LEVEL1, LEVEL2, LEVEL3, LEVEL4, LEVEL5 };
 
     private int levelIndex;   // 0-based index into TEMPLATES
+    /** Optional custom shape from /practice beddefence save; null uses the shipped levels. */
+    private final java.util.List<String[]> customRows;
 
     /** Current level's target cells: "x,y,z" -> block name the cell wants (the real cells, not the model's). */
     private final java.util.Map<String, String> target = new java.util.LinkedHashMap<String, String>();
@@ -67,6 +69,20 @@ public final class BedDefenceDrill {
             new java.util.LinkedHashMap<java.util.UUID, Long>();
     private final java.util.Map<java.util.UUID, Integer> done =
             new java.util.LinkedHashMap<java.util.UUID, Integer>();
+
+    public BedDefenceDrill() {
+        java.util.List<String> active = BedDefenceTemplates.activeCells();
+        if (active != null && !active.isEmpty()) {
+            java.util.List<String[]> rows = new java.util.ArrayList<String[]>();
+            for (String row : active) {
+                String[] c = row.split(",");
+                if (c.length >= 4) rows.add(c);
+            }
+            this.customRows = rows.isEmpty() ? null : rows;
+        } else {
+            this.customRows = null;
+        }
+    }
 
     public int[] run(java.util.UUID id) { return runs.computeIfAbsent(id, k -> new int[2]); }
     public long bestMs(java.util.UUID id) { return bestMs.getOrDefault(id, 0L); }
@@ -116,7 +132,14 @@ public final class BedDefenceDrill {
     }
 
     public int level() { return levelIndex + 1; }
-    public int levels() { return TEMPLATES.length; }
+    public int levels() { return customRows == null ? TEMPLATES.length : 1; }
+
+    private java.util.List<String[]> currentRows() {
+        if (customRows != null) return customRows;
+        java.util.List<String[]> out = new java.util.ArrayList<String[]>();
+        for (String row : TEMPLATES[levelIndex]) out.add(row.split(","));
+        return out;
+    }
 
     /** Rebuild the model on the glass shelf for the current level. */
     public void buildModel(Instance instance) {
@@ -125,8 +148,7 @@ public final class BedDefenceDrill {
                 for (int y = BED_Y; y <= BED_Y + 3; y++)
                     instance.setBlock(x, y, z, Block.AIR);
         target.clear();
-        for (String row : TEMPLATES[levelIndex]) {
-            String[] c = row.split(",");
+        for (String[] c : currentRows()) {
             int dx = Integer.parseInt(c[0]), dy = Integer.parseInt(c[1]), dz = Integer.parseInt(c[2]);
             String mat = blockName(c[3]);
             instance.setBlock(BED_X + dx + MODEL_DX, BED_Y + dy, BED_Z + dz, Block.fromKey(mat));
@@ -136,8 +158,7 @@ public final class BedDefenceDrill {
 
     /** True when every cell of the current level's shape is the right material around the bed. */
     public boolean complete(Instance instance) {
-        for (String row : TEMPLATES[levelIndex]) {
-            String[] c = row.split(",");
+        for (String[] c : currentRows()) {
             int x = BED_X + Integer.parseInt(c[0]), y = BED_Y + Integer.parseInt(c[1]), z = BED_Z + Integer.parseInt(c[2]);
             if (!instance.getBlock(x, y, z).name().equals(blockName(c[3]))) return false;
         }

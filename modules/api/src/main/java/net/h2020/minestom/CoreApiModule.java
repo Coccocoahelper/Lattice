@@ -20,6 +20,7 @@ public final class CoreApiModule implements LatticeModule {
     public void install(LatticeContext ctx) {
         StatsListener.install();
         AdminCommand.install(ctx);
+        ctx.command().setFallback(AdminCommand::dispatch);
         // /lattice reload - re-read config.yml, network.yml, messages.yml, sidebar.yml and menus.yml
         ctx.command().addSyntax((sender, context) -> {
             if (!ManagementCommands.isOperator(sender)) {

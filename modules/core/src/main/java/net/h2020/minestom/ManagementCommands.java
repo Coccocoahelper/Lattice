@@ -135,7 +135,7 @@ public final class ManagementCommands {
                 command("save-all", new String[]{"saveall"}, ManagementCommands::saveAll),
                 command("plugins", new String[]{"pl"}, ManagementCommands::plugins),
                 command("modules", new String[0], ManagementCommands::plugins),
-                command("help", new String[0], ManagementCommands::help),
+                HelpMenu.command(),
                 command("seed", new String[0], ManagementCommands::seed),
                 command("xp", new String[]{"experience"}, ManagementCommands::xp)
         );

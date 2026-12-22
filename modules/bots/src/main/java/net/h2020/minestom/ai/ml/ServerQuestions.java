@@ -1,6 +1,10 @@
 package net.h2020.minestom.ai.ml;
 
 import net.h2020.minestom.ai.perception.PlayerStats;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.h2020.minestom.ai.compat.Bukkit;
 import net.h2020.minestom.ai.compat.ChatColor;
 import net.h2020.minestom.ai.compat.entity.Player;
@@ -221,9 +225,32 @@ public final class ServerQuestions {
         LAST_ANY.put(p.getUniqueId(), System.currentTimeMillis());
         LAST_ACTIVITY.put(p.getUniqueId(), BehaviourModel.activity(p));
 
-        StringBuilder sb = new StringBuilder("[Server] (i read you as: ").append(read(p)).append(") ").append(prompt).append(" ");
-        for (int i = 0; i < options.length; i++) sb.append("[").append(i + 1).append(" ").append(options[i]).append("] ");
-        p.sendMessage(sb.toString());
+        Component msg = Component.text("[Server] ", NamedTextColor.GRAY)
+                .append(Component.text("(i read you as: " + read(p) + ") ", NamedTextColor.DARK_GRAY))
+                .append(Component.text(prompt, NamedTextColor.WHITE))
+                .append(Component.text(" "));
+        for (int i = 0; i < options.length; i++) {
+            Component option = Component.text("[" + (i + 1) + " " + options[i] + "]", NamedTextColor.AQUA)
+                    .clickEvent(ClickEvent.runCommand("/qanswer " + id + " " + (i + 1)))
+                    .hoverEvent(HoverEvent.showText(Component.text("Click to answer", NamedTextColor.GRAY)))
+                    .append(Component.text(" "));
+            msg = msg.append(option);
+        }
+        if (p.raw() != null) p.raw().sendMessage(msg);
+        else p.sendMessage(msg.toString());
+    }
+
+    /** Ask a question immediately (command/selftest path); returns the pending question id. */
+    public static long askPublic(Player p, int type) {
+        ask(p, type);
+        Pending q = PENDING.get(p.getUniqueId());
+        return q == null ? 0L : q.id;
+    }
+
+    /** The open question id for a player, or 0. */
+    public static long pendingId(Player p) {
+        Pending q = PENDING.get(p.getUniqueId());
+        return q == null ? 0L : q.id;
     }
 
     /** What the server currently thinks this player is doing, and how old the information is. */

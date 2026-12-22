@@ -144,7 +144,8 @@ public final class BedwarsToolsImpl implements BedwarsTools {
     }
 
     private static List<String> fromHypixel(String usernameOrUuid) {
-        String base = "https://api.bordic.xyz/v3/cache/hypixel";
+        String base = LatticeConfig.get().quickBuyCacheApi;
+        if (base == null || base.isBlank()) base = "https://api.bordic.xyz/v3/cache/hypixel";
         try {
             String param = usernameOrUuid.matches("[0-9a-fA-F-]{32,36}") ? "uuid" : "name";
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(

@@ -92,6 +92,18 @@ bots:
   # dedicated diagonal bridging: back down the bridge, S-key travel, two blocks per stance.
   # still experimental; the straight bridge handles diagonals while this is false.
   diagonal-stance: false
+  # Fetch skins for bots/NPCs from Mojang (false = default skin only) and the username pool to borrow from.
+  fetchSkins: true
+  skinSources: [Notch, jeb_, Dinnerbone, Grumm, NathanSword, Searge]
+
+# Bot AI adapter tuning (read by the bots module at install).
+bots-ai:
+  path-budget-micros: 4000
+  raycasts-per-tick: 240
+
+# Bed Wars Quick Buy layout import cache API.
+quick-buy:
+  cache-api: "https://api.bordic.xyz/v3/cache/hypixel"
 
 # Bed Wars tuning. Everything here is optional; the defaults are the 2020 values.
 bedwars:

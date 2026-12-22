@@ -8,17 +8,19 @@ import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * A small pool of player skins for bots: the cached default profile is always available immediately, and a handful
- * of well-known accounts are fetched once on a background thread so the lobby does not show identical Steves.
+ * A small pool of player skins for bots: the cached default profile is always available immediately, and the
+ * configured accounts (bots.skinSources, or the default list) are fetched once on a background thread unless
+ * bots.fetchSkins is false.
  */
 public final class BotSkins {
 
-    private static final String[] SOURCES = {
+    private static final String[] DEFAULT_SOURCES = {
             "Notch", "jeb_", "Dinnerbone", "Grumm", "NathanSword", "Searge"
     };
-    private static final List<PlayerSkin> POOL = new CopyOnWriteArrayList<>();
+    private static final List<PlayerSkin> POOL = new CopyOnWriteArrayList<PlayerSkin>();
     private static final Random RND = new Random();
     private static volatile boolean started;
+    private static volatile List<String> configuredSources = List.of(DEFAULT_SOURCES);
 
     private BotSkins() { }
 
@@ -27,8 +29,14 @@ public final class BotSkins {
         started = true;
         PlayerSkin base = NpcSkins.defaultSkin();
         if (base != null) POOL.add(base);
+        LatticeConfig.Config cfg = LatticeConfig.get();
+        boolean fetch = cfg == null || cfg.fetchSkins;
+        List<String> sources = cfg == null || cfg.skinSources == null || cfg.skinSources.isEmpty()
+                ? List.of(DEFAULT_SOURCES) : new ArrayList<String>(cfg.skinSources);
+        configuredSources = sources;
+        if (!fetch) return;
         Thread t = new Thread(() -> {
-            for (String name : SOURCES) {
+            for (String name : sources) {
                 try {
                     PlayerSkin s = NpcSkins.skinFor(name);
                     if (s != null && POOL.stream().noneMatch(x -> x.textures().equals(s.textures()))) POOL.add(s);
@@ -47,4 +55,7 @@ public final class BotSkins {
     }
 
     public static int poolSize() { return POOL.size(); }
+
+    /** The skin-usernames list currently configured (bots.skinSources). */
+    public static List<String> sources() { return new ArrayList<String>(configuredSources); }
 }

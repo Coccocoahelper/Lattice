@@ -36,6 +36,11 @@ public final class LobbyNpcs {
     private final Map<Entity, Spec> byEntity = new LinkedHashMap<Entity, Spec>();
     private final Map<String, Entity> byKey = new LinkedHashMap<String, Entity>();
     private final List<Entity> spawned = new ArrayList<Entity>();
+    private final Map<Entity, NpcHologram> holos = new LinkedHashMap<Entity, NpcHologram>();
+    private final Map<Entity, java.util.Set<java.util.UUID>> viewers =
+            new ConcurrentHashMap<Entity, java.util.Set<java.util.UUID>>();
+    private static final Map<java.util.UUID, Long> LAST_CLICK = new ConcurrentHashMap<java.util.UUID, Long>();
+    private static volatile boolean ticking;
 
     private LobbyNpcs(String family) { this.family = family; }
 
@@ -100,18 +105,105 @@ public final class LobbyNpcs {
                             skinNames.get(fam.toLowerCase(Locale.ROOT)));
             net.minestom.server.entity.PlayerSkin skin = NpcSkins.skinFor(skinUser);
             if (skin != null) npc.setSkin(skin);
-            npc.setCustomName(Component.text(label, NamedTextColor.GREEN));
-            npc.setCustomNameVisible(true);
+            npc.setAutoViewable(false);
+            npc.setCustomName(Component.empty());
+            npc.setCustomNameVisible(false);
             net.minestom.server.coordinate.Pos at = new net.minestom.server.coordinate.Pos(
                     p[0], p[1], p[2], (float) p[3], 0f);
             npc.setInstance(lobby, at).join();
+            NpcHologram holo = new NpcHologram(lobby, at.add(0, 2.1, 0),
+                    List.of("\u00a7b" + label, "\u00a7e\u00a7lCLICK TO PLAY", countLine(fam, key)));
+            out.holos.put(npc, holo);
+            out.viewers.put(npc, ConcurrentHashMap.newKeySet());
             out.spawned.add(npc);
             out.byEntity.put(npc, new Spec(fam, key, label, at));
             out.byKey.put(key, npc);
             OWNERS.put(npc, out);
         }
+        if (!ticking) {
+            ticking = true;
+            net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(LobbyNpcs::tickAll)
+                    .delay(net.minestom.server.timer.TaskSchedule.tick(20))
+                    .repeat(net.minestom.server.timer.TaskSchedule.tick(10)).schedule();
+        }
         return out;
     }
+
+    private static void tickAll() {
+        List<LobbyNpcs> all = new ArrayList<LobbyNpcs>();
+        for (LobbyNpcs npcs : OWNERS.values()) if (!all.contains(npcs)) all.add(npcs);
+        for (LobbyNpcs npcs : all) npcs.tick();
+    }
+
+    private static String countLine(String family, String key) {
+        int n = PlayerCounts.forNpc(family, key);
+        return "\u00a7e" + HypixelFormat.commas(n) + " Players";
+    }
+
+    /** Per-viewer 56-block range tracking plus count-line refresh. */
+    public void tick() {
+        boolean counts = System.currentTimeMillis() / 1000L % 2 == 0;
+        for (Map.Entry<Entity, Spec> e : byEntity.entrySet()) {
+            Entity npc = e.getKey();
+            Spec spec = e.getValue();
+            if (npc.getInstance() == null) continue;
+            if (counts) {
+                NpcHologram h = holos.get(npc);
+                if (h != null) h.setLine(2, countLine(spec.family(), spec.key()));
+            }
+            java.util.Set<java.util.UUID> shown = viewers.get(npc);
+            for (net.minestom.server.entity.Player p : new ArrayList<>(npc.getInstance().getPlayers())) {
+                if (Lobby.isBot(p)) continue;
+                boolean inRange;
+                double max = 56.0 * 56.0;
+                try { inRange = npc.getPosition().distanceSquared(p.getPosition()) < max; }
+                catch (Throwable t) { inRange = false; }
+                boolean isShown = shown.contains(p.getUuid());
+                NpcHologram h = holos.get(npc);
+                if (inRange && !isShown) {
+                    npc.addViewer(p);
+                    if (h != null) h.show(p);
+                    shown.add(p.getUuid());
+                } else if (!inRange && isShown) {
+                    npc.removeViewer(p);
+                    if (h != null) h.hide(p);
+                    shown.remove(p.getUuid());
+                }
+            }
+        }
+    }
+
+    /** Refresh count lines now (called by the selftest). */
+    public void refreshCounts() {
+        for (Map.Entry<Entity, Spec> e : byEntity.entrySet()) {
+            NpcHologram h = holos.get(e.getKey());
+            if (h == null) continue;
+            Spec s = e.getValue();
+            h.setLine(2, countLine(s.family(), s.key()));
+        }
+    }
+
+    /** True when a player may click an NPC (600 ms cooldown, main's NpcManager). */
+    public static boolean clickAllowed(net.minestom.server.entity.Player p) {
+        if (p == null) return false;
+        long now = System.currentTimeMillis();
+        Long last = LAST_CLICK.get(p.getUuid());
+        if (last != null && now - last < 600L) return false;
+        LAST_CLICK.put(p.getUuid(), now);
+        return true;
+    }
+
+    /** True when this viewer currently has the NPC (and hologram) shown. */
+    public boolean isTracking(Entity entity, net.minestom.server.entity.Player p) {
+        java.util.Set<java.util.UUID> set = viewers.get(entity);
+        return set != null && p != null && set.contains(p.getUuid());
+    }
+
+    /** Hologram for an NPC entity, or null. */
+    public NpcHologram hologramOf(Entity entity) { return holos.get(entity); }
+
+    /** All holograms in this lobby (tests). */
+    public List<NpcHologram> holograms() { return new ArrayList<NpcHologram>(holos.values()); }
 
     private static void addDefaults(String fam, Map<String, double[]> positions, Map<String, String> labels) {
         if (Lobby.MAIN.equals(fam)) {
@@ -272,6 +364,8 @@ public final class LobbyNpcs {
         }
         if (entity == null) return false;
         entity.teleport(at);
+        NpcHologram h = holos.get(entity);
+        if (h != null) h.moveTo(at.add(0, 2.1, 0));
         Spec old = byEntity.get(entity);
         if (old != null) byEntity.put(entity, new Spec(old.family(), old.key(), old.label(), at));
         LatticeConfig.persistNpcPosition(wanted, Lobby.spawnKey(family), at.x(), at.y(), at.z(), at.yaw());

@@ -18,6 +18,7 @@ public final class LatticeCommand extends Command {
     private final net.minestom.server.coordinate.Pos lobbySpawn;
     private final MapCatalog catalog;
     private final MapEditService editor;
+    private java.util.function.BiPredicate<net.minestom.server.command.CommandSender, String[]> fallback;
 
     public LatticeCommand(final MapCatalog catalog, final Games games,
                           final net.minestom.server.instance.InstanceContainer lobby,
@@ -35,9 +36,13 @@ public final class LatticeCommand extends Command {
         this.catalog = catalog;
         this.editor = editor;
 
-        setDefaultExecutor((sender, context) -> sender.sendMessage(
-                "Lattice (Minestom). " + catalog.size() + " maps loaded, " + games.size() + " game(s) running. "
-                        + "Try /lattice maps <family>, /lattice genspeed <family>, /lattice play <map>."));
+        setDefaultExecutor((sender, context) -> {
+            String[] args = parseArgs(context.getInput());
+            if (args.length > 0 && fallback != null && fallback.test(sender, args)) return;
+            sender.sendMessage(
+                    "Lattice (Minestom). " + catalog.size() + " maps loaded, " + games.size() + " game(s) running. "
+                            + "Try /lattice maps <family>, /lattice genspeed <family>, /lattice play <map>.");
+        });
 
         // /lattice maps <family> - the arenas of one family, the same set the Bukkit selector shows
         addSyntax((sender, context) -> {
@@ -179,6 +184,21 @@ public final class LatticeCommand extends Command {
         addSyntax((sender, context) -> {
             if (requireOp(sender)) MapAdmin.maplist(sender, context.get("args"), catalog);
         }, ArgumentType.Literal("maplist"), ArgumentType.StringArray("args"));
+    }
+
+    /** Install the fallback dispatcher for subcommands owned by the api module (/h2020 admin tree). */
+    public void setFallback(java.util.function.BiPredicate<net.minestom.server.command.CommandSender, String[]> fb) {
+        this.fallback = fb;
+    }
+
+    private static String[] parseArgs(String input) {
+        String raw = input == null ? "" : input.trim();
+        if (raw.startsWith("/")) raw = raw.substring(1);
+        if (raw.isEmpty()) return new String[0];
+        String[] all = raw.split("\\s+");
+        if (all.length > 0 && (all[0].equalsIgnoreCase("lattice") || all[0].equalsIgnoreCase("lat")))
+            return java.util.Arrays.copyOfRange(all, 1, all.length);
+        return all;
     }
 
     private static boolean requireOp(net.minestom.server.command.CommandSender sender) {

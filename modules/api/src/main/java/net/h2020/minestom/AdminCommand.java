@@ -43,12 +43,50 @@ public final class AdminCommand extends Command {
 
     private static final Pattern DATE = Pattern.compile("\\d{2}/\\d{2}/\\d{2}");
     private static final String[] SUBS = {
-            "statsprobe", "quickbuy", "lobbychoose", "lobbyprobe", "forgespeed", "genspeed", "gens", "games",
+            "statsprobe", "quickbuy", "lobbychoose", "lobbypick", "lobbyprobe", "forgespeed", "genspeed", "gens", "games",
             "create", "start", "addmode", "fill", "join", "bots", "watch", "end", "replay", "train", "reload",
             "date", "messages", "sidebar", "modes", "maplist", "teamchest", "testdeposit", "placecheck", "tower",
             "rank", "level", "setspawn", "npc", "ping", "pingselftest", "cheaters", "fillspeed", "background",
-            "build", "help"
+            "build", "help", "edit", "setlobby", "setpoi", "teamshift", "maptag", "tags", "arena", "spar",
+            "mapimport", "mapimportdir", "slimeimport", "convert", "private", "joincode"
     };
+
+    /** Top-level admin roots (main's AdminRoots) mapped to the subcommand they forward to. */
+    private static final Map<String, String> ROOTS = new LinkedHashMap<String, String>();
+    static {
+        ROOTS.put("games", "games");
+        ROOTS.put("replay", "replay");
+        ROOTS.put("train", "train");
+        ROOTS.put("bots", "bots");
+        ROOTS.put("watch", "watch");
+        ROOTS.put("lreload", "reload");
+        ROOTS.put("date", "date");
+        ROOTS.put("messages", "messages");
+        ROOTS.put("sidebar", "sidebar");
+        ROOTS.put("modes", "modes");
+        ROOTS.put("ping", "ping");
+        ROOTS.put("maptags", "tags");
+        ROOTS.put("maptag", "maptag");
+        ROOTS.put("edit", "edit");
+        ROOTS.put("gens", "gens");
+        ROOTS.put("setpoi", "setpoi");
+        ROOTS.put("setspawn", "setspawn");
+        ROOTS.put("npc", "npc");
+        ROOTS.put("arena", "arena");
+        ROOTS.put("lbuild", "build");
+        ROOTS.put("join", "join");
+        ROOTS.put("start", "start");
+        ROOTS.put("end", "end");
+        ROOTS.put("fill", "fill");
+        ROOTS.put("rank", "rank");
+        ROOTS.put("level", "level");
+        ROOTS.put("cheaters", "cheaters");
+        ROOTS.put("fillspeed", "fillspeed");
+        ROOTS.put("background", "background");
+        ROOTS.put("teamchest", "teamchest");
+        ROOTS.put("private", "private");
+        ROOTS.put("joincode", "joincode");
+    }
 
     private static LatticeContext ctx;
     private static AdminCommand instance;
@@ -63,6 +101,59 @@ public final class AdminCommand extends Command {
         ctx = context;
         instance = new AdminCommand(context);
         MinecraftServer.getCommandManager().register(instance);
+        registerRoots();
+    }
+
+    private static void registerRoots() {
+        for (Map.Entry<String, String> e : ROOTS.entrySet()) {
+            String root = e.getKey(), sub = e.getValue();
+            if (MinecraftServer.getCommandManager().commandExists(root)) continue;
+            Command c = new Command(root);
+            c.setDefaultExecutor((sender, context) -> {
+                String[] rest = parseRootArgs(context.getInput(), root);
+                handle(sender, prepend(sub, rest));
+            });
+            try { MinecraftServer.getCommandManager().register(c); } catch (Throwable ignored) { }
+        }
+        if (!MinecraftServer.getCommandManager().commandExists("lat")) {
+            Command lat = new Command("lat");
+            lat.setDefaultExecutor((sender, context) -> handle(sender, parseRootArgs(context.getInput(), "lat")));
+            try { MinecraftServer.getCommandManager().register(lat); } catch (Throwable ignored) { }
+        }
+    }
+
+    private static String[] parseRootArgs(String input, String root) {
+        String raw = input == null ? "" : input.trim();
+        if (raw.startsWith("/")) raw = raw.substring(1);
+        if (raw.isEmpty()) return new String[0];
+        String[] all = raw.split("\\s+");
+        if (all.length > 0 && all[0].equalsIgnoreCase(root)) return Arrays.copyOfRange(all, 1, all.length);
+        return all;
+    }
+
+    private static String[] prepend(String sub, String[] rest) {
+        String[] all = new String[rest.length + 1];
+        all[0] = sub;
+        System.arraycopy(rest, 0, all, 1, rest.length);
+        return all;
+    }
+
+    /** Dispatch the admin tree from another root (/lattice fallback, /lat). False when the subcommand is unknown. */
+    public static boolean dispatch(CommandSender sender, String[] args) {
+        if (args == null || args.length == 0) return false;
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        for (String known : SUBS) if (known.equals(sub)) { handle(sender, args); return true; }
+        return false;
+    }
+
+    /** Run the admin tree with these arguments (/lat, /lattice fallback). */
+    public static void run(CommandSender sender, String[] args) { handle(sender, args); }
+
+    /** The top-level admin roots this command registers. */
+    public static List<String> roots() {
+        List<String> out = new ArrayList<String>(ROOTS.keySet());
+        out.add("lat");
+        return out;
     }
 
     private void onCommand(CommandSender sender, CommandContext context) {
@@ -122,6 +213,7 @@ public final class AdminCommand extends Command {
             case "statsprobe": statsProbe(s, a); return;
             case "quickbuy": quickBuy(s, a); return;
             case "lobbychoose": lobbyChoose(s, a); return;
+            case "lobbypick": lobbyPick(s, a); return;
             case "lobbyprobe": lobbyProbe(s); return;
             case "rank": rank(s, a); return;
             case "level": level(s, a); return;
@@ -403,6 +495,7 @@ public final class AdminCommand extends Command {
         }
         if (action.equals("reload")) {
             try {
+                LatticeConfig.reload();
                 Sidebars.reload();
                 s.sendMessage("\u00a7asidebar.yml reloaded (" + Sidebars.names().size() + " boards)");
             } catch (Throwable t) {
@@ -412,18 +505,60 @@ public final class AdminCommand extends Command {
         }
         if (action.equals("preview")) {
             if (a.length < 3) { s.sendMessage("\u00a7c/h2020 sidebar preview <board> [player]"); return; }
-            SidebarTemplate t = Sidebars.get(a[2].toLowerCase(Locale.ROOT));
-            if (t == null) {
-                s.sendMessage("\u00a7cNo enabled board '" + a[2] + "'. Boards: " + String.join(", ", Sidebars.names()));
+            String boardName = a[2].toLowerCase(Locale.ROOT);
+            LatticeConfig.Board board = LatticeConfig.get().board(boardName);
+            if (board == null) {
+                SidebarTemplate t = Sidebars.get(boardName);
+                if (t == null) {
+                    s.sendMessage("\u00a7cNo enabled board '" + a[2] + "'. Boards: " + String.join(", ", Sidebars.names()));
+                    return;
+                }
+                Map<String, String> vars = new LinkedHashMap<String, String>();
+                Profiles.Profile pr = previewProfile(s, a);
+                String fam = familyOfBoard(boardName);
+                if (fam != null && pr != null) vars = LobbySidebar.varsFor(pr, fam);
+                s.sendMessage("\u00a7a" + t.name + ": \u00a7r" + t.renderTitle(vars));
+                List<String> lines = t.render(vars, null, null);
+                for (int i = 0; i < lines.size(); i++)
+                    s.sendMessage("\u00a77" + (i + 1) + ": \u00a7r" + lines.get(i));
                 return;
             }
-            s.sendMessage("\u00a7a" + t.name + ": \u00a7r" + t.renderTitle(new LinkedHashMap<String, String>()));
-            List<String> lines = t.render(new LinkedHashMap<String, String>(), null, null);
+            if (!board.enabled) {
+                s.sendMessage("\u00a7cBoard '" + a[2] + "' is disabled.");
+                return;
+            }
+            Map<String, String> vars = new LinkedHashMap<String, String>();
+            Profiles.Profile pr = previewProfile(s, a);
+            String fam = familyOfBoard(boardName);
+            if (fam != null && pr != null) vars = LobbySidebar.varsFor(pr, fam);
+            if (fam != null && fam.equals(Lobby.MAIN) && pr != null) {
+                vars.put("players", HypixelFormat.commas(PlayerCounts.network()));
+            }
+            s.sendMessage("\u00a7a" + board.name + ": \u00a7r" + board.renderTitle(vars));
+            List<String> lines = board.render(vars, fam == null ? null : LobbySidebar.flagsFor(fam), null);
             for (int i = 0; i < lines.size(); i++)
                 s.sendMessage("\u00a77" + (i + 1) + ": \u00a7r" + lines.get(i));
             return;
         }
         s.sendMessage("\u00a7c/h2020 sidebar [list] | reload | preview <board> [player]");
+    }
+
+    private static Profiles.Profile previewProfile(CommandSender s, String[] a) {
+        if (a.length > 3) {
+            Player p = findPlayer(a[3]);
+            if (p != null) return Profiles.get(p);
+        }
+        if (s instanceof Player p) return Profiles.get(p);
+        return new Profiles.Profile(new java.util.UUID(0, 0), "");
+    }
+
+    private static String familyOfBoard(String board) {
+        if (board == null) return null;
+        if (board.equals("main")) return Lobby.MAIN;
+        if (board.startsWith("bedwars")) return Lobby.BEDWARS;
+        if (board.startsWith("skywars")) return Lobby.SKYWARS;
+        if (board.startsWith("duels")) return Lobby.DUELS;
+        return null;
     }
 
     private static void modes(CommandSender s) {
@@ -523,6 +658,34 @@ public final class AdminCommand extends Command {
         s.sendMessage("\u00a7astored " + fam + " pick = " + (world == null ? "default" : world));
     }
 
+    private static void lobbyPick(CommandSender s, String[] a) {
+        StringBuilder sb = new StringBuilder("lobby picker: ");
+        for (String fam : new String[]{"BEDWARS", "SKYWARS", "DUELS"}) {
+            List<String> choices = ctx.catalog().lobbyChoices(fam);
+            sb.append(fam).append("{default=").append(Lobby.spawnKey(fam))
+              .append(" choices=").append(choices.size()).append("}");
+            if (!choices.isEmpty()) {
+                sb.append(" [").append(choices.get(0));
+                if (choices.size() > 1) sb.append(" .. ").append(choices.get(choices.size() - 1));
+                sb.append("]");
+            }
+            sb.append("  ");
+        }
+        s.sendMessage("\u00a7a" + sb);
+        if (a.length > 1) {
+            Player lp = findPlayer(a[1]);
+            if (lp == null) { s.sendMessage("\u00a7cno player " + a[1]); return; }
+            for (String fam : new String[]{"BEDWARS", "SKYWARS", "DUELS"}) {
+                String picked = Profiles.lobbyChoice(lp, fam);
+                String resolves = Lobby.probeResolvedName(lp, fam);
+                String waitable = picked == null || picked.isEmpty() ? "-"
+                        : String.valueOf(Lobby.choiceMaterialisable(fam, picked));
+                s.sendMessage("\u00a7a  " + fam + " picked=" + picked + " resolves=" + resolves
+                        + " waitable=" + waitable);
+            }
+        }
+    }
+
     private static void lobbyProbe(CommandSender s) {
         Pos spawn = Lobby.spawn();
         s.sendMessage("\u00a7alobby instance=" + (Lobby.instance() == null ? "none" : "loaded")
@@ -554,19 +717,28 @@ public final class AdminCommand extends Command {
 
     private static void setSpawn(CommandSender s, String[] a) {
         Pos pos;
+        String family = null;
         if (s instanceof Player p && a.length == 1) {
             pos = p.getPosition();
+            family = Lobby.familyOf(p);
         } else if (a.length >= 4) {
             pos = new Pos(parseDouble(a[1], 0), parseDouble(a[2], 64), parseDouble(a[3], 0),
                     a.length > 4 ? (float) parseDouble(a[4], 0) : 0f, 0f);
+            if (a.length > 5) family = Lobby.familyForWorldName(a[5]);
+            else if (s instanceof Player p) family = Lobby.familyOf(p);
         } else {
-            s.sendMessage("\u00a7c/h2020 setspawn <x> <y> <z> [yaw] (or run it in-game)");
+            s.sendMessage("\u00a7c/h2020 setspawn <x> <y> <z> [yaw] [world] (or run it in-game)");
             return;
         }
-        boolean saved = Lobby.persistSpawn(pos);
+        if (a.length > 5 && family == null) {
+            s.sendMessage("\u00a7cno lobby world " + a[5]);
+            return;
+        }
+        if (family == null) family = Lobby.MAIN;
+        boolean saved = Lobby.persistSpawn(family, pos);
         s.sendMessage("\u00a7aLobby spawn set to " + pos.blockX() + "," + pos.blockY() + "," + pos.blockZ()
                 + " (" + pos.x() + "," + pos.y() + "," + pos.z() + ")"
-                + (saved ? " \u00a77saved to core.lobby-spawns." + Lobby.spawnKey()
+                + (saved ? " \u00a77saved to core.lobby-spawns." + Lobby.spawnKey(family)
                 : " \u00a7c(config write failed; live only)"));
     }
 

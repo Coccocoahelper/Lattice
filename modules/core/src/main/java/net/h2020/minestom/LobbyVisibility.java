@@ -8,9 +8,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Lobby player visibility (the dye in slot 7). Minestom's entity tracker decides who sees whom, so this keeps the
- * preference and the lobby board honours it by moving hidden players out of each other's viewer set where possible;
- * the toggle itself is always remembered for the session.
+ * Lobby player visibility (the dye in slot 7), persisted in {@link Profiles.Profile#playersHidden} like main's
+ * {@code ProfileData.playersHidden}. The HIDDEN set mirrors the profile for fast lookups.
  */
 public final class LobbyVisibility {
 
@@ -21,7 +20,33 @@ public final class LobbyVisibility {
 
     public static boolean isHidden(UUID player) { return HIDDEN.contains(player); }
 
-    /** Flip the preference, respecting the Bukkit 3-second cooldown. Returns the new state. */
+    /** Load the persisted preference into the session set on join. */
+    public static void sync(Player p) {
+        if (p == null || Lobby.isBot(p)) return;
+        Profiles.Profile pr = Profiles.get(p);
+        if (pr.playersHidden) HIDDEN.add(p.getUuid());
+        else HIDDEN.remove(p.getUuid());
+    }
+
+    /** Flip the preference, respecting the 3-second cooldown, and persist it on the profile. */
+    public static boolean toggle(Player p) {
+        if (p == null) return false;
+        UUID id = p.getUuid();
+        long now = System.currentTimeMillis();
+        Long last = COOLDOWN.get(id);
+        if (last != null && now - last < 3000L) return isHidden(id);
+        COOLDOWN.put(id, now);
+        boolean hidden;
+        if (HIDDEN.contains(id)) { HIDDEN.remove(id); hidden = false; }
+        else { HIDDEN.add(id); hidden = true; }
+        Profiles.Profile pr = Profiles.get(p);
+        pr.playersHidden = hidden;
+        if (!Lobby.isBot(p)) pr.real = true;
+        Profiles.save();
+        return hidden;
+    }
+
+    /** Legacy session-only toggle. */
     public static boolean toggle(UUID player) {
         long now = System.currentTimeMillis();
         Long last = COOLDOWN.get(player);
@@ -41,7 +66,6 @@ public final class LobbyVisibility {
         }
     }
 
-    /** Best-effort viewer-set update: Minestom exposes entity viewer sets, not a per-viewer hide call. */
     private static void payerHide(Player viewer, Player other) {
         try { other.removeViewer(viewer); } catch (Throwable ignored) { }
     }

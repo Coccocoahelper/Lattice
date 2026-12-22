@@ -32,6 +32,7 @@ public final class BotQueueFiller {
     private static double minSeconds = 20, maxSeconds = 60, speed = 1.0, cheaterPercent = 0;
     private static List<String> cheatTypes = List.of();
     private static int backgroundGames = 0;
+    private static double requeueChance = 0.55, lobbyChance = 0.25, leaveAfterElimination = 0.7;
     private static List<String> backgroundTypes = List.of("bedwars_eight_one", "solo_normal");
     private static long lastBackgroundAt;
     private static boolean scheduled;
@@ -62,6 +63,9 @@ public final class BotQueueFiller {
 
     public static boolean enabled() { return enabled; }
     public static int backgroundTarget() { return backgroundGames; }
+    public static double requeueChance() { return requeueChance; }
+    public static double lobbyChance() { return lobbyChance; }
+    public static double leaveAfterElimination() { return leaveAfterElimination; }
     public static double fillMinSeconds() { return minSeconds; }
     public static double fillMaxSeconds() { return maxSeconds; }
     public static double fillSpeed() { return speed; }
@@ -82,6 +86,9 @@ public final class BotQueueFiller {
         cheatTypes = new ArrayList<String>();
         for (String s : cfg.cheatTypes) if (s != null && !s.isBlank()) cheatTypes.add(s.trim().toUpperCase(Locale.ROOT));
         backgroundGames = Math.max(0, cfg.backgroundGames);
+        requeueChance = Math.max(0, Math.min(1, cfg.requeueChance));
+        lobbyChance = Math.max(0, Math.min(1, cfg.lobbyChance));
+        leaveAfterElimination = Math.max(0, Math.min(1, cfg.leaveAfterElimination));
         backgroundTypes = new ArrayList<String>();
         for (String s : cfg.backgroundTypes) if (s != null && !s.isBlank())
             backgroundTypes.add(s.trim().toLowerCase(Locale.ROOT));

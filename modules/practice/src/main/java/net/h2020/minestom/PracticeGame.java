@@ -28,6 +28,7 @@ public final class PracticeGame implements LatticeGame {
     private final Set<UUID> players = new LinkedHashSet<UUID>();
     private State state = State.WAITING;
     private int ticks;
+    private int sidebarTicks;
     private final java.util.Random rnd = new java.util.Random();
     /** Ticks since the first player arrived - the drill's clock. */
     private int playingTicks;
@@ -191,6 +192,7 @@ public final class PracticeGame implements LatticeGame {
     public void tick() {
         ticks++;
         if (state == State.PLAYING) playingTicks++;
+        if (++sidebarTicks % 20 == 0) updateSidebar();
         if (bow != null && state == State.PLAYING) {
             // real arrows (Polyp's legacy bow) that reach a standing bot target count as hits
             for (net.minestom.server.entity.Entity e
@@ -280,6 +282,9 @@ public final class PracticeGame implements LatticeGame {
         }
     }
 
+    /** Current action-bar line for a player (used by /practice stats). */
+    public String hud(java.util.UUID id) { return hudFor(id); }
+
     private String hudFor(UUID id) {
         if (bridging != null) return bridging.hud(id);
         if (fireballJump != null) return fireballJump.hud(id);
@@ -318,12 +323,66 @@ public final class PracticeGame implements LatticeGame {
         player.setInstance(instance, spawn);
         resetPlayer(player);
         if (state == State.WAITING) state = State.PLAYING;
+        updateSidebar();
     }
 
     /** A player left the session; an empty session is over. */
     public void leave(UUID player) {
         players.remove(player);
+        Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player);
+        if (p != null) LobbySidebar.hide(p);
         if (players.isEmpty()) state = State.ENDING;
+    }
+
+    /** Render the sidebar.yml practice board for this session (main's PracticeGame.updateSidebar). */
+    private void updateSidebar() {
+        java.util.Map<String, String> vars = new java.util.LinkedHashMap<String, String>();
+        vars.put("drill", mode.displayName());
+        vars.put("id", gameId());
+        vars.put("players", String.valueOf(players.size()));
+        long seconds = Math.max(0, playingTicks / 20L);
+        vars.put("session", String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60));
+        java.util.Set<String> flags = new java.util.HashSet<String>();
+        flags.add("practice");
+        flags.add(mode.id().replace("practice_", "").replace("-", ""));
+        for (UUID id : new java.util.ArrayList<UUID>(players)) {
+            Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+            if (p == null) continue;
+            String hud = hudFor(id);
+            String progress = hud == null ? "" : hud.split(" \\| ")[0];
+            vars.put("practice_progress", progress);
+            if (bedDefence != null) {
+                vars.put("done", String.valueOf(bedDefence.done(id)));
+                long best = bedDefence.bestMs(id);
+                vars.put("best", best == 0 ? "-" : best + "ms");
+                vars.put("level", String.valueOf(bedDefence.level()));
+                vars.put("levels", String.valueOf(bedDefence.levels()));
+                vars.put("blocks", "");
+                if (bedDefence.levels() > 1) flags.add("levelled");
+                if (best > 0) flags.add("scored");
+            } else if (bridging != null) {
+                vars.put("best", "-");
+                vars.put("done", "-");
+                vars.put("level", "1");
+                vars.put("levels", "-");
+                vars.put("blocks", String.valueOf(bridging.gapBlocks()));
+            } else if (blockIn != null) {
+                long best = blockIn.bestMs(id);
+                vars.put("best", best == 0 ? "-" : best + "ms");
+                vars.put("done", "-");
+                vars.put("level", "1");
+                vars.put("levels", "-");
+                vars.put("blocks", "");
+                if (best > 0) flags.add("scored");
+            } else {
+                vars.put("best", "-");
+                vars.put("done", "-");
+                vars.put("level", "1");
+                vars.put("levels", "-");
+                vars.put("blocks", "");
+            }
+            LobbySidebar.showBoard(p, "practice", vars, flags, "\u00a7b\u00a7lPRACTICE");
+        }
     }
 
     public GameModes.Mode mode() { return mode; }
