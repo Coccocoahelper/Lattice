@@ -11,6 +11,9 @@ public interface BotService {
     BotProfile randomProfile();
     BotProfile randomProfile(CheatProfile cheat);
     Bot spawn(BotProfile profile, Pos at);
+    default Bot spawnAt(BotProfile profile, net.minestom.server.instance.Instance instance, Pos at) {
+        return spawn(profile, at);
+    }
     Collection<Bot> bots();
     boolean isBot(Player p);
     Bot bot(Player p);

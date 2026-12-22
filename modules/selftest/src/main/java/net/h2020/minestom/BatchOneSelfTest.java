@@ -508,7 +508,7 @@ final class BatchOneSelfTest {
             Player prP = player("PracCap", prCap, Lobby.instance(), Lobby.spawn(), true);
             prCap.packets.clear();
             boolean pracCmdRes = ok(cm.execute(prP, "practice bow bots 2").getType());
-            boolean pracMsg = chatContains(prCap, "batch-2");
+            boolean pracMsg = chatContains(prCap, "bot(s)");
             boolean pracGame = Games.current().gameAt(prP.getInstance()) instanceof PracticeGame;
             String pracBoard = LobbySidebar.boardOf(prP.getUuid());
             boolean practiceStart = pracCmdRes && pracMsg && pracGame && "practice".equals(pracBoard);

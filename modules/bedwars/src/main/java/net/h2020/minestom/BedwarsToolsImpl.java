@@ -124,8 +124,8 @@ public final class BedwarsToolsImpl implements BedwarsTools {
         if (name == null) return null;
         String key = name.trim();
         if (key.equalsIgnoreCase("default")) return defaultQuickBuyLayout();
-        Path presets = Path.of(System.getProperty("lattice.config", "run/plugins/Lattice/config.yml"))
-                .toAbsolutePath().getParent().resolve("shops").resolve("quick-buy-presets.yml");
+        ShopConfig.ensurePresets();
+        Path presets = ShopConfig.presetsPath();
         if (Files.isRegularFile(presets)) {
             try {
                 Object root = new Yaml().load(Files.newBufferedReader(presets));

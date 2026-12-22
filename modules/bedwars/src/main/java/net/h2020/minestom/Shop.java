@@ -55,7 +55,8 @@ public final class Shop {
     }
 
     public static boolean buy(AbstractInventory inventory, ShopItem item, String team, int sharpness, boolean bigMode) {
-        Material currency = item.currency.material;
+        if (!item.isEnabled()) return false;
+        Material currency = item.effectiveCurrency().material;
         int cost = item.price(bigMode);
         if (count(inventory, currency) < cost) return false;
         remove(inventory, currency, cost);
@@ -109,10 +110,11 @@ public final class Shop {
             return "§cYou don't have enough " + currencyName(item.currency.material, 2) + "! Need "
                     + item.cost + " more!";
         }
+        if (!item.isEnabled()) return "\u00a7cThis item is disabled in the shop.";
         String team = game.teamOf(playerId);
         int sharpness = team == null ? 0 : game.upgradeLevel(team, Upgrades.SHARPNESS);
         boolean big = game.bigMode();
-        Material currency = item.currency.material;
+        Material currency = item.effectiveCurrency().material;
         if (item == ShopItem.PICKAXE || item == ShopItem.AXE) {
             boolean pick = item == ShopItem.PICKAXE;
             int curTier = game.toolTier(playerId, pick);

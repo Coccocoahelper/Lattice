@@ -1,5 +1,7 @@
 package net.h2020.minestom;
 
+import net.h2020.api.game.events.GameEvents;
+import net.h2020.api.game.events.GameStateChangeEvent;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
@@ -34,8 +36,11 @@ public final class PracticeGame implements LatticeGame {
     private int playingTicks;
     private net.minestom.server.timer.Task task;
     private final java.util.Set<UUID> countedShots = new java.util.HashSet<UUID>();
+    /** Watcher -> the bot body they are watching (Bukkit PracticeGame.follow). */
+    private final java.util.Map<UUID, UUID> following = new java.util.LinkedHashMap<UUID, UUID>();
 
     /** The bridging drill when this session is one of the two bridging modes, else null. */
+    private final PracticeEventGame eventView = new PracticeEventGame(this);
     private final BridgingDrill bridging;
     /** The fireball-jump drill for practice_fireballjump, else null. */
     private final FireballJumpDrill fireballJump;
@@ -179,6 +184,21 @@ public final class PracticeGame implements LatticeGame {
     /** The block-in drill this session runs, or null. */
     public BlockInDrill blockIn() { return blockIn; }
 
+    private void setState(State to) {
+        State from = state;
+        if (from == to) return;
+        state = to;
+        GameEvents.fire(new GameStateChangeEvent(eventView, apiState(from), apiState(to)));
+    }
+
+    private static net.h2020.api.game.GameState apiState(State s) {
+        return switch (s) {
+            case PLAYING -> net.h2020.api.game.GameState.PLAYING;
+            case ENDING -> net.h2020.api.game.GameState.ENDING;
+            default -> net.h2020.api.game.GameState.WAITING;
+        };
+    }
+
     /** Start ticking the session. */
     public void start() {
         if (task != null) return;
@@ -297,8 +317,36 @@ public final class PracticeGame implements LatticeGame {
         return null;
     }
 
+    /** Watch a body: spectator, dropped at it once so the view starts on the bot that is bridging. */
+    public void follow(Player watcher, Player target) {
+        if (watcher == null || target == null) return;
+        following.put(watcher.getUuid(), target.getUuid());
+        watcher.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+        watcher.setAllowFlying(true);
+        watcher.setFlying(true);
+        watcher.teleport(target.getPosition().add(0, 1.2, 0));
+        watcher.sendMessage(net.kyori.adventure.text.Component.text(
+                "\u00a77Spectating \u00a7f" + target.getUsername() + "\u00a77. Fly to look around."));
+    }
+
+    public boolean isFollowing(Player p) { return p != null && following.containsKey(p.getUuid()); }
+
+    /** A player died in a drill: the drill loses its run and the body comes back next tick. */
+    public void handleDeath(Player p) {
+        if (p == null || !players.contains(p.getUuid())) return;
+        if (bridging != null) bridging.fell(p.getUuid());
+        if (fireballJump != null) fireballJump.hud(p.getUuid());
+        MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (p.isOnline() && players.contains(p.getUuid())) resetPlayer(p);
+        }).delay(TaskSchedule.tick(1)).schedule();
+    }
+
     /** Teleport back to the drill's spawn with a fresh kit, full health and no effects. */
     public void resetPlayer(Player player) {
+        if (following.containsKey(player.getUuid())) {
+            player.setGameMode(net.minestom.server.entity.GameMode.SPECTATOR);
+            return;
+        }
         player.clearEffects();
         player.setHealth(20f);
         player.setFood(20);
@@ -320,18 +368,20 @@ public final class PracticeGame implements LatticeGame {
     /** Put a player on the platform and start the drill clock. */
     public void join(Player player) {
         players.add(player.getUuid());
-        player.setInstance(instance, spawn);
+        if (player.getInstance() == instance) player.teleport(spawn);
+        else player.setInstance(instance, spawn);
         resetPlayer(player);
-        if (state == State.WAITING) state = State.PLAYING;
+        if (state == State.WAITING) setState(State.PLAYING);
         updateSidebar();
     }
 
     /** A player left the session; an empty session is over. */
     public void leave(UUID player) {
+        following.remove(player);
         players.remove(player);
         Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player);
         if (p != null) LobbySidebar.hide(p);
-        if (players.isEmpty()) state = State.ENDING;
+        if (players.isEmpty()) setState(State.ENDING);
     }
 
     /** Render the sidebar.yml practice board for this session (main's PracticeGame.updateSidebar). */

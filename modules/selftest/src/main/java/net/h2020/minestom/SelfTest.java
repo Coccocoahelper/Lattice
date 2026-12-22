@@ -4280,6 +4280,7 @@ public final class SelfTest {
                 + " tags=" + tagsCmdOk + " modesAndH2020=" + modesCmdOk + " (expect all true)");
 
         BatchOneSelfTest.run(catalog, cm, console);
+        BatchTwoSelfTest.run(catalog);
 
         // replay module: legacy id mapping, JSONL parse/verify, menu and a real playback tick against a fake player
         net.h2020.replay.ReplaySelfTest.run();

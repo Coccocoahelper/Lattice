@@ -19,6 +19,7 @@ public final class CoreApiModule implements LatticeModule {
     @Override
     public void install(LatticeContext ctx) {
         StatsListener.install();
+        net.h2020.api.core.PlayAgainFlow.install(ctx.catalog(), ctx.games());
         AdminCommand.install(ctx);
         ctx.command().setFallback(AdminCommand::dispatch);
         // /lattice reload - re-read config.yml, network.yml, messages.yml, sidebar.yml and menus.yml

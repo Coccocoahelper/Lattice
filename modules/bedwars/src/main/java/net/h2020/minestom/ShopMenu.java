@@ -250,7 +250,7 @@ public final class ShopMenu {
         } else {
             int i = 0;
             for (ShopItem item : ShopItem.values()) {
-                if (item.category != cat || i >= SLOTS.length) continue;
+                if (item.category != cat || !item.isEnabled() || i >= SLOTS.length) continue;
                 int slot = SLOTS[i++];
                 ItemStack shown = icon(id, item, false);
                 inv.setItemStack(slot, shown);
@@ -283,7 +283,7 @@ public final class ShopMenu {
                                        boolean quickBuyPage, boolean bigMode) {
         Material material = item.material;
         String name = item.displayName;
-        ShopItem.Currency currency = item.currency;
+        ShopItem.Currency currency = item.effectiveCurrency();
         int cost = item.price(bigMode);
         boolean tiered = item == ShopItem.PICKAXE || item == ShopItem.AXE;
         int tierShown = 0;
@@ -447,7 +447,7 @@ public final class ShopMenu {
     /** Every item in a category, in catalogue order (for menus and checks). */
     public static List<ShopItem> itemsOf(ShopCategory cat) {
         List<ShopItem> out = new ArrayList<ShopItem>();
-        for (ShopItem i : ShopItem.values()) if (i.category == cat) out.add(i);
+        for (ShopItem i : ShopItem.values()) if (i.category == cat && i.isEnabled()) out.add(i);
         return out;
     }
 }

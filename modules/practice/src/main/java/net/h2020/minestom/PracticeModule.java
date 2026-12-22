@@ -6,6 +6,7 @@ import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.arguments.ArgumentType;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.InstanceContainer;
@@ -19,7 +20,10 @@ import net.minestom.server.event.player.PlayerUseItemEvent;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
-/** Practice: launcher, drill event hooks and the game-sense answer command. */
+import java.util.ArrayList;
+import java.util.List;
+
+/** Practice: launcher, drill event hooks, bots, RunLog and the game-sense answer command. */
 public final class PracticeModule implements LatticeModule {
 
     private static final java.util.Map<java.util.UUID, EditSession> EDITS =
@@ -124,19 +128,26 @@ public final class PracticeModule implements LatticeModule {
                 prg.bedDefence().placed(event.getPlayer().getUuid(), dv.blockX(), dv.blockY(), dv.blockZ(),
                         prg.ticks());
                 if (prg.bedDefence().complete(event.getInstance())) {
+                    int lvl = prg.bedDefence().level();
                     long ms = prg.bedDefence().finish(event.getPlayer().getUuid(), prg.ticks());
+                    RunLog.record(event.getPlayer(), "beddefence", lvl, ms,
+                            prg.bedDefence().targetCells().length, 0, prg.bedDefence().targetCells().length);
                     event.getPlayer().sendMessage(Component.text("Defence up in " + ms + " ms! Level "
-                            + prg.bedDefence().level() + " done."));
+                            + lvl + " done."));
                     prg.bedDefence().advance(event.getInstance());
                 }
             }
             // a block placed into the block-in drill's hole: sealing the last cell finishes the run
             if (prg.blockIn() != null) {
                 net.minestom.server.coordinate.BlockVec pv = event.getBlockPosition();
+                int openBefore = prg.blockIn().holesOpen(event.getPlayer().getUuid());
                 long ms = prg.blockIn().onPlace(event.getPlayer().getUuid(), pv.blockX(), pv.blockY(), pv.blockZ(),
                         prg.ticks());
-                if (ms >= 0) event.getPlayer().sendMessage(Component.text(
-                        "Sealed in " + ms + " ms! " + prg.blockIn().hud(event.getPlayer().getUuid())));
+                if (ms >= 0) {
+                    RunLog.record(event.getPlayer(), "blockin", 1, ms, openBefore, 0, openBefore);
+                    event.getPlayer().sendMessage(Component.text(
+                            "Sealed in " + ms + " ms! " + prg.blockIn().hud(event.getPlayer().getUuid())));
+                }
             }
         });
 
@@ -161,6 +172,52 @@ public final class PracticeModule implements LatticeModule {
                 sender.sendMessage("Game sense is not running here.");
             }
         }, ArgumentType.Literal("answer"), ArgumentType.Integer("n"));
+
+        // damage/death: a drill never leaves a corpse; lethal damage or a death resets the body next tick
+        ctx.events().addListener(net.minestom.server.event.entity.EntityDamageEvent.class, event -> {
+            if (!(event.getEntity() instanceof Player victim)) return;
+            Object g = games.gameAt(victim.getInstance());
+            if (!(g instanceof PracticeGame pg)) return;
+            if (pg.state() != PracticeGame.State.PLAYING) { event.setCancelled(true); return; }
+            var dmg = event.getDamage();
+            String typeKey = dmg.getType() == null || dmg.getType().key() == null ? ""
+                    : dmg.getType().key().value();
+            if (pg.fireballDrill() != null && (typeKey.contains("fireball") || typeKey.contains("projectile")
+                    || typeKey.contains("explosion"))) {
+                pg.fireballDrill().hit(victim);
+                if (victim.getHealth() - dmg.getAmount() <= 0) {
+                    event.setCancelled(true);
+                    victim.setHealth(20f);
+                }
+                return;
+            }
+            if (pg.blockClutch() != null && typeKey.contains("arrow")) {
+                event.setCancelled(true);
+                if (!pg.isFollowing(victim)) {
+                    victim.setVelocity(new Vec(0.95, 0.42, (Math.random() - 0.5) * 0.15));
+                    pg.blockClutch().placed(victim.getUuid());
+                }
+                return;
+            }
+            if (victim.getHealth() - dmg.getAmount() <= 0) {
+                event.setCancelled(true);
+                pg.handleDeath(victim);
+            }
+        });
+        ctx.events().addListener(net.minestom.server.event.player.PlayerDeathEvent.class, event -> {
+            Player p = event.getPlayer();
+            Object g = games.gameAt(p.getInstance());
+            if (g instanceof PracticeGame pg) {
+                event.setChatMessage(Component.empty());
+                pg.handleDeath(p);
+                MinecraftServer.getSchedulerManager().buildTask(() -> {
+                    if (p.isOnline() && pg.state() != PracticeGame.State.ENDING) {
+                        p.respawn();
+                        pg.resetPlayer(p);
+                    }
+                }).delay(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
+            }
+        });
 
         // /practice (/prac, /drill) - main's PracticeModule command surface
         MinecraftServer.getCommandManager().register(practiceCommand(ctx));
@@ -198,8 +255,11 @@ public final class PracticeModule implements LatticeModule {
             PracticeGame g = start(ctx, m, null);
             if (g == null) { sender.sendMessage("\u00a7cCould not start drill."); return; }
             int bots = botsArg(args);
-            if (bots > 0) sender.sendMessage("\u00a7ePractice bots are batch-2 scope on Minestom (started without bots).");
-            sender.sendMessage("\u00a7aStarted " + m.displayName() + " (" + g.gameId() + ")");
+            String tech = techniqueArg(args);
+            if (m.id().contains("bridge") && bots > 1) bots = 1;
+            int spawned = bots > 0 ? spawnBots(g, bots, tech).size() : 0;
+            sender.sendMessage("\u00a7aStarted " + m.displayName() + " (" + g.gameId() + ") with "
+                    + spawned + " bot(s)" + (tech.equals("auto") ? "" : " [" + tech + "]"));
             return;
         }
         if (args.length == 0) { p.openInventory(ModeMenu.build("PRACTICE")); return; }
@@ -249,9 +309,10 @@ public final class PracticeModule implements LatticeModule {
         int bots = botsArg(args);
         String tech = techniqueArg(args);
         p.sendMessage(Component.text("\u00a7aPractice: " + mode.displayName() + " - started. Use /lobby to leave."));
-        if (bots > 0) {
-            p.sendMessage(Component.text("\u00a7ePractice bots are batch-2 scope on Minestom (drill started without bots, technique="
-                    + tech + ")."));
+        if (g != null && bots > 0) {
+            List<Player> spawned = spawnBots(g, bots, tech);
+            p.sendMessage(Component.text("\u00a7eSpawned " + spawned.size() + " bot(s) (technique=" + tech + ")."));
+            if (g.id().contains("bridge") && !spawned.isEmpty()) g.follow(p, spawned.get(0));
         }
     }
 
@@ -313,6 +374,62 @@ public final class PracticeModule implements LatticeModule {
             game.join(player);
         }
         return game;
+    }
+
+    /** Bots on the same arena with the same kit and a per-drill brain (main PracticeModule.spawnBots). */
+    static List<Player> spawnBots(PracticeGame g, int n, String technique) {
+        List<Player> out = new ArrayList<Player>();
+        if (g == null || n <= 0) return out;
+        if (g.id().contains("bridge")) n = 1;
+        net.h2020.api.bot.BotService bs = net.h2020.api.H2020.find(net.h2020.api.bot.BotService.class);
+        if (bs == null) {
+            for (java.util.UUID id : new java.util.ArrayList<java.util.UUID>(playersOf(g))) {
+                Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+                if (p != null) p.sendMessage(Component.text("\u00a7cBots are not available on this server."));
+            }
+            return out;
+        }
+        Pos base = g.spawn();
+        for (int i = 0; i < n; i++) {
+            try {
+                net.h2020.api.bot.BotProfile prof = bs.randomProfile();
+                Pos at = new Pos(base.x(), base.y(), base.z() + (i % 3) - 1, base.yaw(), base.pitch());
+                net.h2020.api.bot.Bot bot = bs.spawnAt(prof, g.instance(), at);
+                if (bot == null || bot.player() == null) continue;
+                Player body = bot.player();
+                g.join(body);
+                out.add(body);
+                if (g.bedDefence() != null) {
+                    int[][] cells = g.bedDefence().targetCells();
+                    bot.setBrain(bs.bedDefenceBrain(cells, BedDefenceDrill.BED_X, BedDefenceDrill.BED_Y,
+                            BedDefenceDrill.BED_Z));
+                } else if (g.blockIn() != null) {
+                    List<int[][]> holes = g.blockIn().holeSets();
+                    bot.setBrain(holes.isEmpty() ? null : bs.blockInBrain(holes));
+                } else if (g.blockClutch() != null) {
+                    bot.setBrain(bs.clutchBrain(g.spawn()));
+                } else if (g.bow() != null) {
+                    bot.setBrain(bs.rangedBrain());
+                } else if (g.bridging() != null) {
+                    int dx = 1;
+                    int dz = g.bridging().diagonal() ? 1 : 0;
+                    String bridgeTech = "auto".equalsIgnoreCase(technique) && !g.bridging().diagonal()
+                            ? "shift" : technique;
+                    bot.setBrain(bs.bridgeBrain(dx, dz, Math.max(2, g.bridging().gapBlocks()), bridgeTech));
+                } else {
+                    bot.setBrain(null);
+                }
+            } catch (Throwable t) {
+                // one failed spawn must not take the drill down
+            }
+        }
+        return out;
+    }
+
+    private static List<java.util.UUID> playersOf(PracticeGame g) {
+        List<java.util.UUID> out = new ArrayList<java.util.UUID>();
+        if (g != null) for (Player p : g.instance().getPlayers()) out.add(p.getUuid());
+        return out;
     }
 
     private static void stopAll(LatticeContext ctx, CommandSender to) {

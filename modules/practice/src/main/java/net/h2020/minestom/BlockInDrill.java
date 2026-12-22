@@ -100,6 +100,13 @@ public final class BlockInDrill {
     public int completed(java.util.UUID id) { return completed.getOrDefault(id, 0); }
     public long bestMs(java.util.UUID id) { return bestMs.getOrDefault(id, 0L); }
 
+    /** Learned holes for the bot brain. Minestom ships one default front hole so the drill is runnable. */
+    public java.util.List<int[][]> holeSets() {
+        java.util.List<int[][]> out = new java.util.ArrayList<int[][]>();
+        out.add(new int[][]{{BED_X, BED_Y + 1, BED_Z - 2}});
+        return out;
+    }
+
     /** The HUD line: holes open, completions, best time. */
     public String hud(java.util.UUID id) {
         return "Block in | " + holesOpen(id) + " holes open | " + completed(id) + " done | Best "

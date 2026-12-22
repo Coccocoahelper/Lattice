@@ -134,6 +134,19 @@ public final class BedDefenceDrill {
     public int level() { return levelIndex + 1; }
     public int levels() { return customRows == null ? TEMPLATES.length : 1; }
 
+    /** Current target cells as {x,y,z,materialIndex-ish}? Used by bot brains: {x,y,z}. */
+    public int[][] targetCells() {
+        java.util.List<int[]> out = new java.util.ArrayList<int[]>();
+        for (String[] c : currentRows()) {
+            out.add(new int[]{BED_X + Integer.parseInt(c[0]), BED_Y + Integer.parseInt(c[1]),
+                    BED_Z + Integer.parseInt(c[2])});
+        }
+        return out.toArray(new int[0][]);
+    }
+
+    /** The live level index a bot brain re-arms on (Bukkit levelNow). */
+    public int levelNow() { return levelIndex; }
+
     private java.util.List<String[]> currentRows() {
         if (customRows != null) return customRows;
         java.util.List<String[]> out = new java.util.ArrayList<String[]>();

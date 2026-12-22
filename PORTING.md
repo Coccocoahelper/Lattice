@@ -833,11 +833,60 @@ Gaps/limits:
   `menuprobe`, `settingsprobe`, `fastboard`, `playagainprobe`, `forgespeedprobe`) remain unported; `/h2020 npc`
   still reports not ported (use `/lattice setlobby npc` or the hub editor instead).
 
+## Batch 2 gameplay parity (SkyWars, Duels, Practice, Bed Wars)
+
+- **SkyWars** (`SkywarsGame` / `SkywarsModule` / `DeathCause` / `SkywarsEventGame`): team modes
+  `teams_normal` / `teams_insane` (2-player teams, partial-team-then-random-island `pickTeam`, 2x2 team cages,
+  member spawn slots, team colour nametags, `sameTeam` friendly fire, team-aware `maxPlayers`); cage UX with
+  Kit Selector bow / Leave bed, join/quit count broadcasts, 20/15/10/5 countdown broadcasts + titles + sounds,
+  "Cages opened! FIGHT!" banner/title/sound and 5 s fall protection; cause-specific deaths (melee/bow/projectile/
+  void/fall/fire/explosion/dragon/disconnect), no void drops, item drops, kill coins/souls/sounds, YOU DIED
+  title, per-tick void elimination/spectator reset; full end flow (summary block with winner + top 3 killers,
+  LastGame/PlayMode record, Play Again paper + clickable prompt, VICTORY/GAME OVER titles, sounds, winner
+  fireworks during the end countdown); adventure-flying-invisible spectator path with hotbar and viewable-rule
+  hiding from alive players; listener rule set (pre-game/ending/spectator damage and food cancel, friendly fire,
+  spawn fall protection, non-alive drop/pickup/inventory cancel, cage block break, block/entity interaction
+  cancel, spectator chat); `GameStateChangeEvent` and `GameKillEvent` dispatch so BotEvents sees SkyWars
+  kills/states; shared waiting-game join for queue mode.
+- **Duels** (`DuelsGame` / `DuelsModule` / `DuelsEventGame`): `/duel <mode>` joins the fullest fitting waiting
+  duel of that mode through shared matchmaking (`joinWaitingGame`, also the launcher's `joinWaiting`);
+  3 s countdown with titles/sounds, round start FIGHT! title/sound, end summary block (winner + hits), VICTORY/
+  DEFEAT titles, sounds, Play Again paper + prompt + shared LastGame/cooldown, `GameStateChangeEvent` and
+  `GameKillEvent`; Boxing per-hit action bars to both players + click sound; NoDebuff border warning message,
+  wither sound, shrinking world border and explicit damage/knockback outside the radius.
+- **Practice** (`PracticeModule` / `PracticeGame` / `RunLog` / `PracticeEventGame`): `/practice <drill>
+  bots <n> [technique]` spawns bots with per-drill brains through the shared `BotService` (BridgeBrain with
+  straight-auto shift default and bridge limited to 1 bot, DefenceBrain with current template cells,
+  BlockInBrain with default hole, ClutchBrain, ranged ArenaBrain for bow, null/standing for fireball/gamesense/
+  fireballjump), spectator follow-bot mode for bridging, practice sidebar board (already rendered), Bed Defence
+  template editor (`edit|save|cancel|list|use|delete`), RunLog JSONL records for BedDefence and Block-In runs
+  (`bed-defence-runs.jsonl`, drill + kind fields), damage/death reset via Minestom EntityDamage/PlayerDeath
+  events, drill select menu subtitles/descriptions/icons in ModeMenu.
+- **Bed Wars** (`ShopConfig` / `ShopItem` / `ShopMenu` / `BedwarsGame` / `BedwarsModule`): editable
+  `shops/bedwars.yml` exported from the code catalogue on enable and reloaded by `/h2020 reload` / `/lattice
+  reload` with per-item price/currency/enabled overrides applied to icons, purchases and category listings;
+  bundled `shops/quick-buy-presets.yml` (rusher/defensive/clutch) seeded on first use and read by SettingsMenu
+  import; shared Play Again flow (LastGame record, cooldown requeue, end-screen paper/prompt) across Bed Wars,
+  SkyWars, Duels and Practice via `PlayAgainFlow` and core `/playagain` hook; waiting-lobby parity: waiting
+  broadcasts include fake-connection bots, blanket interact/use/inventory/digging cancel for waiting players,
+  `bedwars-waiting` sidebar override read, private-game code + player cap (`makePrivate`, `/joincode`).
+- **Selftest**: `BatchTwoSelfTest` covers every area above (skywars teams/friendly-fire/cage/end/events,
+  duels flow/boxing/border/matchmaking, practice menu meta/bots/follow/damage reset/runlog, bedwars shop
+  override/presets/private cap/PlayAgain). All batch-1 lines remain green.
+- **Remaining gaps (documented platform/scope limits)**: world import/convert (`mapimport*`, `slimeimport`,
+  `convert`) intentionally excluded on Minestom; no `PlayerBucketFillEvent` (bucket filling stays a gap);
+  mob AI/pathfinding for Bedbug/Dream Defender remains chase-step only; no direct TNT/fireball explosion damage
+  beyond Polyp knockback/block breaking; no fire/lava spread/burn/decay simulation; team chests are virtual
+  inventories; no live-client render verification; SkyWars potion amplifiers, 7 cross-family duplicate maps
+  without slime capture and 144/240 corrupt cage fallbacks remain as previously documented; `bots-ai.*`
+  config keys remain ignored by the compat plugin config; bot cheat profiles are cosmetic.
+
 ## Still on `main` (Bukkit)
 
-Player-skin NPCs (packet-level; Minestom NPCs are villagers/fake players), and a few fidelity bits noted per drill
-above (bed-defence level-start clear, fireball-drill hit-taking, block-clutch arrows vs a direct knock). Replay and
-telemetry are ported in the Minestom module (the shared `modules/api` library is ported too); bot AI is ported in
-the Minestom module with its remaining adapter gaps listed in the Bot AI port section above. The 1.8 client path is
-the in-process via module (ViaVersion + ViaBackwards + ViaRewind) on 25566. These are the next steps; the Bukkit modules go once each has a
-replacement.
+Player-skin NPCs (packet-level; Minestom NPCs are player-skin entities on fake connections), the practice
+fidelity bits (bed-defence level-start clear, fireball-drill hit-taking, block-clutch arrow knockback) are now
+closed in the Minestom practice module. Replay and telemetry are ported in the Minestom module (the shared
+`modules/api` library is ported too); bot AI is ported in the Minestom module with the adapter gaps listed above.
+The 1.8 client path is the in-process via module (ViaVersion + ViaBackwards + ViaRewind) on 25566. The remaining
+"still on main" items are the documented platform/scope gaps: world import/convert, full virtual-client bot
+physics/cheats, and the Bed Wars/Practice limits listed above. The Bukkit modules go once each has a replacement.

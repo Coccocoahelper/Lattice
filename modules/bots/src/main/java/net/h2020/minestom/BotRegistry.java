@@ -76,7 +76,12 @@ public final class BotRegistry {
         return null;
     }
 
-    public static List<Bot> all() { return new ArrayList<Bot>(ALL); }
+    public static List<Bot> all() { return new ArrayList<>(ALL); }
+
+    /** Add a bot built elsewhere to the roster so it is ticked and counted like any other. */
+    public static void adopt(Bot b) {
+        if (b != null && !ALL.contains(b)) { installService(); ALL.add(b); }
+    }
 
     /** Remove one bot from the entity world and the roster. */
     public static void remove(Bot b) {

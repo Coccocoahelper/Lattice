@@ -53,12 +53,24 @@ public final class ModeMenu {
                     : Component.text(m.displayName(), NamedTextColor.GREEN);
             String subtitle = GameModes.menuSubtitle(m);
             String description = GameModes.menuDescription(m);
-            ItemStack stack = ItemStack.of(Material.PAPER).withCustomName(name);
+            if (subtitle == null) subtitle = GameModes.defaultSubtitle(m);
+            if (description == null) description = GameModes.defaultDescription(m);
+            Material icon = Material.PAPER;
+            if (m.id().startsWith("practice_")) icon = switch (m.id()) {
+                case "practice_fireball", "practice_fireballjump" -> Material.FIRE_CHARGE;
+                case "practice_bow" -> Material.BOW;
+                case "practice_gamesense" -> Material.BOOK;
+                case "practice_bridge", "practice_bridge_diagonal" -> Material.SANDSTONE;
+                case "practice_beddefence" -> Material.RED_BED;
+                case "practice_blockin", "practice_blockclutch" -> Material.WHITE_WOOL;
+                default -> Material.PAPER;
+            };
+            ItemStack stack = ItemStack.of(icon).withCustomName(name);
             if (subtitle != null || description != null) {
                 if (subtitle != null)
-                    stack = stack.withLore(LatticeConfig.component(LatticeConfig.color(subtitle)));
+                    stack = stack.withLore(LatticeConfig.component(LatticeConfig.color("\u00a78" + subtitle)), Component.empty());
                 if (description != null)
-                    stack = stack.withLore(LatticeConfig.component(LatticeConfig.color(description)));
+                    stack = stack.withLore(Component.text(description, NamedTextColor.GRAY));
             } else {
                 stack = stack.withLore(Component.text(m.id() + "  " + m.teamSize() + "x" + m.teams(),
                         NamedTextColor.GRAY));

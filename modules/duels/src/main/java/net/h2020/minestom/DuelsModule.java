@@ -46,6 +46,43 @@ public final class DuelsModule implements LatticeModule {
                 game.start();
                 return game;
             }
+            @Override public String startMode(Games g, Player player, GameModes.Mode mode) {
+                DuelsModes.Mode dm = DuelsModes.byId(mode.id());
+                String joined = joinWaiting(g, player, mode);
+                if (joined != null) return joined;
+                List<MapInfo> maps = new ArrayList<MapInfo>();
+                for (MapInfo m : ctx.catalog().arenas("DUELS")) if (m.teams().contains(2) || m.teams().isEmpty()) maps.add(m);
+                if (maps.isEmpty()) maps.addAll(ctx.catalog().arenas("DUELS"));
+                if (maps.isEmpty()) return "No Duels maps available.";
+                MapInfo map = maps.get(ThreadLocalRandom.current().nextInt(maps.size()));
+                return startDuel(g, map, player, null, dm == null ? DuelsModes.CLASSIC : dm);
+            }
+            @Override public String joinWaiting(Games g, Player player, GameModes.Mode mode) {
+                DuelsModes.Mode dm = mode == null ? null : DuelsModes.byId(mode.id());
+                if (dm == null) return null;
+                DuelsGame best = null;
+                int bestCount = -1;
+                for (Object o : g.all()) {
+                    if (!(o instanceof DuelsGame dg)) continue;
+                    if (dg.state() != DuelsGame.State.WAITING && dg.state() != DuelsGame.State.COUNTDOWN)
+                        continue;
+                    if (!dg.mode().id().equalsIgnoreCase(dm.id())) continue;
+                    if (dg.gamePlayerCount() >= dg.maxPlayers()) continue;
+                    if (dg.slotOf(player.getUuid()) >= 0) return "You are already in that duel.";
+                    if (dg.gamePlayerCount() > bestCount) { best = dg; bestCount = dg.gamePlayerCount(); }
+                }
+                if (best == null) return null;
+                Lobby.enterGame(player);
+                int slot = best.join(player.getUuid());
+                if (slot < 0) return null;
+                if (player.getInstance() == best.arena().instance()) player.teleport(best.spawnFor(player.getUuid()));
+                else player.setInstance(best.arena().instance(), best.spawnFor(player.getUuid()));
+                DuelsScoreboard board = new DuelsScoreboard(best);
+                board.show(player);
+                best.onSecond(board::update);
+                return "Joined " + best.arena().map().name() + " (" + dm.display() + ") in slot " + slot
+                        + " (" + best.gamePlayerCount() + "/2).";
+            }
         });
 
         ctx.events().addListener(PlayerDeathEvent.class, event -> {
@@ -171,6 +208,18 @@ public final class DuelsModule implements LatticeModule {
             duelMode(ctx, games, p, target, m2);
         }, a1, b2);
         MinecraftServer.getCommandManager().register(duel);
+
+        // end-screen Play Again paper in a duel
+        ctx.events().addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
+            Player p = event.getPlayer();
+            if (event.getItemStack().material() != net.minestom.server.item.Material.PAPER) return;
+            Object g = games.gameAt(p.getInstance());
+            if (!(g instanceof DuelsGame dg)) return;
+            if (dg.state() != DuelsGame.State.ENDING) return;
+            event.setCancelled(true);
+            String reply = net.h2020.api.core.PlayAgainFlow.requeue(p, ctx.catalog(), games);
+            if (reply != null && !reply.isEmpty()) p.sendMessage(Component.text(reply));
+        });
     }
 
     private static Player findPlayer(String name) {
@@ -195,6 +244,13 @@ public final class DuelsModule implements LatticeModule {
                 return;
             }
         }
+        if (target == null) {
+            GameModes.Mode modeSpec = GameModes.byId(mode.id());
+            if (modeSpec != null) {
+                String joined = joinWaitingGame(games, p, modeSpec);
+                if (joined != null) { p.sendMessage(Component.text(joined)); return; }
+            }
+        }
         List<MapInfo> maps = new ArrayList<MapInfo>();
         for (MapInfo m : ctx.catalog().arenas("DUELS")) if (m.teams().contains(2) || m.teams().isEmpty()) maps.add(m);
         if (maps.isEmpty()) maps.addAll(ctx.catalog().arenas("DUELS"));
@@ -208,6 +264,32 @@ public final class DuelsModule implements LatticeModule {
                     + mode.display() + " duel!"));
     }
 
+    static String joinWaitingGame(Games g, Player p, GameModes.Mode mode) {
+        DuelsModes.Mode dm = DuelsModes.byId(mode.id());
+        if (dm == null) return null;
+        DuelsGame best = null;
+        int bestCount = -1;
+        for (Object o : g.all()) {
+            if (!(o instanceof DuelsGame dg)) continue;
+            if (dg.state() != DuelsGame.State.WAITING && dg.state() != DuelsGame.State.COUNTDOWN) continue;
+            if (!dg.mode().id().equalsIgnoreCase(dm.id())) continue;
+            if (dg.gamePlayerCount() >= dg.maxPlayers()) continue;
+            if (dg.slotOf(p.getUuid()) >= 0) return "You are already in that duel.";
+            if (dg.gamePlayerCount() > bestCount) { best = dg; bestCount = dg.gamePlayerCount(); }
+        }
+        if (best == null) return null;
+        Lobby.enterGame(p);
+        int slot = best.join(p.getUuid());
+        if (slot < 0) return null;
+        if (p.getInstance() == best.arena().instance()) p.teleport(best.spawnFor(p.getUuid()));
+        else p.setInstance(best.arena().instance(), best.spawnFor(p.getUuid()));
+        DuelsScoreboard board = new DuelsScoreboard(best);
+        board.show(p);
+        best.onSecond(board::update);
+        return "Joined " + best.arena().map().name() + " (" + dm.display() + ") in slot " + slot
+                + " (" + best.gamePlayerCount() + "/2).";
+    }
+
     private static String startDuel(Games g, MapInfo map, Player first, Player second, DuelsModes.Mode mode) {
         InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
         DuelsGame game = new DuelsGame(new Arena(map, instance, g.slimeRoot()), mode);
@@ -215,14 +297,16 @@ public final class DuelsModule implements LatticeModule {
         game.start();
         int slot = game.join(first.getUuid());
         if (slot < 0) return map.name() + " is full.";
-        first.setInstance(game.arena().instance(), game.spawnFor(first.getUuid()));
+        if (first.getInstance() == game.arena().instance()) first.teleport(game.spawnFor(first.getUuid()));
+        else first.setInstance(game.arena().instance(), game.spawnFor(first.getUuid()));
         DuelsScoreboard board = new DuelsScoreboard(game);
         board.show(first);
         game.onSecond(board::update);
         if (second != null && second != first) {
             int s2 = game.join(second.getUuid());
             if (s2 >= 0) {
-                second.setInstance(game.arena().instance(), game.spawnFor(second.getUuid()));
+                if (second.getInstance() == game.arena().instance()) second.teleport(game.spawnFor(second.getUuid()));
+                else second.setInstance(game.arena().instance(), game.spawnFor(second.getUuid()));
                 board.show(second);
             }
         }

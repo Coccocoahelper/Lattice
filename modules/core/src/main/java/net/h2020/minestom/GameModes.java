@@ -110,4 +110,38 @@ public final class GameModes {
         for (Mode m : MODES) if (m.id().equalsIgnoreCase(id)) return m;
         return null;
     }
+
+    /** Practice drill subtitles, matching the Bukkit PracticeMode enum. */
+    public static String defaultSubtitle(Mode m) {
+        if (m == null) return null;
+        return switch (m.id()) {
+            case "practice_fireball" -> "Deflect";
+            case "practice_bow" -> "Aim";
+            case "practice_gamesense" -> "Decisions";
+            case "practice_bridge" -> "Straight";
+            case "practice_bridge_diagonal" -> "Diagonal";
+            case "practice_beddefence" -> "Build";
+            case "practice_blockin" -> "Seal";
+            case "practice_fireballjump" -> "Movement";
+            case "practice_blockclutch" -> "Survival";
+            default -> null;
+        };
+    }
+
+    /** Practice drill descriptions, matching the Bukkit PracticeMode enum. */
+    public static String defaultDescription(Mode m) {
+        if (m == null) return null;
+        return switch (m.id()) {
+            case "practice_fireball" -> "Incoming fireballs, a sword, and nothing else. Knock them back before they reach you.";
+            case "practice_bow" -> "Four targets from 10 to 34 blocks. Scores every shot, not just the hits.";
+            case "practice_gamesense" -> "Bed trades, 2v1s, height fights and resource calls, graded with the reason.";
+            case "practice_bridge" -> "A gap that grows every crossing, timed, with the blocks you used counted.";
+            case "practice_bridge_diagonal" -> "The same gap on the diagonal, where the stair-step is what keeps you on the line.";
+            case "practice_beddefence" -> "You get the blocks and a model of the defence on your left. Build it as fast as you can.";
+            case "practice_blockin" -> "Break into the defence, then seal the hole you made. The first hole a player closes becomes the drill.";
+            case "practice_fireballjump" -> "A gap, a fireball and your own feet. Ride the blast across before it rides you off the map.";
+            case "practice_blockclutch" -> "Get knocked off the platform and save yourself: place blocks under your feet mid-fall and land on one. A hit that would have killed you counts the same as a save over the void.";
+            default -> null;
+        };
+    }
 }

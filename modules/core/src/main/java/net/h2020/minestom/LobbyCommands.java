@@ -27,8 +27,23 @@ public final class LobbyCommands {
 
     private static final long LOBBY_CONFIRM_MS = 10000L;
     private static final Map<UUID, Long> LOBBY_CONFIRM = new HashMap<UUID, Long>();
+    /** Set by the api module so /playagain uses the shared LastGame + cooldown flow. */
+    private static java.util.function.Function<Player, String> playAgainHandler;
 
     private LobbyCommands() { }
+
+    public static void setPlayAgainHandler(java.util.function.Function<Player, String> handler) {
+        playAgainHandler = handler;
+    }
+
+    /** Requeue a player for the mode/map they last finished; used by /playagain and the end-screen item. */
+    public static String requeueLast(Player p, MapCatalog catalog, Games games) {
+        if (playAgainHandler != null) return playAgainHandler.apply(p);
+        GameModes.Mode mode = LastMode.of(p);
+        if (mode == null) return "\u00a7cYou have not finished a game yet.";
+        Lobby.enterGame(p);
+        return GameStart.byMode(games, catalog, p, mode);
+    }
 
     public static void register(MapCatalog catalog, Games games) {
         MinecraftServer.getCommandManager().register(mapsCommand(catalog), lobbyCommand(games),
@@ -281,13 +296,8 @@ public final class LobbyCommands {
         Command cmd = new Command("playagain", "pa");
         cmd.setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Run this in game."); return; }
-            GameModes.Mode mode = LastMode.of(p);
-            if (mode == null) {
-                p.sendMessage(Component.text("\u00a7cYou have not finished a game yet."));
-                return;
-            }
-            Lobby.enterGame(p);
-            p.sendMessage(GameStart.byMode(games, catalog, p, mode));
+            String reply = requeueLast(p, catalog, games);
+            if (reply != null && !reply.isEmpty()) p.sendMessage(Component.text(reply));
         });
         return cmd;
     }

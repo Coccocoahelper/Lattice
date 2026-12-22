@@ -83,6 +83,8 @@ public final class BedwarsGame implements LatticeGame {
     private final Map<UUID, UUID> lastAttacker = new LinkedHashMap<UUID, UUID>();
     private final Map<UUID, Integer> lastAttackerTick = new LinkedHashMap<UUID, Integer>();
     private String modeId;
+    private String privateCode;
+    private int privateCap;
     private final java.util.Set<String> bedsAlive = new java.util.LinkedHashSet<String>();
     private final java.util.Set<String> eliminated = new java.util.LinkedHashSet<String>();
     /** Players who are out: dead with no bed to come back to. */
@@ -1704,6 +1706,10 @@ public final class BedwarsGame implements LatticeGame {
      * @return "" while waiting, the team name if the game is already running, or null when the join was refused
      */
     public String join(Player player) {
+        return joinInternal(player, false);
+    }
+
+    private String joinInternal(Player player, boolean allowPrivate) {
         if (player == null) return null;
         UUID id = player.getUuid();
         String existing = teamOf(id);
@@ -1712,6 +1718,7 @@ public final class BedwarsGame implements LatticeGame {
         if (finished) return null;
         // Bukkit addPlayer only accepts a waiting/starting game; a started game refuses new joins
         if (state != State.WAITING && state != State.COUNTDOWN) return null;
+        if (privateCode != null && !allowPrivate) return null;
         if (totalPlayers() >= maxPlayers()) return null;
         for (BedwarsGame other : new ArrayList<BedwarsGame>(LIVE)) {
             if (other == this) continue;
@@ -1857,11 +1864,26 @@ public final class BedwarsGame implements LatticeGame {
 
     /** The mode's player cap (or the map's team count when no mode is set). */
     public int maxPlayers() {
+        int base;
         if (modeId != null) {
             GameModes.Mode m = GameModes.byId(modeId);
-            if (m != null) return m.maxPlayers();
-        }
-        return Math.max(1, teams.size());
+            base = m != null ? m.maxPlayers() : Math.max(1, teams.size());
+        } else base = Math.max(1, teams.size());
+        return privateCap > 0 ? Math.min(base, privateCap) : base;
+    }
+
+    @Override public String privateCode() { return privateCode; }
+    @Override public int playerCap() { return maxPlayers(); }
+    @Override public void makePrivate(String code, int cap) {
+        this.privateCode = code == null || code.isBlank() ? null : code.trim().toUpperCase(java.util.Locale.ROOT);
+        this.privateCap = Math.max(0, cap);
+    }
+
+    /** Join a private game with its invite code (Bukkit /joincode). */
+    public String joinWithCode(Player player, String code) {
+        if (privateCode == null) return join(player);
+        if (code == null || !privateCode.equalsIgnoreCase(code.trim())) return null;
+        return joinInternal(player, true);
     }
 
     /**
@@ -2289,8 +2311,9 @@ public final class BedwarsGame implements LatticeGame {
     }
 
     private void broadcast(String line) {
+        boolean waitingState = state == State.WAITING || state == State.COUNTDOWN;
         for (Player p : gamePlayers())
-            if (!Lobby.isBot(p)) p.sendMessage(net.kyori.adventure.text.Component.text(line));
+            if (waitingState || !Lobby.isBot(p)) p.sendMessage(net.kyori.adventure.text.Component.text(line));
     }
 
     private void checkWin() {
@@ -2311,8 +2334,7 @@ public final class BedwarsGame implements LatticeGame {
         for (Player p : gamePlayers()) {
             if (Lobby.isBot(p)) continue;
             boolean won = winnerTeam != null && winnerTeam.equals(teamOf(p.getUuid()));
-            if (mode != null) LastMode.record(p, mode);
-            net.h2020.api.core.PlayAgain.giveItem(p);
+            if (mode != null) net.h2020.api.core.PlayAgainFlow.record(p, mode, arena.map().name());
             if (won) {
                 Titles.show(p, "\u00a76\u00a7lVICTORY!", "", 5, 80, 20);
                 Cosmetics.victoryDance(p);
@@ -2320,7 +2342,7 @@ public final class BedwarsGame implements LatticeGame {
                 Titles.show(p, "\u00a7c\u00a7lGAME OVER!", "", 5, 80, 20);
             }
             sendRewards(p, won);
-            net.h2020.api.core.PlayAgain.sendPrompt(p, won, true);
+            net.h2020.api.core.PlayAgainFlow.giveAndPrompt(p, won, true);
         }
     }
 

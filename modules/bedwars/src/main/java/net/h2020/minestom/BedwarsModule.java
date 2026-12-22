@@ -28,7 +28,10 @@ public final class BedwarsModule implements LatticeModule {
     public void install(LatticeContext ctx) {
         final Games games = ctx.games();
         BedwarsSettings.reload();
-        LatticeConfig.onReload(BedwarsSettings::reload);
+        ShopConfig.export();
+        ShopConfig.load();
+        ShopConfig.ensurePresets();
+        LatticeConfig.onReload(() -> { BedwarsSettings.reload(); ShopConfig.load(); });
         // Bed Wars keeps hunger full and saturation at the default 5 (not the old forced max 20); re-applied in
         // BedwarsGame.tick. Polyp's exhaustion is disabled per Bed Wars arena in BedwarsGame's constructor.
         BedwarsToolsImpl bwTools = new BedwarsToolsImpl();
@@ -313,6 +316,7 @@ public final class BedwarsModule implements LatticeModule {
         ctx.events().addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
             Object g = games.gameAt(event.getTarget().getInstance());
             if (!(g instanceof BedwarsGame bw)) return;
+            if (bw.state() == BedwarsGame.State.WAITING || bw.state() == BedwarsGame.State.COUNTDOWN) return;
             BedwarsGame.NpcInfo info = bw.npcInfo(event.getTarget());
             if (info == null) return;
             Player p = event.getPlayer();
@@ -331,6 +335,12 @@ public final class BedwarsModule implements LatticeModule {
         ctx.events().addListener(net.minestom.server.event.inventory.InventoryPreClickEvent.class, event -> {
             Player p = event.getPlayer();
             if (p == null) return;
+            Object wg0 = Games.gameAtInstance(p.getInstance());
+            if (wg0 instanceof BedwarsGame wbw0 && (wbw0.state() == BedwarsGame.State.WAITING
+                    || wbw0.state() == BedwarsGame.State.COUNTDOWN)) {
+                event.setCancelled(true);
+                return;
+            }
             net.minestom.server.inventory.AbstractInventory clicked = event.getInventory();
             net.minestom.server.inventory.AbstractInventory open = p.getOpenInventory();
             boolean clickedMenu = clicked instanceof Inventory ci && isBedwarsMenu(ci);
@@ -379,10 +389,10 @@ public final class BedwarsModule implements LatticeModule {
             Player p = event.getPlayer();
             Material material = event.getItemStack().material();
             Object g = games.gameAt(p.getInstance());
-            if (material == Material.RED_BED && g instanceof BedwarsGame wbw
+            if (g instanceof BedwarsGame wbw
                     && (wbw.state() == BedwarsGame.State.WAITING || wbw.state() == BedwarsGame.State.COUNTDOWN)) {
                 event.setCancelled(true);
-                Lobby.send(p, Lobby.BEDWARS);
+                if (material == Material.RED_BED) Lobby.send(p, Lobby.BEDWARS);
                 return;
             }
             if (g instanceof BedwarsGame sp && sp.isOut(p.getUuid())) {
@@ -409,11 +419,9 @@ public final class BedwarsModule implements LatticeModule {
                 return;
             }
             if (material == Material.PAPER && g instanceof BedwarsGame) {
-                GameModes.Mode mode = LastMode.of(p);
-                if (mode == null) mode = GameModes.byId("bedwars_eight_one");
-                p.closeInventory();
-                Lobby.enterGame(p);
-                p.sendMessage(Component.text(GameStart.byMode(games, ctx.catalog(), p, mode)));
+                event.setCancelled(true);
+                String reply = net.h2020.api.core.PlayAgainFlow.requeue(p, ctx.catalog(), games);
+                if (reply != null && !reply.isEmpty()) p.sendMessage(Component.text(reply));
                 return;
             }
             if (LuckyBlocks.isLuckyBlock(event.getItemStack()) && g instanceof BedwarsGame lbw
@@ -470,10 +478,22 @@ public final class BedwarsModule implements LatticeModule {
         // team chest: empty hand opens the team's chest, a held stack deposits, another team's chest refuses.
         // Bukkit drives this from a punch (LEFT_CLICK_BLOCK), so the left-click digging start is handled too.
         ctx.events().addListener(PlayerBlockInteractEvent.class, event -> {
+            Object wg = games.gameAt(event.getPlayer().getInstance());
+            if (wg instanceof BedwarsGame wbw && (wbw.state() == BedwarsGame.State.WAITING
+                    || wbw.state() == BedwarsGame.State.COUNTDOWN)) {
+                event.setCancelled(true);
+                return;
+            }
             handleTeamChest(event.getPlayer(), event.getBlock(), event.getBlockPosition(), false,
                     () -> event.setCancelled(true));
         });
         ctx.events().addListener(PlayerStartDiggingEvent.class, event -> {
+            Object wg = games.gameAt(event.getPlayer().getInstance());
+            if (wg instanceof BedwarsGame wbw && (wbw.state() == BedwarsGame.State.WAITING
+                    || wbw.state() == BedwarsGame.State.COUNTDOWN)) {
+                event.setCancelled(true);
+                return;
+            }
             handleTeamChest(event.getPlayer(), event.getBlock(), event.getBlockPosition(), true,
                     () -> event.setCancelled(true));
         });
@@ -579,6 +599,38 @@ public final class BedwarsModule implements LatticeModule {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
             player.openInventory(ShopMenu.home(player));
         }, ArgumentType.Literal("shop"));
+
+        // /joincode <code> - join a private Bed Wars game by its code
+        net.minestom.server.command.builder.Command joinCode =
+                new net.minestom.server.command.builder.Command("joincode");
+        joinCode.setDefaultExecutor((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            String[] args = rawArgs(context.getInput(), "joincode");
+            if (args.length < 1) { player.sendMessage(Component.text("\u00a7cUsage: /joincode <code>")); return; }
+            for (Object o : games.all()) {
+                if (!(o instanceof BedwarsGame bg) || bg.privateCode() == null) continue;
+                if (!bg.privateCode().equalsIgnoreCase(args[0])) continue;
+                if (bg.joinWithCode(player, args[0]) == null) {
+                    player.sendMessage(Component.text("\u00a7cCould not join that private game."));
+                    return;
+                }
+                bg.scoreboard().show(player);
+                player.sendMessage(Component.text("\u00a7aJoined private game \u00a7f" + bg.arena().map().name() + "\u00a7a."));
+                return;
+            }
+            player.sendMessage(Component.text("\u00a7cNo private game with code " + args[0] + "."));
+        });
+        MinecraftServer.getCommandManager().register(joinCode);
+    }
+
+    private static String[] rawArgs(String input, String root) {
+        String raw = input == null ? "" : input.trim();
+        if (raw.startsWith("/")) raw = raw.substring(1);
+        if (raw.isEmpty()) return new String[0];
+        String[] all = raw.split("\\s+");
+        if (all.length > 0 && all[0].equalsIgnoreCase(root))
+            return java.util.Arrays.copyOfRange(all, 1, all.length);
+        return all;
     }
 
     private static void shout(Games games, Player p, String msg, java.util.Map<UUID, Long> cooldown) {

@@ -116,8 +116,39 @@ public enum ShopItem {
         this.description = description;
     }
 
+    // shops/bedwars.yml overrides (reloadable): a price wins over the code table, enabled=false hides the item.
+    private static final java.util.Map<ShopItem, Integer> COST_OVERRIDE =
+            new java.util.EnumMap<ShopItem, Integer>(ShopItem.class);
+    private static final java.util.Map<ShopItem, Currency> CURRENCY_OVERRIDE =
+            new java.util.EnumMap<ShopItem, Currency>(ShopItem.class);
+    private static final java.util.Set<ShopItem> DISABLED =
+            java.util.EnumSet.noneOf(ShopItem.class);
+
+    public static void resetOverrides() {
+        COST_OVERRIDE.clear();
+        CURRENCY_OVERRIDE.clear();
+        DISABLED.clear();
+    }
+
+    public static void overridePrice(ShopItem item, Currency currency, int price) {
+        if (item == null) return;
+        if (currency != null) CURRENCY_OVERRIDE.put(item, currency);
+        if (price > 0) COST_OVERRIDE.put(item, price);
+    }
+
+    public static void setEnabled(ShopItem item, boolean enabled) {
+        if (item == null) return;
+        if (enabled) DISABLED.remove(item); else DISABLED.add(item);
+    }
+
+    public boolean isEnabled() { return !DISABLED.contains(this); }
+
+    public Currency effectiveCurrency() { return CURRENCY_OVERRIDE.getOrDefault(this, currency); }
+
     /** Price for the mode: 3s/4s has its own prices for the items the 2020 shop marks up/down. */
     public int price(boolean bigMode) {
+        Integer over = COST_OVERRIDE.get(this);
+        if (over != null) return over;
         if (bigMode) {
             switch (this) {
                 case TNT: return 8;

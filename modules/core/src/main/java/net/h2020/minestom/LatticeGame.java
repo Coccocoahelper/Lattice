@@ -21,6 +21,12 @@ public interface LatticeGame {
     default int gamePlayerCount() { return 0; }
     /** Maximum players this game accepts (0 when it has no queueing limit). */
     default int maxPlayers() { return 0; }
+    /** Private game invite code, or null for a public game. */
+    default String privateCode() { return null; }
+    /** Effective player cap after a private cap override (0 = none). */
+    default int playerCap() { return maxPlayers(); }
+    /** Make this game joinable only with a code, optionally capping its players. */
+    default void makePrivate(String code, int maxPlayers) { }
     default net.minestom.server.instance.Instance instance() { return null; }
     default net.minestom.server.coordinate.Pos spectatorSpawn() { return null; }
     /** Add a player to a waiting/running game for admin commands. */
