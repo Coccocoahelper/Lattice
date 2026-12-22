@@ -302,7 +302,9 @@ public final class SelfTest {
         int cx = (int) Math.floor(cbed.x()) + 2, cy = (int) Math.floor(cbed.y()) + 2, cz = (int) Math.floor(cbed.z());
         net.minestom.server.instance.block.Block saved = arena.instance().getBlock(cx, cy, cz);
         arena.instance().setBlock(cx, cy, cz, net.minestom.server.instance.block.Block.CHEST);
-        net.minestom.server.inventory.Inventory realChest = game.teamChest(cteam);
+        // a chest block is a real position-bound container: bind the handler and open its per-block inventory
+        game.chestInventory(cx, cy, cz);
+        net.minestom.server.inventory.Inventory realChest = game.chestInventory(cx, cy, cz);
         realChest.clear();
         int goldBefore = Shop.count(realChest, net.minestom.server.item.Material.GOLD_INGOT);
         cbot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
@@ -364,6 +366,30 @@ public final class SelfTest {
         System.out.println("[selftest] team chest open: opened=" + chestOpened + " rightHeldOpens="
                 + rightOpenedWithHeld + " deposited=" + rightDeposited + " handKept=" + rightHandKept
                 + " (expect true, true, 0, true)");
+        // real block-bound chest inventories: handler attached, position-keyed, persistent, team chest resolves to it
+        boolean chestHandlerBound = arena.instance().getBlock(cx, cy, cz).handler() instanceof BedwarsChestHandler;
+        int c2x = cx, c2y = cy + 1, c2z = cz;
+        net.minestom.server.instance.block.Block savedSecond = arena.instance().getBlock(c2x, c2y, c2z);
+        arena.instance().setBlock(c2x, c2y, c2z, net.minestom.server.instance.block.Block.CHEST);
+        net.minestom.server.inventory.Inventory secondChest = game.chestInventory(c2x, c2y, c2z);
+        secondChest.clear();
+        secondChest.addItemStack(net.minestom.server.item.ItemStack.of(
+                net.minestom.server.item.Material.DIAMOND, 3));
+        boolean chestSeparate = secondChest != realChest
+                && Shop.count(realChest, net.minestom.server.item.Material.DIAMOND) == 0
+                && Shop.count(secondChest, net.minestom.server.item.Material.DIAMOND) == 3;
+        boolean chestPersists = game.chestInventory(cx, cy, cz) == realChest
+                && game.chestInventory(c2x, c2y, c2z) == secondChest;
+        net.minestom.server.coordinate.Pos teamChestPos = game.teamChestPos(upTeam);
+        boolean teamChestBound = teamChestPos == null
+                || game.teamChest(upTeam) == game.chestInventory(teamChestPos.blockX(),
+                teamChestPos.blockY(), teamChestPos.blockZ());
+        System.out.println("[selftest] team chest blocks: handler=" + chestHandlerBound + " separate="
+                + chestSeparate + " persistent=" + chestPersists + " teamBound=" + teamChestBound
+                + " teamPos=" + (teamChestPos == null ? "none"
+                : teamChestPos.blockX() + "," + teamChestPos.blockY() + "," + teamChestPos.blockZ())
+                + " (expect handler=true, separate=true, persistent=true, teamBound=true)");
+        arena.instance().setBlock(c2x, c2y, c2z, savedSecond);
         // punch (left click) drives the same rules as Bukkit: empty hand opens, held stack deposits
         cbot.entity().closeInventory();
         cbot.entity().getInventory().clear();

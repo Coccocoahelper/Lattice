@@ -161,6 +161,33 @@ final class BatchThreeSelfTest {
                     + " bow=" + net.h2020.minestom.ai.BotEvents.bridgeCount("bow")
                     + " teleport=" + net.h2020.minestom.ai.BotEvents.bridgeCount("teleport")
                     + " world=" + net.h2020.minestom.ai.BotEvents.bridgeCount("world") + ")");
+            // fishing bridge: a cast spawns a bobber, an entity hit dispatches CAUGHT_ENTITY, a block hit IN_GROUND
+            Bot fishOwner = new Bot("B3Fish");
+            fishOwner.spawn(Lobby.instance(), Lobby.spawn());
+            Bot fishTarget = new Bot("B3FishT");
+            fishTarget.spawn(Lobby.instance(), Lobby.spawn());
+            net.minestom.server.entity.EntityProjectile bob =
+                    net.h2020.minestom.ai.FishingBridge.cast(fishOwner.entity());
+            boolean bobSpawned = bob != null && bob.getEntityType() == EntityType.FISHING_BOBBER;
+            EventDispatcher.call(new net.minestom.server.event.entity.projectile.ProjectileCollideWithEntityEvent(
+                    bob, bob == null ? Lobby.spawn() : bob.getPosition(), fishTarget.entity()));
+            int caughtCount = net.h2020.minestom.ai.BotEvents.bridgeCount("fishing");
+            boolean bobGone = bob != null && bob.isRemoved();
+            boolean hookCleared = !net.h2020.minestom.ai.FishingBridge.hasHook(fishOwner.entity());
+            net.minestom.server.entity.EntityProjectile bob2 =
+                    net.h2020.minestom.ai.FishingBridge.cast(fishOwner.entity());
+            EventDispatcher.call(new net.minestom.server.event.entity.projectile.ProjectileCollideWithBlockEvent(
+                    bob2, bob2 == null ? Lobby.spawn() : bob2.getPosition(),
+                    net.minestom.server.instance.block.Block.STONE));
+            int groundCount = net.h2020.minestom.ai.BotEvents.bridgeCount("fishing_ground");
+            boolean reeled = net.h2020.minestom.ai.FishingBridge.reelIn(fishOwner.entity());
+            boolean fishingOk = bobSpawned && caughtCount > 0 && bobGone && hookCleared
+                    && groundCount > 0 && reeled;
+            System.out.println("[selftest] batch3 fishing bridge: " + fishingOk + " (bobber=" + bobSpawned
+                    + " caught=" + caughtCount + " bobberGone=" + bobGone + " hookCleared=" + hookCleared
+                    + " ground=" + groundCount + " reeled=" + reeled + ")");
+            fishTarget.remove();
+            fishOwner.remove();
             bridge.remove();
 
             // subcommands behave (state changes / real work), not just parse

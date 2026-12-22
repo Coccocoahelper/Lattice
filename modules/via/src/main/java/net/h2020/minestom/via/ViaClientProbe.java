@@ -3,15 +3,24 @@ package net.h2020.minestom.via;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 
+import javax.crypto.Cipher;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
+import java.security.SecureRandom;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
@@ -51,6 +60,289 @@ final class ViaClientProbe {
         }
         System.out.println("[selftest] via login: ok=" + loginOk + " " + loginSummary
                 + " (expect ok=true, player in lobby)");
+    }
+
+    /**
+     * Online-mode auth selftest, without live Mojang: (1) RSA/AES crypto round trip and bad-token rejection;
+     * (2) a full protocol-47 login through an isolated listener configured auth-method ONLINE, pointed at a
+     * loopback hasJoined stub that returns a known UUID/name. Verifies encryption on the wire, session hash, and
+     * that the authenticated UUID reaches the Minestom backend player.
+     */
+    static void runAuthSelfTest(ViaSettings active) {
+        boolean cryptoOk = false;
+        String cryptoDetail = "";
+        try {
+            byte[] secret = new byte[16];
+            new SecureRandom().nextBytes(secret);
+            LegacyAuth.Challenge ch = new LegacyAuth.Challenge();
+            Cipher rsa = Cipher.getInstance("RSA/ECB/PKCS1Padding");
+            rsa.init(Cipher.ENCRYPT_MODE, KeyFactory.getInstance("RSA")
+                    .generatePublic(new X509EncodedKeySpec(ch.publicKey)));
+            byte[] encSecret = rsa.doFinal(secret);
+            byte[] encToken = rsa.doFinal(ch.verifyToken);
+            ch.complete(encSecret, encToken);
+            boolean secretOk = Arrays.equals(secret, ch.sharedSecret);
+            String expectedHash = LegacyAuth.serverHash("", secret, ch.publicKey);
+            boolean hashOk = expectedHash.equals(ch.serverHash);
+            byte[] data = "lattice-1.8-encryption".getBytes(StandardCharsets.UTF_8);
+            byte[] enc = ch.encrypt.doFinal(data);
+            byte[] dec = ch.decrypt.doFinal(enc);
+            boolean aesOk = Arrays.equals(data, dec);
+            boolean badToken;
+            LegacyAuth.Challenge bad = new LegacyAuth.Challenge();
+            Cipher rsa2 = Cipher.getInstance("RSA/ECB/PKCS1Padding");
+            rsa2.init(Cipher.ENCRYPT_MODE, KeyFactory.getInstance("RSA")
+                    .generatePublic(new X509EncodedKeySpec(bad.publicKey)));
+            byte[] wrong = new byte[4];
+            Arrays.fill(wrong, (byte) 0x5A);
+            try {
+                bad.complete(rsa2.doFinal(secret), rsa2.doFinal(wrong));
+                badToken = false;
+            } catch (LegacyAuth.AuthException expected) {
+                badToken = true;
+            }
+            ViaSettings noneCfg = new ViaSettings();
+            ViaSettings onlineModeCfg = new ViaSettings();
+            onlineModeCfg.onlineMode = true;
+            ViaSettings mojangCfg = new ViaSettings();
+            mojangCfg.authMethod = "MOJANG";
+            ViaSettings accountCfg = new ViaSettings();
+            accountCfg.authMethod = "account";
+            boolean modesOk = LegacyAuth.mode(noneCfg) == LegacyAuth.Mode.NONE
+                    && !LegacyAuth.requiresOnline(noneCfg)
+                    && LegacyAuth.mode(onlineModeCfg) == LegacyAuth.Mode.ONLINE
+                    && LegacyAuth.mode(mojangCfg) == LegacyAuth.Mode.MOJANG
+                    && LegacyAuth.requiresOnline(mojangCfg)
+                    && LegacyAuth.mode(accountCfg) == LegacyAuth.Mode.ONLINE;
+            cryptoOk = secretOk && hashOk && aesOk && badToken && modesOk;
+            cryptoDetail = "secret=" + secretOk + " hash=" + hashOk + " aes=" + aesOk + " badToken=" + badToken
+                    + " modes=" + modesOk;
+        } catch (Throwable t) {
+            cryptoDetail = "error=" + t;
+        }
+
+        boolean handshakeOk = false;
+        boolean loginOk = false;
+        boolean uuidMatch = false;
+        boolean hashSeen = false;
+        String detail = "";
+        ServerSocket mock = null;
+        ServerSocket listener = null;
+        String oldSessionServer = System.getProperty("lattice.via.sessionServer");
+        try {
+            final String authName = "ViaAuthSelfTest";
+            final UUID authUuid = UUID.fromString("01234567-89ab-cdef-0123-456789abcdef");
+            final AtomicReference<String> seenServerId = new AtomicReference<String>("");
+            mock = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
+            final int mockPort = mock.getLocalPort();
+            ServerSocket mockSocket = mock;
+            Thread.ofVirtual().name("via-auth-mock-session").start(() -> {
+                while (!mockSocket.isClosed()) {
+                    try (Socket conn = mockSocket.accept()) {
+                        conn.setSoTimeout(3000);
+                        DataInputStream in = new DataInputStream(conn.getInputStream());
+                        StringBuilder head = new StringBuilder();
+                        int b;
+                        while ((b = in.read()) >= 0) {
+                            head.append((char) b);
+                            if (head.length() >= 4 && head.substring(head.length() - 4).equals("\r\n\r\n")) break;
+                        }
+                        String requestLine = head.toString().split("\r\n", 2)[0];
+                        int q = requestLine.indexOf("serverId=");
+                        if (q >= 0) {
+                            String rest = requestLine.substring(q + "serverId=".length());
+                            int amp = rest.indexOf('&');
+                            if (amp >= 0) rest = rest.substring(0, amp);
+                            int sp = rest.indexOf(' ');
+                            if (sp >= 0) rest = rest.substring(0, sp);
+                            seenServerId.set(URLDecoder.decode(rest, StandardCharsets.UTF_8));
+                        }
+                        String json = "{\"id\":\"0123456789abcdef0123456789abcdef\",\"name\":\"" + authName
+                                + "\",\"properties\":[{\"name\":\"textures\",\"value\":\"dGVzdA==\","
+                                + "\"signature\":\"c2ln\"}]}";
+                        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+                        byte[] resp = ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                                + body.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+                        OutputStream o = conn.getOutputStream();
+                        o.write(resp);
+                        o.write(body);
+                        o.flush();
+                    } catch (Throwable ignored) { }
+                }
+            });
+
+            ViaSettings online = active.copy();
+            online.authMethod = "ONLINE";
+            online.onlineMode = true;
+            String backendHost = ViaSettings.host(active.backend, "127.0.0.1");
+            int backendPort = ViaSettings.port(active.backend, 25577);
+            listener = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
+            final int listenerPort = listener.getLocalPort();
+            ServerSocket listenSocket = listener;
+            Thread.ofVirtual().name("via-auth-listen").start(() -> {
+                while (!listenSocket.isClosed()) {
+                    try {
+                        Socket c = listenSocket.accept();
+                        LegacySession session = new LegacySession(c, online, backendHost, backendPort);
+                        session.start();
+                    } catch (Throwable t) {
+                        if (listenSocket.isClosed()) return;
+                    }
+                }
+            });
+            System.setProperty("lattice.via.sessionServer", "http://127.0.0.1:" + mockPort);
+
+            try (Socket sock = new Socket()) {
+                sock.connect(new InetSocketAddress("127.0.0.1", listenerPort), 5000);
+                sock.setSoTimeout(1500);
+                OutputStream out = sock.getOutputStream();
+                DataInputStream in = new DataInputStream(sock.getInputStream());
+                handshake(out, 47, "127.0.0.1", listenerPort, 2);
+                ByteArrayOutputStream ls = new ByteArrayOutputStream();
+                writeVarInt(ls, 0x00);
+                writeString(ls, authName);
+                send(out, ls.toByteArray(), false, -1);
+
+                Packet req = readPacket(in, false);
+                if (req.id != 0x01) {
+                    detail = "expectedEncryptionRequest gotId=" + req.id;
+                } else {
+                    Cursor c = new Cursor(req.data, req.offset);
+                    String serverId = c.readString();
+                    int pkLen = c.readVarInt();
+                    byte[] publicKey = c.readBytes(pkLen);
+                    int tokLen = c.readVarInt();
+                    byte[] token = c.readBytes(tokLen);
+                    handshakeOk = pkLen > 0 && tokLen == 4 && serverId != null;
+                    byte[] secret = new byte[16];
+                    new SecureRandom().nextBytes(secret);
+                    Cipher rsaEnc = Cipher.getInstance("RSA/ECB/PKCS1Padding");
+                    rsaEnc.init(Cipher.ENCRYPT_MODE, KeyFactory.getInstance("RSA")
+                            .generatePublic(new X509EncodedKeySpec(publicKey)));
+                    byte[] encSecret = rsaEnc.doFinal(secret);
+                    byte[] encToken = rsaEnc.doFinal(token);
+                    ByteArrayOutputStream er = new ByteArrayOutputStream();
+                    writeVarInt(er, 0x01);
+                    writeVarInt(er, encSecret.length);
+                    er.write(encSecret);
+                    writeVarInt(er, encToken.length);
+                    er.write(encToken);
+                    send(out, er.toByteArray(), false, -1);
+                    out.flush();
+                    String expectedHash = LegacyAuth.serverHash(serverId, secret, publicKey);
+
+                    // switch the probe side to AES/CFB8 for every packet after the encryption response
+                    Cipher cDec = LegacyAuth.cipher(Cipher.DECRYPT_MODE, secret);
+                    Cipher cEnc = LegacyAuth.cipher(Cipher.ENCRYPT_MODE, secret);
+                    out = new javax.crypto.CipherOutputStream(sock.getOutputStream(), cEnc);
+                    in = new DataInputStream(new javax.crypto.CipherInputStream(sock.getInputStream(), cDec));
+
+                    boolean compressed = false;
+                    int threshold = -1;
+                    boolean loginSuccess = false;
+                    long deadline = System.currentTimeMillis() + 15000L;
+                    while (System.currentTimeMillis() < deadline && !loginSuccess) {
+                        Packet p;
+                        try {
+                            p = readPacket(in, compressed);
+                        } catch (SocketTimeoutException te) {
+                            continue;
+                        }
+                        if (p.id == 0x03) {
+                            threshold = new Cursor(p.data, p.offset).readVarInt();
+                            compressed = true;
+                        } else if (p.id == 0x02) {
+                            Cursor sc = new Cursor(p.data, p.offset);
+                            UUID gotUuid = UUID.fromString(sc.readString());
+                            String gotName = sc.readString();
+                            uuidMatch = authUuid.equals(gotUuid);
+                            loginSuccess = gotUuid != null && authName.equals(gotName);
+                        } else if (p.id == 0x00) {
+                            detail = "loginDisconnect=" + new Cursor(p.data, p.offset).readString();
+                            break;
+                        }
+                    }
+                    if (loginSuccess) {
+                        boolean sawJoin = false;
+                        int chunks = 0;
+                        int positions = 0;
+                        long playDeadline = System.currentTimeMillis() + 15000L;
+                        while (System.currentTimeMillis() < playDeadline) {
+                            try {
+                                Packet p = readPacket(in, compressed);
+                                if (p.id == 0x00) {
+                                    int id = new Cursor(p.data, p.offset).readVarInt();
+                                    sendKeepAlive(out, id, compressed, threshold);
+                                } else if (p.id == 0x01) {
+                                    sawJoin = true;
+                                    ByteArrayOutputStream cs = new ByteArrayOutputStream();
+                                    writeVarInt(cs, 0x15);
+                                    writeString(cs, "en_US");
+                                    cs.write(8);
+                                    cs.write(0);
+                                    cs.write(1);
+                                    cs.write(0x7F);
+                                    send(out, cs.toByteArray(), compressed, threshold);
+                                } else if (p.id == 0x08) {
+                                    Cursor pc = new Cursor(p.data, p.offset);
+                                    double x = pc.readDouble();
+                                    double y = pc.readDouble();
+                                    double z = pc.readDouble();
+                                    float yaw = pc.readFloat();
+                                    float pitch = pc.readFloat();
+                                    pc.readUnsignedByte();
+                                    ByteArrayOutputStream pos = new ByteArrayOutputStream();
+                                    writeVarInt(pos, 0x06);
+                                    writeDouble(pos, x);
+                                    writeDouble(pos, y);
+                                    writeDouble(pos, z);
+                                    writeFloat(pos, yaw);
+                                    writeFloat(pos, pitch);
+                                    pos.write(1);
+                                    send(out, pos.toByteArray(), compressed, threshold);
+                                    positions++;
+                                } else if (p.id == 0x21) {
+                                    Cursor cc = new Cursor(p.data, p.offset);
+                                    cc.readInt();
+                                    cc.readInt();
+                                    cc.readBoolean();
+                                    int mask = cc.readUnsignedShort();
+                                    int len = cc.readVarInt();
+                                    int expected = Integer.bitCount(mask) * (4096 * 2 + 2048 + 2048) + 256;
+                                    if (len >= 0 && len == cc.remaining() && (mask == 0 ? len == 0 : len == expected))
+                                        chunks++;
+                                } else if (p.id == 0x40) {
+                                    detail = "playDisconnect=" + new Cursor(p.data, p.offset).readString();
+                                    break;
+                                }
+                                net.minestom.server.entity.Player player = findOnline(authName);
+                                if (player != null && player.getInstance() == net.h2020.minestom.Lobby.instance()
+                                        && sawJoin && positions > 0 && chunks > 0) {
+                                    loginOk = authUuid.equals(player.getUuid());
+                                    detail = "player=" + player.getUsername() + " uuid=" + player.getUuid()
+                                            + " chunks=" + chunks + " positions=" + positions;
+                                    break;
+                                }
+                            } catch (SocketTimeoutException te) { }
+                        }
+                    }
+                    // the mock stub has answered hasJoined by now
+                    hashSeen = expectedHash != null && expectedHash.equals(seenServerId.get());
+                }
+            }
+            waitGone(authName);
+        } catch (Throwable t) {
+            detail = "error=" + t;
+        } finally {
+            if (oldSessionServer == null) System.clearProperty("lattice.via.sessionServer");
+            else System.setProperty("lattice.via.sessionServer", oldSessionServer);
+            try { if (listener != null) listener.close(); } catch (IOException ignored) { }
+            try { if (mock != null) mock.close(); } catch (IOException ignored) { }
+        }
+        boolean ok = cryptoOk && handshakeOk && loginOk && uuidMatch && hashSeen;
+        System.out.println("[selftest] via auth: ok=" + ok + " crypto=" + cryptoOk + " handshake=" + handshakeOk
+                + " login=" + loginOk + " uuidMatch=" + uuidMatch + " sessionHash=" + hashSeen
+                + " (" + cryptoDetail + "; " + detail + ") (expect ok=true, auth-method ONLINE round trip)");
     }
 
     private static Result status(String host, int port) throws Exception {
@@ -272,14 +564,22 @@ final class ViaClientProbe {
     }
 
     private static Player findOnline() {
+        return findOnline(USERNAME);
+    }
+
+    private static Player findOnline(String username) {
         for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers())
-            if (USERNAME.equalsIgnoreCase(p.getUsername())) return p;
+            if (username.equalsIgnoreCase(p.getUsername())) return p;
         return null;
     }
 
     private static void waitGone() {
+        waitGone(USERNAME);
+    }
+
+    private static void waitGone(String username) {
         long end = System.currentTimeMillis() + 3000L;
-        while (System.currentTimeMillis() < end && findOnline() != null) {
+        while (System.currentTimeMillis() < end && findOnline(username) != null) {
             try { Thread.sleep(50L); } catch (InterruptedException ignored) { return; }
         }
     }
@@ -503,6 +803,15 @@ final class ViaClientProbe {
             String s = new String(data, pos, len, StandardCharsets.UTF_8);
             pos += len;
             return s;
+        }
+
+        byte[] readBytes(int len) throws IOException {
+            if (len < 0 || len > 1024 * 1024) throw new IOException("bad byte length " + len);
+            need(len);
+            byte[] out = new byte[len];
+            System.arraycopy(data, pos, out, 0, len);
+            pos += len;
+            return out;
         }
 
         int readUnsignedByte() throws IOException {

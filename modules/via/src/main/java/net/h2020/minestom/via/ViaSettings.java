@@ -128,6 +128,36 @@ public final class ViaSettings {
         return message.trim().equalsIgnoreCase(cmd);
     }
 
+    /** Effective auth mode: NONE/ONLINE/MOJANG (online-mode: true is equivalent to ONLINE). */
+    public String authModeName() {
+        return LegacyAuth.mode(this).name();
+    }
+
+    /** True when legacy clients must complete the 1.8 encryption + Mojang session handshake. */
+    public boolean requiresOnlineAuth() {
+        return LegacyAuth.requiresOnline(this);
+    }
+
+    /** Copy of the settings for an isolated listener (the auth selftest). */
+    ViaSettings copy() {
+        ViaSettings s = new ViaSettings();
+        s.enabled = enabled;
+        s.bind = bind;
+        s.backend = backend;
+        s.authMethod = authMethod;
+        s.onlineMode = onlineMode;
+        s.compressionThreshold = compressionThreshold;
+        s.viaBackwards = viaBackwards;
+        s.viaRewind = viaRewind;
+        s.viaLegacy = viaLegacy;
+        s.viaAprilFools = viaAprilFools;
+        s.viaBedrock = viaBedrock;
+        s.rewind = new LinkedHashMap<>(rewind);
+        s.viaversion = new LinkedHashMap<>(viaversion);
+        s.viabackwards = new LinkedHashMap<>(viabackwards);
+        return s;
+    }
+
     static boolean bool(Object o, boolean fallback) {
         if (o instanceof Boolean b) return b;
         if (o instanceof String s) {

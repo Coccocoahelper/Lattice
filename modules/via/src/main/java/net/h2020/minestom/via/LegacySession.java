@@ -58,8 +58,8 @@ final class LegacySession {
     private final ViaSettings settings;
     private final String backendHost;
     private final int backendPort;
-    private final InputStream cin;
-    private final OutputStream cout;
+    private InputStream cin;
+    private OutputStream cout;
     private final ModernConnection modern = new ModernConnection();
     private final Object clientWriteLock = new Object();
 
@@ -216,21 +216,37 @@ final class LegacySession {
             }
             case STATUS -> modern.writeRawFrame(payload);
             case LOGIN -> {
+                if (awaitingEncryption) {
+                    if (id == 0x01) handleEncryptionResponse(r);
+                    return;
+                }
                 if (id == 0x00) {
                     String name = r.readString();
                     if (name.length() > 16) name = name.substring(0, 16);
-                    username = name;
-                    uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
-                    modern.writeClient(ConnectionState.LOGIN, new ClientLoginStartPacket(name, uuid));
-                } else if (id == 0x01) {
-                    // Encryption response (only used when the backend asks for online-mode encryption).
-                    if (encryptionPublicKey != null) {
-                        byte[] encSecret = r.readBytes(r.readVarInt());
-                        byte[] encNonce = r.readBytes(r.readVarInt());
-                        // Backend encryption request handling is not enabled for offline Lattice servers.
-                        sendLoginDisconnect("Online-mode encryption is not supported by this 1.8 layer.");
-                        close();
+                    if (!name.matches("[A-Za-z0-9_]{1,16}")) {
+                        loginDisconnectText("Invalid username");
+                        return;
                     }
+                    username = name;
+                    if (LegacyAuth.requiresOnline(settings)) {
+                        // Online-mode: hold the backend login until the 1.8 encryption handshake and Mojang
+                        // session check succeed; the authenticated UUID is what reaches Minestom's offline login.
+                        authChallenge = new LegacyAuth.Challenge();
+                        awaitingEncryption = true;
+                        Wire.Writer w = new Wire.Writer();
+                        w.writeString(authChallenge.serverId);
+                        w.writeVarInt(authChallenge.publicKey.length);
+                        w.writeBytes(authChallenge.publicKey);
+                        w.writeVarInt(authChallenge.verifyToken.length);
+                        w.writeBytes(authChallenge.verifyToken);
+                        sendLegacy(0x01, w.toByteArray());
+                    } else {
+                        uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
+                        modern.writeClient(ConnectionState.LOGIN, new ClientLoginStartPacket(name, uuid));
+                    }
+                } else if (id == 0x01) {
+                    // Unexpected encryption response when no challenge was issued (offline auth).
+                    loginDisconnectText("Unexpected encryption response");
                 }
             }
             case PLAY -> {
@@ -244,6 +260,54 @@ final class LegacySession {
 
     private byte[] encryptionPublicKey;
     private int pendingReadCompression = -1;
+    private LegacyAuth.Challenge authChallenge;
+    private boolean awaitingEncryption;
+
+    /** Handle 1.8 Encryption Response (0x01): RSA secret/token, then Mojang hasJoined, then encrypt the stream. */
+    private void handleEncryptionResponse(Wire.Reader r) throws IOException {
+        if (authChallenge == null) {
+            loginDisconnectText("Unexpected encryption response");
+            return;
+        }
+        try {
+            byte[] encSecret = r.readBytes(r.readVarInt());
+            byte[] encToken = r.readBytes(r.readVarInt());
+            authChallenge.complete(encSecret, encToken);
+            LegacyAuth.SessionProfile profile =
+                    LegacyAuth.verifySession(username, authChallenge.serverHash);
+            username = profile.name();
+            uuid = profile.uuid();
+            enableClientEncryption(authChallenge.decrypt, authChallenge.encrypt);
+            awaitingEncryption = false;
+            authChallenge = null;
+            modern.writeClient(ConnectionState.LOGIN, new ClientLoginStartPacket(username, uuid));
+        } catch (LegacyAuth.AuthException e) {
+            logDebug("online auth failed for " + username + ": " + e.getMessage());
+            loginDisconnectText(e.getMessage());
+        } catch (Throwable t) {
+            logDebug("encryption handshake failed: " + t);
+            loginDisconnectText("Encryption failed");
+        }
+    }
+
+    /**
+     * Switch the legacy client connection to AES/CFB8. Must flush the old plaintext OutputStream first; the
+     * BufferedInputStream has not read past the encryption response frame because the client waits for the reply.
+     */
+    private void enableClientEncryption(javax.crypto.Cipher decrypt, javax.crypto.Cipher encrypt) throws IOException {
+        synchronized (clientWriteLock) {
+            cout.flush();
+        }
+        // Any bytes already buffered belong to the next encrypted frame, so wrap the raw socket streams: the legacy
+        // client only sends its encryption response and then waits, leaving the buffered stream at a frame boundary.
+        cin = new BufferedInputStream(new javax.crypto.CipherInputStream(client.getInputStream(), decrypt), 8192);
+        cout = new BufferedOutputStream(new javax.crypto.CipherOutputStream(client.getOutputStream(), encrypt), 16384);
+    }
+
+    private void loginDisconnectText(String message) throws IOException {
+        sendLoginDisconnect(LegacyComponents.json(Component.text(message == null ? "Disconnected" : message)));
+        close();
+    }
 
     private void handleBackendPacket(byte[] payload) throws Exception {
         switch (modernState) {
@@ -279,9 +343,12 @@ final class LegacySession {
             sendLoginDisconnect(LegacyComponents.json(disconnect.kickMessage()));
             close();
         } else if (packet instanceof EncryptionRequestPacket request) {
+            // Minestom's own online mode uses a modern X25519 exchange; this layer instead authenticates 1.8
+            // clients at the legacy edge and expects the backend listener to stay offline (the Lattice setup).
             encryptionPublicKey = request.publicKey();
-            sendLoginDisconnect("Online-mode encryption is not supported by this 1.8 layer.");
-            close();
+            System.out.println("[lattice] via: backend asked for modern online-mode encryption; run the Minestom "
+                    + "backend offline and enable auth-method ONLINE on the via layer instead");
+            loginDisconnectText("Backend server requires online-mode; configure the via layer for online auth");
         }
     }
 

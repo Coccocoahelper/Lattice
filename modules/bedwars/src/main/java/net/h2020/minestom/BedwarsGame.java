@@ -101,7 +101,11 @@ public final class BedwarsGame implements LatticeGame {
     private final Map<String, java.util.EnumMap<Upgrades, Integer>> upgradeLevels =
             new LinkedHashMap<String, java.util.EnumMap<Upgrades, Integer>>();
 
-    /** Per-team shared chests: the inventory a team's chest block opens. */
+    /** Real per-block chest inventories: every chest block in the arena opens its own position-bound inventory. */
+    private final BedwarsChestHandler chestHandler = new BedwarsChestHandler(this);
+    /** Team -> the map's island chest block (cached when the arena chest blocks are bound). */
+    private final Map<String, Pos> teamChestBlocks = new LinkedHashMap<String, Pos>();
+    /** Fallback shared inventory only for a team whose map has no chest block at all (admin/selftest helpers). */
     private final Map<String, net.minestom.server.inventory.Inventory> teamChests =
             new LinkedHashMap<String, net.minestom.server.inventory.Inventory>();
 
@@ -216,8 +220,17 @@ public final class BedwarsGame implements LatticeGame {
         return new java.util.LinkedHashSet<UUID>(teams.getOrDefault(team, java.util.Collections.emptyList()));
     }
 
+    private static boolean isChestBlock(net.minestom.server.instance.block.Block b) {
+        if (b == null) return false;
+        String n = b.name();
+        return "minecraft:chest".equals(n) || "minecraft:trapped_chest".equals(n);
+    }
+
     /** First chest block near a team's bed/spawn (the island's team chest), or null. */
     public Pos teamChestPos(String team) {
+        Pos cached = teamChestBlocks.get(team);
+        if (cached != null && isChestBlock(arena.instance().getBlock(cached.blockX(), cached.blockY(), cached.blockZ())))
+            return cached;
         Pos c = beds.get(team);
         if (c == null) c = teamSpawn(team);
         if (c == null) return null;
@@ -226,8 +239,12 @@ public final class BedwarsGame implements LatticeGame {
             for (int x = cx - 14; x <= cx + 14; x++)
                 for (int z = cz - 14; z <= cz + 14; z++) {
                     if (!arena.instance().isChunkLoaded(x >> 4, z >> 4)) continue;
-                    if ("minecraft:chest".equals(arena.instance().getBlock(x, y, z).name()))
-                        return new Pos(x, y, z);
+                    if ("minecraft:chest".equals(arena.instance().getBlock(x, y, z).name())) {
+                        Pos found = new Pos(x, y, z);
+                        teamChestBlocks.put(team, found);
+                        bindChestAt(x, y, z);
+                        return found;
+                    }
                 }
         return null;
     }
@@ -323,9 +340,15 @@ public final class BedwarsGame implements LatticeGame {
                     for (int z = cz - 14; z <= cz + 14; z++) {
                         if (!arena.instance().isChunkLoaded(x >> 4, z >> 4)) continue;
                         String name = arena.instance().getBlock(x, y, z).name();
-                        if (!"minecraft:chest".equals(name) && !"minecraft:ender_chest".equals(name)) continue;
+                        if (!"minecraft:chest".equals(name) && !"minecraft:trapped_chest".equals(name)
+                                && !"minecraft:ender_chest".equals(name)) continue;
                         String key = key(x, y, z);
                         if (!seen.add(key)) continue;
+                        if (!"minecraft:ender_chest".equals(name)) {
+                            if ("minecraft:chest".equals(name) && !teamChestBlocks.containsKey(team))
+                                teamChestBlocks.put(team, new Pos(x, y, z));
+                            bindChestAt(x, y, z);
+                        }
                         net.h2020.api.npc.Hologram holo = new net.h2020.api.npc.Hologram(arena.instance(),
                                 new Pos(x + 0.5, y + 1.55, z + 0.5),
                                 List.of("\u00a77PUNCH TO", "\u00a77DEPOSIT"));
@@ -1165,11 +1188,60 @@ public final class BedwarsGame implements LatticeGame {
     public int bedsAlive() { return bedsAlive.size(); }
     public boolean eliminated(String team) { return eliminated.contains(team); }
 
-    /** The team's shared chest inventory, created on first use. */
+    /**
+     * The team's chest inventory: the real inventory bound to the island's chest block position. Only when the map
+     * has no chest block at all does this fall back to a shared virtual inventory so admin/selftest helpers still
+     * have somewhere to deposit.
+     */
     public net.minestom.server.inventory.Inventory teamChest(String team) {
+        Pos p = teamChestPos(team);
+        if (p != null) return chestInventory(p.blockX(), p.blockY(), p.blockZ());
         return teamChests.computeIfAbsent(team, k -> new net.minestom.server.inventory.Inventory(
                 net.minestom.server.inventory.InventoryType.CHEST_3_ROW,
                 net.kyori.adventure.text.Component.text(k + " Team Chest")));
+    }
+
+    /** The real chest inventory at a block position, creating it on first use. */
+    public net.minestom.server.inventory.Inventory chestInventory(int x, int y, int z) {
+        bindChestAt(x, y, z);
+        return chestHandler.getOrCreate(x, y, z);
+    }
+
+    public net.minestom.server.inventory.Inventory chestInventory(net.minestom.server.coordinate.BlockVec pos) {
+        return chestInventory(pos.blockX(), pos.blockY(), pos.blockZ());
+    }
+
+    /** Bind a chest block to the shared handler and make sure it has a per-position inventory. */
+    private void bindChestAt(int x, int y, int z) {
+        net.minestom.server.instance.block.Block b = arena.instance().getBlock(x, y, z);
+        if (!isChestBlock(b)) return;
+        if (b.handler() != chestHandler)
+            arena.instance().setBlock(x, y, z, b.withHandler(chestHandler));
+        chestHandler.getOrCreate(x, y, z);
+    }
+
+    /** Chest ownership: the registered island chest first, then the team whose base contains the block. */
+    public String chestOwnerAt(int x, int y, int z) {
+        for (Map.Entry<String, Pos> e : teamChestBlocks.entrySet()) {
+            Pos p = e.getValue();
+            if (p.blockX() == x && p.blockY() == y && p.blockZ() == z) return e.getKey();
+        }
+        return teamAtBlock(x, y, z);
+    }
+
+    /** Can this player open the chest at this block position right now? (Spectators/enemies refused.) */
+    public boolean canUseChest(Player p, int x, int y, int z) {
+        if (p == null || state != State.PLAYING) return false;
+        String team = teamOf(p.getUuid());
+        if (team == null || isOut(p.getUuid())) return false;
+        String owner = chestOwnerAt(x, y, z);
+        return owner == null || owner.equals(team);
+    }
+
+    /** Open a position-bound chest for a player, respecting ownership (used by the block handler and listener). */
+    public net.minestom.server.inventory.Inventory openChest(Player p, int x, int y, int z) {
+        if (!canUseChest(p, x, y, z)) return null;
+        return chestInventory(x, y, z);
     }
 
     /** Which team's island a block position is on, or null when it is on none. */
@@ -2484,6 +2556,14 @@ public final class BedwarsGame implements LatticeGame {
             placedBlocks.add(key(pos.blockX(), pos.blockY(), pos.blockZ()));
         if (block == null) return;
         String n = block.name();
+        if ("minecraft:chest".equals(n) || "minecraft:trapped_chest".equals(n)) {
+            // a placed chest is a real container bound to its block position (empty; a broken one was removed)
+            if (chestHandler.getAt(pos.blockX(), pos.blockY(), pos.blockZ()) == null)
+                chestHandler.putIfAbsent(pos.blockX(), pos.blockY(), pos.blockZ(),
+                        new net.minestom.server.inventory.Inventory(
+                                net.minestom.server.inventory.InventoryType.CHEST_3_ROW, "Chest"));
+            bindChestAt(pos.blockX(), pos.blockY(), pos.blockZ());
+        }
         if (n.contains("fire") && !n.contains("firework")) fireLife.putIfAbsent(pos, 20);
         else if (n.startsWith("minecraft:lava") || n.endsWith(":lava")) lavaDepth.putIfAbsent(pos, 0);
         else if (n.startsWith("minecraft:water") || n.endsWith(":water")) waterBlocks.add(pos);
@@ -2636,6 +2716,28 @@ public final class BedwarsGame implements LatticeGame {
     public void onBlockBroken(Player player, net.minestom.server.coordinate.BlockVec pos,
                               net.minestom.server.instance.block.Block block) {
         placedBlocks.remove(key(pos.blockX(), pos.blockY(), pos.blockZ()));
+        if (block != null && ("minecraft:chest".equals(block.name())
+                || "minecraft:trapped_chest".equals(block.name()))) {
+            int x = pos.blockX(), y = pos.blockY(), z = pos.blockZ();
+            net.minestom.server.inventory.Inventory inv = chestHandler.remove(x, y, z);
+            teamChestBlocks.entrySet().removeIf(e -> {
+                Pos p = e.getValue();
+                return p.blockX() == x && p.blockY() == y && p.blockZ() == z;
+            });
+            // Spigot drops a broken chest's contents; mirror that with item entities at the block.
+            if (inv != null) {
+                for (net.minestom.server.item.ItemStack st : inv.getItemStacks()) {
+                    if (st == null || st.isAir()) continue;
+                    try {
+                        net.minestom.server.entity.ItemEntity drop =
+                                new net.minestom.server.entity.ItemEntity(st);
+                        drop.setPickupDelay(java.time.Duration.ofMillis(500));
+                        drop.setInstance(arena.instance(), new Pos(x + 0.5, y + 0.5, z + 0.5));
+                    } catch (Throwable ignored) { }
+                }
+                inv.clear();
+            }
+        }
     }
 
     public boolean isPlaced(int x, int y, int z) { return placedBlocks.contains(key(x, y, z)); }

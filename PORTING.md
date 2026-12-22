@@ -456,7 +456,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     5, never forced to max 20); selftest checks default, stable over ticks and no exhaustion accumulation.
   - TNT/fireball explosions deal no direct explosion damage through Bukkit's damage pipeline; they apply the Hypixel knockback and break placed blocks, but only players hit later by knockback/fall/other causes take damage.
   - Bedbug/Dream Defender use a 10-tick step toward the nearest enemy instead of pathfinding/target AI.
-  - Team chests are virtual shared inventories (Minestom has no block-entity chest); right-click opens, punch deposits/opens on empty hand, and selftest covers both events. Live client inventory behaviour is not exercised headless.
+  - Team chests are real position-bound containers (`BedwarsChestHandler` attached to each map/placed chest block): right-click opens the inventory bound to that chest block position, punch deposits/opens on empty hand, ownership is the registered island chest then the team base, a broken placed chest clears its inventory/drops its contents, and selftest covers the block handler, per-position separation, persistence and both interaction events. Live client inventory behaviour is not exercised headless.
   - `/h2020` is ported with the feasible surface: help, games, create/addmode/start/end/watch/join, bots/fill (via bots-module hooks), replay/train hooks, teamchest/gens/testdeposit/placecheck/tower, reload, date, messages, sidebar, modes, maplist, genspeed/forgespeed, statsprobe, quickbuy, lobbychoose/lobbyprobe, rank/level, setspawn (persisted in core.lobby-spawns.<hubKey> and loaded at boot), ping/pingselftest, cheaters/fillspeed/background, reload. Not ported because the Minestom server has no Bukkit map/editor/NMS layer: `edit`, `islandcolors`, `setpoi`, `teamshift`, `mapimport`/`mapimportdir`, `maptag`/`tags`, `slimeimport`, `convert`, `waitingbox`, `blockat`, `slimeprobe`, `npcprobe`, `arena`, `spar`, `menuprobe`, `settingsprobe`, `fastboard`, `playagainprobe`; `npc` placement (no hub NPC manager), `build` (no lobby build mode) and `private`/`joincode` (no queue filler or private codes) also report not ported. `setspawn` persists the main lobby spawn under `core.lobby-spawns.<maps.main-lobby-world>` and updates the live spawn.
   - BelowNameHealth raw scoreboard packets compile and pass headless the same way as sidebars, but live client rendering was not exercised (no client in selftest).
 - **Bed Wars parity pass 2 (minestom branch)**:
@@ -489,7 +489,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   - Remaining Minestom limits found in the final diff (not closable in this stack): bucket filling has no Minestom
     `PlayerBucketFillEvent` (water/lava sources cannot be collected); dragons and Bedbug/Dream Defender mobs have
     steering/chase only, no vanilla attack/breath damage; fire/lava block spread/burn/ignite/decay events are not
-    simulated; team chests are virtual inventories rather than block entities; live client menu/chest and
+    simulated; team chests use position-bound block-handler inventories (no Spigot chest tile-entity NBT); live client menu/chest and
     BelowNameHealth rendering remain unexercised headless.
 - **Waiting lobby, per-game lobbies and break resync (minestom branch)**:
   - Bed Wars joins from `/play`, the Game Menu, the mode menu, the map selector or a Bed Wars lobby NPC now enter
@@ -601,8 +601,14 @@ raw 1.8 clients onto it. Only protocol 47 is accepted.
   779 login start; backend compression and Login Success are consumed on the modern side, the proxy sends
   Login Acknowledged, answers known-packs, completes the configuration phase (select known packs / finish
   configuration), and only then sends the 1.8 Set Compression + Login Success followed by the translated Join Game.
-  1.8 offline auth only (`auth-method: NONE`); online-mode encryption is not implemented and the layer always
-  authenticates offline, logging a warning at startup if `online-mode` or `auth-method` asks for more.
+  Auth is configurable (`auth-method: NONE | ONLINE | MOJANG`, with `online-mode: true` equivalent to ONLINE and
+  `account` accepted as an ONLINE alias). NONE keeps the offline UUID path. ONLINE/MOJANG run the genuine 1.8
+  server-side encryption handshake at the protocol-47 edge (RSA-1024 key pair, 4-byte verify token, shared secret
+  -> AES/CFB8 on both streams, Minecraft signed-hex SHA-1 server hash) and verify the client with Mojang
+  `hasJoined` (override the session server with `-Dlattice.via.sessionServer=...` for tests), forwarding the
+  authenticated UUID/name on the modern login start. Minestom's own online mode (Auth.Online) uses a modern
+  X25519 exchange on its listener; Lattice keeps the Minestom backend offline and the via layer authenticates
+  1.8 clients at its edge (a backend EncryptionRequest is rejected with a clear message).
 - **Clientbound (779 -> 1.8) coverage.** Join game, respawn, spawn position, chunk data (modern paletted sections
   decoded through Minestom's palette serializer and flattened to 1.8 block ids/metadata + block/sky light + biome
   array), unload chunk, block changes, multi-block changes (expanded to block changes), block action, block break
@@ -631,24 +637,30 @@ raw 1.8 clients onto it. Only protocol 47 is accepted.
   `auth-method`, `online-mode`, `compression-threshold`, `enable-via-*`, `via.rewind` options, and
   `via.viaversion`/`via.viabackwards` overrides. Since there is no Via* runtime, `enable-via-*`, `viaversion`
   and `viabackwards` are accepted for compatibility but have no effect. `--no-viaproxy` and
-  `-Dlattice.via.enabled=false` still disable the listener. `rewind` options implemented: `enable-offhand` /
+  `-Dlattice.via.enabled=false` still disable the listener. `auth-method` supports NONE (offline UUID),
+  ONLINE and MOJANG (1.8 encryption + Mojang hasJoined; `online-mode: true` forces ONLINE, `account` aliases
+  ONLINE); `-Dlattice.via.sessionServer` overrides the session endpoint for tests. `rewind` options implemented:
+  `enable-offhand` /
   `offhand-command` (chat command maps to a hand swap), `replace-particles` (unknown modern particles fall back to
   smoke or are dropped). `replace-adventure` is not needed for 1.8 (1.8 supports Adventure mode). Book limits,
   levitation emulation, combat packet and cooldown-indicator titles are parsed but not enforced (gaps below).
 - **Selftest.** The module's `selfTest` sends a raw protocol-47 status+pong request, then an offline login
   (`ViaSelfTest`), sends 1.8 client settings/brand, responds to Player Position And Look, validates and counts 1.8
   chunk packets, right-clicks the lobby compass (1.8 Use Item On special target) to open a menu, clicks slot 0
-  (1.8 Click Window) and checks the lobby player. Verified output on the alternate ports:
+  (1.8 Click Window) and checks the lobby player. It then runs an online-auth selftest: RSA/AES key exchange,
+  bad-token rejection, auth-mode parsing (NONE/ONLINE/MOJANG/account + online-mode) and a full encrypted login
+  through an isolated auth-ONLINE listener pointed at a loopback `hasJoined` stub (checking the session hash and
+  the authenticated UUID reaching the backend player). Verified output on the alternate ports:
   `[selftest] via: loaded=true bind=127.0.0.1:25569 backend=127.0.0.1:25581 error=none`,
   `[selftest] via status: ok=true ... validJson=true pong=true protocol=779 version=26.4.1 ...`,
-  `[selftest] via login: ok=true player=ViaSelfTest inLobby=true sawJoin=true positions=1 chunks=9 menus=1 clicks=1 x=-52.50 y=95.00 z=0.50`.
+  `[selftest] via login: ok=true player=ViaSelfTest inLobby=true sawJoin=true positions=1 chunks=9 menus=1 clicks=1 x=-52.50 y=95.00 z=0.50`,
+  `[selftest] via auth: ok=true crypto=true handshake=true login=true uuidMatch=true sessionHash=true ...`.
 - **Build/size/memory.** The fat jar is 47 MB after removing ViaProxy (down from 94 MB) and contains no
   ViaProxy/ViaVersion/ViaRewind/ViaBackwards classes. Nine module services are still merged. With the fat jar on
   `-Xmx512m`, combined Lattice + 1.8 layer RSS peaked ~625 MB during the Bed Wars Lighthouse selftest (one
   process, no second ViaProxy JVM).
 - **Known gaps (not covered yet).**
   - Live light updates (`UpdateLightPacket` is ignored; chunk-load light is embedded in initial chunk data).
-  - Online-mode encryption / Mojang authentication (offline only; config values accepted but rejected at login).
   - World border particles / 1.7 border emulation, book page limits, levitation velocity emulation, combat
     packet translation, cooldown-indicator TITLE/BOSS_BAR rendering (SetCooldown only logs/handles ACTION_BAR
     trivially; Lattice/Polyp does not currently emit modern cooldown packets).
@@ -736,8 +748,10 @@ Stubs and limits:
 - BedwarsView.isPlaced returns true, so placement protection is not enforced; SkywarsView.chestLooted returns false;
   the shared API game events emitted by BedWars on `GameEvents` are bridged into the bots module's AI event copy
   (kill and state-change listeners, with stable per-game adapters so `GameBrain.game()` matches event games).
-- AIListener handlers without a Minestom event equivalent (pickup, inventory open, fishing, projectile launch,
-  explosion, item consume, bow shoot, changed world, teleport) compile but do not receive events.
+- AIListener handlers all receive bridged Minestom events now: pickup, inventory open, fishing (`FishingBridge`
+  casts a FISHING_BOBBER projectile, reports CAUGHT_ENTITY on a living hit with the 1.8 rod pull and IN_GROUND on
+  a block hit, and reels/expires hooks), projectile launch, explosion, item consume, bow shoot, changed world and
+  teleport; selftest checks all bridges (`batch3 ai bridges`, `batch3 fishing bridge`).
 - Compat ItemStack enchantments are read as level lookups but not written back to Minestom items; potions decode
   from a small 1.8 durability table. The compat material bridge maps modern item names (`wooden_sword`,
   `golden_pickaxe`, `ladder`, ...) to the 1.8 names; unknown items become AIR rather than STONE, because a STONE
@@ -876,8 +890,8 @@ Gaps/limits:
 - **Remaining gaps (documented platform/scope limits)**: world import/convert (`mapimport*`, `slimeimport`,
   `convert`) intentionally excluded on Minestom; no `PlayerBucketFillEvent` (bucket filling stays a gap);
   mob AI/pathfinding for Bedbug/Dream Defender remains chase-step only; no direct TNT/fireball explosion damage
-  beyond Polyp knockback/block breaking; no fire/lava spread/burn/decay simulation; team chests are virtual
-  inventories; no live-client render verification; SkyWars potion amplifiers, 7 cross-family duplicate maps
+  beyond Polyp knockback/block breaking; no fire/lava spread/burn/decay simulation; team chests use
+  position-bound block-handler inventories (no chest tile-entity NBT); no live-client render verification; SkyWars potion amplifiers, 7 cross-family duplicate maps
   without slime capture and 144/240 corrupt cage fallbacks remain as previously documented; `bots-ai.*`
   config keys remain ignored by the compat plugin config; bot cheat profiles are cosmetic.
 
@@ -932,12 +946,42 @@ Gaps/limits:
   broadcast test's raw viewer was routed to the lobby, and is now tracked/kept in the arena.
 - **Remaining limits**: bot cheat profiles remain cosmetic (no CheatEngine semantics; `cheat-types`/
   `cheater-percent` only label/select bots) - explicitly out of scope for this batch; bots still use the
-  teleport-step controller rather than a packet-level 1.8 client (now reported via move events); AIListener
-  fishing and some WorldView 1.8 section/collision cache shortcuts remain (collision boxes now used for
-  realism); fire/lava simulation is a lightweight per-second model (no full vanilla block-update ticks, lava
-  capped at 3 cells/80 blocks, water does not flow beyond dousing); team chests remain virtual shared
-  inventories (open/deposit tested headless, no real block-entity chest NBT); live-client rendering and the
-  7 duplicate maps / 144 corrupt cage fallbacks / Via 1.8 layer gaps remain as documented above.
+  teleport-step controller rather than a packet-level 1.8 client (now reported via move events); fishing rod
+  behaviour is the `FishingBridge` bobber/event/pull emulation (not full vanilla loot/water physics) and some
+  WorldView 1.8 section/collision cache shortcuts remain (collision boxes now used for realism); fire/lava
+  simulation is a lightweight per-second model (no full vanilla block-update ticks, lava capped at 3 cells/80
+  blocks, water does not flow beyond dousing); team chests are real position-bound block-handler inventories
+  (open/deposit tested headless, no Spigot chest tile-entity NBT); live-client rendering and the 7 duplicate
+  maps / 144 corrupt cage fallbacks / remaining Via 1.8 layer gaps remain as documented above.
+
+## Batch 4: 1.8 auth, real team chests and fishing bridge
+
+- **1.8 online-mode auth (`modules/via`)**: `LegacyAuth` implements the protocol-47 encryption handshake
+  (RSA-1024 key pair, 4-byte verify token, PKCS#1 secret/token decryption, AES/CFB8 ciphers for both streams,
+  Minecraft signed-hex SHA-1 server hash) and Mojang `hasJoined` session verification with UUID/name/texture
+  properties. `LegacySession` holds the backend login until auth succeeds, then forwards the authenticated
+  UUID/name on the Minestom login start (offline mode still trusts the `profileId`, so no Minestom change is
+  needed; the backend stays offline because Minestom's own online mode is a modern X25519 listener handshake).
+  `auth-method` accepts NONE/ONLINE/MOJANG (plus account alias and `online-mode: true` -> ONLINE); NONE keeps the
+  previous offline path. Selftest: `[selftest] via auth: ok=true crypto=true handshake=true login=true
+  uuidMatch=true sessionHash=true (secret=true hash=true aes=true badToken=true modes=true; ...)`.
+- **Bed Wars team chests**: `BedwarsChestHandler` (a Minestom `BlockHandler`) binds a real inventory to every
+  chest/trapped-chest block position in the arena and to chest blocks players place during the game.
+  `BedwarsGame.chestInventory` is the position-keyed lookup, `chestOwnerAt` mirrors Spigot's registered team
+  chest then island-base ownership, `BedwarsModule` opens that position inventory for right-click/punch deposits,
+  and breaking a placed chest removes/drops its contents. `teamChest(team)` resolves to the island chest block's
+  inventory (fallback shared inventory only when a map has no chest block); bot `ContainerLookup` uses the same
+  position-bound inventories and per-player ender chests. No chest tile-entity NBT is sent (documented via gap).
+- **Bot AI fishing bridge**: `FishingBridge` gives Minestom fishing rods their missing behaviour: cast spawns a
+  `FISHING_BOBBER` projectile from the player's eyes, a living-entity collision dispatches the compat
+  `PlayerFishEvent.State.CAUGHT_ENTITY` (the event `AIListener.onFish` listens for) and applies the 1.8 rod pull,
+  a block collision reports `IN_GROUND`, a second use reels in, and abandoned hooks expire. Selftest:
+  `[selftest] batch3 fishing bridge: true (bobber=true caught=1 bobberGone=true hookCleared=true ground=1
+  reeled=true)`.
+- **Dropped from this batch on request**: the remaining Via 1.8 packet gaps (UpdateLight, block-entity NBT,
+  maps/advancements/recipes/books, passengers, explosion fields, attributes, offhand rendering, extra-data
+  particles, world border, levitation, combat packet, cooldown indicator, view distance/inventory slot/resource
+  pack/transfer, chunk sections above 255) stay documented as known gaps above.
 
 ## Still on `main` (Bukkit)
 

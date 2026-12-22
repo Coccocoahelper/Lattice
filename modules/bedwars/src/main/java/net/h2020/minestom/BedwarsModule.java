@@ -838,14 +838,19 @@ public final class BedwarsModule implements LatticeModule {
         String cteam = cbw.teamOf(cp.getUuid());
         if (cteam == null) return;
         boolean ender = "minecraft:ender_chest".equals(bn);
-        String owner = cbw.teamAtBlock(cpos.blockX(), cpos.blockY(), cpos.blockZ());
+        cpos = cpos == null ? new net.minestom.server.coordinate.BlockVec(
+                (int) Math.floor(cp.getPosition().x()), (int) Math.floor(cp.getPosition().y()),
+                (int) Math.floor(cp.getPosition().z())) : cpos;
+        String owner = cbw.chestOwnerAt(cpos.blockX(), cpos.blockY(), cpos.blockZ());
         if (!ender && owner != null && !owner.equals(cteam)) {
             cp.sendMessage(Component.text("\u00a7cThat chest belongs to "
                     + TeamColors.coloredName(owner) + " Team\u00a7c."));
             cancel.run();
             return;
         }
-        Inventory chest = ender ? cbw.enderChest(cp.getUuid()) : cbw.teamChest(owner != null ? owner : cteam);
+        // real per-block chest inventory (the block position is the container); ender chests stay per-player
+        Inventory chest = ender ? cbw.enderChest(cp.getUuid())
+                : cbw.chestInventory(cpos.blockX(), cpos.blockY(), cpos.blockZ());
         if (!punch) { cp.openInventory(chest); cancel.run(); return; }
         ItemStack held = cp.getInventory().getItemStack(cp.getHeldSlot());
         if (held == null || held.isAir()) { cp.openInventory(chest); cancel.run(); return; }

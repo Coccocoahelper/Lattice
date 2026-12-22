@@ -123,6 +123,8 @@ via:
   # Blank means 127.0.0.1:<lattice.port> (the Minestom listener started by this server).
   backend-address: ""
   auth-method: NONE
+  # Auth mode for 1.8 clients: NONE (offline UUID), ONLINE (1.8 encryption + Mojang session check) or MOJANG
+  # (same full online verification). online-mode: true is equivalent to ONLINE.
   online-mode: false
   compression-threshold: 256
   enable-via-backwards: true

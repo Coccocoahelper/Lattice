@@ -323,7 +323,8 @@ public final class MinestomController implements BotController {
         Material mt = block.getType();
         boolean chest = mt == Material.CHEST || mt == Material.TRAPPED_CHEST || mt == Material.ENDER_CHEST;
         if (chest) {
-            AbstractInventory real = ContainerLookup.containerAt(inst, block.getX(), block.getY(), block.getZ(), team);
+            AbstractInventory real = ContainerLookup.containerAt(inst, block.getX(), block.getY(), block.getZ(), team,
+                    mp.getUuid());
             if (real != null) openReal(real, block);
             return;
         }

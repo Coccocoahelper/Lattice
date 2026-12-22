@@ -39,5 +39,6 @@ public final class ViaModule implements LatticeModule {
                         ? "none" : ViaRuntime.lastError()));
         if (!ViaRuntime.isRunning() || active == null) return;
         ViaClientProbe.run(active);
+        ViaClientProbe.runAuthSelfTest(active);
     }
 }

@@ -33,7 +33,10 @@ public final class BotEvents {
         BRIDGE_COUNTS.computeIfAbsent(key, k -> new java.util.concurrent.atomic.AtomicInteger()).incrementAndGet();
     }
 
-    /** Count of Minestom event bridges that reached the AIListener for a key (pickup/inv/launch/explode/eat/bow/teleport/world). */
+    /** Increment a bridge counter from a helper outside this class (e.g. FishingBridge). */
+    public static void noteBridge(String key) { count(key); }
+
+    /** Count of Minestom event bridges that reached the AIListener for a key (pickup/inv/launch/explode/eat/bow/teleport/world/fishing). */
     public static int bridgeCount(String key) {
         java.util.concurrent.atomic.AtomicInteger n = BRIDGE_COUNTS.get(key);
         return n == null ? 0 : n.get();
@@ -225,20 +228,46 @@ public final class BotEvents {
         // teleport / world change: reconcile and notify brains (large teleports reset nav; world changes re-home)
         events.addListener(net.minestom.server.event.entity.EntityTeleportEvent.class, e -> {
             AIListener l = BotAI.listener();
-            if (l == null || !(e.getEntity() instanceof net.minestom.server.entity.Player p)) return;
+            if (!(e.getEntity() instanceof net.minestom.server.entity.Player tp)) return;
+            // a teleport/world change drops any fishing bobber still out
+            FishingBridge.clearFor(tp);
+            if (l == null) return;
             try {
-                net.h2020.minestom.ai.compat.entity.Player cp = Player.of(p);
+                net.h2020.minestom.ai.compat.entity.Player cp = Player.of(tp);
                 if (cp == null) return;
                 net.h2020.minestom.ai.compat.Location from = cp.getLocation();
                 net.h2020.minestom.ai.compat.Location to = new net.h2020.minestom.ai.compat.Location(
-                        World.of(p.getInstance()), e.getNewPosition().x(), e.getNewPosition().y(),
+                        World.of(tp.getInstance()), e.getNewPosition().x(), e.getNewPosition().y(),
                         e.getNewPosition().z(), e.getNewPosition().yaw(), e.getNewPosition().pitch());
                 l.onTeleport(new net.h2020.minestom.ai.compat.event.player.PlayerTeleportEvent(cp, from, to));
                 count("teleport");
             } catch (Throwable ignored) { }
         });
+        // fishing rod: cast/reel dispatches PlayerFishEvent; bobber hits bridge CAUGHT_ENTITY / IN_GROUND
+        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, e -> {
+            if (!FishingBridge.isRod(e.getItemStack())) return;
+            FishingBridge.onUse(e.getPlayer());
+        });
+        events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, e -> {
+            if (!FishingBridge.isRod(e.getItemStack())) return;
+            FishingBridge.onUse(e.getPlayer());
+        });
+        events.addListener(net.minestom.server.event.entity.projectile.ProjectileCollideWithEntityEvent.class, e -> {
+            if (!(e.getEntity() instanceof net.minestom.server.entity.EntityProjectile bobber)) return;
+            if (!(e.getTarget() instanceof net.minestom.server.entity.LivingEntity target)) return;
+            if (FishingBridge.caughtEntity(bobber, target)) e.setCancelled(true);
+        });
+        events.addListener(net.minestom.server.event.entity.projectile.ProjectileCollideWithBlockEvent.class, e -> {
+            if (!(e.getEntity() instanceof net.minestom.server.entity.EntityProjectile bobber)) return;
+            FishingBridge.hitGround(bobber);
+        });
+        events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, e -> {
+            FishingBridge.clearFor(e.getPlayer());
+        });
+        FishingBridge.install();
         events.addListener(net.minestom.server.event.instance.AddEntityToInstanceEvent.class, e -> {
             if (!(e.getEntity() instanceof net.minestom.server.entity.Player p)) return;
+            FishingBridge.clearFor(p);
             if (trackInstance(p, e.getInstance(), true)) {
                 AIListener l = BotAI.listener();
                 if (l == null) return;
