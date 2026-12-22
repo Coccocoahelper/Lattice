@@ -63,8 +63,7 @@ public final class SkywarsLoot {
     }
 
     private static ItemStack potion(PotionType t, int lvl, boolean splash) {
-        return ItemStack.of(splash ? Material.SPLASH_POTION : Material.POTION)
-                .with(DataComponents.POTION_CONTENTS, new PotionContents(t));
+        return SkywarsPotions.potion(t, lvl, splash);
     }
 
 static {

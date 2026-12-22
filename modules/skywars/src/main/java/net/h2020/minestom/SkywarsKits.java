@@ -145,8 +145,7 @@ public enum SkywarsKits {
     }
 
     private static ItemStack potion(PotionType type, boolean splash, int level) {
-        return ItemStack.of(splash ? Material.SPLASH_POTION : Material.POTION)
-                .with(DataComponents.POTION_CONTENTS, new PotionContents(type));
+        return SkywarsPotions.potion(type, level, splash);
     }
 
     public static SkywarsKits byName(String s) {

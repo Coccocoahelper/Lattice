@@ -86,8 +86,43 @@ public final class WorldView {
 
     // ------------------------------------------------------------------ exact collision boxes
 
-    /** Exact collision boxes are a Bukkit/NMS feature; the material table classification is used instead. */
-    private void boxShape(int x, int y, int z, byte[] outShape, float[] outHeight) { }
+    /**
+     * Refine the material-table shape with Minestom's real collision boxes: the top height of the highest box and
+     * (in {@link #entryTop}) the top at the face a body walks in from. Stairs keep their FULL/floor classification
+     * but their entered half is 0.5, so a body takes two half steps instead of needing a jump.
+     */
+    private void boxShape(int x, int y, int z, byte[] outShape, float[] outHeight) {
+        net.minestom.server.instance.block.Block raw = world.getBlockAt(x, y, z).raw();
+        if (raw == null) return;
+        net.minestom.server.collision.Shape cs = raw.collisionShape();
+        if (cs == null) return;
+        double[] top = { 0.0 };
+        boolean[] any = { false };
+        forEachBox(cs, (minX, minY, minZ, maxX, maxY, maxZ) -> {
+            if (maxX - minX < 1e-6 || maxY - minY < 1e-6 || maxZ - minZ < 1e-6) return;
+            any[0] = true;
+            if (maxY > top[0]) top[0] = maxY;
+        });
+        if (!any[0]) { outShape[0] = Shape.OPEN; outHeight[0] = 0f; return; }
+        outHeight[0] = (float) top[0];
+        if (outShape[0] == Shape.UNKNOWN) outShape[0] = top[0] >= 0.999 ? Shape.FULL : Shape.LOW;
+    }
+
+    private interface BoxConsumer {
+        void accept(double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
+    }
+
+    private static void forEachBox(net.minestom.server.collision.Shape cs, BoxConsumer out) {
+        if (cs instanceof net.minestom.server.collision.ShapeImpl impl) {
+            for (net.minestom.server.collision.BoundingBox box : impl.boundingBoxes()) {
+                net.minestom.server.coordinate.Vec s = box.relativeStart(), e = box.relativeEnd();
+                out.accept(s.x(), s.y(), s.z(), e.x(), e.y(), e.z());
+            }
+        } else {
+            net.minestom.server.coordinate.Point s = cs.relativeStart(), e = cs.relativeEnd();
+            out.accept(s.x(), s.y(), s.z(), e.x(), e.y(), e.z());
+        }
+    }
 
     /**
      * Top (relative to the cell) of the half of a solid cell that a body walking in along (dx,dz) reaches first,
@@ -96,7 +131,29 @@ public final class WorldView {
      */
     public double entryTop(int x, int y, int z, int dx, int dz) {
         if (y < 0 || y > 255 || !loaded(x, z)) return Double.NaN;
-        return height(x, y, z);
+        net.minestom.server.instance.block.Block raw = world.getBlockAt(x, y, z).raw();
+        if (raw == null) return height(x, y, z);
+        net.minestom.server.collision.Shape cs = raw.collisionShape();
+        if (cs == null) return height(x, y, z);
+        // sample the two corners of a 0.6-wide body at the entry edge (0.05 inside the cell)
+        double px, pz;
+        if (dx > 0) { px = 0.05; pz = 0.5; }
+        else if (dx < 0) { px = 0.95; pz = 0.5; }
+        else if (dz > 0) { px = 0.5; pz = 0.05; }
+        else if (dz < 0) { px = 0.5; pz = 0.95; }
+        else return height(x, y, z);
+        double[] acc = { Double.NaN };
+        forEachBox(cs, (minX, minY, minZ, maxX, maxY, maxZ) -> {
+            if (maxX - minX < 1e-6 || maxY - minY < 1e-6 || maxZ - minZ < 1e-6) return;
+            double[] perp = { 0.25, 0.75 };
+            for (double t : perp) {
+                double sx = dx != 0 ? px : t, sz = dz != 0 ? pz : t;
+                if (sx >= minX - 1e-6 && sx <= maxX + 1e-6 && sz >= minZ - 1e-6 && sz <= maxZ + 1e-6) {
+                    if (Double.isNaN(acc[0]) || maxY > acc[0]) acc[0] = maxY;
+                }
+            }
+        });
+        return Double.isNaN(acc[0]) ? height(x, y, z) : acc[0];
     }
 
     private final byte[] tmpS = new byte[1];

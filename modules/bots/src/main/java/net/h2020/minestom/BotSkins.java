@@ -31,6 +31,7 @@ public final class BotSkins {
         if (base != null) POOL.add(base);
         LatticeConfig.Config cfg = LatticeConfig.get();
         boolean fetch = cfg == null || cfg.fetchSkins;
+        fetchEnabled = fetch;
         List<String> sources = cfg == null || cfg.skinSources == null || cfg.skinSources.isEmpty()
                 ? List.of(DEFAULT_SOURCES) : new ArrayList<String>(cfg.skinSources);
         configuredSources = sources;
@@ -58,4 +59,33 @@ public final class BotSkins {
 
     /** The skin-usernames list currently configured (bots.skinSources). */
     public static List<String> sources() { return new ArrayList<String>(configuredSources); }
+
+    /** True when the configured fetchSkins switch allows background skin fetching. */
+    public static boolean fetchEnabled() { return fetchEnabled; }
+
+    private static volatile boolean fetchEnabled = true;
+
+    /**
+     * Re-read bots.fetchSkins / bots.skinSources after a config reload: update the source list and, if fetching
+     * is enabled, fetch any new accounts once on the background thread.
+     */
+    public static void reloadConfig() {
+        LatticeConfig.Config cfg = LatticeConfig.get();
+        if (cfg == null) return;
+        fetchEnabled = cfg.fetchSkins;
+        List<String> sources = cfg.skinSources == null || cfg.skinSources.isEmpty()
+                ? List.of(DEFAULT_SOURCES) : new ArrayList<String>(cfg.skinSources);
+        configuredSources = sources;
+        if (!fetchEnabled) return;
+        Thread t = new Thread(() -> {
+            for (String name : sources) {
+                try {
+                    PlayerSkin s = NpcSkins.skinFor(name);
+                    if (s != null && POOL.stream().noneMatch(x -> x.textures().equals(s.textures()))) POOL.add(s);
+                } catch (Throwable ignored) { }
+            }
+        }, "lattice-bot-skins-reload");
+        t.setDaemon(true);
+        t.start();
+    }
 }

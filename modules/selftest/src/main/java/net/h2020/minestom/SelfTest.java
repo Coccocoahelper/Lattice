@@ -762,6 +762,8 @@ public final class SelfTest {
                 new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "WaitCap"));
         waitMsg.setInstance(waitArena.instance(), waitArena.defaultSpawn()).join();
         MinecraftServerPlayers.trackBot(waitMsg);
+        // the first-join line carries the player's rank colour; pin it so the default-rank config cannot change the fixture
+        Profiles.get(waitMsg).rank = Rank.NONE;
         wg.join(waitMsg);
         net.minestom.server.coordinate.Pos waitPos = wg.waitingLobbyPos();
         boolean waitingState = wg.state() == BedwarsGame.State.WAITING && wg.countdown() == -1;
@@ -922,7 +924,12 @@ public final class SelfTest {
         CaptureConnection bwCap = new CaptureConnection();
         net.minestom.server.entity.Player bwPlayer = new net.minestom.server.entity.Player(bwCap,
                 new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "ResyncBw"));
+        // a first spawn of a non-bot connection is routed to the lobby by the core listener; mark the fixture as a
+        // bot connection so it stays in the arena instance the test placed it in
+        MinecraftServerPlayers.trackBot(bwPlayer);
         bwPlayer.setInstance(waitArena.instance(), waitArena.defaultSpawn()).join();
+        if (bwPlayer.getInstance() != waitArena.instance())
+            bwPlayer.setInstance(waitArena.instance(), waitArena.defaultSpawn()).join();
         wg.join(bwPlayer.getUuid());
         bwCap.packets.clear();
         net.minestom.server.event.player.PlayerBlockBreakEvent bwBreak =
@@ -957,6 +964,7 @@ public final class SelfTest {
                 + " (expect all true)");
 
         bwPlayer.remove();
+        MinecraftServerPlayers.untrackBot(bwPlayer);
         lobbyPlayer.remove();
         wb1.remove();
         wb2.remove();
@@ -2375,8 +2383,13 @@ public final class SelfTest {
             CaptureConnection swingCap = new CaptureConnection();
             net.minestom.server.entity.Player swingViewer = new net.minestom.server.entity.Player(swingCap,
                     new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "SwingViewer"));
+            // keep the raw viewer in the arena instance (a first real spawn is routed to the lobby otherwise)
+            MinecraftServerPlayers.trackBot(swingViewer);
             swingViewer.setInstance(pba.instance(), new net.minestom.server.coordinate.Pos(
                     arenaSpawn.x(), arenaSpawn.y(), arenaSpawn.z() + 5.0)).join();
+            if (swingViewer.getInstance() != pba.instance())
+                swingViewer.setInstance(pba.instance(), new net.minestom.server.coordinate.Pos(
+                        arenaSpawn.x(), arenaSpawn.y(), arenaSpawn.z() + 5.0)).join();
             atk.entity().addViewer(swingViewer);
             swingCap.packets.clear();
             double hpBefore = vic.entity().getHealth();
@@ -2450,7 +2463,9 @@ public final class SelfTest {
             pbg.leave(atk.uuid());
             pbg.leave(vic.uuid());
             pbg.leave(placer.uuid());
-            atk.remove(); vic.remove(); placer.remove(); swingViewer.remove();
+            atk.remove(); vic.remove(); placer.remove();
+            MinecraftServerPlayers.untrackBot(swingViewer);
+            swingViewer.remove();
 
             // bots see and place the right blocks: the kit sword/compass must not read as stone blocks, shop wool
             // must stay team-coloured through the compat view and a placement, and Inv.BLOCK must prefer wool
@@ -4281,6 +4296,7 @@ public final class SelfTest {
 
         BatchOneSelfTest.run(catalog, cm, console);
         BatchTwoSelfTest.run(catalog);
+        BatchThreeSelfTest.run(catalog, cm, console);
 
         // replay module: legacy id mapping, JSONL parse/verify, menu and a real playback tick against a fake player
         net.h2020.replay.ReplaySelfTest.run();

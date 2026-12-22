@@ -155,8 +155,23 @@ public final class MinestomController implements BotController {
     /** Send the arm swing animation to the bot's viewers, like a real client's swing packet. */
     private void broadcastSwing(PlayerHand hand) {
         if (mp.isRemoved()) return;
-        if (hand == PlayerHand.OFF) mp.swingOffHand();
-        else mp.swingMainHand();
+        // Build the animation packet directly and send it to every player in the instance: the bots move on
+        // refreshPosition (no teleport packets), and raw/fake viewers in the selftest are not always in the
+        // entity tracker's viewer bit set, so Viewable.sendPacketToViewers can silently reach nobody.
+        try {
+            net.minestom.server.item.component.SwingAnimation anim = mp.getItemInHand(hand)
+                    .get(net.minestom.server.component.DataComponents.ATTACK_ANIMATION,
+                            net.minestom.server.item.component.SwingAnimation.DEFAULT);
+            net.minestom.server.network.packet.server.play.SwingAnimationPacket pkt =
+                    new net.minestom.server.network.packet.server.play.SwingAnimationPacket(
+                            mp.getEntityId(), hand, anim);
+            Instance inst = mp.getInstance();
+            if (inst == null) return;
+            for (net.minestom.server.entity.Player viewer : inst.getPlayers()) {
+                if (viewer == mp) continue;
+                try { viewer.sendPacket(pkt); } catch (Throwable ignored) { }
+            }
+        } catch (Throwable ignored) { }
     }
 
     // ---- clicks ----
@@ -175,8 +190,43 @@ public final class MinestomController implements BotController {
 
     @Override public void setLeftHeld(boolean held, double cps) { this.leftHeld = held; this.cps = Math.max(1, cps); }
     @Override public void rightClick() {
+        if (tryUseOnBlockTargeted()) return;
         if (tryPlaceTargeted()) return;
         useHeldItem();
+    }
+
+    /** Buckets and flint: dispatch the use-on-block event for the targeted block face (core owns the effect). */
+    private boolean tryUseOnBlockTargeted() {
+        Block tb = targetedBlock();
+        BlockFace tf = targetedFace();
+        if (tb == null || tf == null || mp.getInstance() == null) return false;
+        int held = mp.getHeldSlot() & 0xFF;
+        net.minestom.server.item.ItemStack raw = mp.getInventory().getItemStack(held);
+        if (raw == null || raw.isAir()) return false;
+        net.minestom.server.item.Material mat = raw.material();
+        if (mat != net.minestom.server.item.Material.BUCKET
+                && mat != net.minestom.server.item.Material.WATER_BUCKET
+                && mat != net.minestom.server.item.Material.LAVA_BUCKET
+                && mat != net.minestom.server.item.Material.FLINT_AND_STEEL) return false;
+        net.minestom.server.instance.block.BlockFace mf;
+        switch (tf) {
+            case UP: mf = net.minestom.server.instance.block.BlockFace.TOP; break;
+            case DOWN: mf = net.minestom.server.instance.block.BlockFace.BOTTOM; break;
+            case EAST: mf = net.minestom.server.instance.block.BlockFace.EAST; break;
+            case WEST: mf = net.minestom.server.instance.block.BlockFace.WEST; break;
+            case SOUTH: mf = net.minestom.server.instance.block.BlockFace.SOUTH; break;
+            default: mf = net.minestom.server.instance.block.BlockFace.NORTH; break;
+        }
+        net.minestom.server.coordinate.Point blockPos =
+                new net.minestom.server.coordinate.BlockVec(tb.getX(), tb.getY(), tb.getZ());
+        net.minestom.server.coordinate.Point cursor =
+                new net.minestom.server.coordinate.Vec(targetHitX, targetHitY, targetHitZ);
+        net.minestom.server.event.player.PlayerUseItemOnBlockEvent ev =
+                new net.minestom.server.event.player.PlayerUseItemOnBlockEvent(mp, PlayerHand.MAIN, raw,
+                        blockPos, cursor, mf);
+        try { MinecraftServer.getGlobalEventHandler().call(ev); } catch (Throwable ignored) { return false; }
+        broadcastSwing(PlayerHand.MAIN);
+        return true;
     }
 
     /** Place the held block against the targeted block face, like the client's use-on-block. */
@@ -848,7 +898,17 @@ public final class MinestomController implements BotController {
         if (!sameVelocity(integratedPerSecond, mp.getVelocity())) mp.setVelocity(integratedPerSecond);
         lastWrittenVelocity = integratedPerSecond;
 
-        mp.teleport(new Pos(x, y, z, yaw, pitch));
+        Pos after = new Pos(x, y, z, yaw, pitch);
+        // Move like a client move packet rather than a teleport: Entity.teleport fires EntityTeleportEvent, which
+        // makes Polyp's MotionTracker discard its previous move and vertical simulation every single tick, so
+        // the server never learns a bot's pre-hit velocity (knockback vertical was 0.4 instead of 0.361).
+        mp.refreshPosition(after, false);
+        bot.mirrorGroundForTracker(onGround);
+        try {
+            net.minestom.server.event.player.PlayerMoveEvent moveEv =
+                    new net.minestom.server.event.player.PlayerMoveEvent(mp, after, onGround);
+            net.minestom.server.event.EventDispatcher.callCancellable(moveEv, () -> { });
+        } catch (Throwable ignored) { }
 
         if (leftHeld) leftHeldTick();
         if (rightHeld && !rightUseFired) { rightUseFired = true; rightClick(); }

@@ -138,6 +138,13 @@ public final class BedwarsGame implements LatticeGame {
     private int nextSwapSecond = -1;
     /** Teams that had players when the game began (empty teams lose their bed and count as out). */
     private final java.util.Set<String> participated = new java.util.LinkedHashSet<String>();
+    /** Lightweight fire/lava/water simulation state (Minestom has no block-update/fluid ticks). */
+    private final java.util.Map<net.minestom.server.coordinate.BlockVec, Integer> fireLife =
+            new java.util.LinkedHashMap<>();
+    private final java.util.Map<net.minestom.server.coordinate.BlockVec, Integer> lavaDepth =
+            new java.util.LinkedHashMap<>();
+    private final java.util.Set<net.minestom.server.coordinate.BlockVec> waterBlocks =
+            new java.util.LinkedHashSet<>();
 
     private State state = State.WAITING;
     private final BedwarsEventGame eventView = new BedwarsEventGame(this);
@@ -481,6 +488,7 @@ public final class BedwarsGame implements LatticeGame {
             case "arrow", "trident", "mob_projectile", "thrown" -> kind = "bow";
             case "explosion", "player_explosion", "fireball", "unattributed_fireball" -> kind = "explosion";
             case "fall", "fly_into_wall" -> kind = "fall";
+            case "in_fire", "on_fire", "lava", "hot_floor", "fire" -> kind = "fire";
             case "out_of_world" -> kind = "void";
             case "mob_attack", "mob_attack_no_aggro", "sonic_boom", "spit", "sting" -> {
                 kind = "mob";
@@ -2163,6 +2171,7 @@ public final class BedwarsGame implements LatticeGame {
             if (ticks % 20 == 0) {
                 anchorNpcs();
                 healPools();
+                simulateElements();
                 if (!isDream("one_block")) for (MidGenerator g : midGenerators) g.second(arena.instance());
                 timeline();
                 if (state != State.PLAYING) return;
@@ -2319,6 +2328,13 @@ public final class BedwarsGame implements LatticeGame {
     private void checkWin() {
         if (state != State.PLAYING) return;
         java.util.Set<String> alive = aliveTeams();
+        if (alive.size() == 1) {
+            // a disconnected player's empty team is kept alive while its /rejoin slot is open, so the game must
+            // not end underneath them (Bukkit rejoin keeps the match running for the disconnect grace window)
+            String only = alive.iterator().next();
+            List<UUID> members = teams.get(only);
+            if ((members == null || members.isEmpty()) && rejoinTeams.containsValue(only)) return;
+        }
         if (alive.size() <= 1) endGame(alive.isEmpty() ? null : alive.iterator().next());
     }
 
@@ -2466,6 +2482,147 @@ public final class BedwarsGame implements LatticeGame {
                               net.minestom.server.instance.block.Block block) {
         if (state == State.PLAYING && player != null && teamOf(player.getUuid()) != null)
             placedBlocks.add(key(pos.blockX(), pos.blockY(), pos.blockZ()));
+        if (block == null) return;
+        String n = block.name();
+        if (n.contains("fire") && !n.contains("firework")) fireLife.putIfAbsent(pos, 20);
+        else if (n.startsWith("minecraft:lava") || n.endsWith(":lava")) lavaDepth.putIfAbsent(pos, 0);
+        else if (n.startsWith("minecraft:water") || n.endsWith(":water")) waterBlocks.add(pos);
+    }
+
+    private static boolean isFireBlock(String n) {
+        return n != null && (n.equals("minecraft:fire") || n.endsWith(":fire"));
+    }
+
+    private static boolean isLavaBlock(String n) {
+        return n != null && (n.startsWith("minecraft:lava") || n.endsWith(":lava"));
+    }
+
+    private static boolean isWaterBlock(String n) {
+        return n != null && (n.startsWith("minecraft:water") || n.endsWith(":water"));
+    }
+
+    private static boolean flammable(String n) {
+        if (n == null) return false;
+        return n.contains("wool") || n.contains("planks") || n.contains("log") || n.contains("wood")
+                || n.contains("fence") || n.contains("ladder") || n.contains("leaves") || n.contains("carpet")
+                || n.contains("hay") || n.contains("bookshelf") || n.contains("tnt");
+    }
+
+    private static final int[][] SIDE4 = { {1,0,0}, {-1,0,0}, {0,0,1}, {0,0,-1} };
+
+    /**
+     * Fire/lava spread, ignition, burn damage and decay once a second while playing. Minestom does not run the
+     * vanilla block-update fluid/fire ticks, so placed fire, lava and water are tracked and simulated here.
+     */
+    /** Public hook for the selftest: run one second of the fire/lava/water simulation without ticking the game. */
+    public void tickElements() { simulateElements(); }
+
+    private void simulateElements() {
+        net.minestom.server.instance.Instance inst = arena.instance();
+        java.util.List<net.minestom.server.entity.Player> players = gamePlayers();
+        // fire: burn entities standing in it, spread to adjacent flammable blocks, decay when done or doused
+        for (net.minestom.server.coordinate.BlockVec p :
+                new java.util.ArrayList<>(fireLife.keySet())) {
+            Integer left = fireLife.get(p);
+            String curName = inst.getBlock(p).name();
+            if (left == null) continue;
+            if (!isFireBlock(curName)) { fireLife.remove(p); continue; }
+            left = left - 1;
+            boolean doused = false;
+            for (int[] d : SIDE4) {
+                String nb = inst.getBlock(p.blockX() + d[0], p.blockY() + d[1], p.blockZ() + d[2]).name();
+                if (isWaterBlock(nb)) { doused = true; break; }
+                if (flammable(nb) && (left % 4 == 0)) {
+                    net.minestom.server.coordinate.BlockVec np =
+                            new net.minestom.server.coordinate.BlockVec(p.blockX() + d[0], p.blockY() + d[1],
+                                    p.blockZ() + d[2]);
+                    inst.setBlock(np, net.minestom.server.instance.block.Block.fromKey("minecraft:fire"));
+                    fireLife.put(np, 16);
+                    left = left - 20;
+                }
+            }
+            if (doused || left <= 0) {
+                inst.setBlock(p, net.minestom.server.instance.block.Block.AIR);
+                fireLife.remove(p);
+                continue;
+            }
+            fireLife.put(p, left);
+            for (net.minestom.server.entity.Player pl : players) {
+                if (state != State.PLAYING || isOut(pl.getUuid())) continue;
+                Pos pp = pl.getPosition();
+                if (pp.blockX() == p.blockX() && pp.blockZ() == p.blockZ()
+                        && (pp.blockY() == p.blockY() || pp.blockY() + 1 == p.blockY())) {
+                    try {
+                        pl.damage(new net.minestom.server.entity.damage.Damage(
+                                net.minestom.server.registry.RegistryKey.of("minecraft:in_fire"),
+                                null, null, p, 1.0f));
+                    } catch (Throwable ignored) { }
+                }
+            }
+        }
+        // lava: flow up to 3 cells, ignite adjacent flammables and burn nearby players
+        for (net.minestom.server.coordinate.BlockVec p :
+                new java.util.ArrayList<>(lavaDepth.keySet())) {
+            Integer depth = lavaDepth.get(p);
+            if (depth == null) continue;
+            if (!isLavaBlock(inst.getBlock(p).name())) { lavaDepth.remove(p); continue; }
+            for (int[] d : SIDE4) {
+                int nx = p.blockX() + d[0], ny = p.blockY() + d[1], nz = p.blockZ() + d[2];
+                String nb = inst.getBlock(nx, ny, nz).name();
+                if (flammable(nb)) {
+                    net.minestom.server.coordinate.BlockVec fp =
+                            new net.minestom.server.coordinate.BlockVec(nx, ny, nz);
+                    inst.setBlock(fp, net.minestom.server.instance.block.Block.fromKey("minecraft:fire"));
+                    fireLife.putIfAbsent(fp, 20);
+                }
+            }
+            if (depth < 3) {
+                int belowY = p.blockY() - 1;
+                net.minestom.server.instance.block.Block below = inst.getBlock(p.blockX(), belowY, p.blockZ());
+                if (below.air()) {
+                    flowLava(inst, p.blockX(), belowY, p.blockZ(), depth + 1);
+                } else {
+                    for (int[] d : SIDE4) {
+                        int nx = p.blockX() + d[0], nz = p.blockZ() + d[2];
+                        net.minestom.server.instance.block.Block nb = inst.getBlock(nx, p.blockY(), nz);
+                        if (nb.air() && (inst.getBlock(nx, belowY, nz).solid() || depth >= 1))
+                            flowLava(inst, nx, p.blockY(), nz, depth + 1);
+                    }
+                }
+            }
+            for (net.minestom.server.entity.Player pl : gamePlayers()) {
+                if (state != State.PLAYING || isOut(pl.getUuid())) continue;
+                Pos pp = pl.getPosition();
+                if (Math.abs(pp.x() - (p.blockX() + 0.5)) <= 0.8 && Math.abs(pp.z() - (p.blockZ() + 0.5)) <= 0.8
+                        && pp.y() >= p.blockY() - 0.2 && pp.y() <= p.blockY() + 1.0) {
+                    try {
+                        pl.damage(new net.minestom.server.entity.damage.Damage(
+                                net.minestom.server.registry.RegistryKey.of("minecraft:lava"),
+                                null, null, p, 2.0f));
+                    } catch (Throwable ignored) { }
+                }
+            }
+        }
+        // water: douse touching fire (a bucket water source is tracked; it does not flow in this simple model)
+        for (net.minestom.server.coordinate.BlockVec p : new java.util.ArrayList<>(waterBlocks)) {
+            if (!isWaterBlock(inst.getBlock(p).name())) { waterBlocks.remove(p); continue; }
+            for (int[] d : SIDE4) {
+                net.minestom.server.coordinate.BlockVec fp =
+                        new net.minestom.server.coordinate.BlockVec(p.blockX() + d[0], p.blockY() + d[1],
+                                p.blockZ() + d[2]);
+                if (isFireBlock(inst.getBlock(fp).name())) {
+                    inst.setBlock(fp, net.minestom.server.instance.block.Block.AIR);
+                    fireLife.remove(fp);
+                }
+            }
+        }
+    }
+
+    private void flowLava(net.minestom.server.instance.Instance inst, int x, int y, int z, int depth) {
+        net.minestom.server.coordinate.BlockVec np = new net.minestom.server.coordinate.BlockVec(x, y, z);
+        if (lavaDepth.size() > 80 || !inst.getBlock(x, y, z).air()) return;
+        inst.setBlock(np, net.minestom.server.instance.block.Block.fromKey("minecraft:lava"));
+        lavaDepth.put(np, depth);
     }
 
     @Override

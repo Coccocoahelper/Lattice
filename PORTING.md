@@ -881,6 +881,64 @@ Gaps/limits:
   without slime capture and 144/240 corrupt cage fallbacks remain as previously documented; `bots-ai.*`
   config keys remain ignored by the compat plugin config; bot cheat profiles are cosmetic.
 
+## Batch 3 bot parity and remaining gameplay gaps
+
+- **Bot motion tracker / knockback**: bots move with `refreshPosition` + a real `PlayerMoveEvent` carrying the
+  controller's ground flag (and mirror `onGround` on `BotPlayer`) instead of `Entity.teleport`, so Polyp's
+  MotionTracker no longer discards its `MOVE_PREV`/`VERT_SIM` tags every tick. The server now sees the bot's
+  pre-hit velocity: vertical knockback applied is 0.360750 b/t for grounded, jump-held and airborne victims
+  (peak 0.964552, 13 ticks airborne) and 0.430750 b/t for a sprint hit, matching the 1.8 arcs; the vertical
+  knockback selftests are green. Swing packets are built directly and sent to every player in the instance
+  (the raw selftest viewer was outside the tracker viewer bit set).
+- **Bot event bridges** (`BotEvents`): added Minestom -> AIListener bridges for pickup (`PickupItemEvent` ->
+  `PlayerPickupItemEvent`, gem pickups feed PlayerStats/BedwarsBrain), inventory open (`InventoryOpenEvent` for
+  Shop/Upgrades menus -> `ShopWatch`), projectile launch (`EntitySpawnEvent` ENDER_PEARL -> `EnderPearl`
+  `ProjectileLaunchEvent`), explosion (Polyp `ExplosionEvent` -> `EntityExplodeEvent`), item consume
+  (`PlayerFinishItemUseEvent` and bot fast `PlayerUseItemEvent` -> `PlayerItemConsumeEvent`), bow shoot
+  (`EntityShootEvent` -> `EntityShootBowEvent`), teleport (`EntityTeleportEvent` -> `PlayerTeleportEvent`) and
+  world change (`AddEntityToInstanceEvent` -> `PlayerChangedWorldEvent`). `BotEvents.bridgeCount(key)` exposes
+  counters; selftest checks all eight fire (`batch3 ai bridges: true`). SkyWars/Duels `GameKillEvent` /
+  `GameStateChangeEvent` bridge remains covered by the existing bot event bridge line.
+- **Bot parity details**: `WorldView.boxShape`/`entryTop` now read Minestom collision boxes (stair
+  entered from the low side is 0.5, high side 1.0; selftest `batch3 worldview stairs`). `bots-ai.*`
+  `path-budget-micros`/`raycasts-per-tick` are re-applied on `LatticeConfig.reload` (`BotAI.reloadConfig`, with
+  getters on PathService/Raycast); `bots.fetchSkins`/`skinSources` are re-read by `BotSkins.reloadConfig` and
+  exposed via `sources()`/`fetchEnabled()`. Bot subcommands now have behaviour checks beyond acceptance: pvp
+  mode/debug, zest toggle/burstBefore, neo probe output, navtrace/navfix/navdebug state, fps frame rate, menu/
+  pl/shop test outputs, ml placeoutcome/probe/checkpoint save-load-delete (`batch3 bot subcommands: true`).
+  Diagonal stance defaults off and `BotSettings.apply` drives `BridgeTuning.diagonalStance`
+  (`batch3 bot settings`). Bot churn: end-state roll (requeue/lobby/leave) and the final-kill elimination
+  listener (gated by `leave-after-elimination`) share `churnAction`/`churnExecute`; selftest verifies the
+  configured thresholds, a lobby send into the BedWars family lobby and a roster removal
+  (`batch3 bots config/churn: true`). Ender pearl (projectile launch, stack consume, landing teleport + 5 fall
+  damage), flint & steel (fire block), lava/water bucket placement and the empty-bucket fill workaround are
+  handled in core/controller; selftest `batch3 item use: true` covers fill, flint, lava bucket and pearl.
+- **Bed Wars gameplay**: explosion direct damage is verified through Polyp's DamageSystem and the Bedwars
+  damage listener caps (`batch3 explosion damage: hp=20.0->18.0`). Bedbug/Dream Defender now have own tick AI:
+  steering with obstacle avoidance/step up/down and melee attacks (silverfish 1.0, iron golem 4.0, owner
+  attribution via `bw_owner`); Ender Dragons also apply a contact bite (2.5). Selftest path-around-wall and
+  attack damage (`batch3 mob AI`). Fire/lava/water simulation runs once a second in BedwarsGame: placed fire
+  spreads to adjacent flammable blocks and decays, water douses adjacent fire, lava flows down/sideways up to
+  3 cells, ignites flammables and burns nearby players (`batch3 element sim`). SkyWars potions keep their 1.8
+  amplifier/duration via `SkywarsPotions` custom effects (Speed II amp 1 1800t, etc.), kits and loot both use
+  it (`batch3 skywars potions`). Waiting-lobby start reset (inventory/effects/flight/food/kit and leave bed)
+  and team-chest interact/punch inventory behaviour remain covered by the existing selftested paths.
+- **Selftest fixes**: waiting-lobby `joinMsg` was a stale fixture (the first join carried the default MVP+
+  rank colour §b while the fixture expected §7) and now pins the fixture rank to NONE; `block resync bedwars`
+  was a fixture routing bug (the raw test player's first spawn was sent to the lobby by the core spawn
+  listener, so it was not in the arena instance and the game listener never saw it) and now marks the fixture
+  as a bot connection; rejoin was a real regression (a pending `/rejoin` slot let `checkWin` end the game
+  while the disconnected team was kept alive) and now skips end-of-game while a rejoin slot is open; the swing
+  broadcast test's raw viewer was routed to the lobby, and is now tracked/kept in the arena.
+- **Remaining limits**: bot cheat profiles remain cosmetic (no CheatEngine semantics; `cheat-types`/
+  `cheater-percent` only label/select bots) - explicitly out of scope for this batch; bots still use the
+  teleport-step controller rather than a packet-level 1.8 client (now reported via move events); AIListener
+  fishing and some WorldView 1.8 section/collision cache shortcuts remain (collision boxes now used for
+  realism); fire/lava simulation is a lightweight per-second model (no full vanilla block-update ticks, lava
+  capped at 3 cells/80 blocks, water does not flow beyond dousing); team chests remain virtual shared
+  inventories (open/deposit tested headless, no real block-entity chest NBT); live-client rendering and the
+  7 duplicate maps / 144 corrupt cage fallbacks / Via 1.8 layer gaps remain as documented above.
+
 ## Still on `main` (Bukkit)
 
 Player-skin NPCs (packet-level; Minestom NPCs are player-skin entities on fake connections), the practice

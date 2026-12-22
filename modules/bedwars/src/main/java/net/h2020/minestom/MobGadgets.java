@@ -17,8 +17,7 @@ import java.util.UUID;
  * The Bed Wars mob gadgets: the Bedbug (a silverfish, 15 seconds) and the Dream Defender (an iron golem, 240
  * seconds). Both carry their label above them and go away when their time is up.
  *
- * <p>The Bukkit version also makes them chase enemy players; Minestom has no built-in mob AI, so the chase is not
- * ported - they stand where they were spawned.
+ * <p>They run their own tick AI (pathfind, melee attack) because Minestom ships no vanilla mob AI.
  */
 public final class MobGadgets {
 
@@ -88,26 +87,89 @@ public final class MobGadgets {
     }
 
     /**
-     * Every 10 ticks, step a mob 0.25 blocks toward the nearest enemy player within range - the Bukkit target
-     * pick (enemy team, range 12 for the Bedbug and 20 for the Dream Defender). A simple walk step, not the
-     * Bukkit pathfinding.
+     * Own tick AI for the Bedbug and Dream Defender: pathfind toward the nearest enemy player in range (a
+     * steer step with obstacle avoidance, step-up/step-down and side sliding so they walk around walls instead
+     * of into them), and attack in melee (silverfish bite 1.0, iron golem smash 4.0) every second when in reach.
+     * Minestom ships no vanilla mob pathfinding/attack AI, so this drives the entity directly.
      */
     public static void chase(Instance instance, Entity mob, BedwarsGame game, String team, double range) {
+        final boolean defender = mob.getEntityType() == EntityType.IRON_GOLEM;
+        final double attackRange = defender ? 2.4 : 1.5;
+        final float hitDamage = defender ? 4.0f : 1.0f;
+        final int[] tick = { 0 };
         Task[] task = new Task[1];
         task[0] = MinecraftServer.getSchedulerManager().buildTask(() -> {
             if (mob.isRemoved()) { task[0].cancel(); return; }
-            net.minestom.server.entity.Player best = null;
-            double bestD = range * range;
-            for (net.minestom.server.entity.Player p : instance.getPlayers()) {
-                String pt = game.teamOf(p.getUuid());
-                if (pt == null || pt.equals(team)) continue;
-                double d = p.getPosition().distance(mob.getPosition());
-                if (d < bestD) { bestD = d; best = p; }
+            tick[0] += 5;
+            chaseTick(instance, mob, game, team, range, defender, attackRange, hitDamage, tick[0]);
+        }).repeat(TaskSchedule.tick(5)).schedule();
+    }
+
+    /** One AI step of the Bedbug/Dream Defender (also callable directly by the headless selftest). */
+    public static void chaseTick(Instance instance, Entity mob, BedwarsGame game, String team, double range,
+                                 boolean defender, double attackRange, float hitDamage, int tick) {
+        if (mob == null || mob.isRemoved() || game == null) return;
+        net.minestom.server.entity.Player best = null;
+        double bestD = range * range;
+        for (net.minestom.server.entity.Player p : instance.getPlayers()) {
+            String pt = game.teamOf(p.getUuid());
+            if (pt == null || pt.equals(team)) continue;
+            double d = p.getPosition().distance(mob.getPosition());
+            if (d < bestD) { bestD = d; best = p; }
+        }
+        if (best == null) return;
+        double dist = mob.getPosition().distance(best.getPosition());
+        if (dist <= attackRange) {
+            if (tick % 20 == 0) {
+                try {
+                    net.minestom.server.entity.damage.Damage dmg =
+                            new net.minestom.server.entity.damage.Damage(
+                                    net.minestom.server.registry.RegistryKey.of("minecraft:mob_attack"),
+                                    mob, mob, mob.getPosition(), hitDamage);
+                    best.damage(dmg);
+                } catch (Throwable ignored) { }
             }
-            if (best == null) return;
-            Vec step = stepToward(mob.getPosition(), best.getPosition(), 0.25);
-            if (step != null) mob.teleport(mob.getPosition().add(step));
-        }).repeat(TaskSchedule.tick(10)).schedule();
+            return;
+        }
+        Vec step = pathStep(instance, mob, best.getPosition(), 0.25);
+        if (step != null) mob.teleport(mob.getPosition().add(step));
+    }
+
+    /** One steering step around obstacles: straight line first, then rotated headings, then a 1-block step up/down. */
+    static Vec pathStep(Instance instance, Entity mob, Pos target, double step) {
+        Pos from = mob.getPosition();
+        double dx = target.x() - from.x(), dz = target.z() - from.z();
+        double len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 1.0E-4) return null;
+        double bx = dx / len, bz = dz / len;
+        double[] turns = { 0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9 };
+        for (double turn : turns) {
+            double cos = Math.cos(turn), sin = Math.sin(turn);
+            double ux = bx * cos - bz * sin, uz = bx * sin + bz * cos;
+            double nx = from.x() + ux * step, nz = from.z() + uz * step;
+            double ny = from.y();
+            boolean blocked = !passable(instance, nx, ny, nz) || !passable(instance, nx, ny + 1, nz);
+            if (!blocked) {
+                // stay on a floor when possible (do not walk off an island edge)
+                if (passable(instance, nx, ny - 1, nz) && Math.abs(target.y() - ny) < 1.5) return new Vec(ux * step, 0, uz * step);
+                if (target.y() < ny - 0.5) return new Vec(ux * step, -1.0, uz * step);
+                return new Vec(ux * step, 0, uz * step);
+            }
+            // step up one block if the obstacle is a single block and there is headroom above it
+            if (passable(instance, nx, ny + 1, nz) && passable(instance, nx, ny + 2, nz)) {
+                return new Vec(ux * step, 1.0, uz * step);
+            }
+        }
+        // target is below: walk off / drop one block toward it
+        if (target.y() < from.y() - 0.6 && passable(instance, from.x() + bx * step, from.y() - 1, from.z() + bz * step))
+            return new Vec(bx * step, -1.0, bz * step);
+        return null;
+    }
+
+    private static boolean passable(Instance instance, double x, double y, double z) {
+        net.minestom.server.instance.block.Block b =
+                instance.getBlock((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        return b == null || !b.solid();
     }
 
     static Entity spawn(Instance instance, EntityType type, Pos at, String label, int ticks) {

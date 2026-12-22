@@ -46,6 +46,7 @@ public final class PathService {
     private PathService() {}
 
     public static void setBudgetMicros(long micros) { budgetNanos = Math.max(200, micros) * 1000L; }
+    public static long budgetMicros() { return budgetNanos / 1000L; }
 
     public static Ticket submit(PathRequest req) {
         Ticket t = new Ticket(new PathFinder(req), tick);

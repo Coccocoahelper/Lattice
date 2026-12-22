@@ -22,4 +22,9 @@ final class BotPlayer extends Player {
     protected void movementTick() {
         // The fake client (MinestomController.tickBody) integrates position, collision and drag itself.
     }
+
+    /** Mirror the controller's ground state into the entity so Polyp's motion tracker sees the same flag. */
+    void setGroundFlag(boolean ground) {
+        this.onGround = ground;
+    }
 }

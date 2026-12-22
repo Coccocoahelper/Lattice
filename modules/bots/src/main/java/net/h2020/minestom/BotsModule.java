@@ -29,6 +29,7 @@ public final class BotsModule implements LatticeModule {
     private static final String P = "\u00a76[Bots] \u00a7r";
     private static BotSettings SETTINGS;
     private static BotSettingsMenu MENU;
+    private static MapCatalog CATALOG;
     private static final java.util.WeakHashMap<Bot, Boolean> JUMP = new java.util.WeakHashMap<Bot, Boolean>();
 
     public static BotSettings settings() { return SETTINGS; }
@@ -39,6 +40,7 @@ public final class BotsModule implements LatticeModule {
 
     @Override
     public void install(LatticeContext ctx) {
+        CATALOG = ctx.catalog();
         BotRegistry.installService();
         ApiBotService.install();
         BotSkins.start();
@@ -93,6 +95,29 @@ public final class BotsModule implements LatticeModule {
                 }
             }
         });
+        // eliminated bots leave early like real players do (main GameManagerImpl.onKill): only when
+        // leave-after-elimination allows it, then requeue / lobby / disconnect by the churn chances
+        net.h2020.api.game.events.GameEvents.register(
+                net.h2020.api.game.events.GameKillEvent.class, event -> {
+            if (!event.finalKill()) return;
+            net.minestom.server.entity.Player victim = event.victim();
+            if (victim == null || !Lobby.isBot(victim)) return;
+            Bot bot = findBot(victim);
+            if (bot == null || bot.isRemoved()) return;
+            GameModes.Mode mode = event.game() == null || event.game().type() == null
+                    ? null : GameModes.byId(event.game().type().id());
+            double leaveGate = java.util.concurrent.ThreadLocalRandom.current().nextDouble();
+            if (leaveGate >= BotQueueFiller.leaveAfterElimination()) return;
+            double roll = java.util.concurrent.ThreadLocalRandom.current().nextDouble();
+            int delay = 60 + java.util.concurrent.ThreadLocalRandom.current().nextInt(300);
+            net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
+                if (bot.isRemoved() || victim.isRemoved()) return;
+                Object running = Games.current() == null ? null : Games.current().gameAt(victim.getInstance());
+                if (running != null && event.game() != null && running != event.game()
+                        && event.game().state() == net.h2020.api.game.GameState.ENDING) return;
+                churnExecute(bot, mode, roll, 0.0);
+            }).delay(net.minestom.server.timer.TaskSchedule.tick(delay)).schedule();
+        });
 
         SETTINGS = new BotSettings();
         BotRegistry.setAverageSkill(SETTINGS.averageSkill);
@@ -105,6 +130,8 @@ public final class BotsModule implements LatticeModule {
             }
             LobbyBots.reloadTarget();
             BotQueueFiller.reloadConfig();
+            net.h2020.minestom.ai.BotAI.reloadConfig();
+            BotSkins.reloadConfig();
         });
         MENU = new BotSettingsMenu(SETTINGS);
         LobbyMenus.setBotSettingsOpener(p -> MENU.open(p));
@@ -914,6 +941,46 @@ public final class BotsModule implements LatticeModule {
         String[] all = raw.split("\\s+");
         if (all.length > 0 && all[0].equalsIgnoreCase(root)) return Arrays.copyOfRange(all, 1, all.length);
         return all;
+    }
+
+    /** The configured churn action for a roll: requeue / lobby / leave / stay (leave gated by leaveRoll). */
+    public static String churnAction(double roll, double leaveRoll) {
+        double rq = BotQueueFiller.requeueChance(), lb = BotQueueFiller.lobbyChance();
+        if (roll < rq) return "requeue";
+        if (roll < rq + lb) return "lobby";
+        return leaveRoll <= BotQueueFiller.leaveAfterElimination() ? "leave" : "stay";
+    }
+
+    /**
+     * Run one churn outcome for a bot (used by the end/elimination listeners and the selftest):
+     * requeue sends it to the family lobby and queues it again next tick, lobby sends it to the family lobby,
+     * leave removes it from the roster.
+     */
+    public static String churnExecute(Bot bot, GameModes.Mode mode, double roll, double leaveRoll) {
+        if (bot == null || bot.isRemoved()) return "gone";
+        String action = churnAction(roll, leaveRoll);
+        net.minestom.server.entity.Player raw = bot.entity();
+        if (action.equals("requeue")) {
+            if (mode != null) Lobby.send(raw, mode.family());
+            if (mode != null) {
+                net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
+                    if (bot.isRemoved() || raw.isRemoved() || raw.getInstance() == null) return;
+                    if (Games.current() != null && Games.current().gameAt(raw.getInstance()) != null) return;
+                    if (raw.getInstance() != null)
+                        GameStart.byMode(Games.current(), CATALOG, raw, mode);
+                }).delay(net.minestom.server.timer.TaskSchedule.tick(2)).schedule();
+            }
+            return action;
+        }
+        if (action.equals("lobby")) {
+            if (mode != null) Lobby.send(raw, mode.family());
+            return action;
+        }
+        if (action.equals("leave")) {
+            BotRegistry.remove(bot);
+            return action;
+        }
+        return action;
     }
 
     private static void pvp(CommandSender sender, String arg) {

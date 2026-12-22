@@ -75,11 +75,7 @@ public final class BotAI {
         net.h2020.minestom.ai.ml.ShopModel.install(p);
         net.h2020.minestom.ai.ml.RoleModel.install(p);
         net.h2020.minestom.ai.api.stats.CombatStats.install(p);
-        ConfigurationSection cfg = p.getConfig() == null ? null : p.getConfig().getConfigurationSection("bots-ai");
-        if (cfg != null) {
-            PathService.setBudgetMicros(cfg.getLong("path-budget-micros", 4000));
-            Raycast.setPerTick(cfg.getInt("raycasts-per-tick", 240));
-        }
+        applyPluginConfig(p);
         listener = new AIListener();
         Bukkit.getScheduler().runTaskTimer(p, new Runnable() {
             @Override public void run() { net.h2020.minestom.ai.ml.Attribution.sweep(System.currentTimeMillis()); }
@@ -108,6 +104,22 @@ public final class BotAI {
     public static Logger log() { return plugin != null ? plugin.getLogger() : Logger.getLogger("H2020"); }
 
     public static JavaPlugin plugin() { return plugin; }
+
+    /** Apply the bots-ai.* tuning keys from config.yml (also called by the config reload listener). */
+    public static void applyPluginConfig(JavaPlugin p) {
+        if (p == null) return;
+        ConfigurationSection cfg = p.getConfig() == null ? null : p.getConfig().getConfigurationSection("bots-ai");
+        if (cfg != null) {
+            PathService.setBudgetMicros(cfg.getLong("path-budget-micros", 4000));
+            Raycast.setPerTick(cfg.getInt("raycasts-per-tick", 240));
+        } else {
+            PathService.setBudgetMicros(4000);
+            Raycast.setPerTick(240);
+        }
+    }
+
+    /** Re-read bots-ai.* after /h2020 reload or LatticeConfig.reload. */
+    public static void reloadConfig() { applyPluginConfig(plugin); }
 
     static AIListener listener() { return listener; }
 

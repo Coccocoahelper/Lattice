@@ -51,6 +51,7 @@ final class Dragons {
                 mid.z() + random.nextInt(41) - 20);
         Entity d = new Entity(EntityType.ENDER_DRAGON);
         d.setNoGravity(true);
+        d.setTag(net.minestom.server.tag.Tag.String("bw_label"), TeamColors.coloredName(team) + " Dragon");
         d.setCustomName(Component.text(TeamColors.coloredName(team) + " Dragon"));
         d.setCustomNameVisible(false);
         d.setInstance(g.arena().instance(), at);
@@ -76,6 +77,14 @@ final class Dragons {
                 }
             }
             Pos cur = d.entity.getPosition();
+            // vanilla dragons damage players they fly into; Minestom has no dragon AI, so apply the contact bite
+            if (best != null && bestD <= 9.0 && g.ticks() % 20 == 0) {
+                try {
+                    best.damage(new net.minestom.server.entity.damage.Damage(
+                            net.minestom.server.registry.RegistryKey.of("minecraft:mob_attack"),
+                            d.entity, d.entity, cur, 2.5f));
+                } catch (Throwable ignored) { }
+            }
             Pos next;
             if (best != null && bestD <= 60 * 60 && random.nextInt(3) != 0) {
                 double dx = best.getPosition().x() - cur.x();

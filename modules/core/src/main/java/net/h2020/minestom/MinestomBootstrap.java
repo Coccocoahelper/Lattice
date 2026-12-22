@@ -404,15 +404,49 @@ public final class MinestomBootstrap {
 
         LobbyCommands.register(catalog, games);
 
-        // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled
+        // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled;
+        // an empty bucket on a liquid source fills it back (the PlayerBucketFillEvent workaround)
         events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {
             net.minestom.server.item.Material m = event.getItemStack().material();
+            Object runningBucket = games.gameAt(event.getPlayer().getInstance());
+            if (runningBucket == null) return;
+            if (m == net.minestom.server.item.Material.BUCKET) {
+                net.minestom.server.coordinate.Point click = event.getPosition();
+                int x = click.blockX(), y = click.blockY(), z = click.blockZ();
+                net.minestom.server.instance.block.Block src =
+                        event.getPlayer().getInstance().getBlock(x, y, z);
+                String key = src == null ? "" : src.name();
+                String filled = key.startsWith("minecraft:water") || key.equals("water") ? "WATER_BUCKET"
+                        : key.startsWith("minecraft:lava") || key.equals("lava") ? "LAVA_BUCKET" : null;
+                if (filled == null) return;
+                event.getPlayer().getInstance().setBlock(x, y, z, net.minestom.server.instance.block.Block.AIR);
+                event.getPlayer().getInventory().setItemStack(event.getPlayer().getHeldSlot(),
+                        net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.fromKey(
+                                filled.equals("WATER_BUCKET") ? "minecraft:water_bucket" : "minecraft:lava_bucket")));
+                return;
+            }
+            if (m == net.minestom.server.item.Material.FLINT_AND_STEEL) {
+                net.minestom.server.utils.Direction d = event.getBlockFace().toDirection();
+                net.minestom.server.coordinate.Point pos = event.getPosition()
+                        .add(d.normalX(), d.normalY(), d.normalZ());
+                net.minestom.server.coordinate.BlockVec bpos = new net.minestom.server.coordinate.BlockVec(
+                        (int) Math.floor(pos.x()), (int) Math.floor(pos.y()), (int) Math.floor(pos.z()));
+                net.minestom.server.instance.Instance inst = event.getPlayer().getInstance();
+                if (!inst.getBlock(bpos).air()) return;
+                net.minestom.server.instance.block.Block fire =
+                        net.minestom.server.instance.block.Block.fromKey("minecraft:fire");
+                if (runningBucket instanceof LatticeGame rule) {
+                    String deny = rule.placeDenial(event.getPlayer(), bpos, fire);
+                    if (deny != null) { event.getPlayer().sendMessage(Component.text(deny)); return; }
+                }
+                inst.setBlock(bpos, fire);
+                if (runningBucket instanceof LatticeGame rule) rule.onBlockPlaced(event.getPlayer(), bpos, fire);
+                return;
+            }
             String fluid;
             if (m == net.minestom.server.item.Material.WATER_BUCKET) fluid = "minecraft:water";
             else if (m == net.minestom.server.item.Material.LAVA_BUCKET) fluid = "minecraft:lava";
             else return;
-            Object runningBucket = games.gameAt(event.getPlayer().getInstance());
-            if (runningBucket == null) return;
             net.minestom.server.utils.Direction d = event.getBlockFace().toDirection();
             net.minestom.server.coordinate.Point pos = event.getPosition()
                     .add(d.normalX(), d.normalY(), d.normalZ());
@@ -490,6 +524,17 @@ public final class MinestomBootstrap {
         // consumables: potions and the golden apple apply their effect when used
         events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event ->
                 ItemEffects.use(event.getPlayer(), event.getItemStack()));
+        // ender pearl: launch the projectile and consume the stack (the landing handler teleports the thrower)
+        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
+            if (event.getItemStack().material() != net.minestom.server.item.Material.ENDER_PEARL) return;
+            if (games.gameAt(event.getPlayer().getInstance()) == null) return;
+            if (EnderPearlGadget.launch(event.getPlayer()) == null) return;
+            int held = event.getPlayer().getHeldSlot() & 0xFF;
+            net.minestom.server.item.ItemStack raw = event.getPlayer().getInventory().getItemStack(held);
+            if (raw == null || raw.isAir()) return;
+            event.getPlayer().getInventory().setItemStack(held, raw.amount() > 1
+                    ? raw.withAmount(raw.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
+        });
 
         // block breaking outside a game (all lobby instances) is denied, and the client gets the block back
         events.addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {

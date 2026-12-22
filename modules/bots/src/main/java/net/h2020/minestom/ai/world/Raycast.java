@@ -18,6 +18,7 @@ public final class Raycast {
     public static void resetBudget() { budget = perTick; }
 
     public static void setPerTick(int n) { perTick = Math.max(16, n); }
+    public static int perTick() { return perTick; }
 
     public static int lineOfSight(World w, Location from, Location to) {
         if (budget <= 0) return UNKNOWN;

@@ -105,6 +105,10 @@ public final class Bot {
     public PlayerSkin skin() { return skin; }
 
     private BotBrain brain;
+    public void mirrorGroundForTracker(boolean ground) {
+        if (entity instanceof BotPlayer bp) bp.setGroundFlag(ground);
+    }
+
     private String cheat = "NONE";
 
     public BotBrain brain() { return brain; }
