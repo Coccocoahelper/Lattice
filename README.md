@@ -19,8 +19,8 @@ Needs JDK 25+. `./start-server.sh --build` builds `LatticeMinestom.jar` and star
 
 These are the features that stand out, compared to [the original](https://github.com/discursion/hypixel2020):
 
-- WindSpigot as the server software, instead of CraftBukkit; Java 8 is also no longer used, in favour of Java 21+
-- [Continued Slime World Manager](https://github.com/Swofty-Developments/Continued-Slime-World-Manager) instead of the original Slime World Manager or even Minecraft's world manager, as the arena manager. Compared to the original, it can have multiple games in the same map, and is much faster (maps have 1/3 less footprint on CSWM than on the original).
+- Minestom as the server software, instead of CraftBukkit; Java 8 is also no longer used, in favour of Java 21+. This makes the server much, much faster & lighter.
+- World loading based on Continued Slime World Manager instead of the original Slime World Manager or even Minecraft's world manager, as the arena manager. Compared to the original, it can have multiple games in the same map, and is much faster (maps have 1/3 less footprint on CSWM than on the original).
 - Replays with most features you'd expect (still has issues).
 - More realistic bot behaviour (including some ML components).
 - Map importing done in-game with Java, instead of being a Python component.
@@ -30,22 +30,13 @@ These are the features that stand out, compared to [the original](https://github
 
 Structural improvements:
 - Immensely simplify the bridging system, making it appear actually legitimate
-- Remove the map generator entirely
 - Customization for menus and many other things
 
 Game modes:
 
-- Add a game mode for practicing Bed Wars-related mechanics, with the following sub-modes:
-  - Fireball deflecting
-  - Bow aiming
-  - Game sense scenarios
-- Add all the Bed Wars maps
-- Recreate more servers than Hypixel alone; this includes 2019 CubeCraft, 2020 HiveMC, and current Minemen Club
-
-Longer-term goals are:
-
-- Port to another server software (either Minestom, PumpkinMC, or SteelMC)
+- Make all the Hypixel Bed Wars map locations accurate to the server
 - Allow to seamlessly add arenas in one command, from normal Minecraft worlds to fully working maps
+- Recreate more servers than Hypixel alone; this includes 2019 CubeCraft, 2020 HiveMC, and current Minemen Club (long-term goal)
 
 ## License
 
