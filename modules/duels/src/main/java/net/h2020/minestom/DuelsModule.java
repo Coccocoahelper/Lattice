@@ -89,7 +89,12 @@ public final class DuelsModule implements LatticeModule {
             Object game = games.gameAt(event.getPlayer().getInstance());
             if (game instanceof DuelsGame dg) {
                 event.setChatMessage(Component.empty());
-                dg.playerDied(event.getPlayer().getUuid());
+                Player dead = event.getPlayer();
+                dg.playerDied(dead.getUuid());
+                // a client asks for its own respawn; a bot has none and would take a dead body into its next duel
+                MinecraftServer.getSchedulerManager().buildTask(() -> {
+                    if (dead.isOnline()) dead.respawn();
+                }).delay(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
             }
         });
         ctx.events().addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
@@ -171,7 +176,7 @@ public final class DuelsModule implements LatticeModule {
         });
         duel.setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }
-            p.openInventory(ModeMenu.build("DUELS"));
+            ModeMenu.open(p, "DUELS");
         });
         duel.addSyntax((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }

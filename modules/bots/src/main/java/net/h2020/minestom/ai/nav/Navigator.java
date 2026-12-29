@@ -29,8 +29,6 @@ public final class Navigator {
 
     private final BotContext ctx;
     private final Bridger bridger;
-    private final net.h2020.minestom.ai.motor.DiagonalBridge diagBridge;
-    private boolean diagMode;
     private final Pillarer pillarer;
     private final NeoPlanner neo;
     private long lastNeoTry = -1000;
@@ -70,7 +68,6 @@ public final class Navigator {
     public Navigator(BotContext ctx) {
         this.ctx = ctx;
         this.bridger = new Bridger(ctx);
-        this.diagBridge = new net.h2020.minestom.ai.motor.DiagonalBridge(ctx);
         this.pillarer = new Pillarer(ctx);
         this.neo = new NeoPlanner(ctx);
         this.breaker = new BlockBreaker(ctx);
@@ -80,6 +77,8 @@ public final class Navigator {
 
     public State state() { return state; }
     public Location goal() { return goal; }
+    /** The last place a route was asked for, also after {@link #stop}. */
+    public Location lastGoal() { return stuckGoal; }
     public boolean active() { return state == State.PLANNING || state == State.MOVING; }
     public boolean arrived() { return state == State.ARRIVED; }
     public boolean failed() { return state == State.FAILED; }
@@ -94,7 +93,6 @@ public final class Navigator {
         return String.valueOf(state);
     }
     public Bridger bridger() { return bridger; }
-
     /** Lifetime counters for behaviour stats: stuck episodes, failed goals, ticks spent waiting for a route. */
     public int stuckEpisodes, failuresTotal;
     public long planningTicks;
@@ -151,12 +149,21 @@ public final class Navigator {
         if (state == State.MOVING && !moved) return;
         if (state != State.MOVING) { failures = 0; replans = 0; }
         if (state == State.MOVING && ctx.tick - planTick < 10) { dirty = true; return; } // rate limit replans
+        if (state != State.MOVING && falling(ctx.pos(), !ctx.c.onGround())) { state = State.FAILED; failTick = ctx.tick; return; }
+        if (state != State.MOVING && opts.bridge && !anyYGoal && beyondPatch(goal, radius)) { fail("no path, cut off"); return; }
         plan();
     }
 
     /** Update a moving goal (chasing): replans only when it moved enough. */
     public void follow(Location target, double radius, NavOptions options) {
         if (state == State.FAILED && ctx.tick - failTick < 60) return;
+        // it fell off: nothing to run after
+        if (state != State.MOVING && target.getY() < ctx.pos().getY() - 6
+                && ctx.world().voidBelow(target.getBlockX(), target.getBlockY(), target.getBlockZ(), 60)) {
+            state = State.FAILED;
+            failTick = ctx.tick;
+            return;
+        }
         if (goal != null && active() && goal.getWorld() == target.getWorld()) {
             double d = goal.distance(target);
             double dist = ctx.pos().distance(target);
@@ -192,7 +199,7 @@ public final class Navigator {
     private void cancelActions() {
         if (actionRunning && (action == MoveType.BRIDGE || action == MoveType.PILLAR)) settleTicks = 12;
         if (actionRunning) {
-            bridger.cancel(); if (diagBridge.active()) diagBridge.cancel(); pillarer.cancel(); breaker.cancel();
+            bridger.cancel(); pillarer.cancel(); breaker.cancel();
             actionRunning = false;
         }
     }
@@ -235,6 +242,43 @@ public final class Navigator {
             }
         }
         return res != null ? res : new int[]{x, y, z};
+    }
+
+    /**
+     * The search that proved there is no way off this patch of floor: every cell of it was looked at. Asking again from
+     * the same patch with the same blocks gives the same answer, so other goals beyond it are refused without a search
+     * until the proof is ten seconds old (somebody may have built a way by then).
+     */
+    private PathFinder patch;
+    private int patchBlocks;
+    private long patchTick;
+
+    private boolean onPatch() {
+        if (patch == null) return false;
+        if (ctx.tick - patchTick > 200 || patch.world() != ctx.player.getWorld() || Inv.count(ctx.player, Inv.BLOCK) > patchBlocks) {
+            patch = null;
+            return false;
+        }
+        int[] s = startCell();
+        return patch.covers(s[0], s[1], s[2]);
+    }
+
+    /** Cut off: blocks missing to the place that was asked for last. 0 when there is a way, or when nobody knows. */
+    public int missingBlocks() { return onPatch() ? (int) Math.ceil(patch.gap()) + 2 : 0; }
+
+    /** On the way into the void, where no route begins. */
+    private boolean falling(Location p, boolean airborne) {
+        return airborne && ctx.c.velocity().getY() < -0.5 && ctx.world().voidBelow(floor(p.getX()), floor(p.getY()), floor(p.getZ()), 60);
+    }
+
+    private boolean beyondPatch(Location to, double radius) {
+        if (!onPatch()) return false;
+        int r = (int) Math.ceil(Math.max(1, radius));
+        if (r > 6) return false;
+        int x = to.getBlockX(), y = to.getBlockY(), z = to.getBlockZ();
+        for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) for (int dy = -r; dy <= r; dy++)
+            if (patch.covers(x + dx, y + dy, z + dz)) return false;
+        return true;
     }
 
     private void plan() {
@@ -302,14 +346,29 @@ public final class Navigator {
         }
     }
 
+    /** There: waiting on the spot from here on is no trouble with the way. */
+    private void arrive() {
+        state = State.ARRIVED;
+        path = null;
+        stuckRef = null;
+        stuckLevel = 0;
+    }
+
     private void pollTicket() {
         if (ticket == null || !ticket.done() || actionRunning) return; // never swap paths mid bridge/pillar
         Path p = ticket.path();
+        PathFinder search = ticket.finder();
         ticket = null;
         if (p == null || p.size() < 2) {
             if (path == null) {
                 failures++;
-                if (closeEnough()) { state = State.ARRIVED; return; }
+                if (closeEnough()) { arrive(); return; }
+                if (search.exhausted() && opts.bridge && search.request().forbidden.isEmpty()) {
+                    patch = search; patchTick = ctx.tick; patchBlocks = Inv.count(ctx.player, Inv.BLOCK);
+                    fail("no path, cut off");
+                    return;
+                }
+                if (search.exhausted()) stuckCells.clear();
                 if (failures >= 3) fail("no path x3");
                 else { state = State.PLANNING; planTick = ctx.tick; } // retry after cooldown
             }
@@ -357,7 +416,7 @@ public final class Navigator {
         if (actionRunning) { tickAction(); return; }
         if (dirty && ticket == null && ctx.tick - planTick >= 10) plan();
         if (closeEnough() && (idx >= path.size() - 1 || !path.partial)) {
-            state = State.ARRIVED; path = null; return;
+            arrive(); return;
         }
         follow();
     }
@@ -404,18 +463,6 @@ public final class Navigator {
                     failAndReplan();
                     break;
                 }
-                if (diagMode) {
-                    net.h2020.minestom.ai.motor.DiagonalBridge.Result r = diagBridge.tick();
-                    if (r == net.h2020.minestom.ai.motor.DiagonalBridge.Result.DONE) {
-                        actionRunning = false; diagMode = false; idx = actionEndIdx + 1;
-                        net.h2020.minestom.ai.motor.BridgeTuning.noteDiagonalSuccess();
-                    } else if (r == net.h2020.minestom.ai.motor.DiagonalBridge.Result.FAILED) {
-                        actionRunning = false; diagMode = false;
-                        net.h2020.minestom.ai.motor.BridgeTuning.noteDiagonalFailure();
-                        failAndReplan();
-                    }
-                    break;
-                }
                 Bridger.Result r = bridger.tick();
                 if (r == Bridger.Result.DONE) { actionRunning = false; idx = actionEndIdx + 1; }
                 else if (r == Bridger.Result.FAILED) { actionRunning = false; failAndReplan(); }
@@ -440,7 +487,7 @@ public final class Navigator {
         }
         // failAndReplan() above clears the path
         if (path != null && idx >= path.size() && !actionRunning) {
-            if (path.partial && !closeEnough()) plan(); else { state = State.ARRIVED; path = null; }
+            if (path.partial && !closeEnough()) plan(); else arrive();
         }
     }
 
@@ -466,6 +513,36 @@ public final class Navigator {
         return false;
     }
 
+    /** The step ahead is not what it was when the route was planned: the landing is built over or gone, or we stand above or below it. */
+    private boolean changed(PathPoint p, double py) {
+        if (!ctx.c.onGround() || ctx.tick - planTick < 5) return false;
+        PathPoint prev = path.points.get(idx - 1);
+        switch (p.move) {
+            case DROP: case JUMP_UP: case PARKOUR:
+                return !ctx.world().standable(p.bx, p.by, p.bz) || p.y - py > 1.3;
+            case BRIDGE: case PILLAR:
+                Location at = ctx.pos();
+                return Math.abs(py - prev.y) >= 0.6 && floor(at.getX()) == prev.bx && floor(at.getZ()) == prev.bz;
+            case WALK:
+                return p.y - py > 1.3;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * The body can be further along than the way point it was given: it kept moving while the route was searched. Go on
+     * from the stretch it stands on; otherwise the look-ahead ends up under its own feet and it does not move at all.
+     */
+    private void catchUp(List<PathPoint> pts, double px, double py, double pz) {
+        for (int i = Math.min(pts.size() - 1, idx + 6); i > idx; i--) {
+            boolean walk = true;
+            for (int k = idx; k <= i && walk; k++) walk = pts.get(k).move == MoveType.WALK;
+            if (!walk || Math.abs(py - pts.get(i).y) > 0.6 || Math.abs(py - pts.get(i - 1).y) > 0.6) continue;
+            if (distToSegment(px, pz, pts.get(i - 1), pts.get(i)) < 0.5) { idx = i; return; }
+        }
+    }
+
     private void follow() {
         List<PathPoint> pts = path.points;
         Location pos = ctx.pos();
@@ -477,9 +554,10 @@ public final class Navigator {
             PathPoint prev = pts.get(idx - 1);
             if (reached(p, prev, px, py, pz)) idx++; else break;
         }
+        if (idx < pts.size() && ctx.c.onGround()) catchUp(pts, px, py, pz);
         if (idx >= pts.size()) {
             if (path.partial && !closeEnough()) { plan(); path = null; state = State.PLANNING; }
-            else { state = State.ARRIVED; path = null; }
+            else arrive();
             return;
         }
         PathPoint p = pts.get(idx);
@@ -488,7 +566,7 @@ public final class Navigator {
         // link-level floor check: never walk onto a cell with nothing under it. The pathfinder is supposed to refuse
         // these, but a world that changed under us (a block broken, a bridge knocked out) leaves stale links, and
         // following one is a void death. Bridging and deliberate drops are exempt.
-        if (p.move == MoveType.WALK && !standingAt(p)) {
+        if (p.move == MoveType.WALK && !standingAt(p) || changed(p, py)) {
             CombatStats.inc("nav.link.refused");
             idx = pts.size();                       // consume the route: replanning starts from here
             path = null;
@@ -515,34 +593,10 @@ public final class Navigator {
 
         switch (p.move) {
             case BRIDGE: case PILLAR:
-                // a bridge starts as soon as the bot is on the edge of its cell in the bridge direction: waiting for
-                // the exact centre costs the walk to the edge twice, once approaching and once bridging
-                if (p.move == MoveType.BRIDGE) {
-                    int bdx = p.bx - prev.bx, bdz = p.bz - prev.bz;
-                    double along = (px - prev.x) * bdx + (pz - prev.z) * bdz;
-                    double perp = Math.abs((px - prev.x) * bdz - (pz - prev.z) * bdx);
-                    // start when the body is at the edge of the takeoff cell in the bridge direction: any earlier and
-                    // the bridger walks the rest of the way itself, sneaking, at a third of the speed. The cell centre
-                    // is the fallback, so a bot that stops on the node can never deadlock waiting for the edge.
-                    if (ctx.c.onGround() && ((along > 0.42 && perp < 0.22)
-                            || AIMath.hDistSq(px, pz, prev.x, prev.z) < 0.16)) { startAction(p.move, prev); return; }
-                } else if (atTakeoff(prev, px, pz, 0.32)) { startAction(p.move, prev); return; }
-                // pre-turn into the bridge line while still walking the last metres: the turn is the expensive part of
-                // starting a bridge, and it can happen during the approach instead of after it
-                if (p.move == MoveType.BRIDGE && AIMath.hDistSq(px, pz, prev.x, prev.z) < 9.0) {
-                    int dx = p.bx - prev.bx, dz = p.bz - prev.bz;
-                    ctx.motor.aimRotation(Motor.P_TASK, AIMath.yawOf(dx, dz), 55f,
-                            net.h2020.minestom.ai.api.bot.AimIntent.PRECISE, 0.7);
-                    // and walk the last metre to the *edge* of the takeoff cell, not its centre: the bridger then
-                    // starts with its eye already over the void and places on the first or second tick
-                    if (AIMath.hDistSq(px, pz, prev.x, prev.z) < 1.6) {
-                        double ex = prev.x + dx * 0.46, ez = prev.z + dz * 0.46;
-                        double ddx = ex - px, ddz = ez - pz;
-                        if (ddx * ddx + ddz * ddz < 0.36) {
-                            ctx.motor.moveToward(ex, ez);
-                            return;
-                        }
-                    }
+                // both walk their own way to the edge or the centre: standing on the takeoff cell is enough
+                if (ctx.c.onGround() && Math.abs(py - prev.y) < 0.6 && floor(px) == prev.bx && floor(pz) == prev.bz) {
+                    startAction(p.move, prev);
+                    return;
                 }
                 walkPrecise(prev, px, pz);
                 return;
@@ -615,7 +669,9 @@ public final class Navigator {
                 if (py - p.y > 4.0 || py - p.y < -1.3) return false;
                 return d2 < 0.55 * 0.55 || passedAlong(p, prev, px, pz, d2);
             case DROP:
-                return d2 < 0.6 * 0.6 && py < p.y + 0.8;
+                // down on the landing level is down: a body that came to rest past the centre is steered on from where
+                // it stands, it does not go back to touch the middle of the cell
+                return py < p.y + 0.8 && (d2 < 0.6 * 0.6 || d2 < 1.5 * 1.5 && ctx.c.onGround() && Math.abs(py - p.y) < 0.6);
             default: {
                 if (Math.abs(py - p.y) > 1.3) return false;
                 if (d2 < 0.55 * 0.55) return true;
@@ -633,10 +689,6 @@ public final class Navigator {
         return t >= 1.0 && d2 < 1.5 * 1.5;
     }
 
-    private boolean atTakeoff(PathPoint prev, double px, double pz, double tol) {
-        return AIMath.hDistSq(px, pz, prev.x, prev.z) < tol * tol && ctx.c.onGround();
-    }
-
     private void startAction(MoveType type, PathPoint takeoff) {
         List<PathPoint> pts = path.points;
         int end = idx;
@@ -650,18 +702,7 @@ public final class Navigator {
                 end++;
             }
             net.h2020.minestom.ai.api.stats.CombatStats.inc("nav.bridge.start");
-            // the run may end at a higher node (a staircase up to an island or a tower): give the bridge that height
-            int wantY = (int) Math.floor(pts.get(end).y);
-            for (int k = end; k < Math.min(pts.size(), end + 6); k++) wantY = Math.max(wantY, (int) Math.floor(pts.get(k).y));
-            // a true diagonal only takes the dedicated stance when the operator has switched it on
-            if (net.h2020.minestom.ai.motor.BridgeTuning.diagonalAllowed() && dx != 0 && dz != 0) {
-                diagMode = true;
-                neo.cancel();                          // one body owner at a time: no neo hijacking a bridge
-                diagBridge.start(dx, dz, takeoff.bx, takeoff.by, takeoff.bz, end - idx + 1);
-            } else {
-                diagMode = false;
-                bridger.start(dx, dz, takeoff.bx, takeoff.by, takeoff.bz, end - idx + 1, wantY);
-            }
+            bridger.start(dx, dz, takeoff.bx, takeoff.by, takeoff.bz, end - idx + 1);
         } else {
             while (end + 1 < pts.size() && pts.get(end + 1).move == MoveType.PILLAR) end++;
             pillarer.start(takeoff.bx, takeoff.by, takeoff.bz, end - idx + 1);
@@ -713,6 +754,8 @@ public final class Navigator {
         // bridge. The path already says what the next move is, so trust it instead of the geometry.
         if (brake) { ctx.motor.sprint(false); CombatStats.inc("nav.edgeBrake"); }
         double look = brake ? 0.7 : (danger > 0 ? 0.9 : (opts.stroll ? 1.6 : 2.2));
+        // against a wall: the look-ahead cuts the corner, so keep to the route itself until the body is round it
+        if (ctx.c.collidedHorizontally() || stuckLevel > 0) look = 0.5;
         double[] t = lookahead(pts, px, pz, look, ctx.c.onGround() ? py : prev.y);
         double tx = t[0], tz = t[1];
         steerX = tx; steerZ = tz;
@@ -729,7 +772,14 @@ public final class Navigator {
             dx = p.x - px; dz = p.z - pz;
             danger = Math.max(danger, 1);
             if (!edgeSafe(px, py, pz, dx, dz, p)) {
-                ctx.motor.move(0, 0);
+                // hanging over the lip, every way on leads past a corner of nothing: from the middle of the block it
+                // stands on the same step is an ordinary one
+                double off = Math.sqrt(AIMath.hDistSq(px, pz, prev.x, prev.z));
+                if (off > 0.25 && off < 1.5 && Math.abs(py - prev.y) < 0.6) walkPrecise(prev, px, pz);
+                // from the middle, a step over the corner to a block that is there: the feet never leave a floor
+                else if (off <= 0.25 && Math.abs(p.bx - prev.bx) == 1 && Math.abs(p.bz - prev.bz) == 1 && standingAt(p))
+                    ctx.motor.moveToward(p.x - px, p.z - pz);
+                else ctx.motor.move(0, 0);
                 if (ticket == null && ctx.tick - planTick > 20) plan();
                 return;
             }
@@ -757,7 +807,8 @@ public final class Navigator {
         // fight (airborne takes more knockback)
         if (sprint && jogger && !ctx.combat.engaged() && straight > 2.2 && danger <= 1 && ctx.c.onGround()
                 && yawErr < 25 && jumpCooldown == 0 && ctx.player.getFoodLevel() > 6
-                && ctx.world().passable(floor(px), floor(py) + 2, floor(pz)) && Math.abs(p.y - py) < 0.5) {
+                && ctx.world().passable(floor(px), floor(py) + 2, floor(pz)) && Math.abs(p.y - py) < 0.5
+                && ctx.motor.jumpLands()) {
             ctx.motor.jump(true);
             CombatStats.inc("nav.sprintjump");
             jumpCooldown = ctx.tick % 2 == 0 ? 8 : 10;
@@ -780,6 +831,9 @@ public final class Navigator {
         if (d < 0.2) ctx.motor.move(0, 0);
     }
 
+    private boolean runUp;
+    private int runUps;
+
     private void parkour(PathPoint land, PathPoint takeoff, double px, double py, double pz) {
         double dx = land.x - takeoff.x, dz = land.z - takeoff.z;
         double len = Math.sqrt(dx * dx + dz * dz);
@@ -794,6 +848,14 @@ public final class Navigator {
             ctx.motor.sprint(true);
             return;
         }
+        if (runUp) {
+            // too slow or too crooked at the lip: back for another run instead of a hop into the gap
+            if (along > -0.9 && ctx.world().standable(floor(px - ux * 0.6), floor(py + 0.01), floor(pz - uz * 0.6))) {
+                ctx.motor.moveToward(-dx - lat * -uz * 2, -dz - lat * ux * 2);
+                return;
+            }
+            runUp = false;
+        }
         if (along < -1.6 || Math.abs(lat) > 0.6) {
             // get onto the take-off line first
             double tx = takeoff.x - ux * 0.4 - px, tz = takeoff.z - uz * 0.4 - pz;
@@ -803,8 +865,15 @@ public final class Navigator {
         ctx.motor.moveToward(dx - lat * -uz * 2, dz - lat * ux * 2);
         ctx.motor.sprint(true);
         if (along > 0.22 && ctx.c.onGround() && jumpCooldown == 0) {
-            ctx.motor.jump(true);
-            jumpCooldown = 6;
+            if (ctx.motor.jumpLands() && ctx.motor.landing().y() > land.y - 1.5) {
+                ctx.motor.jump(true);
+                jumpCooldown = 6;
+                runUps = 0;
+            } else if (along > 0.6) {
+                CombatStats.inc("nav.parkour.short");
+                if (++runUps > 2) { runUps = 0; stuckCells.add(AIMath.pack(land.bx, land.by, land.bz)); failAndReplan(); }
+                else runUp = true;
+            }
         }
     }
 

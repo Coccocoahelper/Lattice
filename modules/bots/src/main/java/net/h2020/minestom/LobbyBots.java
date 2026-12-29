@@ -19,13 +19,15 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Idle bots standing around in each lobby (config {@code core.lobby-bots}, default 15 like the Bukkit server).
+ * Idle bots standing around in each lobby (config {@code core.lobby-bots}, 0 = none, the default).
  * They spawn staggered after boot, a void guard puts any that fall out back on the hub spawn, and churn from
  * finished games is trimmed back to twice the configured count.
  */
 public final class LobbyBots {
 
-    public static final int DEFAULT_TARGET = 15;
+    public static final int DEFAULT_TARGET = 0;
+    /** Bots this class spawned: they leave when the setting goes to 0. */
+    private static final List<Bot> OWN = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final Random RND = new Random();
     private static volatile int target = DEFAULT_TARGET;
     private static boolean scheduled;
@@ -45,7 +47,7 @@ public final class LobbyBots {
                 .repeat(TaskSchedule.tick(5)).schedule();
     }
 
-    /** The configured per-lobby count from config.yml's core.lobby-bots (or bots.lobby-bots), default 15. */
+    /** The configured per-lobby count from config.yml's core.lobby-bots (or bots.lobby-bots), default 0. */
     public static int readTarget() {
         LatticeConfig.Config cfg = LatticeConfig.get();
         return Math.max(0, cfg == null ? DEFAULT_TARGET : cfg.lobbyBots);
@@ -58,7 +60,11 @@ public final class LobbyBots {
 
     private static void tick() {
         int t = target;
-        if (t <= 0) return;
+        OWN.removeIf(Bot::isRemoved);
+        if (t <= 0) {
+            for (Bot b : OWN) if (Games.current() == null || Games.current().gameAt(b.entity().getInstance()) == null) BotRegistry.remove(b);
+            return;
+        }
         List<String> families = new ArrayList<>();
         families.add(Lobby.MAIN);
         for (String f : Lobby.GAME_FAMILIES) families.add(f);
@@ -71,6 +77,7 @@ public final class LobbyBots {
             int cap = Math.max(10, t * 2);
             if (count < t) {
                 Bot b = BotRegistry.spawn(inst, randomSpot(inst, spawn));
+                if (b != null) OWN.add(b);
                 if (b != null && count + 1 == t)
                     System.out.println("[bots] lobby " + family.toLowerCase(Locale.ROOT) + ": " + t + " bots");
             } else if (count > cap) {

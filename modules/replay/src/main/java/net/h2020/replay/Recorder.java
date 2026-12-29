@@ -2,18 +2,26 @@ package net.h2020.replay;
 
 import net.h2020.api.core.LegacyIds;
 import net.h2020.api.core.Worlds;
-import net.h2020.minestom.FakeConnection;
+import io.github.term4.polyp.api.event.explosion.ExplosionEvent;
+import io.github.term4.polyp.api.event.projectile.ProjectileHitEvent;
+import io.github.term4.polyp.api.event.projectile.ProjectileLaunchEvent;
 import net.h2020.minestom.Games;
 import net.h2020.minestom.LatticeContext;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.h2020.minestom.LatticeGame;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.coordinate.BlockVec;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.ItemEntity;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
 import net.minestom.server.event.entity.EntityDamageEvent;
+import net.minestom.server.event.instance.InstanceBlockUpdateEvent;
 import net.minestom.server.event.item.ItemDropEvent;
+import net.minestom.server.event.item.PickupItemEvent;
 import net.minestom.server.event.item.PlayerFinishItemUseEvent;
 import net.minestom.server.event.player.PlayerBlockBreakEvent;
 import net.minestom.server.event.player.PlayerBlockPlaceEvent;
@@ -21,17 +29,16 @@ import net.minestom.server.event.player.PlayerChatEvent;
 import net.minestom.server.event.player.PlayerCommandEvent;
 import net.minestom.server.event.player.PlayerHandAnimationEvent;
 import net.minestom.server.event.player.PlayerStartDiggingEvent;
-import net.minestom.server.event.player.PlayerUseItemEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
-import net.minestom.server.item.Material;
 import net.minestom.server.potion.PotionEffect;
 
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -40,6 +47,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
@@ -48,11 +56,12 @@ import java.util.logging.Logger;
  * were crouched and what they were holding. The JSONL format is the Bukkit module's, so existing recordings still
  * play and the viewer/training tools read both.
  *
- * <p>Port notes: actions are collected from Minestom events (block place/break, swing, hurt, consume, item drop,
- * start digging, chat, player-item projectile launches). Crack stages and pickup events have no Minestom equivalent
- * and are omitted (see PORTING.md).
+ * <p>Port notes: actions are collected from Minestom events (block place/break, swing, hurt, consume, item drop and
+ * pickup, start digging, chat) and Polyp's projectile events. Blocks that change without a player event (explosions,
+ * the other half of a bed, pop-up towers) are taken from the instance itself.
  */
 public final class Recorder {
+    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
     public static final int HZ_TICKS = 1;
     public static final long MAX_GAME_MS = 25L * 60L * 1000L;
     public static final int KEEP = 200;
@@ -62,7 +71,11 @@ public final class Recorder {
     private static final Map<String, Long> START = new ConcurrentHashMap<String, Long>();
     private static final Map<String, Long> LAST = new ConcurrentHashMap<String, Long>();
     private static final Map<UUID, Integer> FLAGS = new ConcurrentHashMap<UUID, Integer>();
-    private static final Map<UUID, int[]> LAST_EQ = new HashMap<UUID, int[]>();
+    /** Per recording: equipment is written when it changes, and a new file has to start with all of it. */
+    private static final Map<String, Map<UUID, int[]>> LAST_EQ = new ConcurrentHashMap<String, Map<UUID, int[]>>();
+    /** Block changes a player event already wrote, until the instance reports the same change. */
+    private static final Map<Instance, Map<BlockVec, Block>> WRITTEN =
+            Collections.synchronizedMap(new WeakHashMap<Instance, Map<BlockVec, Block>>());
     private static final Map<String, Integer> spoken = new ConcurrentHashMap<String, Integer>();
     private static final Map<String, Object> LOCKS = new ConcurrentHashMap<String, Object>();
     private static File dir;
@@ -91,13 +104,39 @@ public final class Recorder {
             if (e.isCancelled() || e.getPlayer() == null) return;
             block(e.getPlayer(), e.getInstance(), e.getBlockPosition(), e.getBlock(), false);
         });
+        ctx.events().addListener(InstanceBlockUpdateEvent.class, e -> {
+            if (e.getInstance() == null) return;
+            Map<BlockVec, Block> written = WRITTEN.get(e.getInstance());
+            BlockVec pos = e.getBlockPosition();
+            if (written != null && e.getBlock().compare(written.getOrDefault(pos, Block.BARRIER))) {
+                written.remove(pos);
+                return;
+            }
+            block(keyForWorld(e.getInstance()), "", pos, e.getBlock(), !e.getBlock().air());
+        });
         ctx.events().addListener(PlayerHandAnimationEvent.class, e -> flag(e.getPlayer(), 1));
         ctx.events().addListener(EntityDamageEvent.class, e -> {
             if (e.isCancelled()) return;
             if (e.getEntity() instanceof Player p) flag(p, 2);
         });
         ctx.events().addListener(PlayerFinishItemUseEvent.class, e -> flag(e.getPlayer(), 4));
-        ctx.events().addListener(PlayerUseItemEvent.class, e -> projectile(e.getPlayer(), e.getItemStack()));
+        ctx.events().addListener(ProjectileLaunchEvent.class, e -> {
+            if (!e.isCancelled() && e.shooter() instanceof Player p)
+                launched(p, e.projectile().getEntityType(), e.spawnPos(), e.velocity());
+        });
+        ctx.events().addListener(ProjectileHitEvent.class, e -> {
+            if (e.isCancelled() || !(e.shooter() instanceof Player p) || e.hitPoint() == null) return;
+            event(p, "[\"ph\"," + n(e.hitPoint().x()) + "," + n(e.hitPoint().y()) + "," + n(e.hitPoint().z()) + "]");
+        });
+        ctx.events().addListener(ExplosionEvent.class, e -> {
+            String key = e.isCancelled() ? null : keyForWorld(e.instance());
+            if (key != null) write(key, "[\"x\"," + n(e.center().x()) + "," + n(e.center().y()) + "," + n(e.center().z()) + "]");
+        });
+        ctx.events().addListener(PickupItemEvent.class, e -> {
+            if (e.isCancelled() || !(e.getLivingEntity() instanceof Player p)) return;
+            Pos at = e.getItemEntity().getPosition();
+            event(p, "[\"ir\"," + n(at.x()) + "," + n(at.y()) + "," + n(at.z()) + "]");
+        });
         ctx.events().addListener(PlayerStartDiggingEvent.class, e -> {
             if (e.isCancelled() || e.getPlayer() == null) return;
             Player p = e.getPlayer();
@@ -128,22 +167,10 @@ public final class Recorder {
         });
     }
 
-    private static void projectile(Player p, ItemStack stack) {
-        if (p == null || stack == null || stack.isAir()) return;
-        Material m = stack.material();
-        String type = null;
-        double speed = 1.5;
-        if (m == Material.BOW) { type = "ARROW"; speed = 1.6; }
-        else if (m == Material.SNOWBALL) type = "SNOWBALL";
-        else if (m == Material.EGG) type = "EGG";
-        else if (m == Material.ENDER_PEARL) type = "ENDER_PEARL";
-        else if (m == Material.FIRE_CHARGE) { type = "FIREBALL"; speed = net.h2020.api.game.Projectiles.FIREBALL; }
-        if (type == null) return;
-        Pos eye = p.getPosition().add(0, p.getEyeHeight(), 0);
-        Pos dir = p.getPosition();
-        double vx = dir.direction().x() * speed, vy = dir.direction().y() * speed, vz = dir.direction().z() * speed;
-        event(p, "[\"p\"," + n(eye.x()) + "," + n(eye.y()) + "," + n(eye.z()) + ","
-                + n(vx) + "," + n(vy) + "," + n(vz) + ",\"" + type + "\"]");
+    /** Velocity in blocks per tick, as the Bukkit recorder wrote it. */
+    private static void launched(Player p, EntityType type, Pos at, Vec velocity) {
+        event(p, "[\"p\"," + n(at.x()) + "," + n(at.y()) + "," + n(at.z()) + "," + n(velocity.x()) + "," + n(velocity.y())
+                + "," + n(velocity.z()) + ",\"" + type.key().value().toUpperCase(Locale.ROOT) + "\"]");
     }
 
     public static File dir() { return dir; }
@@ -217,8 +244,10 @@ public final class Recorder {
                 String type = e.getEntityType().key().value().toUpperCase(Locale.ROOT);
                 if (type.equals("ARROW") || type.equals("SPECTRAL_ARROW") || type.equals("SNOWBALL")
                         || type.equals("EGG") || type.equals("ENDER_PEARL") || type.equals("FIREBALL")) continue;
-                String name = e.getCustomName() == null ? "" : PlainTextComponentSerializer.plainText().serialize(e.getCustomName());
-                if (type.equals("ARMOR_STAND") && name.isEmpty()) continue;
+                String name = e.getCustomName() == null ? "" : LEGACY.serialize(e.getCustomName());
+                if (e.getEntityMeta() instanceof BlockDisplayMeta display) name = display.getBlockStateId().name();
+                // a countdown would stand still for the whole replay
+                if (type.equals("ARMOR_STAND") && (name.isEmpty() || name.contains("Spawns in"))) continue;
                 if (!first) h.append(',');
                 first = false;
                 Pos l = e.getPosition();
@@ -298,7 +327,10 @@ public final class Recorder {
     static void event(Player p, String body) {
         if (p == null) return;
         String key = keyFor(p);
-        if (key == null) return;
+        if (key != null) write(key, body);
+    }
+
+    private static void write(String key, String body) {
         BufferedWriter w = OPEN.get(key);
         Long start = START.get(key);
         if (w == null || start == null) return;
@@ -321,18 +353,24 @@ public final class Recorder {
     private static void block(Player p, Instance inst, BlockVec pos, Block block, boolean place) {
         if (p == null || pos == null) return;
         String key = keyFor(p);
+        if (key == null || !OPEN.containsKey(key)) return;
+        WRITTEN.computeIfAbsent(inst, i -> new ConcurrentHashMap<BlockVec, Block>()).put(pos, place ? block : Block.AIR);
+        block(key, p.getUsername(), pos, block, place);
+    }
+
+    private static void block(String key, String who, BlockVec pos, Block block, boolean place) {
         if (key == null) return;
         BufferedWriter w = OPEN.get(key);
         Long start = START.get(key);
         if (w == null || start == null) return;
-        int[] idData = place ? LegacyIds.blockPacked(block) : LegacyIds.blockPacked(block);
+        int[] idData = LegacyIds.blockPacked(block);
         int id = idData[0], data = idData[1];
         long t = System.currentTimeMillis() - start;
         Object lock = LOCKS.computeIfAbsent(key, k -> new Object());
         synchronized (lock) {
             try {
                 w.write("{\"t\":" + t + ",\"b\":[" + pos.blockX() + "," + pos.blockY() + "," + pos.blockZ() + ","
-                        + (place ? id : 0) + "," + data + "," + (place ? 0 : id) + ",\"" + esc(p.getUsername()) + "\"]}\n");
+                        + (place ? id : 0) + "," + data + "," + (place ? 0 : id) + ",\"" + esc(who) + "\"]}\n");
             } catch (Throwable ignored) { }
         }
     }
@@ -343,7 +381,10 @@ public final class Recorder {
         StringBuilder sb = new StringBuilder(512);
         sb.append("{\"t\":").append(t).append(",\"p\":[");
         boolean first = true;
+        Map<UUID, int[]> lastEq = LAST_EQ.computeIfAbsent(id, k -> new HashMap<UUID, int[]>());
         for (Player p : inst.getPlayers()) {
+            if (!lastEq.containsKey(p.getUuid())) skin(id, p);
+            boolean gone = p.isDead() || g instanceof LatticeGame game && game.isGhost(p);
             String team = g == null ? "-" : ReplayGames.teamOf(g, p);
             Pos l = p.getPosition();
             ItemStack heldStack = p.getInventory().getItemStack(p.getHeldSlot());
@@ -354,10 +395,10 @@ public final class Recorder {
                     LegacyIds.packed(p.getEquipment(EquipmentSlot.LEGGINGS)),
                     LegacyIds.packed(p.getEquipment(EquipmentSlot.BOOTS))
             };
-            int[] prevEq = LAST_EQ.get(p.getUuid());
+            int[] prevEq = lastEq.get(p.getUuid());
             int[] outEq = new int[5];
             for (int k = 0; k < 5; k++) outEq[k] = prevEq != null && prevEq[k] == eq[k] ? -1 : eq[k];
-            LAST_EQ.put(p.getUuid(), eq);
+            lastEq.put(p.getUuid(), eq);
             Integer f = FLAGS.remove(p.getUuid());
             int flags = f == null ? 0 : f;
             if (p.hasEffect(PotionEffect.INVISIBILITY)) flags |= 8;
@@ -366,7 +407,7 @@ public final class Recorder {
             sb.append("[\"").append(esc(p.getUsername())).append("\",\"").append(team).append("\",")
                     .append(round(l.x())).append(',').append(round(l.y())).append(',').append(round(l.z())).append(',')
                     .append(Math.round(l.yaw())).append(',').append(Math.round(l.pitch())).append(',')
-                    .append(Math.round(p.getHealth())).append(',')
+                    .append(gone ? 0 : Math.max(1, Math.round(p.getHealth()))).append(',')
                     .append(p.isSneaking() ? 1 : 0).append(',').append(outEq[0]).append(',')
                     .append(outEq[1]).append(',').append(outEq[2]).append(',').append(outEq[3]).append(',')
                     .append(outEq[4]).append(',').append(flags).append(']');
@@ -382,6 +423,19 @@ public final class Recorder {
         }
     }
 
+    /** {"s":[name,texture,signature]}: once per player, ahead of the first frame that has them. */
+    private static void skin(String id, Player p) {
+        BufferedWriter w = OPEN.get(id);
+        if (w == null || p.getSkin() == null || p.getSkin().textures() == null) return;
+        String signature = p.getSkin().signature() == null ? "" : p.getSkin().signature();
+        synchronized (LOCKS.computeIfAbsent(id, k -> new Object())) {
+            try {
+                w.write("{\"s\":[\"" + esc(p.getUsername()) + "\",\"" + esc(p.getSkin().textures()) + "\",\""
+                        + esc(signature) + "\"]}\n");
+            } catch (Throwable ignored) { }
+        }
+    }
+
     private static void close(String id) {
         Object lock = LOCKS.computeIfAbsent(id, k -> new Object());
         BufferedWriter w;
@@ -389,6 +443,7 @@ public final class Recorder {
             w = OPEN.remove(id);
             START.remove(id);
             LAST.remove(id);
+            LAST_EQ.remove(id);
             if (w != null) {
                 try {
                     w.write("{\"end\":1}\n");

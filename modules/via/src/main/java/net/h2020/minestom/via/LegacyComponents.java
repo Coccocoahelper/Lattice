@@ -24,6 +24,12 @@ final class LegacyComponents {
         return component == null ? "" : LEGACY.serialize(component);
     }
 
+    /** Cut to what a 1.8 string field holds; a longer one makes the client drop the connection. */
+    static String legacy(Component component, int max) {
+        String s = legacy(component);
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+
     static Component fromJson(String json) {
         if (json == null || json.isEmpty()) return null;
         try {

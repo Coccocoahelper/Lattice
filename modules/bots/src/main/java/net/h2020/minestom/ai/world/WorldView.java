@@ -3,7 +3,8 @@ package net.h2020.minestom.ai.world;
 import net.h2020.minestom.ai.util.AIMath;
 import net.h2020.minestom.ai.compat.Material;
 import net.h2020.minestom.ai.compat.World;
-import net.h2020.minestom.ai.compat.block.Block;
+import net.minestom.server.instance.Chunk;
+import net.minestom.server.instance.palette.Palette;
 
 import java.util.Arrays;
 
@@ -16,33 +17,10 @@ public final class WorldView {
 
     private final World world;
     private final boolean caching;
-    /**
-     * Classification of every (id &lt;&lt; 4 | data) pair, built once: a path search asks for the shape of a cell a
-     * few hundred thousand times, and the switch over Material plus the Bukkit block lookup it replaced was the whole
-     * cost of a search node. Now it is one char read from the section array and one array index.
-     */
-    private static final byte[] SHAPE_BY_CELL = new byte[65536];
-    private static final float[] HEIGHT_BY_CELL = new float[65536];
-    /** Cells whose walkability comes from their real collision boxes (stairs, slabs, panes...) rather than the table. */
-    private static final boolean[] BOXY_BY_CELL = new boolean[65536];
-    private static final Material[] MATERIAL_BY_ID = new Material[4096];
-
-    static {
-        for (int id = 0; id < 4096; id++) {
-            Material m = Material.getMaterial(id);
-            if (m == null) m = Material.AIR;
-            MATERIAL_BY_ID[id] = m;
-            for (int data = 0; data < 16; data++) {
-                byte sh = Shape.classify(m, data);
-                SHAPE_BY_CELL[(id << 4) | data] = sh;
-                HEIGHT_BY_CELL[(id << 4) | data] = (float) Shape.topHeight(m, data);
-                BOXY_BY_CELL[(id << 4) | data] = Shape.fromBoxes(sh, m) && !m.isOccluding();
-            }
-        }
-    }
-
-    private int lastChunkX = Integer.MIN_VALUE, lastChunkZ = Integer.MIN_VALUE;
-    private boolean lastChunkLoaded;
+    private Chunk chunk;
+    private int chunkX = Integer.MIN_VALUE, chunkZ = Integer.MIN_VALUE;
+    private Palette section;
+    private int sectionY = Integer.MIN_VALUE;
 
     public WorldView(World world, boolean caching) {
         this.world = world;
@@ -54,74 +32,30 @@ public final class WorldView {
 
     private boolean loaded(int x, int z) {
         int cx = x >> 4, cz = z >> 4;
-        if (cx != lastChunkX || cz != lastChunkZ) {
-            lastChunkX = cx; lastChunkZ = cz;
-            lastChunkLoaded = world.isChunkLoaded(cx, cz);
+        if (cx != chunkX || cz != chunkZ || chunk == null || !chunk.isLoaded()) {
+            chunk = world.instance().getChunk(cx, cz);
+            chunkX = cx; chunkZ = cz;
+            section = null; sectionY = Integer.MIN_VALUE;
         }
-        return lastChunkLoaded;
+        return chunk != null && chunk.isLoaded();
     }
-
-    // ---- raw section reads: a path search expands thousands of nodes per second, and CraftBlock per cell is 16 us.
-    // The chunk section already holds the canonical (id << 4 | data) char per cell, so read that instead.
-    /** The 1.8 section cache is not available off Bukkit; read through compat blocks instead. */
-    private boolean computeFromSection(int x, int y, int z, byte[] outShape, float[] outHeight) {
-        return false;
-    }
-
-    @SuppressWarnings("deprecation")
-    private void compute(int x, int y, int z, byte[] outShape, float[] outHeight) {
-        if (y < 0) { outShape[0] = Shape.OPEN; outHeight[0] = 0f; return; }
-        if (y > 255) { outShape[0] = Shape.OPEN; outHeight[0] = 0f; return; }
-        if (!loaded(x, z)) { outShape[0] = Shape.UNKNOWN; outHeight[0] = 1f; return; }
-        if (computeFromSection(x, y, z, outShape, outHeight)) return;
-        Block b = world.getBlockAt(x, y, z);
-        Material m = b.getType();
-        int data = b.getData();
-        byte s = Shape.classify(m, data);
-        outShape[0] = s;
-        outHeight[0] = (float) Shape.topHeight(m, data);
-        if ((net.h2020.minestom.ai.nav.NavStats.fix & net.h2020.minestom.ai.nav.NavStats.FIX_BOXES) != 0
-                && Shape.fromBoxes(s, m) && !m.isOccluding()) boxShape(x, y, z, outShape, outHeight);
-    }
-
-    // ------------------------------------------------------------------ exact collision boxes
 
     /**
-     * Refine the material-table shape with Minestom's real collision boxes: the top height of the highest box and
-     * (in {@link #entryTop}) the top at the face a body walks in from. Stairs keep their FULL/floor classification
-     * but their entered half is 0.5, so a body takes two half steps instead of needing a jump.
+     * Block state id of a cell, straight from the chunk's palette, or -1 when the chunk is not loaded. A search node
+     * looks at dozens of cells, so this has to stay a plain read: no block objects, no registry keys.
      */
-    private void boxShape(int x, int y, int z, byte[] outShape, float[] outHeight) {
-        net.minestom.server.instance.block.Block raw = world.getBlockAt(x, y, z).raw();
-        if (raw == null) return;
-        net.minestom.server.collision.Shape cs = raw.collisionShape();
-        if (cs == null) return;
-        double[] top = { 0.0 };
-        boolean[] any = { false };
-        forEachBox(cs, (minX, minY, minZ, maxX, maxY, maxZ) -> {
-            if (maxX - minX < 1e-6 || maxY - minY < 1e-6 || maxZ - minZ < 1e-6) return;
-            any[0] = true;
-            if (maxY > top[0]) top[0] = maxY;
-        });
-        if (!any[0]) { outShape[0] = Shape.OPEN; outHeight[0] = 0f; return; }
-        outHeight[0] = (float) top[0];
-        if (outShape[0] == Shape.UNKNOWN) outShape[0] = top[0] >= 0.999 ? Shape.FULL : Shape.LOW;
-    }
-
-    private interface BoxConsumer {
-        void accept(double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
-    }
-
-    private static void forEachBox(net.minestom.server.collision.Shape cs, BoxConsumer out) {
-        if (cs instanceof net.minestom.server.collision.ShapeImpl impl) {
-            for (net.minestom.server.collision.BoundingBox box : impl.boundingBoxes()) {
-                net.minestom.server.coordinate.Vec s = box.relativeStart(), e = box.relativeEnd();
-                out.accept(s.x(), s.y(), s.z(), e.x(), e.y(), e.z());
-            }
-        } else {
-            net.minestom.server.coordinate.Point s = cs.relativeStart(), e = cs.relativeEnd();
-            out.accept(s.x(), s.y(), s.z(), e.x(), e.y(), e.z());
+    private int cell(int x, int y, int z) {
+        if (!loaded(x, z)) return -1;
+        int sy = y >> 4;
+        if (sy != sectionY) {
+            sectionY = sy;
+            section = sy >= chunk.getMinSection() && sy < chunk.getMaxSection() ? chunk.getSection(sy).blockPalette() : null;
         }
+        return section == null ? 0 : section.get(x & 15, y & 15, z & 15);
+    }
+
+    private static boolean useBoxes() {
+        return (net.h2020.minestom.ai.nav.NavStats.fix & net.h2020.minestom.ai.nav.NavStats.FIX_BOXES) != 0;
     }
 
     /**
@@ -130,34 +64,9 @@ public final class WorldView {
      * NaN when unknown.
      */
     public double entryTop(int x, int y, int z, int dx, int dz) {
-        if (y < 0 || y > 255 || !loaded(x, z)) return Double.NaN;
-        net.minestom.server.instance.block.Block raw = world.getBlockAt(x, y, z).raw();
-        if (raw == null) return height(x, y, z);
-        net.minestom.server.collision.Shape cs = raw.collisionShape();
-        if (cs == null) return height(x, y, z);
-        // sample the two corners of a 0.6-wide body at the entry edge (0.05 inside the cell)
-        double px, pz;
-        if (dx > 0) { px = 0.05; pz = 0.5; }
-        else if (dx < 0) { px = 0.95; pz = 0.5; }
-        else if (dz > 0) { px = 0.5; pz = 0.05; }
-        else if (dz < 0) { px = 0.5; pz = 0.95; }
-        else return height(x, y, z);
-        double[] acc = { Double.NaN };
-        forEachBox(cs, (minX, minY, minZ, maxX, maxY, maxZ) -> {
-            if (maxX - minX < 1e-6 || maxY - minY < 1e-6 || maxZ - minZ < 1e-6) return;
-            double[] perp = { 0.25, 0.75 };
-            for (double t : perp) {
-                double sx = dx != 0 ? px : t, sz = dz != 0 ? pz : t;
-                if (sx >= minX - 1e-6 && sx <= maxX + 1e-6 && sz >= minZ - 1e-6 && sz <= maxZ + 1e-6) {
-                    if (Double.isNaN(acc[0]) || maxY > acc[0]) acc[0] = maxY;
-                }
-            }
-        });
-        return Double.isNaN(acc[0]) ? height(x, y, z) : acc[0];
+        int c = y < 0 || y > 255 ? -1 : cell(x, y, z);
+        return c < 0 ? Double.NaN : Cells.entryTop(c, dx, dz);
     }
-
-    private final byte[] tmpS = new byte[1];
-    private final float[] tmpH = new float[1];
 
     private static long mix(long k) {
         k ^= (k >>> 33);
@@ -167,13 +76,15 @@ public final class WorldView {
     }
 
     public byte shape(int x, int y, int z) {
-        compute(x, y, z, tmpS, tmpH);
-        return tmpS[0];
+        if (y < 0 || y > 255) return Shape.OPEN;
+        int c = cell(x, y, z);
+        return c < 0 ? Shape.UNKNOWN : Cells.shape(c, useBoxes());
     }
 
     public double height(int x, int y, int z) {
-        compute(x, y, z, tmpS, tmpH);
-        return tmpH[0];
+        if (y < 0 || y > 255) return 0;
+        int c = cell(x, y, z);
+        return c < 0 ? 1 : Cells.height(c, useBoxes());
     }
 
     public boolean passable(int x, int y, int z) { return Shape.passable(shape(x, y, z)); }
@@ -301,15 +212,10 @@ public final class WorldView {
     }
 
     /** Opaque for vision raycasts. */
-    @SuppressWarnings("deprecation")
-    public boolean occludes(int x, int y, int z) {
-        if (y < 0 || y > 255 || !loaded(x, z)) return false;
-        Material m = world.getBlockAt(x, y, z).getType();
-        return m.isOccluding();
-    }
+    public boolean occludes(int x, int y, int z) { return type(x, y, z).isOccluding(); }
 
     public Material type(int x, int y, int z) {
-        if (y < 0 || y > 255 || !loaded(x, z)) return Material.AIR;
-        return world.getBlockAt(x, y, z).getType();
+        int c = y < 0 || y > 255 ? -1 : cell(x, y, z);
+        return c < 0 ? Material.AIR : Cells.material(c);
     }
 }

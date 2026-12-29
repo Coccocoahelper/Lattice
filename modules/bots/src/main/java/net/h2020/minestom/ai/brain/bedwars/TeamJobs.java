@@ -39,13 +39,19 @@ public final class TeamJobs {
     public static int jobOf(BedwarsBrain b) {
         if (b == null || b.color() == null || b.context() == null || b.context().player == null) return NONE;
         String key = key(b);
-        long now = System.currentTimeMillis();
+        long now = net.h2020.minestom.ai.BotAI.gameMillis();
         Long at = BOARD_AT.get(key);
         if (at == null || now - at > 1200) remade(b, key, now);
         Map<java.util.UUID, Integer> m = BOARD.get(key);
         if (m == null) return NONE;
         Integer j = m.get(b.context().player.getUniqueId());
         return j == null ? NONE : j;
+    }
+
+    public static void clear(net.h2020.minestom.ai.compat.World w) {
+        String prefix = w.getName() + "|";
+        BOARD.keySet().removeIf(k -> k.startsWith(prefix));
+        BOARD_AT.keySet().removeIf(k -> k.startsWith(prefix));
     }
 
     /** The score index in BedwarsBrain.decide() this job maps to, or -1. */
@@ -95,6 +101,10 @@ public final class TeamJobs {
 
         boolean bedAlive = b.bedAliveNow();
         int n = crew.size();
+        // Two players cannot give one job each to the bed and the diamonds and still have somebody who attacks: after
+        // the opening both are on beds. A bigger team stops farming a little later and keeps its defender.
+        int seconds = b.gameSeconds();
+        boolean holdBed = n >= 3 || seconds < 90, farm = seconds < (n >= 3 ? 300 : 150);
 
         // keep the previous board where it is still sensible (sticky jobs, no churn mid-bridge)
         Map<java.util.UUID, Integer> prev = BOARD.get(key);
@@ -102,7 +112,8 @@ public final class TeamJobs {
             for (BedwarsBrain m : crew) {
                 Integer j = prev.get(m.context().player.getUniqueId());
                 if (j == null) continue;
-                if (j == DEFEND && !bedAlive) continue;
+                if (j == DEFEND && !(bedAlive && holdBed)) continue;
+                if ((j == DIAMONDS || j == EMERALDS) && !farm) continue;
                 // a job that needs blocks but has none is not sticky
                 if ((j == RUSH || j == DIAMONDS || j == EMERALDS) && Inv.count(m.context().player, Inv.BLOCK) < 8 && m.task() == null)
                     continue;
@@ -117,7 +128,7 @@ public final class TeamJobs {
         boolean hasUpgrader = board.containsValue(UPGRADE);
 
         // 1. somebody must hold the bed while it is still standing and the team is more than two
-        if (bedAlive && !hasDefender && n >= 2) {
+        if (bedAlive && holdBed && !hasDefender && n >= 2) {
             BedwarsBrain pick = weakestFree(crew, board);
             if (pick != null) board.put(pick.context().player.getUniqueId(), DEFEND);
         }
@@ -152,11 +163,11 @@ public final class TeamJobs {
             }
         }
         // 2. one diamond runner and, when there are enough bots, one emerald runner (emeralds need confidence)
-        if (n >= 2 && !hasDiamonds) {
+        if (n >= 2 && farm && !hasDiamonds) {
             BedwarsBrain pick = strongestFree(crew, board);
             if (pick != null) board.put(pick.context().player.getUniqueId(), DIAMONDS);
         }
-        if (n >= 3 && !hasEmeralds) {
+        if (n >= 3 && farm && !hasEmeralds) {
             BedwarsBrain pick = strongestFree(crew, board);
             if (pick != null) board.put(pick.context().player.getUniqueId(), EMERALDS);
         }

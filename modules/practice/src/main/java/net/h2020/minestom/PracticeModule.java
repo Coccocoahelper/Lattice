@@ -262,7 +262,7 @@ public final class PracticeModule implements LatticeModule {
                     + spawned + " bot(s)" + (tech.equals("auto") ? "" : " [" + tech + "]"));
             return;
         }
-        if (args.length == 0) { p.openInventory(ModeMenu.build("PRACTICE")); return; }
+        if (args.length == 0) { ModeMenu.open(p, "PRACTICE"); return; }
         String sub = args[0].toLowerCase(java.util.Locale.ROOT);
         if (sub.equals("leave") || sub.equals("quit") || sub.equals("lobby")) {
             PracticeGame g = active(ctx, p);

@@ -79,10 +79,18 @@ public final class SlimeWorldBuilder {
 
     /** The slime file for a map, or null when this map has no captured world. */
     public static Path slimeFile(Path root, String family, String mapName) {
-        String id = mapName.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_");
-        Path familyDir = root.resolve(family.toLowerCase(java.util.Locale.ROOT)).resolve(id + ".swofty");
+        Path familyDir = newSlimeFile(root, family, mapName);
         if (Files.isRegularFile(familyDir)) return familyDir;
-        Path flat = root.resolve(id + ".swofty");
+        Path flat = root.resolve(id(mapName) + ".swofty");
         return Files.isRegularFile(flat) ? flat : null;
+    }
+
+    /** Where a new world for this map belongs. */
+    public static Path newSlimeFile(Path root, String family, String mapName) {
+        return root.resolve(family.toLowerCase(java.util.Locale.ROOT)).resolve(id(mapName) + ".swofty");
+    }
+
+    private static String id(String mapName) {
+        return mapName.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_");
     }
 }

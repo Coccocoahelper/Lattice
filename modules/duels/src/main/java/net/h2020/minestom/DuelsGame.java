@@ -260,6 +260,11 @@ public final class DuelsGame implements LatticeGame {
         for (int i = 0; i < 2; i++) if (player != null && player.equals(slots[i])) slots[i] = null;
     }
 
+    /** Only watching: neither of the two fighters, or the one who has just lost. */
+    @Override public boolean isGhost(Player p) {
+        return p != null && (slotOf(p.getUuid()) < 0 || p.getGameMode() == net.minestom.server.entity.GameMode.SPECTATOR);
+    }
+
     /** The opponent of the given player, or null. */
     public UUID opponentOf(UUID player) {
         int s = slotOf(player);

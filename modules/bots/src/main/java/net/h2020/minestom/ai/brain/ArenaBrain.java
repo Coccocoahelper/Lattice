@@ -46,7 +46,8 @@ public final class ArenaBrain extends BaseBrain implements EmergencyBrain {
             target = nearest();
         }
         boolean other = target != null && target.getLocation().getWorld() == ctx.player.getWorld()
-                && ctx.pos().distance(target.getLocation()) < (committed ? 48 : 24);
+                && ctx.pos().distance(target.getLocation()) < (committed ? 48 : 24)
+                && (committed || !ctx.combat.pointless(target));    // behind a wall: the fight would be dropped again, walk round
         if (ctx.combat.target() != target) {
             if (other) ctx.combat.engage(target);
             else if (!committed) ctx.combat.disengage();
@@ -58,7 +59,8 @@ public final class ArenaBrain extends BaseBrain implements EmergencyBrain {
         if (other) { ctx.nav.stop(); ctx.combat.tick(); return; }
         // No target in range: walk to it instead of standing still. The arena used to leave a bot rooted the moment
         // its opponent died or spawned across the pad, which is most of the "bots barely move" report.
-        ctx.combat.tick();
+        // (a tick of combat without a target ends the fight, and with it the walk to the other fighter)
+        if (ctx.combat.target() != null) ctx.combat.tick();
         if (target == null) { idleRoam(); return; }
         boolean sameWorld = target.getLocation().getWorld() == ctx.player.getWorld();
         double d2 = sameWorld ? ctx.pos().distanceSquared(target.getLocation()) : Double.MAX_VALUE;
@@ -89,8 +91,11 @@ public final class ArenaBrain extends BaseBrain implements EmergencyBrain {
         Player best = null;
         double bd = 1e9;
         World mine = ctx.player.getWorld();
+        net.h2020.minestom.ai.api.game.GameManager gm = net.h2020.minestom.ai.api.H2020.find(net.h2020.minestom.ai.api.game.GameManager.class);
+        net.h2020.minestom.ai.api.game.Game duel = gm == null ? null : gm.gameOf(ctx.player);
         for (Player p : mine.getPlayers()) {
             if (p == ctx.player || p.isDead()) continue;
+            if (duel != null && duel.isSpectator(p)) continue;       // somebody watching the duel is not in it
             // getPlayers() on a world can hand back a body whose location still belongs to the world it left (a bot
             // teleported out this tick), and Location.distance throws across two worlds - which killed the ticker and
             // took the whole server with it. Compare in one world or not at all.

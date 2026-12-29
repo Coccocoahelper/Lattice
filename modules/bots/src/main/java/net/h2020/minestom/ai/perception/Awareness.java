@@ -77,7 +77,7 @@ public final class Awareness {
                     && s.kind != SoundBus.Kind.EXPLOSION && s.kind != SoundBus.Kind.PEARL) continue;
             lastSound = s;
             lastSoundTick = s.tick;
-            if (brainBed() != null && brainBed().getWorld() == s.world
+            if (!ownTeam(s.source) && brainBed() != null && brainBed().getWorld() == s.world
                     && Math.hypot(brainBed().getX() - s.x, brainBed().getZ() - s.z) < 6) {
                 bedNoise = true;
             }
@@ -107,6 +107,12 @@ public final class Awareness {
     }
 
     /** Our bed, when there is one (null in the arena or a lobby). */
+    /** Our own team wrapping the bed is not a raid on it. */
+    private boolean ownTeam(Player p) {
+        return p != null && net.h2020.minestom.ai.BotAI.brainOf(ctx.player) instanceof net.h2020.minestom.ai.brain.BedwarsBrain b
+                && b.teammates().contains(p);
+    }
+
     private Location brainBed() {
         try {
             net.h2020.minestom.ai.brain.BedwarsBrain b = (net.h2020.minestom.ai.brain.BedwarsBrain)

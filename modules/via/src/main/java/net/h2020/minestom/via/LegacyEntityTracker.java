@@ -17,6 +17,9 @@ final class LegacyEntityTracker {
         double x, y, z;
         float yaw, pitch;
         boolean spawned;
+        /** Modern flag byte and using-an-item, which 1.8 packs into one byte; a change brings only one of them. */
+        int flags;
+        boolean usingItem;
     }
 
     private final Map<Integer, TrackedEntity> entities = new HashMap<>();

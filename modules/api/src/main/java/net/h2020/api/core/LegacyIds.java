@@ -1,6 +1,8 @@
 package net.h2020.api.core;
 
 import net.h2020.minestom.LegacyBlocks;
+import net.kyori.adventure.text.format.TextColor;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -121,7 +123,8 @@ public final class LegacyIds {
         String key = m.key().value();
         if (key.startsWith("leather_") && (key.endsWith("_helmet") || key.endsWith("_chestplate")
                 || key.endsWith("_leggings") || key.endsWith("_boots"))) {
-            return 1_000_000;
+            var dye = stack.get(DataComponents.DYED_COLOR);
+            return 1_000_000 + (dye == null ? 0 : (dye.red() << 16) | (dye.green() << 8) | dye.blue());
         }
         Integer block = BLOCK_PACKED.get(key);
         if (block != null) return block;
@@ -147,7 +150,9 @@ public final class LegacyIds {
         if (name == null) return ItemStack.AIR;
         try {
             Material m = Material.fromKey("minecraft:" + name);
-            return m == null ? ItemStack.AIR : ItemStack.of(m);
+            if (m == null) return ItemStack.AIR;
+            ItemStack stack = ItemStack.of(m);
+            return packed > 1_000_000 ? stack.with(DataComponents.DYED_COLOR, TextColor.color(packed - 1_000_000)) : stack;
         } catch (Throwable t) {
             return ItemStack.AIR;
         }

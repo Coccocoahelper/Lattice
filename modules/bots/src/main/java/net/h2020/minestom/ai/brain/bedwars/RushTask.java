@@ -54,7 +54,7 @@ public final class RushTask extends BwTask {
         this.breaker = new BlockBreaker(ctx);
         this.placer = new BlockPlacer(ctx);
         this.phaseStart = ctx.tick;
-        this.afterLen = AIMath.range(ctx.rng, 60, 200);
+        this.afterLen = AIMath.range(ctx.rng, 20, 60);
     }
 
     @Override public String name() { return "rush-" + target.name().toLowerCase(); }
@@ -91,6 +91,8 @@ public final class RushTask extends BwTask {
     private long lastProgress = -1000;
     /** Tick the navigator first came back with no path, or -1. */
     private long noPathSince = -1;
+    /** No following a teammate's bridge before this tick (the last leader stood still). */
+    private long followFrom;
     private double lastPX = Double.NaN, lastPZ = Double.NaN;
 
     @Override
@@ -128,6 +130,12 @@ public final class RushTask extends BwTask {
                         + " bedDist=" + Math.round(eyeDist) + " ground=" + ctx.c.onGround()
                         + " hp=" + Math.round(ctx.health()));
             }
+            if (phase == Phase.FOLLOW) {      // the leader is not going anywhere: make our own way
+                followFrom = ctx.tick + 20 * 15;
+                lastProgress = ctx.tick;
+                phase(Phase.TRAVEL);
+                return true;
+            }
             return false;                     // the brain re-decides immediately
         }
         switch (phase) {
@@ -137,7 +145,7 @@ public final class RushTask extends BwTask {
                 // a teammate is already bridging toward the same bed: walk behind their bridge instead of building
                 // a second one (TeamPlay.bridgeLeader only names somebody who is actually ahead and laying blocks)
                 TeamPlay.Assignment as = TeamPlay.bridging(brain, target);
-                if (as.role == TeamPlay.Role.FOLLOW && as.leader != null) {
+                if (as.role == TeamPlay.Role.FOLLOW && as.leader != null && ctx.tick >= followFrom) {
                     followLeader = as.leader;
                     phase(Phase.FOLLOW);
                     return true;
@@ -154,6 +162,7 @@ public final class RushTask extends BwTask {
                 // blocks. Cap the search so it returns the best partial route in a couple of ticks and the body
                 // starts moving; the next replan sees the new position and extends it.
                 o.maxNodes = 3000;
+                o.pillar = true;
                 o.breakBlocks = true;
                 o.breakable = DEFENSE;
                 o.extraVoidAversion = brain.finalLife() ? 0.8 : 0;
@@ -378,8 +387,10 @@ public final class RushTask extends BwTask {
         int have = Inv.count(ctx.player, Inv.BLOCK);
         if (gap < 1 || gap > 12 || have < 1) return false;
         int x = (int) Math.floor(me.getX()), y = (int) Math.floor(me.getY() + 0.01), z = (int) Math.floor(me.getZ());
+        WorldView wv = ctx.world();                               // a bridge starts at a gap, not at a wall or a floor
+        if (!wv.passable(x + adx, y, z + adz) || !wv.passable(x + adx, y + 1, z + adz) || wv.standable(x + adx, y, z + adz)) return false;
         bridger = new Bridger(ctx);
-        bridger.start(adx, adz, x, y, z, Math.min(have, 8), (int) Math.floor(goal.getY() + 0.01));
+        bridger.start(adx, adz, x, y, z, Math.min(have, 8));
         phase(Phase.EXTEND);
         return true;
     }

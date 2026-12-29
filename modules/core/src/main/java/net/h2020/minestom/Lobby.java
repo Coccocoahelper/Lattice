@@ -561,7 +561,7 @@ public final class Lobby {
             if (in) {
                 if (!isBot(p)) {
                     online++;
-                    if (p.getInventory().getItemStack(0).isAir()) LobbyItems.give(p, fam);
+                    if (LobbyItems.missing(p)) LobbyItems.give(p, fam);
                     if (LobbyVisibility.isHidden(p.getUuid())) LobbyVisibility.apply(p);
                     if (p.getFood() != 20) p.setFood(20);
                     LobbySidebar.show(p, fam);

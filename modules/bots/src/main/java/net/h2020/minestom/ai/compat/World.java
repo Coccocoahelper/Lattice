@@ -5,6 +5,7 @@ import net.h2020.minestom.ai.compat.entity.Entity;
 import net.h2020.minestom.ai.compat.entity.Player;
 import net.minestom.server.instance.Instance;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.WeakHashMap;
@@ -12,21 +13,23 @@ import java.util.WeakHashMap;
 /** A Minestom Instance seen through the read-only Bukkit world methods the AI uses. */
 public final class World {
 
-    private static final WeakHashMap<Instance, World> CACHE = new WeakHashMap<>();
+    private static final WeakHashMap<Instance, WeakReference<World>> CACHE = new WeakHashMap<>();
     private final Instance instance;
 
     private World(Instance instance) { this.instance = instance; }
 
     public static synchronized World of(Instance instance) {
         if (instance == null) return null;
-        World w = CACHE.get(instance);
-        if (w == null) { w = new World(instance); CACHE.put(instance, w); }
+        WeakReference<World> ref = CACHE.get(instance);
+        World w = ref == null ? null : ref.get();
+        if (w == null) { w = new World(instance); CACHE.put(instance, new WeakReference<>(w)); }
         return w;
     }
 
     public Instance instance() { return instance; }
 
-    public String getName() { return instance.getDimensionName(); }
+    /** Unique per instance: every arena shares one dimension name, and the bots key per-game state by this. */
+    public String getName() { return instance.getDimensionName() + "#" + instance.getUuid(); }
     public long getTime() { return 0L; }
 
     public Block getBlockAt(int x, int y, int z) { return new Block(this, x, y, z); }

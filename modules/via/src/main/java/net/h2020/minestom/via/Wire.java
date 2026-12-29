@@ -51,6 +51,23 @@ final class Wire {
             return (byte) readUnsignedByte();
         }
 
+        /** The next byte, left in place; 0 at the end. */
+        byte peek() {
+            return pos < end ? data[pos] : 0;
+        }
+
+        /** An uncompressed NBT compound, which carries no length of its own. */
+        net.kyori.adventure.nbt.CompoundBinaryTag readTag() {
+            var in = new java.io.ByteArrayInputStream(data, pos, end - pos);
+            try {
+                return net.kyori.adventure.nbt.BinaryTagIO.reader().read((java.io.DataInput) new java.io.DataInputStream(in));
+            } catch (IOException e) {
+                return null;
+            } finally {
+                pos = end - in.available();
+            }
+        }
+
         boolean readBoolean() {
             return readUnsignedByte() != 0;
         }

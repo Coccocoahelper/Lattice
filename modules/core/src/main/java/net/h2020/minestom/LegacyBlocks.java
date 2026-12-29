@@ -265,7 +265,8 @@ public final class LegacyBlocks {
             b = null;
         }
         if (b == null) return Block.AIR;
-        b = applyState(b, id, d);
+        try { b = applyState(b, id, d); }
+        catch (RuntimeException ignored) { }                    // old worlds hold data values their block never used
         CACHE[key] = b;
         return b;
     }

@@ -134,6 +134,14 @@ public final class LatticeCommand extends Command {
             sender.sendMessage("\u00a7aSet " + t.getUsername() + "'s network level to " + lvl + ".");
         }, ArgumentType.Literal("level"), ArgumentType.Word("player"), ArgumentType.Word("levelValue"));
 
+        // /lattice import <family> <world folder> [name] - an ordinary Minecraft world into a playable map
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapImport.command(sender, new String[0], catalog, java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+        }, ArgumentType.Literal("import"));
+        addSyntax((sender, context) -> {
+            if (requireOp(sender)) MapImport.command(sender, context.get("args"), catalog, java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+        }, ArgumentType.Literal("import"), ArgumentType.StringArray("args"));
+
         // /lattice edit <map> [leave|selftest] - the in-game map editor and hub editor (main AdminCommand parity)
         addSyntax((sender, context) -> {
             if (requireOp(sender)) MapAdmin.edit(sender, new String[0], catalog, editor);

@@ -13,9 +13,9 @@ points:
     - {x: 49, y: 66, z: -49}
     - {x: 49, y: 66, z: -48}
   team.red.spawn:
-    - {x: 54.5, y: 70, z: -53.5, yaw: 45.5}
+    - {x: 54.5, y: 66, z: -53.5, yaw: 45.5}
   team.red.generator:
-    - {x: 55.5, y: 70, z: -54.5}
+    - {x: 55.5, y: 66, z: -54.5}
   team.red.shop:
     - {x: 53.5, y: 68, z: -56.5, yaw: 43.400001525878906}
   team.red.upgrades:
@@ -27,9 +27,9 @@ points:
     - {x: 49, y: 66, z: 49}
     - {x: 48, y: 66, z: 49}
   team.blue.spawn:
-    - {x: 54.5, y: 70, z: 54.5, yaw: 135}
+    - {x: 54.5, y: 66, z: 54.5, yaw: 135}
   team.blue.generator:
-    - {x: 55.5, y: 70, z: 55.5}
+    - {x: 55.5, y: 66, z: 55.5}
   team.blue.shop:
     - {x: 57.5, y: 68, z: 53.5, yaw: 132.89999389648438}
   team.blue.upgrades:
@@ -41,9 +41,9 @@ points:
     - {x: -49, y: 66, z: 49}
     - {x: -49, y: 66, z: 48}
   team.green.spawn:
-    - {x: -53.5, y: 70, z: 54.5, yaw: 224.5}
+    - {x: -53.5, y: 66, z: 54.5, yaw: 224.5}
   team.green.generator:
-    - {x: -54.5, y: 70, z: 55.5}
+    - {x: -54.5, y: 66, z: 55.5}
   team.green.shop:
     - {x: -52.5, y: 68, z: 57.5, yaw: 222.39999389648438}
   team.green.upgrades:
@@ -55,9 +55,9 @@ points:
     - {x: -49, y: 66, z: -49}
     - {x: -48, y: 66, z: -49}
   team.yellow.spawn:
-    - {x: -53.5, y: 70, z: -53.5, yaw: 315}
+    - {x: -53.5, y: 66, z: -53.5, yaw: 315}
   team.yellow.generator:
-    - {x: -54.5, y: 70, z: -54.5}
+    - {x: -54.5, y: 66, z: -54.5}
   team.yellow.shop:
     - {x: -56.5, y: 68, z: -52.5, yaw: 312.8999938964844}
   team.yellow.upgrades:
@@ -66,6 +66,10 @@ points:
     - {x: -73, y: 56, z: -73}
     - {x: -40, y: 86, z: -40}
   gen.diamond:
+    - {x: -60.5, y: 65, z: 0.5}
+    - {x: 0.5, y: 65, z: -60.5}
+    - {x: 0.5, y: 65, z: 61.5}
+    - {x: 61.5, y: 65, z: 0.5}
   gen.emerald:
     - {x: 0.5, y: 61, z: 0.5}
   mid:

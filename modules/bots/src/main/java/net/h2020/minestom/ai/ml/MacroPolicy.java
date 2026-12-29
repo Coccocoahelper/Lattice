@@ -94,12 +94,12 @@ public final class MacroPolicy {
             s[a] = prior[a] <= 0.02 ? prior[a] : prior[a] * (1.0 + 0.35 * Math.tanh(dot(a, x)));
             if (s[a] > bv) { bv = s[a]; best = a; }
         }
-        // exploration: a weaker bot sometimes takes its second-best idea
+        // exploration: a weaker bot sometimes takes its second-best idea, as long as it is nearly as good
         if (prior[best] > 0.02 && ctx.rng.nextDouble() < 0.10 * (1 - ctx.persona.skill.overall)) {
             int second = -1;
             double sv = -1e9;
             for (int a = 0; a < ACTIONS; a++) if (a != best && prior[a] > 0.02 && s[a] > sv) { sv = s[a]; second = a; }
-            if (second >= 0) best = second;
+            if (second >= 0 && sv >= 0.5 * s[best]) best = second;
         }
         java.util.UUID who = ctx.player.getUniqueId();
         LAST_X.put(who, x);

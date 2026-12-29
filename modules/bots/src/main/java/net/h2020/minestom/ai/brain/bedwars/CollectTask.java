@@ -45,6 +45,9 @@ public final class CollectTask extends BwTask {
     /** Did the trip actually get the resources it came for? (the macro policy learns from this) */
     public boolean reachedTarget() { return have() >= target; }
 
+    /** Stood at the generator until the time was up and still does not have what it came for. */
+    public boolean waitedInVain() { return kind != Kind.IRON && arrivedTick >= 0 && !reachedTarget() && ctx.tick - arrivedTick > maxTicks; }
+
     private int have() {
         switch (kind) {
             case DIAMOND: return ShopPlanner.diamonds(ctx.player);
@@ -88,7 +91,8 @@ public final class CollectTask extends BwTask {
             return false;
         }
         double d = ctx.pos().distance(spot);
-        boolean far = ctx.pos().distance(gen) > 4;
+        // on a roof over the generator is not at the generator: nothing it drops ever gets up there
+        boolean far = ctx.pos().distance(gen) > 4 || Math.abs(ctx.pos().getY() - gen.getY()) > 1.3;
         if (far) {
             // same target = same bridge: the teammate closest to the generator builds it, the rest walk behind him
             if (ctx.tick - lastAssign > 20) {
@@ -106,7 +110,7 @@ public final class CollectTask extends BwTask {
                 if (ctx.nav.failed()) { followLeader = null; }
                 else return true;
             }
-            NavOptions o = kind == Kind.IRON ? NavOptions.walk() : NavOptions.bridging(brain.blocks());
+            NavOptions o = kind == Kind.IRON ? homeward(gen) : NavOptions.bridging(brain.blocks());
             ctx.nav.goTo(gen, 1.0, o);
             ctx.nav.tick();
             if (ctx.nav.failed()) return false;

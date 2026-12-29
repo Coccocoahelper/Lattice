@@ -85,6 +85,7 @@ public final class MinestomController implements BotController {
     private BlockFace targetedFace;
     private double targetHitX, targetHitY, targetHitZ;
     private Entity targetedEntity;
+    private double targetBlockDist = Double.MAX_VALUE;
     private int breakX = Integer.MIN_VALUE, breakY, breakZ;
     private int breakProgress, breakNeed;
 
@@ -145,6 +146,20 @@ public final class MinestomController implements BotController {
     }
 
     @Override public float yaw() { return mp.getPosition().yaw(); }
+    @Override public float nextYaw() {
+        float[] want = aimKind == 0 ? null : wantAngles();
+        return want == null ? yaw() : turnYaw(yaw(), want[0]);
+    }
+
+    private double maxTurn() {
+        return aimIntent == AimIntent.FLICK ? 45.0 : aimIntent == AimIntent.COMBAT ? 25.0
+                : aimIntent == AimIntent.PRECISE ? 14.0 : aimIntent == AimIntent.GLANCE ? 18.0 : 15.0;
+    }
+
+    private float turnYaw(float yaw, float want) {
+        return (float) (yaw + AIMath.clamp(AIMath.wrap(want - yaw), -maxTurn(), maxTurn()));
+    }
+
     @Override public float pitch() { return mp.getPosition().pitch(); }
     @Override public void setAimPolicy(double fracBias, double leadScale) { this.fracBias = fracBias; this.leadScale = leadScale; }
     @Override public int swings() { return swings; }
@@ -155,6 +170,8 @@ public final class MinestomController implements BotController {
     /** Send the arm swing animation to the bot's viewers, like a real client's swing packet. */
     private void broadcastSwing(PlayerHand hand) {
         if (mp.isRemoved()) return;
+        net.minestom.server.event.EventDispatcher.call(
+                new net.minestom.server.event.player.PlayerHandAnimationEvent(mp, hand));
         // Build the animation packet directly and send it to every player in the instance: the bots move on
         // refreshPosition (no teleport packets), and raw/fake viewers in the selftest are not always in the
         // entity tracker's viewer bit set, so Viewable.sendPacketToViewers can silently reach nobody.
@@ -661,15 +678,19 @@ public final class MinestomController implements BotController {
     public void tickBody() {
         if (mp.isRemoved() || mp.getInstance() == null) return;
         collided = false;
+        if (mp.isFlying()) {           // a ghost waiting to respawn or a spectator hovers, it does not fall
+            vx = vy = vz = moveVx = moveVz = repX = repY = repZ = 0;
+            onGround = false;
+            return;
+        }
         Pos pos = mp.getPosition();
         float yaw = pos.yaw(), pitch = pos.pitch();
 
         if (aimKind != 0) {
             float[] want = wantAngles();
             if (want != null) {
-                double maxTurn = aimIntent == AimIntent.FLICK ? 45.0 : aimIntent == AimIntent.COMBAT ? 25.0
-                        : aimIntent == AimIntent.PRECISE ? 14.0 : aimIntent == AimIntent.GLANCE ? 18.0 : 15.0;
-                yaw = (float) (yaw + AIMath.clamp(AIMath.wrap(want[0] - yaw), -maxTurn, maxTurn));
+                double maxTurn = maxTurn();
+                yaw = turnYaw(yaw, want[0]);
                 pitch = (float) AIMath.clamp(pitch + AIMath.clamp(want[1] - pitch, -maxTurn * 0.7, maxTurn * 0.7), -89, 89);
             }
         }
@@ -913,8 +934,8 @@ public final class MinestomController implements BotController {
 
         if (leftHeld) leftHeldTick();
         if (rightHeld && !rightUseFired) { rightUseFired = true; rightClick(); }
-        targetedEntity = findTargetEntity(x, y, z, yaw, pitch);
         findTargetBlock(x, y, z, yaw, pitch);
+        targetedEntity = findTargetEntity(x, y, z, yaw, pitch);
     }
 
     /** Left held: attack a targeted entity at the configured CPS, otherwise dig the targeted block. */
@@ -940,6 +961,12 @@ public final class MinestomController implements BotController {
             breakProgress = 0;
             breakNeed = (int) Math.max(1, Math.ceil(raw.hardness() * 30.0 / breakSpeed(key)));
             broadcastSwing(PlayerHand.MAIN);
+            // not for a chest: punching one puts the held item into it
+            if (!key.contains("chest")) {
+                net.minestom.server.event.EventDispatcher.call(new net.minestom.server.event.player.PlayerStartDiggingEvent(
+                        mp, inst, raw, new net.minestom.server.coordinate.BlockVec(breakX, breakY, breakZ),
+                        net.minestom.server.instance.block.BlockFace.TOP));
+            }
         }
         if (++breakProgress < breakNeed) {
             if (breakProgress % 4 == 0) broadcastSwing(PlayerHand.MAIN);
@@ -1090,8 +1117,7 @@ public final class MinestomController implements BotController {
                 // The body is already overlapping this box on this axis (slightly embedded after a block lands
                 // on it or a big impulse wedges it). Only refuse motion into the box; allow sliding back out
                 // toward the face it is nearer to, instead of clamping both directions and freezing forever.
-                if (bodyMin <= boxMin + COLLISION_EPS) return Math.min(applied, 0);
-                return applied;
+                return boxMax - bodyMin <= bodyMax - boxMin ? applied : Math.min(applied, 0);
             }
             double limit = boxMin - bodyMax;
             if (limit < applied) return Math.max(0, limit);
@@ -1099,8 +1125,7 @@ public final class MinestomController implements BotController {
         } else {
             if (boxMin >= bodyMax - COLLISION_EPS) return applied;
             if (boxMax > bodyMin + COLLISION_EPS) {
-                if (bodyMax >= boxMax - COLLISION_EPS) return Math.max(applied, 0);
-                return applied;
+                return bodyMax - boxMin <= boxMax - bodyMin ? applied : Math.max(applied, 0);
             }
             double limit = boxMax - bodyMin;
             if (limit > applied) return Math.min(0, limit);
@@ -1113,7 +1138,7 @@ public final class MinestomController implements BotController {
         if (inst == null) return false;
         net.minestom.server.instance.block.Block b = inst.getBlock((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
         if (b == null || b.air() || b.liquid()) return false;
-        Material m = Material.fromBlockKey(b.key().value());
+        Material m = Material.fromBlock(b);
         return m.isSolid();
     }
 
@@ -1146,30 +1171,53 @@ public final class MinestomController implements BotController {
         return new float[]{yaw, pitch};
     }
 
+    /**
+     * The entity under the crosshair by the 1.8 client's rule: the look ray meets its hitbox (grown by 0.1) within
+     * three blocks, with no block in front of it. Drops, holograms and ghosts have no hitbox to click.
+     */
     private Entity findTargetEntity(double x, double y, double z, float yaw, float pitch) {
         Instance inst = mp.getInstance();
         if (inst == null) return null;
         Location eye = bot.player().getEyeLocation();
         Vector look = AIMath.lookVector(yaw, pitch);
-        double best = Double.MAX_VALUE;
+        double best = Math.min(ENTITY_REACH, targetBlockDist);
         net.minestom.server.entity.Entity bestE = null;
-        for (net.minestom.server.entity.Entity e : inst.getNearbyEntities(new Pos(x, y, z), 4.0)) {
-            if (e == mp || e.isRemoved()) continue;
-            if (e instanceof net.minestom.server.entity.Player && ((net.minestom.server.entity.Player) e).isDead()) continue;
+        for (net.minestom.server.entity.Entity e : inst.getNearbyEntities(new Pos(x, y, z), 6.0)) {
+            if (e == mp || e.isRemoved() || !(e instanceof net.minestom.server.entity.LivingEntity living)) continue;
+            if (living.isDead() || living.getEntityType() == net.minestom.server.entity.EntityType.ARMOR_STAND) continue;
+            if (e instanceof net.minestom.server.entity.Player p
+                    && (p.isFlying() || p.getGameMode() == net.minestom.server.entity.GameMode.SPECTATOR)) continue;
             Pos ep = e.getPosition();
-            double dy = Math.max(0, Math.min(e.getBoundingBox().height(), 1.0));
-            double vx = ep.x() - eye.getX(), vy2 = ep.y() + 0.9 + dy * 0 - eye.getY(), vz = ep.z() - eye.getZ();
-            double dist = Math.sqrt(vx * vx + vy2 * vy2 + vz * vz);
-            if (dist > 3.3 || dist < 1e-4) continue;
-            double dot = (vx * look.getX() + vy2 * look.getY() + vz * look.getZ()) / dist;
-            if (dot < 0.86) continue;
-            if (dist < best) { best = dist; bestE = e; }
+            double half = e.getBoundingBox().width() / 2 + 0.1;
+            double t = rayBox(eye.getX() - ep.x(), eye.getY() - ep.y(), eye.getZ() - ep.z(), look,
+                    half, e.getBoundingBox().height() + 0.1);
+            if (t < best) { best = t; bestE = e; }
         }
         return bestE == null ? null : Entity.of(bestE);
     }
 
+    private static final double ENTITY_REACH = 3.0;
+
+    /** Distance along the ray to the box x,z in [-half, half], y in [-0.1, top]; 0 from inside, MAX_VALUE for a miss. */
+    private static double rayBox(double ox, double oy, double oz, Vector look, double half, double top) {
+        double[] o = {ox, oy, oz}, l = {look.getX(), look.getY(), look.getZ()};
+        double[] lo = {-half, -0.1, -half}, hi = {half, top, half};
+        double near = 0, far = Double.MAX_VALUE;
+        for (int i = 0; i < 3; i++) {
+            if (Math.abs(l[i]) < 1e-9) {
+                if (o[i] < lo[i] || o[i] > hi[i]) return Double.MAX_VALUE;
+                continue;
+            }
+            double a = (lo[i] - o[i]) / l[i], b = (hi[i] - o[i]) / l[i];
+            near = Math.max(near, Math.min(a, b));
+            far = Math.min(far, Math.max(a, b));
+        }
+        return near <= far ? near : Double.MAX_VALUE;
+    }
+
     private void findTargetBlock(double x, double y, double z, float yaw, float pitch) {
         targetedBlock = null; targetedFace = null;
+        targetBlockDist = Double.MAX_VALUE;
         Location eye = bot.player().getEyeLocation();
         Vector look = AIMath.lookVector(yaw, pitch);
         Instance inst = mp.getInstance();
@@ -1220,6 +1268,7 @@ public final class MinestomController implements BotController {
         }
         targetedBlock = new Block(bot.player().getWorld(), bx, by, bz);
         targetedFace = face;
+        targetBlockDist = t;
         targetHitX = ex + lx * t;
         targetHitY = ey + ly * t;
         targetHitZ = ez + lz * t;
@@ -1227,6 +1276,6 @@ public final class MinestomController implements BotController {
 
     private static boolean solidAt(Instance inst, int bx, int by, int bz) {
         net.minestom.server.instance.block.Block b = inst.getBlock(bx, by, bz);
-        return b != null && !b.air() && !b.liquid() && Material.fromBlockKey(b.key().value()).isSolid();
+        return b != null && !b.air() && !b.liquid() && Material.fromBlock(b).isSolid();
     }
 }

@@ -64,7 +64,7 @@ public final class SpectatorSettingsMenu {
             boolean now = !NIGHT_VISION.getOrDefault(p.getUuid(), false);
             NIGHT_VISION.put(p.getUuid(), now);
             apply(p);
-            p.openInventory(build(p));
+            MenuStyle.open(p, "spectator-settings", build(p));
         });
 
         int idx = speedIndex(p);
@@ -75,7 +75,7 @@ public final class SpectatorSettingsMenu {
             if (next > SPEEDS.length) next = 1;
             SPEED_INDEX.put(p.getUuid(), next);
             apply(p);
-            p.openInventory(build(p));
+            MenuStyle.open(p, "spectator-settings", build(p));
         });
 
         boolean fly = FLIGHT.getOrDefault(p.getUuid(), true);
@@ -85,7 +85,7 @@ public final class SpectatorSettingsMenu {
             boolean now = !FLIGHT.getOrDefault(p.getUuid(), true);
             FLIGHT.put(p.getUuid(), now);
             apply(p);
-            p.openInventory(build(p));
+            MenuStyle.open(p, "spectator-settings", build(p));
         });
 
         inv.setItemStack(22, item(Material.BARRIER, "\u00a7cClose"));

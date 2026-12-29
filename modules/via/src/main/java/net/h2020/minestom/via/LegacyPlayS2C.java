@@ -76,6 +76,7 @@ import net.minestom.server.network.packet.server.play.WindowPropertyPacket;
 import net.minestom.server.network.packet.server.play.WorldEventPacket;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
@@ -390,17 +391,13 @@ final class LegacyPlayS2C {
         } else if (p instanceof PlayerInfoUpdatePacket info) {
             handlePlayerInfo(s, info);
         } else if (p instanceof PlayerInfoRemovePacket remove) {
-            Wire.Writer w = new Wire.Writer();
-            w.writeVarInt(4);
-            w.writeVarInt(remove.uuids().size());
-            for (java.util.UUID id : remove.uuids()) w.writeUuid(id);
-            s.sendLegacy(0x38, w.toByteArray());
+            s.removeFromTab(remove.uuids());
         } else if (p instanceof ScoreboardObjectivePacket obj) {
             Wire.Writer w = new Wire.Writer();
             w.writeString(obj.objectiveName());
             w.writeByte(obj.mode());
             if (obj.mode() == 0 || obj.mode() == 2) {
-                w.writeString(LegacyComponents.json(obj.objectiveValue()));
+                w.writeString(LegacyComponents.legacy(obj.objectiveValue(), 32));
                 w.writeString("integer");
             }
             s.sendLegacy(0x3B, w.toByteArray());
@@ -645,22 +642,20 @@ final class LegacyPlayS2C {
         Map<Integer, Metadata.Entry<?>> entries = md.entries();
         boolean isPlayer = te.typeKey.equals("player") || te.typeKey.equals("minecraft:player");
         boolean isItem = te.typeKey.equals("item") || te.typeKey.equals("minecraft:item");
-        int modernFlags = 0;
-        boolean activeHand = false;
         boolean hasFlags = false;
         for (Map.Entry<Integer, Metadata.Entry<?>> e : entries.entrySet()) {
             int idx = e.getKey();
             Object v = e.getValue().value();
             if (idx == 0 && v instanceof Byte b) {
-                modernFlags = b & 0xFF;
+                te.flags = b & 0xFF;
                 hasFlags = true;
             } else if (idx == 8 && te.living && v instanceof Byte b) {
-                activeHand = (b & 1) != 0;
+                te.usingItem = (b & 1) != 0;
                 hasFlags = true;
             }
         }
-        int legacyFlags = modernFlags & (0x01 | 0x02 | 0x08 | 0x20);
-        if (activeHand) legacyFlags |= 0x10;
+        int legacyFlags = te.flags & (0x01 | 0x02 | 0x08 | 0x20);
+        if (te.usingItem) legacyFlags |= 0x10;
 
         Wire.Writer w = new Wire.Writer();
         w.writeVarInt(md.entityId());
@@ -675,7 +670,7 @@ final class LegacyPlayS2C {
                 writeMeta(w, 1, 1, (short) air.intValue());
             } else if (idx == 2) {
                 if (v instanceof Component c) {
-                    writeMeta(w, 2, 4, LegacyComponents.json(c));
+                    writeMeta(w, 2, 4, LegacyComponents.legacy(c));
                 } else if (v == null) {
                     writeMeta(w, 2, 4, "");
                 }
@@ -743,6 +738,12 @@ final class LegacyPlayS2C {
                 }
             }
             s.sendLegacy(0x38, w.toByteArray());
+            // 1.8 has no unlisted entries: once the client has the skin, the name comes off the tab list again
+            if (actions.contains(PlayerInfoUpdatePacket.Action.UPDATE_LISTED)) {
+                List<java.util.UUID> hidden = new ArrayList<>();
+                for (PlayerInfoUpdatePacket.Entry e : entries) if (!e.listed()) hidden.add(e.uuid());
+                if (!hidden.isEmpty()) s.removeFromTabLater(hidden);
+            }
         }
         if (actions.contains(PlayerInfoUpdatePacket.Action.UPDATE_GAME_MODE)) {
             Wire.Writer w = new Wire.Writer();
@@ -810,9 +811,12 @@ final class LegacyPlayS2C {
     }
 
     private static void writeTeamSettings(Wire.Writer w, TeamsPacket.Settings settings) {
-        w.writeString(LegacyComponents.json(settings.displayName()));
-        w.writeString(LegacyComponents.json(settings.teamPrefix()));
-        w.writeString(LegacyComponents.json(settings.teamSuffix()));
+        // plain strings here, unlike chat; the name takes its colour from the end of the prefix
+        String code = settings.color() == null ? "" : "\u00a7" + Integer.toHexString(settings.color().ordinal());
+        String prefix = LegacyComponents.legacy(settings.teamPrefix(), 16 - code.length());
+        w.writeString(LegacyComponents.legacy(settings.displayName(), 32));
+        w.writeString(prefix.endsWith(code) ? prefix : prefix + code);
+        w.writeString(LegacyComponents.legacy(settings.teamSuffix(), 16));
         // 1.8 friendly fire: 0 = always, 1 = never, 2 = only own team? Use never when bit 0 is unset.
         boolean allowFriendly = (settings.friendlyFlags() & 1) != 0;
         w.writeByte(allowFriendly ? 0 : 1);

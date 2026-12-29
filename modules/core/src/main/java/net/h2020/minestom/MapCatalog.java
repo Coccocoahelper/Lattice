@@ -33,6 +33,8 @@ public final class MapCatalog {
     private final Map<String, MapInfo> byKey = new LinkedHashMap<>();
     /** family/name key -> map folder, so editing commands can write the same map.yml the catalogue read. */
     private final Map<String, Path> byKeyDir = new LinkedHashMap<>();
+    /** Keys of maps without a world file; empty when the server runs without any world files. */
+    private final java.util.Set<String> withoutWorld = new java.util.HashSet<>();
     private final Path mapsDir;
 
     public MapCatalog(Path mapsDir) {
@@ -40,10 +42,13 @@ public final class MapCatalog {
         load(mapsDir);
     }
 
+    public Path dir() { return mapsDir; }
+
     /** Re-read every map.yml (after a map editor or tag command wrote one). */
     public void reload() {
         byKey.clear();
         byKeyDir.clear();
+        withoutWorld.clear();
         load(mapsDir);
     }
 
@@ -56,6 +61,10 @@ public final class MapCatalog {
                 } catch (IOException ignored) { }
             });
         } catch (IOException ignored) { }
+        Path slime = Path.of(System.getProperty("lattice.slime", "slime_worlds"));
+        if (!Files.isDirectory(slime)) return;
+        for (Map.Entry<String, MapInfo> e : byKey.entrySet())
+            if (SlimeWorldBuilder.slimeFile(slime, e.getValue().family(), e.getValue().name()) == null) withoutWorld.add(e.getKey());
     }
 
     @SuppressWarnings("unchecked")
@@ -278,11 +287,15 @@ public final class MapCatalog {
 
     public int size() { return all().size(); }
 
-    /** Maps of one family, excluding lobbies - the same rule the Bukkit selector applies. */
+    /**
+     * Maps of one family that can be offered or picked: no lobbies, the same rule the Bukkit selector applies, and none
+     * without a world file, which would put the players on bare platforms. Asking for such a map by name still works.
+     */
     public List<MapInfo> arenas(String family) {
         List<MapInfo> out = new ArrayList<MapInfo>();
         for (MapInfo m : byKey.values())
-            if (!disabled(m) && m.family().equalsIgnoreCase(family) && !m.isLobby()) out.add(m);
+            if (!disabled(m) && m.family().equalsIgnoreCase(family) && !m.isLobby()
+                    && !withoutWorld.contains(key(m.family(), m.name()))) out.add(m);
         return out;
     }
 

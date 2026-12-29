@@ -230,10 +230,13 @@ public final class AdminCommand extends Command {
                 s.sendMessage("\u00a7cPrivate games are not ported on Minestom (no queue filler / private codes).");
                 return;
             case "mapimport":
+                MapImport.command(s, slice(a, 1), ctx.catalog(),
+                        java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+                return;
             case "mapimportdir":
             case "slimeimport":
             case "convert":
-                s.sendMessage("\u00a7c/h2020 " + sub + " is intentionally not ported on Minestom (Anvil/slime world conversion is out of scope).");
+                s.sendMessage("\u00a7c/h2020 " + sub + " is not ported on Minestom; /lattice import brings in one world.");
                 return;
             case "islandcolors":
             case "genspeedmap":

@@ -51,7 +51,8 @@ public final class PlacementPlanner {
 
         // 1. seal: our own feet-level ground has a hole within three blocks and somebody is close enough to use it.
         // Every other hole in reach is queued behind it, so a floor with three gaps is one build, not three decisions.
-        java.util.List<Location> holes = holesNear(3, 4);
+        // Only at home: out on a bridge every cell beside the line is such a hole, and filling those empties the bag.
+        java.util.List<Location> holes = atHome() ? holesNear(3, 4) : java.util.List.of();
         if (!holes.isEmpty()) {
             start(holes.get(0), SEAL);
             for (int i = 1; i < holes.size(); i++) {
@@ -74,6 +75,11 @@ public final class PlacementPlanner {
             if (behind != null) { start(behind, ESCAPE); return true; }
         }
         return false;
+    }
+
+    private boolean atHome() {
+        Location spawn = brain.color() == null ? null : brain.view().teamSpawn(brain.color());
+        return spawn != null && spawn.getWorld() == ctx.pos().getWorld() && spawn.distance(ctx.pos()) < 20;
     }
 
     private void start(Location at, int p) {

@@ -9,7 +9,6 @@ import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.HashMap;
 import java.util.List;
@@ -40,20 +39,15 @@ final class LegacyItems {
         w.writeByte(count);
         w.writeShort(item.data());
         CompoundBinaryTag nbt = buildNbt(stack);
-        if (nbt == null || nbt.size() == 0) {
-            w.writeShort(-1);
-        } else {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            try {
-                BinaryTagIO.writer().write(nbt, out);
-            } catch (Exception e) {
-                w.writeShort(-1);
-                return;
-            }
-            byte[] bytes = out.toByteArray();
-            w.writeShort(bytes.length);
-            w.writeBytes(bytes);
+        // 1.8 has no length field here: a lone zero byte, or the tag itself uncompressed
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            if (nbt != null && nbt.size() > 0) BinaryTagIO.writer().write(nbt, out);
+        } catch (Exception e) {
+            out.reset();
         }
+        if (out.size() == 0) w.writeByte(0);
+        else w.writeBytes(out.toByteArray());
     }
 
     private static CompoundBinaryTag buildNbt(ItemStack stack) {
@@ -63,13 +57,18 @@ final class LegacyItems {
         List<Component> lore = stack.get(DataComponents.LORE);
         CompoundBinaryTag.Builder display = CompoundBinaryTag.builder();
         if (customName != null) {
-            display.putString("Name", LegacyComponents.json(customName));
+            display.putString("Name", LegacyComponents.legacy(customName));
             any = true;
         }
         if (lore != null && !lore.isEmpty()) {
             ListBinaryTag.Builder list = ListBinaryTag.builder(net.kyori.adventure.nbt.BinaryTagTypes.STRING);
-            for (Component line : lore) list.add(StringBinaryTag.stringBinaryTag(LegacyComponents.json(line)));
+            for (Component line : lore) list.add(StringBinaryTag.stringBinaryTag(LegacyComponents.legacy(line)));
             display.put("Lore", list.build());
+            any = true;
+        }
+        var dye = stack.get(DataComponents.DYED_COLOR);
+        if (dye != null) {
+            display.putInt("color", (dye.red() << 16) | (dye.green() << 8) | dye.blue());
             any = true;
         }
         if (any) root.put("display", display.build());
@@ -91,14 +90,11 @@ final class LegacyItems {
         if (id < 0) return ItemStack.AIR;
         int count = r.readUnsignedByte();
         int data = r.readShort();
-        int nbtLen = r.readShort();
         CompoundBinaryTag nbt = null;
-        if (nbtLen > 0) {
-            byte[] bytes = r.readBytes(nbtLen);
-            try {
-                nbt = BinaryTagIO.reader().read(new ByteArrayInputStream(bytes));
-            } catch (Exception ignored) {
-            }
+        if (r.peek() == 0) {
+            r.readByte();
+        } else {
+            nbt = r.readTag();
         }
         Material material = fromLegacy(id, data & 0xFFFF);
         ItemStack stack = ItemStack.of(material, Math.max(1, count));

@@ -31,6 +31,8 @@ public final class PathService {
         public Path path() { return path; }
         /** Nodes expanded so far and CPU spent on it, for the nav trace. */
         public int expanded() { return finder.expanded(); }
+        /** The finished search. */
+        public PathFinder finder() { return finder; }
         public long spentMicros() { return spentNanos / 1000L; }
         public void cancel() { cancelled = true; }
         public boolean cancelled() { return cancelled; }
@@ -73,6 +75,17 @@ public final class PathService {
             order.add(t);
         }
         order.sort((a, b) -> Long.compare(a.rank, b.rank));
+        // keep going round until the budget is spent: one slice a tick made a lone bot wait seconds for a route the
+        // server had the time to finish at once
+        while (!order.isEmpty() && System.nanoTime() < end) {
+            pass(order, end);
+            order.clear();
+            for (Ticket t = QUEUE.pollFirst(); t != null; t = QUEUE.pollFirst()) order.add(t);
+        }
+        QUEUE.addAll(order);
+    }
+
+    private static void pass(java.util.List<Ticket> order, long end) {
         for (Ticket t : order) {
             if (t.cancelled) continue;
             long now = System.nanoTime();

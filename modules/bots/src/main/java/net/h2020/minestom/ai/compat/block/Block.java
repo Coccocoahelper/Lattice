@@ -24,10 +24,7 @@ public class Block {
         return world.instance().getBlock(x, y, z);
     }
 
-    public Material getType() {
-        net.minestom.server.instance.block.Block b = raw();
-        return b == null ? Material.AIR : Material.fromBlockKey(b.key().value());
-    }
+    public Material getType() { return Material.fromBlock(raw()); }
 
     public void setType(Material m) {
         if (world == null || m == null) return;
@@ -35,15 +32,7 @@ public class Block {
         if (b != null) world.instance().setBlock(x, y, z, b);
     }
 
-    public int getData() {
-        net.minestom.server.instance.block.Block b = raw();
-        if (b == null) return 0;
-        String type = b.properties().get("type");
-        if ("top".equals(type) || "upper".equals(type)) return 8;
-        String half = b.properties().get("half");
-        if ("top".equals(half)) return 8;
-        return 0;
-    }
+    public int getData() { return Material.dataOf(raw()); }
 
     public Block getRelative(BlockFace face) { return getRelative(face.modX, face.modY, face.modZ); }
     public Block getRelative(BlockFace face, int d) { return getRelative(face.modX * d, face.modY * d, face.modZ * d); }

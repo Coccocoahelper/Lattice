@@ -101,7 +101,7 @@ public final class DreamMenu {
     }
 
     public static void open(Player p) {
-        if (p != null) p.openInventory(build());
+        if (p != null) MenuStyle.open(p, "dream-modes", build());
     }
 
     private static void queue(BedwarsDreamRotation.RotationEntry e) {

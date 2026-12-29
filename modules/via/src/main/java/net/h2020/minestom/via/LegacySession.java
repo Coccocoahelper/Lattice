@@ -438,6 +438,24 @@ final class LegacySession {
         }
     }
 
+    void removeFromTab(List<UUID> ids) throws IOException {
+        Wire.Writer w = new Wire.Writer();
+        w.writeVarInt(4);
+        w.writeVarInt(ids.size());
+        for (UUID id : ids) w.writeUuid(id);
+        sendLegacy(0x38, w.toByteArray());
+    }
+
+    /** The client loads a skin on the first tick it has the player, so the entry only has to outlive that. */
+    void removeFromTabLater(List<UUID> ids) {
+        Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(2500L);
+                if (!closed) removeFromTab(ids);
+            } catch (IOException | InterruptedException ignored) { }
+        });
+    }
+
     void sendLoginDisconnect(String json) throws IOException {
         Wire.Writer w = new Wire.Writer();
         w.writeVarInt(0x00);

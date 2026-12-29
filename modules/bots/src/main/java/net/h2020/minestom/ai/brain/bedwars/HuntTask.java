@@ -22,7 +22,7 @@ public final class HuntTask extends BwTask {
         super(brain);
         this.target = target;
         this.lastSeen = ctx.tick;
-        this.lifeTicks = 20L * 40;
+        this.lifeTicks = 20L * 90;
     }
 
     @Override public String name() { return "hunt"; }
@@ -63,6 +63,7 @@ public final class HuntTask extends BwTask {
         }
         NavOptions o = NavOptions.bridging(brain.blocks());
         o.maxNodes = 12000;
+        o.pillar = true;
         o.breakBlocks = true;
         o.breakable = RushTask.DEFENSE;
         o.avoidEnemies = false;

@@ -13,7 +13,7 @@ points:
     - {x: 30, y: 65, z: -81}
     - {x: 30, y: 65, z: -82}
   team.blue.spawn:
-    - {x: 30.5, y: 65, z: -88.5, yaw: 19}
+    - {x: 30.5, y: 65, z: -92.5, yaw: 18.2}
   team.blue.generator:
     - {x: 30.5, y: 65, z: -95.5}
   team.blue.shop:
@@ -27,7 +27,7 @@ points:
     - {x: 81, y: 65, z: -30}
     - {x: 82, y: 65, z: -30}
   team.green.spawn:
-    - {x: 89.5, y: 65, z: -29.5, yaw: 71.80000305175781}
+    - {x: 93.5, y: 65, z: -29.5, yaw: 72.5}
   team.green.generator:
     - {x: 96.5, y: 65, z: -29.5}
   team.green.shop:
@@ -41,7 +41,7 @@ points:
     - {x: 81, y: 65, z: 30}
     - {x: 82, y: 65, z: 30}
   team.yellow.spawn:
-    - {x: 89.5, y: 65, z: 30.5, yaw: 108.80000305175781}
+    - {x: 93.5, y: 65, z: 30.5, yaw: 108.1}
   team.yellow.generator:
     - {x: 96.5, y: 65, z: 30.5}
   team.yellow.shop:
@@ -55,7 +55,7 @@ points:
     - {x: 30, y: 65, z: 81}
     - {x: 30, y: 65, z: 82}
   team.aqua.spawn:
-    - {x: 30.5, y: 65, z: 89.5, yaw: 161.1999969482422}
+    - {x: 30.5, y: 65, z: 93.5, yaw: 161.9}
   team.aqua.generator:
     - {x: 30.5, y: 65, z: 96.5}
   team.aqua.shop:
@@ -69,7 +69,7 @@ points:
     - {x: -30, y: 65, z: 81}
     - {x: -30, y: 65, z: 82}
   team.white.spawn:
-    - {x: -29.5, y: 65, z: 89.5, yaw: 198.1999969482422}
+    - {x: -29.5, y: 65, z: 93.5, yaw: 197.5}
   team.white.generator:
     - {x: -29.5, y: 65, z: 96.5}
   team.white.shop:
@@ -83,7 +83,7 @@ points:
     - {x: -81, y: 65, z: 30}
     - {x: -82, y: 65, z: 30}
   team.pink.spawn:
-    - {x: -88.5, y: 65, z: 30.5, yaw: 251}
+    - {x: -92.5, y: 65, z: 30.5, yaw: 251.8}
   team.pink.generator:
     - {x: -95.5, y: 65, z: 30.5}
   team.pink.shop:
@@ -97,7 +97,7 @@ points:
     - {x: -81, y: 65, z: -30}
     - {x: -82, y: 65, z: -30}
   team.gray.spawn:
-    - {x: -88.5, y: 65, z: -29.5, yaw: 288.3999938964844}
+    - {x: -92.5, y: 65, z: -29.5, yaw: 287.7}
   team.gray.generator:
     - {x: -95.5, y: 65, z: -29.5}
   team.gray.shop:
@@ -111,7 +111,7 @@ points:
     - {x: -30, y: 65, z: -81}
     - {x: -30, y: 65, z: -82}
   team.red.spawn:
-    - {x: -29.5, y: 65, z: -88.5, yaw: 341.6000061035156}
+    - {x: -29.5, y: 65, z: -92.5, yaw: 342.3}
   team.red.generator:
     - {x: -29.5, y: 65, z: -95.5}
   team.red.shop:

@@ -167,7 +167,9 @@ public final class AiGames {
         @Override public String id() { return "bw-" + arena.map().name(); }
         @Override public GameMode type() {
             int n = Math.max(1, g.teams().size());
-            return new ModeImpl("bedwars", "Bed Wars", GameFamily.BEDWARS, n >= 8 ? 1 : 2, n);
+            GameModes.Mode mode = g.modeId() == null ? null : GameModes.byId(g.modeId());
+            int size = mode != null ? Math.max(1, mode.teamSize()) : n >= 8 ? 1 : 2;
+            return new ModeImpl("bedwars", "Bed Wars", GameFamily.BEDWARS, size, n);
         }
         @Override public GameState state() { return AiGames.state(g.state()); }
         @Override public World world() { return World.of(arena.instance()); }

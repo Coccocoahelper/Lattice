@@ -302,6 +302,14 @@ public final class Combat {
         return until != null && ctx.tick < until;
     }
 
+    /** Given up on, or out of sight for so long that tick() would drop the fight again at once. */
+    public boolean pointless(Player p) {
+        Sighting s = ctx.perception.get(p);
+        return ignoring(p) || outOfSight(s);
+    }
+
+    private boolean outOfSight(Sighting s) { return s != null && !s.visible && s.unseenSeconds(ctx.tick) > 6; }
+
     private void giveUp() {
         if (target != null) ignoreUntil.put(target.getUniqueId(), ctx.tick + 400);
         disengage();
@@ -344,7 +352,6 @@ public final class Combat {
             }
             return;      // a committed duel body fights to the death; this is the label, not a real game
         }
-        net.h2020.minestom.ai.combat.ZestTap.grounded = false;
         if (target != null) {
             int hits = hitsLanded - hitsAtStart;
             int swings = ctx.c.swings() - swingsAtStart;
@@ -727,7 +734,7 @@ public final class Combat {
         Location tl = targetPos();
         double d = me.distance(tl);
         Sighting s = ctx.perception.get(target);
-        if (d > 60 || (s != null && !s.visible && s.unseenSeconds(ctx.tick) > 6)) { disengage(); return; }
+        if (d > 60 || outOfSight(s)) { disengage(); return; }
         if (anchor != null && anchor.getWorld() == tl.getWorld() && anchor.distance(tl) > leash && d > 8) { disengage(); return; }
         if (critCooldown > 0) critCooldown--;
         if (rangedCooldown > 0) rangedCooldown--;
@@ -862,9 +869,9 @@ public final class Combat {
         }
         // grounded only while actually in the combo: within reach and on solid ground. A knockback at a ledge still
         // gets its jump reset, because that one is survival, not rhythm.
-        net.h2020.minestom.ai.combat.ZestTap.grounded = net.h2020.minestom.ai.combat.ZestTap.enabled() && d < 4.0
+        ctx.motor.stayGrounded(net.h2020.minestom.ai.combat.ZestTap.enabled() && d < 4.0
                 && ctx.world().voidSides((int) Math.floor(me.getX()), (int) Math.floor(me.getY() + 0.01),
-                (int) Math.floor(me.getZ())) < 2;
+                (int) Math.floor(me.getZ())) < 2);
         boolean los = los(tl);
         double hp = ctx.health();
         // bait: give ground onto narrow footing and cut their way back (v2 path owns the fight tick)
@@ -978,6 +985,7 @@ public final class Combat {
         // chase when far / unreachable directly
         if (d > 6.5 || Math.abs(tl.getY() - me.getY()) > 2.5 || (stalledFor > 50 && (d > clickRange() || noHitsFor > 60))) {
             if (allowChase) {
+                ctx.motor.stayGrounded(false);         // the way there may need a step up
                 ctx.nav.follow(tl, 1.8, chaseOptions);
                 ctx.nav.tick();
                 if (ctx.nav.failed()) {
@@ -1320,7 +1328,7 @@ public final class Combat {
         }
         // bunny-hop in: past reach, a sprint jump closes four blocks in the time a walk closes two, and lands on the
         // way down with the crit bonus
-        if (ground && d > 4.5 && d < 8.0 && ctx.persona.skill.overall > 0.5 && !net.h2020.minestom.ai.combat.ZestTap.grounded
+        if (ground && d > 4.5 && d < 8.0 && ctx.persona.skill.overall > 0.5 && !ctx.motor.staysGrounded()
                 && ctx.tick % 14 == 0) {
             ctx.motor.jump(true);
             ctx.motor.sprint(true);

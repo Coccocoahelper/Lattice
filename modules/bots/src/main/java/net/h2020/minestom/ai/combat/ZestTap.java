@@ -15,8 +15,6 @@ public final class ZestTap {
     public static boolean enabled() { return net.h2020.minestom.ai.api.core.DemoFlags.zestEnabled; }
     /** Kept for call sites that still assign it; the real switch is DemoFlags. */
     public static void setEnabled(boolean on) { net.h2020.minestom.ai.api.core.DemoFlags.zestEnabled = on; }
-    /** Set while a bot is fighting with zest on: the motor refuses every jump request in that state. */
-    public static volatile boolean grounded = false;
 
     // ---- tunables (ticks; 1 tick = 50 ms) ----
     /** How many ticks before the immunity ends the first click of a burst may land (50 ms by default). */

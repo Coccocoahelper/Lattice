@@ -126,9 +126,7 @@ public final class ApiBotService {
     }
 
     private static Bridger.Tech tech(String s) {
-        if (s == null || s.isBlank() || s.equalsIgnoreCase("auto")) return null;
-        try { return Bridger.Tech.valueOf(s.trim().toUpperCase(Locale.ROOT)); }
-        catch (IllegalArgumentException e) { return null; }
+        return Bridger.Tech.of(s);
     }
 
     private static final class Impl implements BotService {

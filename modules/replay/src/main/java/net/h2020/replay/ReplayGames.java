@@ -28,7 +28,8 @@ final class ReplayGames {
             else base = "game";
             String id = base;
             int n = 2;
-            while (USED.contains(id)) id = base + "-" + (n++);
+            // a file left by an earlier run keeps its name
+            while (USED.contains(id) || new java.io.File(Recorder.dir(), id + ".jsonl").exists()) id = base + "-" + (n++);
             USED.add(id);
             IDS.put(game, id);
             return id;
@@ -45,14 +46,9 @@ final class ReplayGames {
 
     static String typeId(Object game) {
         if (game instanceof net.h2020.minestom.BedwarsGame bw) {
-            int teams = Math.max(1, bw.teams().size());
-            if (teams >= 8) return "bedwars_eight_one";
-            if (teams == 4) return "bedwars_four_four";
-            if (teams == 3) return "bedwars_four_three";
-            if (teams == 2) return "bedwars_eight_two";
-            return "bedwars_eight_one";
+            return bw.modeId() == null ? "bedwars_eight_one" : bw.modeId();
         }
-        if (game instanceof net.h2020.minestom.SkywarsGame) return "solo_normal";
+        if (game instanceof net.h2020.minestom.SkywarsGame sw) return sw.gameModeId();
         if (game instanceof net.h2020.minestom.DuelsGame dg) return dg.mode().id();
         if (game instanceof net.h2020.minestom.PracticeGame pg) return pg.mode().id();
         return "?";
@@ -71,6 +67,11 @@ final class ReplayGames {
         if (game instanceof net.h2020.minestom.BedwarsGame bw) {
             String t = bw.teamOf(p.getUuid());
             return t == null ? "-" : t.toUpperCase(Locale.ROOT);
+        }
+        if (game instanceof net.h2020.minestom.SkywarsGame sw && sw.teamSize() > 1) {
+            net.h2020.api.game.TeamColor[] colors = net.h2020.api.game.TeamColor.values();
+            int i = sw.teamIndex(p.getUuid());
+            return i < 0 ? "-" : colors[i % colors.length].name();
         }
         if (game instanceof net.h2020.minestom.DuelsGame dg) {
             int slot = dg.slotOf(p.getUuid());

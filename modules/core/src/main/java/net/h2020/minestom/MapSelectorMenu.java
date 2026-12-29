@@ -91,7 +91,7 @@ public final class MapSelectorMenu {
     public static Inventory open(Player p, String modeId) {
         State s = new State(modeId == null ? "bedwars_eight_one" : modeId, 0, null);
         Inventory inv = build(s);
-        p.openInventory(inv);
+        MenuStyle.open(p, "map-selector", inv);
         return inv;
     }
 
@@ -159,17 +159,17 @@ public final class MapSelectorMenu {
         if (mode == null) mode = GameModes.byId("bedwars_eight_one");
         List<GameModes.Mode> modes = topModes();
         if (slot >= 0 && slot < modes.size()) {
-            p.openInventory(build(new State(modes.get(slot).id(), 0, null)));
+            MenuStyle.open(p, "map-selector", build(new State(modes.get(slot).id(), 0, null)));
             return true;
         }
         List<MapInfo> all = fitting(catalog, mode);
         int pages = Math.max(1, (all.size() + PER_PAGE - 1) / PER_PAGE);
         if (slot == 45) {
-            p.openInventory(build(new State(mode.id(), Math.max(0, s.page() - 1), s.selected())));
+            MenuStyle.open(p, "map-selector", build(new State(mode.id(), Math.max(0, s.page() - 1), s.selected())));
             return true;
         }
         if (slot == 46) {
-            p.openInventory(build(new State(mode.id(), Math.min(pages - 1, s.page() + 1), s.selected())));
+            MenuStyle.open(p, "map-selector", build(new State(mode.id(), Math.min(pages - 1, s.page() + 1), s.selected())));
             return true;
         }
         if (slot == 52) { p.closeInventory(); return true; }
@@ -191,7 +191,7 @@ public final class MapSelectorMenu {
             if (idx >= all.size()) return true;
             String name = all.get(idx).name();
             String next = name.equalsIgnoreCase(s.selected()) ? null : name;
-            p.openInventory(build(new State(mode.id(), s.page(), next)));
+            MenuStyle.open(p, "map-selector", build(new State(mode.id(), s.page(), next)));
             return true;
         }
         return true;

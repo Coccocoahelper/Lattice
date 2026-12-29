@@ -29,7 +29,7 @@ points:
   team.blue.spawn:
     - {x: 51.5, y: 100, z: 44.5, yaw: 130.8000030517578}
   team.blue.generator:
-    - {x: 52.5, y: 100, z: 51.5}
+    - {x: 51.5, y: 100, z: 50.5}
   team.blue.shop:
     - {x: 55.5, y: 100, z: 50.5, yaw: 132.3000030517578}
   team.blue.upgrades:

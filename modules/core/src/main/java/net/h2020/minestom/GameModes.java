@@ -86,6 +86,12 @@ public final class GameModes {
         return null;
     }
 
+    /** The icon from menus.yml, or null. */
+    public static net.minestom.server.item.Material menuIcon(Mode m) {
+        java.util.Map<String, Object> o = override(m);
+        return o == null || o.get("icon") == null ? null : MenuStyle.material(o.get("icon"), m.id() + ".icon");
+    }
+
     public static Integer menuOrder(Mode m) {
         java.util.Map<String, Object> o = override(m);
         return o != null && o.get("order") instanceof Number n ? n.intValue() : null;

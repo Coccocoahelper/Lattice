@@ -21,6 +21,8 @@ public interface LatticeGame {
     default int gamePlayerCount() { return 0; }
     /** Maximum players this game accepts (0 when it has no queueing limit). */
     default int maxPlayers() { return 0; }
+    /** Players this game needs before its countdown starts by itself. */
+    default int minPlayers() { return maxPlayers(); }
     /** Private game invite code, or null for a public game. */
     default String privateCode() { return null; }
     /** Effective player cap after a private cap override (0 = none). */

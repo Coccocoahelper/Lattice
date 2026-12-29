@@ -125,9 +125,12 @@ public final class SkywarsGame implements LatticeGame {
     public String modeId() { return modeId; }
     public int teamSize() { return teamSize; }
 
+    @Override public int minPlayers() { return minPlayersNeeded(); }
+
     /** Players needed before the countdown starts: skywars.min-players or the 2020 default of 2. */
     public int minPlayersNeeded() {
-        return LatticeConfig.get().skywarsMinPlayers(modeId, MIN_PLAYERS);
+        // teammates share an island, so a team game needs one player more than a team has: else it ends as it starts
+        return Math.max(teamSize > 1 ? teamSize + 1 : 1, LatticeConfig.get().skywarsMinPlayers(modeId, MIN_PLAYERS));
     }
 
     private void buildSpawns() {
@@ -295,6 +298,10 @@ public final class SkywarsGame implements LatticeGame {
     public boolean isSpectator(Player p) {
         return p != null && contains(p.getUuid()) && !alive.contains(p.getUuid())
                 && state != State.WAITING && state != State.COUNTDOWN;
+    }
+    /** Out of the game, or only watching it: not a body in the fight (replays leave these out). */
+    @Override public boolean isGhost(Player p) {
+        return p != null && !alive.contains(p.getUuid()) && !(preGame() && contains(p.getUuid()));
     }
     public boolean preGame() { return state == State.WAITING || state == State.COUNTDOWN; }
 

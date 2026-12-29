@@ -33,11 +33,9 @@ public final class NavStats {
 
     private static final Map<String, Counters> BY_MAP = new TreeMap<>();
 
-    /** Game instance worlds are named after their map plus a counter: group them by the map part. */
     public static String key(World w) {
         if (w == null) return "?";
-        String n = w.getName();
-        return n.replaceAll("[-_]?\\d+$", "");
+        return w.instance().getDimensionName();
     }
 
     private static Counters of(World w) { return BY_MAP.computeIfAbsent(key(w), k -> new Counters()); }

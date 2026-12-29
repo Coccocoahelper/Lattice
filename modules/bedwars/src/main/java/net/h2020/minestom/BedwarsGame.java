@@ -1879,7 +1879,31 @@ public final class BedwarsGame implements LatticeGame {
     public Pos teamSpawn(String team) {
         double[] p = arena.map().point("team." + team + ".spawn");
         if (p == null) return arena.defaultSpawn();
-        return new Pos(p[0], p[1], p[2], (float) p[3], 0f);
+        return onTop(new Pos(p[0], p[1], p[2], facing(p), 0f));
+    }
+
+    /** The way a team spawn looks; towards the middle of the teams on a map whose spawns all lack a direction. */
+    private float facing(double[] spawn) {
+        double x = 0, z = 0;
+        int n = 0;
+        for (String team : teams.keySet()) {
+            double[] p = arena.map().point("team." + team + ".spawn");
+            if (p == null) continue;
+            if (p[3] != 0) return (float) spawn[3];
+            x += p[0]; z += p[2]; n++;
+        }
+        return n < 2 ? 0f : (float) Math.toDegrees(Math.atan2(spawn[0] - x / n, z / n - spawn[2]));
+    }
+
+    /** Map spawns are whole blocks; where a slab or a stair fills that cell, stand on it instead of stuck inside it. */
+    private Pos onTop(Pos at) {
+        for (int i = 0; i < 2 && arena.instance().isChunkLoaded(at); i++) {
+            net.minestom.server.instance.block.Block b = arena.instance().getBlock(at);
+            double top = b.air() ? 0 : at.blockY() + b.collisionShape().relativeEnd().y();
+            if (at.y() >= top) return at;
+            at = at.withY(top);
+        }
+        return at;
     }
 
     /**
@@ -1934,7 +1958,7 @@ public final class BedwarsGame implements LatticeGame {
     public boolean bigMode() { return teams.size() <= 4; }
 
     /** Players needed before the countdown starts: the configured minimum or Hypixel's half-lobby rule. */
-    public int minPlayers() {
+    @Override public int minPlayers() {
         BedwarsSettings s = BedwarsSettings.get();
         int cap = maxPlayers();
         if (s.minPlayers > 0) return Math.min(s.minPlayers, cap);
@@ -2283,6 +2307,10 @@ public final class BedwarsGame implements LatticeGame {
                 Player p = playerById(id);
                 if (p == null || p.getInstance() != arena.instance()) continue;
                 if (p.getPosition().y() < 0) {
+                    if (respawning(id)) {          // a ghost that flew down there is not a second death
+                        p.teleport(spectatorSpawn());
+                        continue;
+                    }
                     if (isDream("voidless")) {
                         Pos back = teamSpawn(e.getKey());
                         if (back != null) p.teleport(back);
@@ -2716,6 +2744,7 @@ public final class BedwarsGame implements LatticeGame {
     public void onBlockBroken(Player player, net.minestom.server.coordinate.BlockVec pos,
                               net.minestom.server.instance.block.Block block) {
         placedBlocks.remove(key(pos.blockX(), pos.blockY(), pos.blockZ()));
+        dropBlock(player, pos, block);
         if (block != null && ("minecraft:chest".equals(block.name())
                 || "minecraft:trapped_chest".equals(block.name()))) {
             int x = pos.blockX(), y = pos.blockY(), z = pos.blockZ();
@@ -2738,6 +2767,22 @@ public final class BedwarsGame implements LatticeGame {
                 inv.clear();
             }
         }
+    }
+
+    /** A block a player placed drops itself when it is broken, by the rules of 1.8: no glass, stone kinds need a pickaxe. */
+    private void dropBlock(Player player, net.minestom.server.coordinate.BlockVec pos, net.minestom.server.instance.block.Block block) {
+        if (player == null || block == null || arena.instance() == null) return;
+        net.minestom.server.item.Material item = block.registry().material();
+        String kind = block.key().value(), tool = player.getItemInMainHand().material().key().value();
+        if (item == null || item == net.minestom.server.item.Material.AIR || kind.contains("glass") || kind.equals("cobweb")) return;
+        if (block.registry().requiresTool() && !tool.endsWith("_pickaxe")) return;
+        if (kind.equals("obsidian") && !tool.equals("diamond_pickaxe") && !tool.equals("netherite_pickaxe")) return;
+        var rnd = java.util.concurrent.ThreadLocalRandom.current();
+        DroppedItemEntity drop = new DroppedItemEntity(net.minestom.server.item.ItemStack.of(item));
+        drop.setPickupDelay(java.time.Duration.ofMillis(500));
+        drop.setInstance(arena.instance(), new Pos(pos.blockX() + rnd.nextDouble(0.25, 0.75), pos.blockY() + rnd.nextDouble(0.25, 0.75),
+                pos.blockZ() + rnd.nextDouble(0.25, 0.75)));
+        drop.setVelocity(new net.minestom.server.coordinate.Vec(rnd.nextDouble(-2, 2), 4, rnd.nextDouble(-2, 2)));
     }
 
     public boolean isPlaced(int x, int y, int z) { return placedBlocks.contains(key(x, y, z)); }

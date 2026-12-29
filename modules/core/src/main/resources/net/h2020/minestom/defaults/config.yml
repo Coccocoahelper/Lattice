@@ -33,8 +33,8 @@ core:
   lobby-number: 3
   lobby-count: 12
 
-  # Idle bots spawned in each lobby (main, Bed Wars, SkyWars) on enable. The bots-ai module gives them brains.
-  lobby-bots: 15
+  # Idle bots standing around in each lobby (main, Bed Wars, SkyWars). 0 = none: bots leave when their game is over.
+  lobby-bots: 0
 
   # Show Hypixel-sized player counts (e.g. "41,233 Players") instead of the real ones on NPCs, menus and scoreboards.
   fake-player-counts: false
@@ -45,6 +45,9 @@ core:
 
   bot-fill:
     enabled: true
+    # minimum: only the bots a game with a real player needs to start; one leaves again for every player who joins later.
+    # full: bots take every free seat.
+    amount: minimum
     # A waiting game fills in a random time between these bounds (seconds), divided by speed.
     min-seconds: 20
     max-seconds: 60
@@ -54,6 +57,7 @@ core:
     cheat-types: [KILLAURA, REACH, AUTOCLICKER, FLY, SPEED, SCAFFOLD, VELOCITY, NOFALL, FASTPLACE]
 
   # What bots do when their game ends: requeue into the same mode, go to the lobby, or disconnect (the rest).
+  # With amount: minimum a bot only requeues into a game that still needs one, and with lobby-bots: 0 none stay in a lobby.
   bot-churn:
     requeue-chance: 0.55
     lobby-chance: 0.25

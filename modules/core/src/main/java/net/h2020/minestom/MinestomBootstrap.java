@@ -300,7 +300,7 @@ public final class MinestomBootstrap {
                 return;
             }
             if (Lobby.PRACTICE.equals(fam) || portal.equalsIgnoreCase("practice")) {
-                ep.openInventory(ModeMenu.build("PRACTICE"));
+                ModeMenu.open(ep, "PRACTICE");
                 return;
             }
             GameModes.Mode mode = GameModes.byId(portal);
@@ -308,7 +308,7 @@ public final class MinestomBootstrap {
                 Lobby.enterGame(ep);
                 ep.sendMessage(Component.text(GameStart.byMode(games, catalog, ep, mode)));
             } else {
-                ep.openInventory(ModeMenu.build(fam));
+                ModeMenu.open(ep, fam);
             }
         });
 
@@ -337,6 +337,7 @@ public final class MinestomBootstrap {
             }
         }
 
+        MenuStyle.install(events);
         // a mode picked from a hub NPC's menu starts a game on a fitting arena; lobby menus route their clicks
         events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
@@ -370,6 +371,10 @@ public final class MinestomBootstrap {
                 Cosmetics.useItem(lp, event.getItemStack());
                 return;
             }
+            if (LobbyItems.runCommands(lp, event.getItemStack())) {
+                event.setCancelled(true);
+                return;
+            }
             LobbyItems.Kind kind = LobbyItems.kind(event.getItemStack());
             if (kind == null) return;
             event.setCancelled(true);
@@ -378,7 +383,7 @@ public final class MinestomBootstrap {
             switch (kind) {
                 case GAME_MENU -> {
                     if (mainLobby) LobbyMenus.openGameMenu(lp);
-                    else lp.openInventory(ModeMenu.build(fam));
+                    else ModeMenu.open(lp, fam);
                 }
                 case PROFILE -> LobbyMenus.openProfile(lp);
                 case SHOP -> LobbyMenus.openShop(lp,
@@ -386,14 +391,14 @@ public final class MinestomBootstrap {
                 case MAP_SELECTOR -> {
                     if (Lobby.BEDWARS.equals(fam)) MapSelectorMenu.open(lp, "bedwars_eight_one");
                     else if (Lobby.SKYWARS.equals(fam)) MapSelectorMenu.open(lp, "solo_normal");
-                    else if (!mainLobby) lp.openInventory(ModeMenu.build(fam));
+                    else if (!mainLobby) ModeMenu.open(lp, fam);
                     else LobbyMenus.openMapSelector(lp);
                 }
                 case COLLECTIBLES -> LobbyMenus.openCollectibles(lp);
                 case LOBBY_SELECTOR -> LobbyMenus.openLobbySelector(lp);
                 case VISIBILITY -> {
                     boolean hidden = LobbyVisibility.toggle(lp);
-                    lp.getInventory().setItemStack(7, LobbyItems.visibility(hidden));
+                    LobbyItems.showVisibility(lp, hidden);
                     lp.sendMessage(Component.text(hidden
                             ? "\u00a7cPlayers are now hidden from you."
                             : "\u00a7aPlayers are now visible to you."));
@@ -549,8 +554,15 @@ public final class MinestomBootstrap {
         System.out.println("[lattice] modules: " + modules.size());
 
         int port = port();
-        server.start("0.0.0.0", port);
-        System.out.println("[lattice] Minestom server listening on " + port);
+        String bind = System.getProperty("lattice.bind", "0.0.0.0");
+        if (Boolean.getBoolean("lattice.manualticks")) {
+            // no tick thread: a headless check drives the ticks itself, as fast as they run
+            MinecraftServer.process().start(new java.net.InetSocketAddress(bind, port));
+            MinecraftServer.process().dispatcher().start();
+        } else {
+            server.start(bind, port);
+        }
+        System.out.println("[lattice] Minestom server listening on " + bind + ":" + port);
 
         // self-hosted nicety: shut the server down after 10 minutes with nobody online
         final long[] idleSince = { System.currentTimeMillis() };

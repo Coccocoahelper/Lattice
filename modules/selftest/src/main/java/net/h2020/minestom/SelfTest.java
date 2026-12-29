@@ -2345,7 +2345,7 @@ public final class SelfTest {
             Arena pba = new Arena(map, MinecraftServer.getInstanceManager().createInstanceContainer(),
                     java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
             BedwarsGame pbg = new BedwarsGame(pba);
-            java.util.List<Bot> filled = BotQueueFiller.fillNow(pbg, 2);
+            java.util.List<Bot> filled = SelfTestModule.fill(pbg, 2);
             Bot pbot1 = filled.size() > 0 ? filled.get(0) : null;
             Bot pbot2 = filled.size() > 1 ? filled.get(1) : null;
             int pQueued = pbg.gamePlayerCount();
@@ -3828,7 +3828,7 @@ public final class SelfTest {
             boolean configOk = false;
             boolean configRestored = false;
             net.h2020.minestom.LatticeConfig.Config defaults = net.h2020.minestom.LatticeConfig.get();
-            boolean bundledDefaults = defaults.date.equals("07/14/20") && defaults.lobbyBots == 15
+            boolean bundledDefaults = defaults.date.equals("07/14/20") && defaults.lobbyBots == 0 && !defaults.fillFull
                     && defaults.defaultRank == net.h2020.minestom.Rank.MVP_PLUS && defaults.lobbyCount == 12;
             try {
                 java.nio.file.Files.createDirectories(cfgDir);
@@ -4046,7 +4046,7 @@ public final class SelfTest {
                     }
                 } catch (Throwable ignored) { }
                 net.h2020.minestom.LatticeConfig.Config r = net.h2020.minestom.LatticeConfig.get();
-                configRestored = !r.fakePlayerCounts && r.lobbyBots == 15
+                configRestored = !r.fakePlayerCounts && r.lobbyBots == 0
                         && !net.h2020.minestom.PingSimulator.enabled()
                         && net.h2020.minestom.BotQueueFiller.enabled()
                         && net.h2020.minestom.BedwarsSettings.get().countdown == 20;

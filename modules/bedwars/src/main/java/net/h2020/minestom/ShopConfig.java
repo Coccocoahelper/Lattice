@@ -40,7 +40,8 @@ public final class ShopConfig {
         try {
             if (f.getParent() != null) Files.createDirectories(f.getParent());
             List<String> lines = new ArrayList<String>();
-            lines.add("# Bed Wars shop catalogue. Edit prices or set enabled: false to hide an item.");
+            lines.add("# Bed Wars shop catalogue. Edit names, categories and prices, or set enabled: false to hide an item.");
+            lines.add("# Optional: icon: red_wool and description: \"...\". They change the menu, not what is bought.");
             lines.add("# Currency: IRON, GOLD, EMERALD, DIAMOND. Restart or /h2020 reload to apply.");
             for (ShopItem i : ShopItem.values()) {
                 lines.add("");
@@ -58,7 +59,7 @@ public final class ShopConfig {
         }
     }
 
-    /** Apply shops/bedwars.yml: price, currency and enabled overrides. Unknown ids are ignored. */
+    /** Apply shops/bedwars.yml: name, description, icon, category, price, currency and enabled. Unknown ids are ignored. */
     @SuppressWarnings("unchecked")
     public static synchronized void load() {
         ShopItem.resetOverrides();
@@ -79,6 +80,16 @@ public final class ShopConfig {
                 } else {
                     ShopItem.setEnabled(item, true);
                 }
+                ShopCategory category = null;
+                if (cfg.get("category") != null) {
+                    try { category = ShopCategory.valueOf(String.valueOf(cfg.get("category")).toUpperCase(Locale.ROOT)); }
+                    catch (IllegalArgumentException ignored) { }
+                }
+                ShopItem.setLook(item, new ShopItem.Look(
+                        cfg.get("name") == null ? null : LatticeConfig.color(String.valueOf(cfg.get("name"))),
+                        cfg.get("description") == null ? null : LatticeConfig.color(String.valueOf(cfg.get("description"))),
+                        cfg.get("icon") == null ? null : MenuStyle.material(cfg.get("icon"), "shops/bedwars.yml " + e.getKey()),
+                        category));
                 ShopItem.Currency cur = item.currency;
                 if (cfg.get("currency") != null) {
                     try { cur = ShopItem.Currency.valueOf(String.valueOf(cfg.get("currency")).toUpperCase(Locale.ROOT)); }

@@ -59,7 +59,7 @@ public final class GuardTask extends BwTask {
             else { spot.setY(land); nextMove = ctx.tick + AIMath.range(ctx.rng, 30, 90); net.h2020.minestom.ai.api.stats.CombatStats.inc("guard.patrol"); }
         }
         if (ctx.pos().distance(spot) > 1.2) {
-            NavOptions o = NavOptions.walk();
+            NavOptions o = homeward(spot);
             o.sprint = ctx.pos().distance(spot) > 8;
             BedDefense def = brain.defense();
             if (def != null) o.forbidden = def.allCells;

@@ -16,6 +16,7 @@ dependencies {
     implementation project(':bots')
     implementation project(':api')
     implementation project(':replay')
+    implementation project(':via')
 }
 
 tasks.withType(JavaCompile).configureEach {

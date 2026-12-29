@@ -5,8 +5,11 @@ import net.h2020.minestom.ai.BotContext;
 import net.h2020.minestom.ai.motor.Motor;
 import net.h2020.minestom.ai.nav.NavOptions;
 import net.h2020.minestom.ai.util.AIMath;
+import net.h2020.minestom.ai.world.Ground;
 import net.h2020.minestom.ai.world.WorldView;
 import net.h2020.minestom.ai.compat.Location;
+
+import java.util.List;
 
 /**
  * Lobby / pre-game idling: strolling between random walkable spots with natural pauses, AFK stretches, jumping
@@ -117,19 +120,16 @@ public final class IdleBehavior {
 
     private Location randomSpot() {
         WorldView wv = ctx.world();
-        Location base = home != null && ctx.pos().distance(home) > roam ? home : ctx.pos();
-        for (int attempt = 0; attempt < 12; attempt++) {
-            double ang = ctx.rng.nextDouble() * Math.PI * 2;
-            double dist = AIMath.range(ctx.rng, 4, roam);
-            int x = (int) Math.floor(base.getX() + Math.cos(ang) * dist);
-            int z = (int) Math.floor(base.getZ() + Math.sin(ang) * dist);
-            if (home != null && AIMath.hDistSq(x + 0.5, z + 0.5, home.getX(), home.getZ()) > roam * roam * 1.5) continue;
-            int y0 = (int) Math.floor(base.getY());
-            for (int y = y0 + 4; y >= y0 - 6; y--) {
-                if (wv.standable(x, y, z) && wv.voidSides(x, y, z) == 0 && !wv.lavaNear(x, y, z)) {
-                    return new Location(base.getWorld(), x + 0.5, y, z + 0.5);
-                }
-            }
+        Location me = ctx.pos();
+        // only where the feet can take it: a spot behind a wall or down a pit is a search that ends nowhere
+        List<Ground.Cell> cells = Ground.around(wv, me, 900);
+        for (int attempt = 0; attempt < 24 && cells.size() > 1; attempt++) {
+            Ground.Cell c = cells.get(1 + ctx.rng.nextInt(cells.size() - 1));
+            Location to = c.center(me);
+            if (AIMath.hDistSq(to.getX(), to.getZ(), me.getX(), me.getZ()) < 3 * 3) continue;
+            double out = home == null ? 0 : AIMath.hDistSq(to.getX(), to.getZ(), home.getX(), home.getZ());
+            if (out > roam * roam && (home == null || out > AIMath.hDistSq(me.getX(), me.getZ(), home.getX(), home.getZ()))) continue;
+            if (wv.voidSides(c.x(), c.y(), c.z()) == 0 && !wv.lavaNear(c.x(), c.y(), c.z())) return to;
         }
         return null;
     }
