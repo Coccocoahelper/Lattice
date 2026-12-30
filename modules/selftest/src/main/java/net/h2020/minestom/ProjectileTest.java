@@ -41,6 +41,7 @@ final class ProjectileTest {
                     Material.FIRE_CHARGE, Material.SPLASH_POTION, Material.FISHING_ROD})
                 for (String aim : new String[]{"ground", "void", "sky", "player"}) bad += shoot(info, item, aim) ? 0 : 1;
         }
+        bad += bowDuel(catalog.resolve("duels/Fractal")) ? 0 : 1;
         System.out.println("[projectile] " + (bad == 0 ? "PASSED" : "FAILED: " + bad));
         return true;
     }
@@ -116,6 +117,48 @@ final class ProjectileTest {
         thrower.remove();
         target.remove();
         MinecraftServer.getInstanceManager().unregisterInstance(arena.instance());
+        return ok;
+    }
+
+    /** Bow duel: an arrow costs health, a blow with the bow does not; with the sword of Classic the blow does. */
+    private static boolean bowDuel(MapInfo map) {
+        boolean ok = true;
+        for (String mode : new String[]{"duels_bow", "duels_classic"}) {
+            DuelsGame game = (DuelsGame) GameStart.create(Games.current(), map, GameModes.byId(mode));
+            Player one = player("Thrower", game.arena(), new Pos(0, 100, 0)), two = player("Target", game.arena(), new Pos(0, 100, 0));
+            game.addPlayer(one);
+            game.addPlayer(two);
+            for (int i = 0; i < 20; i++) BotGameTrace.step();
+            if (game.state() != DuelsGame.State.PLAYING) game.forceStart();
+            for (int i = 0; i < 20; i++) BotGameTrace.step();
+            Pos at = game.spawnA();
+            one.teleport(at.withView(-90f, 0f)).join();
+            two.teleport(at.add(2.5, 0, 0).withView(90f, 0f)).join();
+            for (int i = 0; i < 30; i++) BotGameTrace.step();
+            float before = two.getHealth();
+            net.minestom.server.listener.UseEntityListener.attackEntityListener(new net.minestom.server.network.packet.client.play.ClientAttackPacket(two.getEntityId()), one);
+            for (int i = 0; i < 5; i++) BotGameTrace.step();
+            float blow = before - two.getHealth();
+            for (int i = 0; i < 30; i++) BotGameTrace.step();
+            two.teleport(at.add(6, 0, 0).withView(90f, 0f)).join();
+            for (int i = 0; i < 5; i++) BotGameTrace.step();
+            before = two.getHealth();
+            byte slot = 0;
+            for (byte i = 0; i < 9; i++) if (one.getInventory().getItemStack(i).material() == Material.BOW) slot = i;
+            one.setHeldItemSlot(slot);
+            net.minestom.server.listener.UseItemListener.useItemListener(new ClientUseItemPacket(PlayerHand.MAIN, 0, -90f, 0f), one);
+            for (int i = 0; i < 25; i++) BotGameTrace.step();
+            net.minestom.server.listener.PlayerActionListener.playerActionListener(new ClientPlayerActionPacket(ClientPlayerActionPacket.Status.UPDATE_ITEM_STATE, BlockVec.ZERO, BlockFace.BOTTOM, 1), one);
+            for (int i = 0; i < 20; i++) BotGameTrace.step();
+            float arrow = before - two.getHealth();
+            boolean good = arrow > 0 && (blow > 0) == mode.equals("duels_classic");
+            ok &= good;
+            System.out.println("[projectile] " + (good ? "ok     " : "NOT OK ") + mode + ": a blow costs " + blow + " health, an arrow " + arrow);
+            game.stop();
+            one.remove();
+            two.remove();
+            for (int i = 0; i < 5; i++) BotGameTrace.step();
+        }
         return ok;
     }
 

@@ -74,6 +74,10 @@ public final class BotGameTrace {
             for (String name : maps.split(",")) {
                 MapInfo map = catalog.resolve(name.trim());
                 if (map == null) { System.out.println("[botgame] no map " + name); continue; }
+                if (mode.family().equals("DUELS")) {
+                    for (int i = 0; i < games; i++) duel(map, mode, minutes, i);
+                    continue;
+                }
                 for (int i = 0; i < games; i++) all.add(mode.family().equals("SKYWARS") ? skywars(map, mode, minutes, csv, all.size())
                         : play(map, mode, minutes, csv, all.size()));
             }
@@ -97,7 +101,19 @@ public final class BotGameTrace {
     }
 
     /** One real server tick. */
-    static void step() { MinecraftServer.process().ticker().tick(System.nanoTime()); }
+    static void step() {
+        MinecraftServer.process().ticker().tick(System.nanoTime());
+        // paths are searched on another thread: it gets the 50 ms it would have had before the next tick, if it needs them
+        long until = System.nanoTime() + 50_000_000L;
+        while (System.nanoTime() < until && planning()) java.util.concurrent.locks.LockSupport.parkNanos(200_000L);
+    }
+
+    private static boolean planning() {
+        for (Bot b : BotRegistry.all())
+            if (b.brain() instanceof net.h2020.minestom.ai.brain.BaseBrain brain && brain.context() != null
+                    && brain.context().nav.planning()) return true;
+        return false;
+    }
 
     private static Summary play(MapInfo map, GameModes.Mode mode, int minutes, PrintWriter csv, int index) {
         Summary s = new Summary();
@@ -181,6 +197,37 @@ public final class BotGameTrace {
         game.stop();
         for (int i = 0; i < 5; i++) step();
         return s;
+    }
+
+    /** Two bots in a duel, with one line about how it went. */
+    private static void duel(MapInfo map, GameModes.Mode mode, int minutes, int index) {
+        DuelsGame game = (DuelsGame) GameStart.create(Games.current(), map, mode);
+        List<Bot> bots = BotQueueFiller.fillNow(game, game.maxPlayers());
+        for (int i = 0; i < 40; i++) step();
+        if (game.state() != DuelsGame.State.PLAYING) game.forceStart();
+        Map<UUID, Row> rows = new LinkedHashMap<UUID, Row>();
+        for (Bot b : bots) { rows.put(b.uuid(), new Row()); rows.get(b.uuid()).name = b.name(); }
+        FightTrace fights = new FightTrace(index);
+        double apart = 0, health = 0, lowest = 999;
+        int limit = minutes * 60 * 20, t = 0, first = -1;
+        for (; t < limit && game.state() == DuelsGame.State.PLAYING; t++) {
+            step();
+            fights.tick(bots, t, Bot::name, b -> true);
+            for (Bot b : bots) { body(b, rows.get(b.uuid()), t / 20, true); lowest = Math.min(lowest, b.entity().getPosition().y()); }
+            double d = bots.get(0).entity().getPosition().distance(bots.get(1).entity().getPosition());
+            apart += d;
+            if (first < 0 && d < 4) first = t;
+        }
+        fights.close();
+        for (Bot b : bots) health = Math.max(health, b.entity().getHealth());
+        System.out.println(String.format(Locale.ROOT, "[botgame] %s %s | %.0f s | %s | first within 4 blocks at %.1f s | %.1f blocks apart on"
+                + " average | lowest y %.1f, start %.1f | hits %d and %d | the winner has %.1f health", mode.id(), map.name(), t / 20.0,
+                game.winner() == null ? game.state() == DuelsGame.State.PLAYING ? "time limit" : "draw" : "won", first / 20.0, apart / Math.max(1, t), lowest, game.spawnA().y(),
+                game.hits(bots.get(0).uuid()), game.hits(bots.get(1).uuid()), health));
+        bodies(rows);
+        for (Bot b : bots) BotRegistry.remove(b);
+        game.stop();
+        for (int i = 0; i < 5; i++) step();
     }
 
     private static void bodies(Map<UUID, Row> rows) {
