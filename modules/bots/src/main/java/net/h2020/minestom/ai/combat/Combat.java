@@ -1007,7 +1007,7 @@ public final class Combat {
         // chase when far / unreachable directly
         if (heldAtEdge > 15) acrossUntil = ctx.tick + 60;
         boolean across = d > 2.9 && ctx.tick < acrossUntil;
-        if (across || d > 6.5 || Math.abs(tl.getY() - me.getY()) > 2.5 || (stalledFor > 50 && (d > clickRange() || noHitsFor > 60))) {
+        if (across || ctx.tick < roundUntil || d > 6.5 || Math.abs(tl.getY() - me.getY()) > 2.5 || (stalledFor > 50 && (d > clickRange() || noHitsFor > 60))) {
             heldAtEdge = 0;
             doing = "chase";
             if (allowChase) {
@@ -1042,6 +1042,27 @@ public final class Combat {
     }
 
     private int pearlEscapeTicks;
+    /** How long a wall has been in the way, and until when we take a path round it. */
+    private int walled;
+    private long roundUntil;
+
+    /** Walking against something in a fight: up it when it is one block high, round it when it is higher. */
+    private void againstBlock(Location me, double wx, double wz) {
+        double len = Math.sqrt(wx * wx + wz * wz);
+        net.h2020.minestom.ai.world.WorldView wv = ctx.world();
+        int x = floor(me.getX() + wx / len * 0.6), y = floor(me.getY() + 0.01), z = floor(me.getZ() + wz / len * 0.6);
+        if (!wv.passable(x, y, z) && wv.passable(x, y + 1, z) && wv.passable(x, y + 2, z)
+                && wv.passable(floor(me.getX()), y + 2, floor(me.getZ()))) {
+            ctx.motor.stayGrounded(false);
+            ctx.motor.jump(true);
+            CombatStats.inc("pvp.stepup");
+        } else if (++walled > 12 && ctx.tick - lastHitLanded > 15) {
+            walled = 0;
+            roundUntil = ctx.tick + 40;
+            CombatStats.inc("pvp.round");
+        }
+    }
+
     /** How long the void has been keeping us from walking up to the target, and until when we cross it instead. */
     private int heldAtEdge;
     private long acrossUntil;
@@ -1404,7 +1425,11 @@ public final class Combat {
             wx = ux; wz = uz;
             CombatStats.inc("combat.noIdleInFight");
         }
-        if (Math.abs(wx) + Math.abs(wz) > 1e-3) ctx.motor.moveToward(wx, wz);
+        if (Math.abs(wx) + Math.abs(wz) > 1e-3) {
+            ctx.motor.moveToward(wx, wz);
+            if (ground && ctx.c.collidedHorizontally()) againstBlock(me, wx, wz);
+            else if (walled > 0) walled--;
+        }
         if (ctx.tick < comboUntil) { fwd = 1; ctx.motor.sprint(true); CombatStats.inc("combo.press"); }
         else ctx.motor.sprint(fwd > 0 && wtapTicks == 0);
         // sprint-cancel defence: a sprinting victim takes more knockback, so let go of W on the tick their swing is
