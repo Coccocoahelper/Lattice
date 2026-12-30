@@ -2,22 +2,27 @@ package net.h2020.api.npc;
 
 import net.h2020.api.core.LegacyIds;
 import net.h2020.api.core.Messages;
-import net.h2020.minestom.FakeConnection;
+import net.h2020.minestom.NpcPlayer;
 import net.kyori.adventure.text.Component;
+import net.minestom.server.color.TeamColor;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerSkin;
 import net.minestom.server.instance.Instance;
+import net.minestom.server.network.packet.server.play.EntityHeadLookPacket;
+import net.minestom.server.network.packet.server.play.HitAnimationPacket;
+import net.minestom.server.network.packet.server.play.TeamsPacket;
 import net.minestom.server.network.player.GameProfile;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * A client-side-looking player NPC built on a real Minestom Player with a {@link FakeConnection}, shown only to
- * explicitly added viewers. It replaces the 1.8 packet-only EntityPlayer: same visible surface (show/hide, label,
+ * A client-side-looking player NPC built on an {@link NpcPlayer}, shown only to explicitly added viewers. It
+ * replaces the 1.8 packet-only EntityPlayer: same visible surface (show/hide, label,
  * equipment, invisibility, sneak, movement, animation), no AI and no tick cost beyond an idle entity.
  */
 public final class PacketNpc {
@@ -26,6 +31,7 @@ public final class PacketNpc {
     private final Instance instance;
     private Pos location;
     private boolean placed;
+    private boolean labelled;
 
     public PacketNpc(Instance instance, String profileName, Pos loc, String skinValue, String skinSignature) {
         this.instance = instance;
@@ -33,7 +39,7 @@ public final class PacketNpc {
         this.location = loc;
         UUID id = UUID.nameUUIDFromBytes(("lattice-replay-npc:" + this.profileName + ":" + System.nanoTime())
                 .getBytes(StandardCharsets.UTF_8));
-        this.entity = new Player(new FakeConnection(), new GameProfile(id, this.profileName));
+        this.entity = new NpcPlayer(new GameProfile(id, this.profileName), true);
         if (skinValue != null && !skinValue.isEmpty()) {
             try { this.entity.setSkin(new PlayerSkin(skinValue, skinSignature)); } catch (Throwable ignored) { }
         }
@@ -71,21 +77,33 @@ public final class PacketNpc {
         entity.setEquipment(eq, LegacyIds.itemFromPacked(packed, slot));
     }
 
-    public void setLabel(Player p, String label) {
-        boolean visible = label != null && !label.isEmpty();
-        entity.setCustomName(visible ? Messages.component(label) : Component.empty());
-        entity.setCustomNameVisible(visible);
+    /**
+     * The name tag: clients ignore a custom name on a player, so the colour and the text after the name go through a
+     * scoreboard team of one, as they do for real players.
+     */
+    public void setLabel(Player p, TeamColor color, String suffix) {
+        TeamsPacket.Settings look = new TeamsPacket.Settings(Component.empty(), Component.empty(),
+                Messages.component(suffix), TeamsPacket.NameTagVisibility.ALWAYS, TeamsPacket.CollisionRule.NEVER,
+                color, (byte) 0);
+        p.sendPacket(new TeamsPacket("npc" + entity.getEntityId(), labelled
+                ? new TeamsPacket.UpdateTeamAction(look)
+                : new TeamsPacket.CreateTeamAction(look, List.of(profileName))));
+        labelled = true;
+    }
+
+    private void clearLabel(Player p) {
+        if (labelled) p.sendPacket(new TeamsPacket("npc" + entity.getEntityId(), new TeamsPacket.RemoveTeamAction()));
+        labelled = false;
     }
 
     public void setInvisible(Player p, boolean invisible) {
         entity.setInvisible(invisible);
     }
 
-    /** 0 swing, 1 hurt, 3 eat: the animation table the recording uses. */
+    /** 0 swing, 1 hurt: the animation table the recording uses. */
     public void animate(Player p, int type) {
-        try {
-            if (type == 0) entity.swingMainHand();
-        } catch (Throwable ignored) { }
+        if (type == 0) entity.swingMainHand();
+        else if (type == 1) p.sendPacket(new HitAnimationPacket(entity.getEntityId(), location.yaw()));
     }
 
     public void setSneaking(Player p, boolean sneaking) {
@@ -96,16 +114,14 @@ public final class PacketNpc {
         location = new Pos(x, y, z, yaw, pitch);
         ensurePlaced();
         entity.teleport(location);
+        // a teleport turns the body only
+        entity.sendPacketToViewers(new EntityHeadLookPacket(entity.getEntityId(), yaw));
     }
-
-    public void destroy(Player p) {
-        if (p != null) entity.removeViewer(p);
-    }
-
-    public void removeFromTab(Player p) { }
 
     public void hide(Player p) {
-        if (p != null) entity.removeViewer(p);
+        if (p == null) return;
+        clearLabel(p);
+        entity.removeViewer(p);
     }
 
     /** Remove the fiction entirely (replay stop). */

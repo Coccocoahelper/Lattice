@@ -119,7 +119,7 @@ public final class LatticeConfig {
         public String tabFooter = color("\u00a7bRanks, Boosters & MORE! \u00a7c\u00a7lSTORE.HYPIXEL.NET");
         public int lobbyNumber = 3;
         public int lobbyCount = 12;
-        public int lobbyBots = 15;
+        public int lobbyBots = 0;
         public boolean fakePlayerCounts = false;
         public boolean bedwarsFakePlayerCounts = false;
         public boolean skywarsFakePlayerCounts = false;
@@ -183,6 +183,9 @@ public final class LatticeConfig {
 
         public Map<String, Board> boards = new LinkedHashMap<String, Board>();
         public Map<String, Map<String, Object>> customMenus = new LinkedHashMap<String, Map<String, Object>>();
+        /** menus.yml {@code menus:} and {@code hotbar:}, as written. */
+        public Map<String, Object> menuStyles = new LinkedHashMap<String, Object>();
+        public Map<String, Object> hotbar = new LinkedHashMap<String, Object>();
 
         public String dateText() {
             String d = date == null ? "" : date.trim();
@@ -392,6 +395,8 @@ public final class LatticeConfig {
             Map<String, Object> fill = map(core.get("bot-fill"));
             if (fill != null) {
                 c.botFillEnabled = bool(fill.get("enabled"), c.botFillEnabled);
+                if (fill.containsKey("amount")) // written by an earlier version, minimum or full
+                    System.out.println("[lattice] config: core.bot-fill.amount is no longer used, the line can go. Bots fill every game a player is in.");
                 c.fillMinSeconds = Math.max(1, dbl(fill.get("min-seconds"), c.fillMinSeconds));
                 c.fillMaxSeconds = Math.max(c.fillMinSeconds, dbl(fill.get("max-seconds"), c.fillMaxSeconds));
                 c.fillSpeed = Math.max(0.05, dbl(fill.get("speed"), c.fillSpeed));
@@ -505,6 +510,9 @@ public final class LatticeConfig {
 
         c.boards = loadBoards(dir);
         c.customMenus = loadCustomMenus(dir);
+        Map<String, Object> menus = readYaml(dir == null ? null : dir.resolve("menus.yml"));
+        c.menuStyles = MenuStyle.section(menus.get("menus"));
+        c.hotbar = MenuStyle.section(menus.get("hotbar"));
         return c;
     }
 
@@ -569,6 +577,7 @@ public final class LatticeConfig {
             Map<String, Object> entry = map(e.getValue());
             if (entry == null) continue;
             String id = e.getKey().toLowerCase(Locale.ROOT);
+            if (id.equals("menus") || id.equals("hotbar")) continue;
             Map<String, Object> def = defaultRoot == null ? null : map(defaultRoot.get(e.getKey()));
             if (def != null && Objects.equals(entry, def)) continue;
             out.put(id, entry);
@@ -577,6 +586,9 @@ public final class LatticeConfig {
     }
 
     public static Map<String, Map<String, Object>> customMenus() { return current.customMenus; }
+
+    /** What menus.yml says about one chest menu; empty when it says nothing. */
+    public static Map<String, Object> menuStyle(String id) { return MenuStyle.section(current.menuStyles.get(id)); }
 
     /** Legacy-colour string from an &-coded config value. */
     public static String color(String s) {

@@ -57,7 +57,7 @@ public final class InterceptTask extends BwTask {
             return true;
         }
         // still closing: walk at them, bridging if that is what it takes (they are over the void as often as not)
-        NavOptions o = NavOptions.bridging(brain.blocks());
+        NavOptions o = digging(NavOptions.bridging(brain.blocks()));
         o.maxNodes = 8000;
         o.avoidEnemies = false;
         ctx.nav.goTo(them, 2.5, o);

@@ -64,8 +64,8 @@ public final class BedwarsModule implements LatticeModule {
                     if (bg.state() != BedwarsGame.State.WAITING && bg.state() != BedwarsGame.State.COUNTDOWN)
                         continue;
                     if (bg.modeId() == null || !bg.modeId().equalsIgnoreCase(mode.id())) continue;
-                    if (bg.totalPlayers() >= bg.maxPlayers()) continue;
-                    if (bg.totalPlayers() > bestCount) { best = bg; bestCount = bg.totalPlayers(); }
+                    if (bg.privateCode() != null || !BotSeats.room(bg, player)) continue;
+                    if (BotSeats.rank(bg) > bestCount) { best = bg; bestCount = BotSeats.rank(bg); }
                 }
                 if (best == null) return null;
                 String team = best.join(player);
@@ -92,7 +92,7 @@ public final class BedwarsModule implements LatticeModule {
                     String wantMode = mode == null ? null : mode.id();
                     if (wantMode == null ? bg.modeId() != null : !wantMode.equalsIgnoreCase(bg.modeId()))
                         continue;
-                    if (bg.totalPlayers() >= bg.maxPlayers()) continue;
+                    if (bg.privateCode() != null || !BotSeats.room(bg, player)) continue;
                     game = bg;
                     break;
                 }
@@ -135,7 +135,11 @@ public final class BedwarsModule implements LatticeModule {
                 event.setChatMessage(Component.empty());
                 dead.setEnableRespawnScreen(false);
                 bw.handleDeath(dead);
-                dead.respawn();
+                // the body is only marked dead after this event, so respawning it here does nothing. A client asks
+                // for the respawn itself; a bot has none and would stay dead for the rest of the game.
+                MinecraftServer.getSchedulerManager().buildTask(() -> {
+                    if (dead.isOnline() && games.gameAt(dead.getInstance()) == bw) dead.respawn();
+                }).delay(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
             }
         });
         // explosions: Polyp selects blocks, Bed Wars filters to player-placed non-bed blocks before destruction
@@ -197,30 +201,36 @@ public final class BedwarsModule implements LatticeModule {
                 }
             }
             bw.recordDamageEvent(victim, dmg);
-            if (type.equals("arrow") && attacker instanceof Player shooter && shooter != victim) {
-                net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
-                    if (!victim.isOnline() || bw.isOut(victim.getUuid())) return;
-                    String hp = String.format(java.util.Locale.ROOT, "%.1f", victim.getHealth());
-                    shooter.sendMessage(Component.text(bw.feedName(victim.getUuid()) + "\u00a77 is on \u00a7c"
-                            + hp + "\u00a77 HP!"));
-                }).delay(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
+            if (type.equals("arrow") && attacker instanceof Player shooter && shooter != victim
+                    && victim.getHealth() > dmg.getAmount()) {
+                ArrowDamage.tell(shooter, victim, bw.feedName(victim.getUuid()));
             }
         });
 
         // in-game chat: spectator channel, team chat, "!" shout with a 60 s cooldown (Bukkit BedwarsGame.chat)
         final java.util.Map<UUID, Long> shoutCooldown = new java.util.concurrent.ConcurrentHashMap<UUID, Long>();
-        final java.util.Map<UUID, Long> towerUseAt = new java.util.concurrent.ConcurrentHashMap<UUID, Long>();
-        // Pop-up Tower: the Bukkit item builds on the clicked block's face, not at the player's feet
+        // the Pop-up Tower stands where the chest would go; items that are blocks only ever come as a block being placed
+        ctx.events().addListener(PlayerBlockPlaceEvent.class, event -> {
+            Player p = event.getPlayer();
+            if (!event.getBlock().compare(Block.CHEST) || !(games.gameAt(p.getInstance()) instanceof BedwarsGame tbw)) return;
+            event.setCancelled(true);
+            if (tbw.state() != BedwarsGame.State.PLAYING || tbw.teamOf(p.getUuid()) == null || tbw.isOut(p.getUuid())) return;
+            net.minestom.server.coordinate.BlockVec at = event.getBlockPosition();
+            String deny = tbw.placeDenial(p, at, Block.LADDER);
+            if (deny != null) { p.sendMessage(Component.text(deny)); return; }
+            PopUpTowerGadget.build(p, tbw, at.blockX(), at.blockY(), at.blockZ(), tbw.teamOf(p.getUuid()), p.getPosition().yaw());
+            consume(p);
+        });
+        // the Dream Defender is set down on a block
         ctx.events().addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {
             Player p = event.getPlayer();
-            if (event.getItemStack().material() != Material.CHEST) return;
-            Object g = games.gameAt(p.getInstance());
-            if (!(g instanceof BedwarsGame tbw) || tbw.teamOf(p.getUuid()) == null) return;
+            if (event.getItemStack().material() != Material.IRON_GOLEM_SPAWN_EGG) return;
+            if (!(games.gameAt(p.getInstance()) instanceof BedwarsGame gbw) || gbw.state() != BedwarsGame.State.PLAYING
+                    || gbw.teamOf(p.getUuid()) == null || gbw.isOut(p.getUuid())) return;
             net.minestom.server.utils.Direction d = event.getBlockFace().toDirection();
-            net.minestom.server.coordinate.Point pos = event.getPosition().add(d.normalX(), d.normalY(), d.normalZ());
-            int bx = (int) Math.floor(pos.x()), by = (int) Math.floor(pos.y()), bz = (int) Math.floor(pos.z());
-            PopUpTowerGadget.build(p.getInstance(), bx, by, bz, tbw.teamOf(p.getUuid()), p.getPosition().yaw());
-            towerUseAt.put(p.getUuid(), System.currentTimeMillis());
+            net.minestom.server.coordinate.Point at = event.getPosition().add(d.normalX(), d.normalY(), d.normalZ());
+            MobGadgets.spawnDreamDefender(p.getInstance(), new Pos(at.blockX() + 0.5, at.blockY(), at.blockZ() + 0.5, p.getPosition().yaw(), 0),
+                    gbw, gbw.teamOf(p.getUuid()), p.getUuid());
             consume(p);
         });
         ctx.events().addListener(net.minestom.server.event.player.PlayerChatEvent.class, event -> {
@@ -323,9 +333,9 @@ public final class BedwarsModule implements LatticeModule {
             String pteam = bw.teamOf(p.getUuid());
             if (bw.state() != BedwarsGame.State.PLAYING || pteam == null || bw.isOut(p.getUuid())) return;
             if (info.kind() == BedwarsGame.NpcKind.ITEM_SHOP) {
-                p.openInventory(ShopMenu.home(p));
+                MenuStyle.open(p, "bedwars-shop", ShopMenu.home(p));
             } else {
-                p.openInventory(UpgradeShopMenu.build(bw, pteam,
+                MenuStyle.open(p, "bedwars-upgrades", UpgradeShopMenu.build(bw, pteam,
                         Shop.count(p.getInventory(), Material.DIAMOND)));
             }
         });
@@ -384,6 +394,16 @@ public final class BedwarsModule implements LatticeModule {
             }
         });
 
+        // no empty bottle is left of a potion
+        ctx.events().addListener(net.minestom.server.event.item.PlayerFinishItemUseEvent.class, event -> {
+            Player p = event.getPlayer();
+            if (event.getItemStack().material() == Material.POTION && games.gameAt(p.getInstance()) instanceof BedwarsGame)
+                p.scheduleNextTick(e -> {
+                    for (int i = 0; i < p.getInventory().getSize(); i++)
+                        if (p.getInventory().getItemStack(i).material() == Material.GLASS_BOTTLE) p.getInventory().setItemStack(i, net.minestom.server.item.ItemStack.AIR);
+                });
+        });
+
         // consumables and Bed Wars gadgets
         ctx.events().addListener(PlayerUseItemEvent.class, event -> {
             Player p = event.getPlayer();
@@ -397,7 +417,7 @@ public final class BedwarsModule implements LatticeModule {
             }
             if (g instanceof BedwarsGame sp && sp.isOut(p.getUuid())) {
                 if (material == Material.COMPASS) {
-                    p.openInventory(SpectatorMenu.build(sp));
+                    MenuStyle.open(p, "spectator-teleporter", SpectatorMenu.build(sp));
                     event.setCancelled(true);
                     return;
                 }
@@ -406,7 +426,7 @@ public final class BedwarsModule implements LatticeModule {
                     return;
                 }
                 if (material == Material.BOOK) {
-                    p.openInventory(SpectatorSettingsMenu.build(p));
+                    MenuStyle.open(p, "spectator-settings", SpectatorSettingsMenu.build(p));
                     event.setCancelled(true);
                     return;
                 }
@@ -414,7 +434,7 @@ public final class BedwarsModule implements LatticeModule {
             if (material == Material.COMPASS && g instanceof BedwarsGame cbw
                     && cbw.state() == BedwarsGame.State.PLAYING
                     && cbw.teamOf(p.getUuid()) != null) {
-                p.openInventory(TrackerMenu.build(cbw, p));
+                MenuStyle.open(p, "bedwars-tracker", TrackerMenu.build(cbw, p));
                 event.setCancelled(true);
                 return;
             }
@@ -445,33 +465,12 @@ public final class BedwarsModule implements LatticeModule {
                 consume(p);
                 return;
             }
-            if (material == Material.FIRE_CHARGE && g instanceof BedwarsGame fbw
-                    && fbw.state() == BedwarsGame.State.PLAYING
-                    && fbw.teamOf(p.getUuid()) != null && !fbw.isOut(p.getUuid())) {
-                if (FireballGadget.launch(p) != null) consume(p);
-                return;
-            }
             if (material == Material.SNOWBALL && g instanceof BedwarsGame sbw && sbw.teamOf(p.getUuid()) != null) {
                 Pos spp = p.getPosition();
                 Pos seye = new Pos(spp.x(), spp.y() + p.getEyeHeight(), spp.z(), spp.yaw(), spp.pitch());
                 MobGadgets.throwBedbug(p.getInstance(), seye, spp.direction(), p, sbw, sbw.teamOf(p.getUuid()));
                 consume(p);
                 return;
-            }
-            if (material == Material.IRON_GOLEM_SPAWN_EGG && g instanceof BedwarsGame gbw
-                    && gbw.teamOf(p.getUuid()) != null) {
-                MobGadgets.spawnDreamDefender(p.getInstance(), p.getPosition(), gbw, gbw.teamOf(p.getUuid()),
-                        p.getUuid());
-                consume(p);
-                return;
-            }
-            if (material == Material.CHEST && g instanceof BedwarsGame tbw && tbw.teamOf(p.getUuid()) != null) {
-                Long towerAt = towerUseAt.get(p.getUuid());
-                if (towerAt != null && System.currentTimeMillis() - towerAt < 150) return;
-                Pos tp = p.getPosition();
-                PopUpTowerGadget.build(p.getInstance(), tp.blockX(), tp.blockY(), tp.blockZ(),
-                        tbw.teamOf(p.getUuid()), tp.yaw());
-                consume(p);
             }
         });
 
@@ -543,7 +542,7 @@ public final class BedwarsModule implements LatticeModule {
             if (!(g instanceof BedwarsGame bw)) { sender.sendMessage("Not in a Bed Wars game."); return; }
             String team = bw.teamOf(player.getUuid());
             if (team == null) { sender.sendMessage("You are not on a team."); return; }
-            player.openInventory(UpgradeShopMenu.build(bw, team,
+            MenuStyle.open(player, "bedwars-upgrades", UpgradeShopMenu.build(bw, team,
                     Shop.count(player.getInventory(), Material.DIAMOND)));
         }, ArgumentType.Literal("upgrades"));
 
@@ -554,7 +553,7 @@ public final class BedwarsModule implements LatticeModule {
             if (!(g instanceof BedwarsGame bw)) { sender.sendMessage("Not in a Bed Wars game."); return; }
             String team = bw.teamOf(player.getUuid());
             if (team == null) { sender.sendMessage("You are not on a team."); return; }
-            player.openInventory(UpgradeShopMenu.build(bw, team,
+            MenuStyle.open(player, "bedwars-upgrades", UpgradeShopMenu.build(bw, team,
                     Shop.count(player.getInventory(), Material.DIAMOND)));
         }, ArgumentType.Literal("traps"));
 
@@ -597,7 +596,7 @@ public final class BedwarsModule implements LatticeModule {
         // /lattice shop - open the shop menu
         ctx.command().addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
-            player.openInventory(ShopMenu.home(player));
+            MenuStyle.open(player, "bedwars-shop", ShopMenu.home(player));
         }, ArgumentType.Literal("shop"));
 
         // /joincode <code> - join a private Bed Wars game by its code
@@ -610,17 +609,70 @@ public final class BedwarsModule implements LatticeModule {
             for (Object o : games.all()) {
                 if (!(o instanceof BedwarsGame bg) || bg.privateCode() == null) continue;
                 if (!bg.privateCode().equalsIgnoreCase(args[0])) continue;
-                if (bg.joinWithCode(player, args[0]) == null) {
-                    player.sendMessage(Component.text("\u00a7cCould not join that private game."));
+                if (bg == games.gameAt(player.getInstance())) { player.sendMessage(Component.text("\u00a7cYou are already in that game.")); return; }
+                if (bg.state() != BedwarsGame.State.WAITING && bg.state() != BedwarsGame.State.COUNTDOWN) {
+                    player.sendMessage(Component.text("\u00a7cThat game has already begun."));
                     return;
                 }
-                bg.scoreboard().show(player);
-                player.sendMessage(Component.text("\u00a7aJoined private game \u00a7f" + bg.arena().map().name() + "\u00a7a."));
+                if (!BotSeats.room(bg, player)) { player.sendMessage(Component.text("\u00a7cThat game is full.")); return; }
+                player.sendMessage(Component.text(enterPrivate(bg, player)
+                        ? "\u00a7aJoined the private game on \u00a7f" + bg.arena().map().name() + "\u00a7a."
+                        : "\u00a7cCould not join that private game."));
                 return;
             }
             player.sendMessage(Component.text("\u00a7cNo private game with code " + args[0] + "."));
         });
         MinecraftServer.getCommandManager().register(joinCode);
+
+        // /private [players] [mode] [map] - a game only for those who have its code: no strangers, no bots
+        net.minestom.server.command.builder.Command own = new net.minestom.server.command.builder.Command("private");
+        own.setDefaultExecutor((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            String[] args = rawArgs(context.getInput(), "private");
+            int players = 0;
+            GameModes.Mode mode = GameModes.byId("bedwars_eight_one");
+            if (args.length > 0) try { players = Integer.parseInt(args[0]); } catch (NumberFormatException e) { players = -1; }
+            if (args.length > 1) mode = GameModes.byId(args[1].toLowerCase(java.util.Locale.ROOT));
+            if (players != 0 && (players < 2 || players > 16) || mode == null || !mode.family().equals("BEDWARS")) {
+                player.sendMessage(Component.text("\u00a7cUsage: /private [players 2-16] [mode] [map], for example /private 2 bedwars_eight_one"));
+                return;
+            }
+            java.util.List<MapInfo> maps = ctx.catalog().arenas(mode);
+            if (args.length > 2) {
+                String name = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+                maps = maps.stream().filter(m -> m.name().equalsIgnoreCase(name)).toList();
+            }
+            if (maps.isEmpty()) { player.sendMessage(Component.text("\u00a7cNo such map for that mode.")); return; }
+            MapInfo map = maps.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(maps.size()));
+            if (!(GameStart.create(games, map, mode) instanceof BedwarsGame game)) return;
+            String code = code(games);
+            game.makePrivate(code, players);
+            if (!enterPrivate(game, player)) { game.shutdown(); return; }
+            player.sendMessage(Component.text("\u00a7aPrivate game on \u00a7f" + map.name() + "\u00a7a for up to \u00a7f" + game.maxPlayers()
+                    + "\u00a7a players, it starts with \u00a7f" + game.minPlayers() + "\u00a7a. Others join with ")
+                    .append(Component.text("\u00a7e/joincode " + code)
+                            .clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand("/joincode " + code))));
+        });
+        MinecraftServer.getCommandManager().register(own);
+    }
+
+    private static boolean enterPrivate(BedwarsGame game, Player player) {
+        Lobby.enterGame(player);
+        if (game.joinWithCode(player, game.privateCode()) == null) { Lobby.send(player); return false; }
+        game.scoreboard().show(player);
+        game.onSecond(game.scoreboard()::update);
+        return true;
+    }
+
+    /** Five signs that cannot be taken for one another and make no words, in use by no other game. */
+    private static String code(Games games) {
+        String signs = "BCDFGHJKLMNPQRSTVWXZ23456789";
+        while (true) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 5; i++) b.append(signs.charAt(java.util.concurrent.ThreadLocalRandom.current().nextInt(signs.length())));
+            String code = b.toString();
+            if (games.all().stream().noneMatch(o -> o instanceof LatticeGame g && code.equalsIgnoreCase(g.privateCode()))) return code;
+        }
     }
 
     private static String[] rawArgs(String input, String root) {
@@ -709,7 +761,7 @@ public final class BedwarsModule implements LatticeModule {
         if (page != null) {
             Inventory next = ShopMenu.click(p.getInstance(), p.getUuid(), p.getInventory(),
                     page, slot, clickType, msg -> p.sendMessage(Component.text(msg)));
-            if (next != null) p.openInventory(next);
+            if (next != null) MenuStyle.open(p, "bedwars-shop", next);
             return;
         }
         if (SpectatorMenu.isMenu(inv)) { SpectatorMenu.click(p, inv, slot); return; }
@@ -740,7 +792,7 @@ public final class BedwarsModule implements LatticeModule {
                 game.buyUpgrade(team, u);
                 game.onUpgrade(team, u, p);
                 BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
-                p.openInventory(UpgradeShopMenu.build(game, team,
+                MenuStyle.open(p, "bedwars-upgrades", UpgradeShopMenu.build(game, team,
                         Shop.count(p.getInventory(), Material.DIAMOND)));
                 return;
             }
@@ -763,7 +815,7 @@ public final class BedwarsModule implements LatticeModule {
             game.queueTrap(team, t);
             game.broadcastTeam(team, "\u00a7a" + p.getUsername() + " purchased \u00a76" + t.displayName);
             BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
-            p.openInventory(UpgradeShopMenu.build(game, team,
+            MenuStyle.open(p, "bedwars-upgrades", UpgradeShopMenu.build(game, team,
                     Shop.count(p.getInventory(), Material.DIAMOND)));
             return;
         }
@@ -789,7 +841,7 @@ public final class BedwarsModule implements LatticeModule {
             game.broadcastTeam(team, "\u00a7a" + p.getUsername() + " purchased \u00a76"
                     + te.trap().displayName);
             BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
-            p.openInventory(TrapMenu.build(game, team,
+            MenuStyle.open(p, "bedwars-upgrades", TrapMenu.build(game, team,
                     Shop.count(p.getInventory(), Material.DIAMOND)));
             return;
         }
@@ -814,7 +866,7 @@ public final class BedwarsModule implements LatticeModule {
         game.buyUpgrade(team, me.upgrade());
         game.onUpgrade(team, me.upgrade(), p);
         BedwarsSounds.play(p, BedwarsSounds.NOTE_PLING);
-        p.openInventory(UpgradeMenu.build(game, team,
+        MenuStyle.open(p, "bedwars-upgrades", UpgradeMenu.build(game, team,
                 Shop.count(p.getInventory(), Material.DIAMOND)));
     }
 

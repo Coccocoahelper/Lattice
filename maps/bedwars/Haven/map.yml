@@ -14,7 +14,7 @@ points:
     - {x: 0, y: 46, z: -90}
     - {x: 0, y: 46, z: -91}
   team.green.spawn:
-    - {x: 0.5, y: 48, z: -100.5, yaw: 0.30000001192092896}
+    - {x: 0.5, y: 48, z: -104.5, yaw: 0.3}
   team.green.generator:
     - {x: 0.5, y: 48, z: -108.5}
   team.green.shop:
@@ -28,7 +28,7 @@ points:
     - {x: 90, y: 46, z: 0}
     - {x: 91, y: 46, z: 0}
   team.yellow.spawn:
-    - {x: 101.5, y: 48, z: 0.5, yaw: 90.30000305175781}
+    - {x: 105.5, y: 48, z: 0.5, yaw: 90.3}
   team.yellow.generator:
     - {x: 109.5, y: 48, z: 0.5}
   team.yellow.shop:
@@ -42,7 +42,7 @@ points:
     - {x: 0, y: 46, z: 90}
     - {x: 0, y: 46, z: 91}
   team.aqua.spawn:
-    - {x: 0.5, y: 48, z: 101.5, yaw: 179.6999969482422}
+    - {x: 0.5, y: 48, z: 105.5, yaw: 179.7}
   team.aqua.generator:
     - {x: 0.5, y: 48, z: 109.5}
   team.aqua.shop:
@@ -56,7 +56,7 @@ points:
     - {x: -90, y: 46, z: 0}
     - {x: -91, y: 46, z: 0}
   team.blue.spawn:
-    - {x: -100.5, y: 48, z: 0.5, yaw: 269.70001220703125}
+    - {x: -104.5, y: 48, z: 0.5, yaw: 269.7}
   team.blue.generator:
     - {x: -108.5, y: 48, z: 0.5}
   team.blue.shop:

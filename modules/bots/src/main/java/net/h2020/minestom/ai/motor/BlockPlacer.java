@@ -114,6 +114,15 @@ public final class BlockPlacer {
      */
     public void setFast(boolean v) { fast = v; }
 
+    /**
+     * How long one block may take. With an enemy in front the default three seconds of holding the crosshair on a spot
+     * are a free kill: a placement that does not land at once is dropped there, and so is one into a cell somebody
+     * stands in.
+     */
+    public void setPatience(int ticks) { patience = ticks; }
+
+    private int patience = 60;
+
     public void setIgnoreEntities(boolean v) { ignoreEntities = v; }
 
     public static boolean interactable(Material m) {
@@ -325,7 +334,7 @@ public final class BlockPlacer {
             net.h2020.minestom.ai.api.stats.CombatStats.inc("place.batch");
             beginCell(next[0], next[1], next[2]);
         }
-        if (ticks > 60) {
+        if (ticks > patience) {
             active = false;
             // Say what the placer was aiming at and what the crosshair was on. A bare "timeout" cannot tell an
             // occluded support from a click the server ignored, and late in a long run those are the only failures.
@@ -374,7 +383,13 @@ public final class BlockPlacer {
         ctx.motor.aimPoint(Motor.P_TASK, aimPoint, fast ? AimIntent.FLICK : AimIntent.PRECISE,
                 fast ? 0.55 : 0.26);
         aimWait++;
-        if (!ignoreEntities && !cellFree(new Location(eye.getWorld(), tx, ty, tz), ctx.player)) return Result.RUNNING;
+        if (!ignoreEntities && !cellFree(new Location(eye.getWorld(), tx, ty, tz), ctx.player)) {
+            if (patience >= 60 || ticks <= 4) return Result.RUNNING;
+            active = false;
+            lastFailure = "occupied";
+            net.h2020.minestom.ai.api.stats.CombatStats.inc("place.fail.occupied");
+            return Result.FAILED;
+        }
         Block tb = ctx.c.targetedBlock();
         BlockFace tf = ctx.c.targetedFace();
         // What matters is only that the click fills the cell we want. Demanding the client's ray land on the exact

@@ -98,8 +98,8 @@ public final class LobbyNpcs {
             String username = label.length() > 16 ? label.substring(0, 16) : label;
             java.util.UUID npcId = java.util.UUID.nameUUIDFromBytes(
                     ("lattice-npc:" + fam + ":" + key).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            net.minestom.server.entity.Player npc = new net.minestom.server.entity.Player(
-                    new FakeConnection(), new net.minestom.server.network.player.GameProfile(npcId, username));
+            net.minestom.server.entity.Player npc = new NpcPlayer(
+                    new net.minestom.server.network.player.GameProfile(npcId, username), false);
             String skinUser = skinNames == null ? null
                     : skinNames.getOrDefault(key.toLowerCase(Locale.ROOT),
                             skinNames.get(fam.toLowerCase(Locale.ROOT)));

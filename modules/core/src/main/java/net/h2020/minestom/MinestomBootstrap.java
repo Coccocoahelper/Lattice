@@ -96,6 +96,8 @@ public final class MinestomBootstrap {
 
         GlobalEventHandler events = MinecraftServer.getGlobalEventHandler();
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+        MinecraftServer.getSchedulerManager().buildTask(games::sweep)
+                .repeat(net.minestom.server.timer.TaskSchedule.seconds(3)).schedule();
         Lobby.init(lobby, spawn, games);
         Lobby.setCatalog(catalog);
         // per-game lobbies: real hub captures for Bed Wars / SkyWars / Duels, a generated hub for Practice
@@ -117,8 +119,10 @@ public final class MinestomBootstrap {
         });
 
         LobbyProtection.install(events, games);
+        TeamMates.install(events, games);
         // item pickup: Minestom fires PickupItemEvent but never puts the stack into the inventory
         ItemPickup.install(events, games);
+        ProjectileLimits.install(events);
         // item drops: Minestom fires ItemDropEvent and clears the hand but never spawns an ItemEntity
         ItemDrop.install(events, games);
 
@@ -145,6 +149,8 @@ public final class MinestomBootstrap {
                         .set(io.github.term4.polyp.MechanicsKeys.TNT,
                                 io.github.term4.polyp.presets.hypixel.Tnt.config().toBuilder()
                                         .igniteOnPlace(false).build())
+                        .set(io.github.term4.polyp.MechanicsKeys.PROJECTILES, ArrowDamage.in(
+                                io.github.term4.polyp.presets.Preset.HYPIXEL_BEDWARS.profile().get(io.github.term4.polyp.MechanicsKeys.PROJECTILES)))
                         .build();
         polyp.profiles().setGlobal(pvpProfile);
         // lobby falls are free (the hub's void guard owns them); game falls use Polyp's fall damage
@@ -211,6 +217,7 @@ public final class MinestomBootstrap {
         });
         events.addListener(AsyncPlayerConfigurationEvent.class, event -> {
             if (ManagementCommands.blockJoin(event.getPlayer())) return;
+            ManagementCommands.dropOlder(event.getPlayer());
             event.setSpawningInstance(lobby);
         });
         events.addListener(PlayerSpawnEvent.class, event -> {
@@ -300,15 +307,14 @@ public final class MinestomBootstrap {
                 return;
             }
             if (Lobby.PRACTICE.equals(fam) || portal.equalsIgnoreCase("practice")) {
-                ep.openInventory(ModeMenu.build("PRACTICE"));
+                ModeMenu.open(ep, "PRACTICE");
                 return;
             }
             GameModes.Mode mode = GameModes.byId(portal);
             if (mode != null && mode.family().equalsIgnoreCase(fam)) {
-                Lobby.enterGame(ep);
                 ep.sendMessage(Component.text(GameStart.byMode(games, catalog, ep, mode)));
             } else {
-                ep.openInventory(ModeMenu.build(fam));
+                ModeMenu.open(ep, fam);
             }
         });
 
@@ -337,6 +343,7 @@ public final class MinestomBootstrap {
             }
         }
 
+        MenuStyle.install(events);
         // a mode picked from a hub NPC's menu starts a game on a fitting arena; lobby menus route their clicks
         events.addListener(net.minestom.server.event.inventory.InventoryClickEvent.class, event -> {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inv)) return;
@@ -349,7 +356,6 @@ public final class MinestomBootstrap {
                 GameModes.Mode mode = ModeMenu.modeAt(inv, event.getSlot());
                 if (mode == null) return;
                 event.getPlayer().closeInventory();
-                Lobby.enterGame(event.getPlayer());
                 event.getPlayer().sendMessage(Component.text(
                         GameStart.byMode(games, catalog, event.getPlayer(), mode)));
                 return;
@@ -370,6 +376,10 @@ public final class MinestomBootstrap {
                 Cosmetics.useItem(lp, event.getItemStack());
                 return;
             }
+            if (LobbyItems.runCommands(lp, event.getItemStack())) {
+                event.setCancelled(true);
+                return;
+            }
             LobbyItems.Kind kind = LobbyItems.kind(event.getItemStack());
             if (kind == null) return;
             event.setCancelled(true);
@@ -378,7 +388,7 @@ public final class MinestomBootstrap {
             switch (kind) {
                 case GAME_MENU -> {
                     if (mainLobby) LobbyMenus.openGameMenu(lp);
-                    else lp.openInventory(ModeMenu.build(fam));
+                    else ModeMenu.open(lp, fam);
                 }
                 case PROFILE -> LobbyMenus.openProfile(lp);
                 case SHOP -> LobbyMenus.openShop(lp,
@@ -386,14 +396,14 @@ public final class MinestomBootstrap {
                 case MAP_SELECTOR -> {
                     if (Lobby.BEDWARS.equals(fam)) MapSelectorMenu.open(lp, "bedwars_eight_one");
                     else if (Lobby.SKYWARS.equals(fam)) MapSelectorMenu.open(lp, "solo_normal");
-                    else if (!mainLobby) lp.openInventory(ModeMenu.build(fam));
+                    else if (!mainLobby) ModeMenu.open(lp, fam);
                     else LobbyMenus.openMapSelector(lp);
                 }
                 case COLLECTIBLES -> LobbyMenus.openCollectibles(lp);
                 case LOBBY_SELECTOR -> LobbyMenus.openLobbySelector(lp);
                 case VISIBILITY -> {
                     boolean hidden = LobbyVisibility.toggle(lp);
-                    lp.getInventory().setItemStack(7, LobbyItems.visibility(hidden));
+                    LobbyItems.showVisibility(lp, hidden);
                     lp.sendMessage(Component.text(hidden
                             ? "\u00a7cPlayers are now hidden from you."
                             : "\u00a7aPlayers are now visible to you."));
@@ -404,27 +414,12 @@ public final class MinestomBootstrap {
 
         LobbyCommands.register(catalog, games);
 
-        // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled;
-        // an empty bucket on a liquid source fills it back (the PlayerBucketFillEvent workaround)
+        Liquids.install(events, games);
+        // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled
         events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {
             net.minestom.server.item.Material m = event.getItemStack().material();
             Object runningBucket = games.gameAt(event.getPlayer().getInstance());
             if (runningBucket == null) return;
-            if (m == net.minestom.server.item.Material.BUCKET) {
-                net.minestom.server.coordinate.Point click = event.getPosition();
-                int x = click.blockX(), y = click.blockY(), z = click.blockZ();
-                net.minestom.server.instance.block.Block src =
-                        event.getPlayer().getInstance().getBlock(x, y, z);
-                String key = src == null ? "" : src.name();
-                String filled = key.startsWith("minecraft:water") || key.equals("water") ? "WATER_BUCKET"
-                        : key.startsWith("minecraft:lava") || key.equals("lava") ? "LAVA_BUCKET" : null;
-                if (filled == null) return;
-                event.getPlayer().getInstance().setBlock(x, y, z, net.minestom.server.instance.block.Block.AIR);
-                event.getPlayer().getInventory().setItemStack(event.getPlayer().getHeldSlot(),
-                        net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.fromKey(
-                                filled.equals("WATER_BUCKET") ? "minecraft:water_bucket" : "minecraft:lava_bucket")));
-                return;
-            }
             if (m == net.minestom.server.item.Material.FLINT_AND_STEEL) {
                 net.minestom.server.utils.Direction d = event.getBlockFace().toDirection();
                 net.minestom.server.coordinate.Point pos = event.getPosition()
@@ -440,6 +435,12 @@ public final class MinestomBootstrap {
                     if (deny != null) { event.getPlayer().sendMessage(Component.text(deny)); return; }
                 }
                 inst.setBlock(bpos, fire);
+                // Bed Wars counts down its own fires; elsewhere one goes out after 5 to 15 seconds, on netherrack never
+                if (!(runningBucket instanceof LatticeGame own && !own.keepsBuckets())
+                        && !inst.getBlock(bpos.add(0, -1, 0)).compare(Block.NETHERRACK))
+                    inst.scheduler().buildTask(() -> {
+                        if (inst.isChunkLoaded(bpos) && inst.getBlock(bpos).compare(Block.FIRE)) inst.setBlock(bpos, Block.AIR);
+                    }).delay(net.minestom.server.timer.TaskSchedule.tick(100 + java.util.concurrent.ThreadLocalRandom.current().nextInt(200))).schedule();
                 if (runningBucket instanceof LatticeGame rule) rule.onBlockPlaced(event.getPlayer(), bpos, fire);
                 return;
             }
@@ -463,9 +464,11 @@ public final class MinestomBootstrap {
             }
             event.getPlayer().getInstance().setBlock(bpos, fblock);
             if (runningBucket instanceof LatticeGame rule) rule.onBlockPlaced(event.getPlayer(), bpos, fblock);
-            // Hypixel uses the bucket up: no empty bucket is given back
-            event.getPlayer().getInventory().setItemStack(event.getPlayer().getHeldSlot(),
-                    net.minestom.server.item.ItemStack.AIR);
+            boolean keep = !(runningBucket instanceof LatticeGame rule) || rule.keepsBuckets();
+            boolean lava = m == net.minestom.server.item.Material.LAVA_BUCKET;
+            // Bed Wars has rules of its own for lava
+            if (keep || !lava) Liquids.pour(event.getPlayer(), event.getPlayer().getInstance(), bpos, lava);
+            Liquids.emptied(event.getPlayer(), keep);
         });
 
         // block placing: Minestom does not place the block for us, so a game instance gets it set here; the lobby
@@ -521,21 +524,7 @@ public final class MinestomBootstrap {
                 ruleGame.onBlockPlaced(event.getPlayer(), event.getBlockPosition(), placed);
         });
 
-        // consumables: potions and the golden apple apply their effect when used
-        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event ->
-                ItemEffects.use(event.getPlayer(), event.getItemStack()));
-        // ender pearl: launch the projectile and consume the stack (the landing handler teleports the thrower)
-        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
-            if (event.getItemStack().material() != net.minestom.server.item.Material.ENDER_PEARL) return;
-            if (games.gameAt(event.getPlayer().getInstance()) == null) return;
-            if (EnderPearlGadget.launch(event.getPlayer()) == null) return;
-            int held = event.getPlayer().getHeldSlot() & 0xFF;
-            net.minestom.server.item.ItemStack raw = event.getPlayer().getInventory().getItemStack(held);
-            if (raw == null || raw.isAir()) return;
-            event.getPlayer().getInventory().setItemStack(held, raw.amount() > 1
-                    ? raw.withAmount(raw.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
-        });
-
+        // potions and the golden apple work when they are drunk and eaten up: Polyp's ConsumableSystem does that
         // block breaking outside a game (all lobby instances) is denied, and the client gets the block back
         events.addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
             if (games.gameAt(event.getInstance()) == null) BlockResync.deny(event);
@@ -549,8 +538,15 @@ public final class MinestomBootstrap {
         System.out.println("[lattice] modules: " + modules.size());
 
         int port = port();
-        server.start("0.0.0.0", port);
-        System.out.println("[lattice] Minestom server listening on " + port);
+        String bind = System.getProperty("lattice.bind", "0.0.0.0");
+        if (Boolean.getBoolean("lattice.manualticks")) {
+            // no tick thread: a headless check drives the ticks itself, as fast as they run
+            MinecraftServer.process().start(new java.net.InetSocketAddress(bind, port));
+            MinecraftServer.process().dispatcher().start();
+        } else {
+            server.start(bind, port);
+        }
+        System.out.println("[lattice] Minestom server listening on " + bind + ":" + port);
 
         // self-hosted nicety: shut the server down after 10 minutes with nobody online
         final long[] idleSince = { System.currentTimeMillis() };

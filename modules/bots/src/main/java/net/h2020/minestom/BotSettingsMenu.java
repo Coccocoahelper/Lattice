@@ -52,7 +52,7 @@ public final class BotSettingsMenu {
         Page page = new Page(inv, settings);
         PAGES.put(inv, page);
         render(page);
-        p.openInventory(inv);
+        MenuStyle.open(p, "bot-settings", inv);
     }
 
     public boolean isMenu(Inventory inv) { return PAGES.containsKey(inv); }
@@ -104,14 +104,9 @@ public final class BotSettingsMenu {
                 "waiting for the brain to send them."),
                 type -> { s.bedRaid = !s.bedRaid; s.save(); s.apply(); });
         set(page, SLOT_DIAG, toggle("Diagonal stance", s.diagonalStance, Material.STRING,
-                "Back down the bridge, S-key travel, two", "blocks a stance. Off: the straight bridge",
-                "handles diagonals one block at a time."),
-                type -> {
-                    s.diagonalStance = !s.diagonalStance;
-                    s.save();
-                    s.apply();
-                    if (s.diagonalStance) net.h2020.minestom.ai.motor.BridgeTuning.resetParked();
-                });
+                "Every diagonal bridge is a ninja bridge:", "S and one strafe key, shift tapped.",
+                "Off: each bot keeps its own technique."),
+                type -> { s.diagonalStance = !s.diagonalStance; s.save(); s.apply(); });
         boolean botsTrain = net.h2020.minestom.ai.ml.MlSettings.trainFromBots();
         set(page, SLOT_ML, toggle("Learn from bots", botsTrain, Material.WRITABLE_BOOK,
                 "Players always train the behaviour, intent,", "shop, placement and role models.",

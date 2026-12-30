@@ -27,8 +27,10 @@ public class YamlConfiguration implements ConfigurationSection {
         try {
             if (f != null && f.isFile()) {
                 Yaml y = new Yaml();
-                Object o = y.load(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8));
-                if (o instanceof Map) flatten("", (Map<?, ?>) o, c.values);
+                // closed again: Windows does not delete a file that is still open
+                try (InputStreamReader in = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
+                    if (y.load(in) instanceof Map<?, ?> m) flatten("", m, c.values);
+                }
             }
         } catch (Throwable ignored) { }
         return c;

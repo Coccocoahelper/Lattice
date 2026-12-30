@@ -48,7 +48,7 @@ final class LegacyBossBar {
             w.writeByte((0 << 5) | 0);
             w.writeByte(0x20); // invisible
             w.writeByte((4 << 5) | 2);
-            w.writeString(LegacyComponents.json(title));
+            w.writeString(LegacyComponents.legacy(title));
             w.writeByte((0 << 5) | 3);
             w.writeByte(1);
             w.writeByte((3 << 5) | 6);
@@ -66,7 +66,7 @@ final class LegacyBossBar {
             Wire.Writer w = new Wire.Writer();
             w.writeVarInt(entityId);
             w.writeByte((4 << 5) | 2);
-            w.writeString(LegacyComponents.json(title));
+            w.writeString(LegacyComponents.legacy(title));
             w.writeByte((3 << 5) | 6);
             w.writeFloat(health * 300f);
             w.writeByte(0x7F);

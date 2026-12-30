@@ -209,7 +209,7 @@ public final class SettingsMenu {
                 "\u00a77Picking one only changes where you",
                 "\u00a77stand while you wait."), null);
 
-        p.openInventory(inv);
+        MenuStyle.open(p, "settings", inv);
         return inv;
     }
 
@@ -285,7 +285,7 @@ public final class SettingsMenu {
                     "\u00a7eClick to choose"), (pl, type) -> openFamily(pl, fam));
         }
         put(inv, 22, item(Material.ARROW, "\u00a77Back"), (pl, type) -> open(pl));
-        p.openInventory(inv);
+        MenuStyle.open(p, "settings", inv);
         return inv;
     }
 
@@ -314,7 +314,7 @@ public final class SettingsMenu {
                     (pl, type) -> pick(pl, fam, name));
         }
         put(inv, rows * 9 - 1, item(Material.ARROW, "\u00a77Back"), (pl, type) -> openLobbies(pl));
-        p.openInventory(inv);
+        MenuStyle.open(p, "settings", inv);
         return inv;
     }
 

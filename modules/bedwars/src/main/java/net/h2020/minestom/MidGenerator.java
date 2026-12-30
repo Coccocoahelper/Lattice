@@ -76,15 +76,27 @@ public final class MidGenerator {
         for (Player p : instance.getPlayers()) holo.show(p);
         try {
             Entity d = new Entity(net.minestom.server.entity.EntityType.BLOCK_DISPLAY);
-            d.editEntityMeta(net.minestom.server.entity.metadata.display.BlockDisplayMeta.class, m -> m.setBlockState(
-                    kind == Kind.DIAMOND
-                            ? net.minestom.server.instance.block.Block.DIAMOND_BLOCK
-                            : net.minestom.server.instance.block.Block.EMERALD_BLOCK));
+            d.editEntityMeta(net.minestom.server.entity.metadata.display.BlockDisplayMeta.class, m -> {
+                m.setBlockState(kind == Kind.DIAMOND
+                        ? net.minestom.server.instance.block.Block.DIAMOND_BLOCK
+                        : net.minestom.server.instance.block.Block.EMERALD_BLOCK);
+                m.setScale(new net.minestom.server.coordinate.Vec(SIZE, SIZE, SIZE));
+                turn(m, 0);
+            });
             d.setNoGravity(true);
             d.setHasPhysics(false);
             d.setInstance(instance, at.add(0, 0.9, 0));
             display = d;
         } catch (Throwable ignored) { }
+    }
+
+    private static final double SIZE = 0.6;
+
+    /** A block display hangs from its corner, so a turn also has to move it to keep the middle over the pad. */
+    private static void turn(net.minestom.server.entity.metadata.display.BlockDisplayMeta m, double angle) {
+        m.setLeftRotation(new float[]{0f, (float) Math.sin(angle / 2.0), 0f, (float) Math.cos(angle / 2.0)});
+        double h = SIZE / 2, sin = Math.sin(angle), cos = Math.cos(angle);
+        m.setTranslation(new net.minestom.server.coordinate.Vec(-(h * cos + h * sin), 0, -(h * cos - h * sin)));
     }
 
     /** Spin/bob the block over the pad, once per playing tick (Bukkit Generator.animate). */
@@ -94,8 +106,7 @@ public final class MidGenerator {
         double bob = Math.sin(tick / 18.0 + phase) * 0.18;
         try {
             display.editEntityMeta(net.minestom.server.entity.metadata.display.BlockDisplayMeta.class,
-                    m -> m.setLeftRotation(new float[]{0f, (float) Math.sin(angle / 2.0),
-                            0f, (float) Math.cos(angle / 2.0)}));
+                    m -> turn(m, angle));
             display.teleport(at.add(0, 0.9 + bob, 0));
         } catch (Throwable ignored) { }
     }

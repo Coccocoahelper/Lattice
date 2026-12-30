@@ -29,6 +29,43 @@ public final class Cage {
 
     private static String at(int x, int y, int z) { return x + "," + y + "," + z; }
 
+    /** Farther out than this and a cage is no longer a cage but the scenery it touches. */
+    private static final int REACH = 4;
+
+    /**
+     * Take away the cage that the map's own world has around a spawn: whatever hangs free in the air there, and else its
+     * walls only, when a tree or a roof touches them. Without this the players stay locked in when the round starts.
+     */
+    static int removeOwn(InstanceContainer instance, Pos feet) {
+        int fx = feet.blockX(), fy = feet.blockY(), fz = feet.blockZ();
+        List<int[]> walls = new ArrayList<int[]>();
+        for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++)
+                for (int y = -3; y <= 3; y++) if (solid(instance, fx + x, fy + y, fz + z)) walls.add(new int[]{x, y, z});
+        java.util.Deque<int[]> next = new java.util.ArrayDeque<int[]>(walls);
+        Map<String, int[]> hanging = new LinkedHashMap<String, int[]>();
+        for (int[] w : walls) hanging.put(at(w[0], w[1], w[2]), w);
+        boolean free = true;
+        while (free && !next.isEmpty()) {
+            int[] c = next.poll();
+            for (int side = 0; side < 27; side++) {
+                int[] n = {c[0] + side % 3 - 1, c[1] + side / 3 % 3 - 1, c[2] + side / 9 - 1};
+                if (hanging.containsKey(at(n[0], n[1], n[2])) || !solid(instance, fx + n[0], fy + n[1], fz + n[2])) continue;
+                if (Math.abs(n[0]) > REACH || Math.abs(n[2]) > REACH || n[1] < -REACH || n[1] > REACH + 3) { free = false; break; }
+                hanging.put(at(n[0], n[1], n[2]), n);
+                next.add(n);
+            }
+        }
+        java.util.Collection<int[]> gone = free ? hanging.values() : walls;
+        for (int[] b : gone) instance.setBlock(fx + b[0], fy + b[1], fz + b[2], Block.AIR);
+        return gone.size();
+    }
+
+    private static boolean solid(InstanceContainer instance, int x, int y, int z) {
+        return y >= instance.getCachedDimensionType().minY() && y < instance.getCachedDimensionType().maxY()
+                && instance.isChunkLoaded(x >> 4, z >> 4) && !instance.getBlock(x, y, z).air();
+    }
+
     /** Raise the cage, remembering what it covers. */
     public void build(InstanceContainer instance, Block material) {
         if (built) return;

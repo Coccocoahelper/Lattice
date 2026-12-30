@@ -86,7 +86,7 @@ points:
   team.white.upgrades:
     - {x: -27.537757646848167, y: 66, z: 90.99331226247274, yaw: 89.258545}
   team.white.generator:
-    - {x: -34, y: 65.5, z: 94.5, yaw: 0}
+    - {x: -33.5, y: 66, z: 94.5, yaw: 0}
   team.yellow.spawn:
     - {x: 92.47357850698647, y: 66, z: 34.47878025929901, yaw: 89.404785}
   team.yellow.bed:

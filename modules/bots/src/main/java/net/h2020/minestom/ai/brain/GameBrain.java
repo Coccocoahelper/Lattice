@@ -43,9 +43,10 @@ public abstract class GameBrain extends BaseBrain {
 
     public List<Player> teammates() {
         GameTeam t = myTeam();
-        List<Player> out = new java.util.ArrayList<>();
-        if (t == null) return out;
-        for (Player p : t.members()) if (p != ctx.player) out.add(p);
+        if (t == null) return new java.util.ArrayList<>();
+        List<? extends Player> members = t.members();
+        List<Player> out = new java.util.ArrayList<>(members.size());
+        for (Player p : members) if (p != ctx.player) out.add(p);
         return out;
     }
 

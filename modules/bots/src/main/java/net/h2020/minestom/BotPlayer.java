@@ -16,6 +16,7 @@ final class BotPlayer extends Player {
 
     BotPlayer(PlayerConnection connection, GameProfile profile) {
         super(connection, profile);
+        NpcPlayer.announceChanges(this);
     }
 
     @Override

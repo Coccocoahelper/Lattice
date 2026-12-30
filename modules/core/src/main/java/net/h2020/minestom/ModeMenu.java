@@ -10,6 +10,7 @@ import net.minestom.server.item.Material;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * The mode picker behind a hub NPC: one clickable item per mode of that family.
@@ -21,7 +22,7 @@ import java.util.Map;
 public final class ModeMenu {
 
     private static final Map<Inventory, Map<Integer, GameModes.Mode>> MENUS =
-            new LinkedHashMap<Inventory, Map<Integer, GameModes.Mode>>();
+            new WeakHashMap<Inventory, Map<Integer, GameModes.Mode>>();
 
     /** Slots used, in reading order: the middle run of the first row, then the same spread across the second. */
     private static final int[] SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 21, 23, 25};
@@ -55,7 +56,11 @@ public final class ModeMenu {
             String description = GameModes.menuDescription(m);
             if (subtitle == null) subtitle = GameModes.defaultSubtitle(m);
             if (description == null) description = GameModes.defaultDescription(m);
-            Material icon = Material.PAPER;
+            Material icon = switch (m.family()) {
+                case "BEDWARS" -> Material.RED_BED;
+                case "SKYWARS" -> Material.ENDER_EYE;
+                default -> Material.PAPER;
+            };
             if (m.id().startsWith("practice_")) icon = switch (m.id()) {
                 case "practice_fireball", "practice_fireballjump" -> Material.FIRE_CHARGE;
                 case "practice_bow" -> Material.BOW;
@@ -65,12 +70,14 @@ public final class ModeMenu {
                 case "practice_blockin", "practice_blockclutch" -> Material.WHITE_WOOL;
                 default -> Material.PAPER;
             };
+            if (GameModes.menuIcon(m) != null) icon = GameModes.menuIcon(m);
             ItemStack stack = ItemStack.of(icon).withCustomName(name);
             if (subtitle != null || description != null) {
-                if (subtitle != null)
-                    stack = stack.withLore(LatticeConfig.component(LatticeConfig.color("\u00a78" + subtitle)), Component.empty());
-                if (description != null)
-                    stack = stack.withLore(Component.text(description, NamedTextColor.GRAY));
+                List<Component> lore = new java.util.ArrayList<Component>();
+                if (subtitle != null) lore.add(LatticeConfig.component(LatticeConfig.color("\u00a78" + subtitle)));
+                if (subtitle != null && description != null) lore.add(Component.empty());
+                if (description != null) lore.add(LatticeConfig.component(LatticeConfig.color("\u00a77" + description)));
+                stack = stack.withLore(lore);
             } else {
                 stack = stack.withLore(Component.text(m.id() + "  " + m.teamSize() + "x" + m.teams(),
                         NamedTextColor.GRAY));
@@ -83,6 +90,10 @@ public final class ModeMenu {
                 .withLore(Component.text("Return to the main lobby.", NamedTextColor.GRAY)));
         MENUS.put(inv, bySlot);
         return inv;
+    }
+
+    public static void open(net.minestom.server.entity.Player p, String family) {
+        MenuStyle.open(p, "play-" + family.toLowerCase(java.util.Locale.ROOT), build(family));
     }
 
     /** The mode at a clicked slot of one of our menus, or null. */

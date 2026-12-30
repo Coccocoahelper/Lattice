@@ -16,7 +16,7 @@ public final class Sounds {
     public static final Sound ENDERDRAGON_GROWL = sound("minecraft:entity.ender_dragon.growl", 1f, 1f);
     public static final Sound GLASS = sound("minecraft:block.glass.break", 1f, 1f);
     public static final Sound CHEST_OPEN = sound("minecraft:block.chest.open", 0.5f, 1.6f);
-    public static final Sound SUCCESSFUL_HIT = sound("minecraft:entity.player.attack.strong", 1f, 1f);
+    public static final Sound SUCCESSFUL_HIT = sound("minecraft:entity.arrow.hit_player", 1f, 1f);
     public static final Sound BOW_SHOOT = sound("minecraft:entity.arrow.shoot", 1f, 1f);
     public static final Sound FIREWORK_LAUNCH = sound("minecraft:entity.firework_rocket.launch", 1f, 1f);
 

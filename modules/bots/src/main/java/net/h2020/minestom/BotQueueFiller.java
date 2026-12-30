@@ -21,6 +21,9 @@ import java.util.Random;
  * Trickles bots into waiting games like a real queue (config {@code core.bot-fill}: enabled, min/max seconds, speed,
  * cheater-percent, cheat-types), fills a duel's second seat immediately, and keeps {@code core.background-games}
  * bot-only games running. Modelled on the Bukkit BotQueueFiller.
+ *
+ * <p>Every waiting game a real player is in is filled to its last seat before the countdown ends. A player who joins
+ * later gets a bot's seat ({@link BotSeats}), and the bots leave with the last player. No other game gets any.
  */
 public final class BotQueueFiller {
 
@@ -29,6 +32,11 @@ public final class BotQueueFiller {
     private static Games gamesRef;
     private static MapCatalog catalogRef;
     private static boolean enabled = true;
+    /** Bot-only games started by {@link #maintainBackground}: filled although nobody real is in them. */
+    private static final Map<Object, Boolean> BACKGROUND = new java.util.WeakHashMap<>();
+    /** Running games that had a real player, and since when they have none. */
+    private static final Map<Object, Long> LEFT_ALONE = new IdentityHashMap<>();
+    private static final long ALONE_MS = 20_000L, ALONE_RETURN_MS = 300_000L;
     private static double minSeconds = 20, maxSeconds = 60, speed = 1.0, cheaterPercent = 0;
     private static List<String> cheatTypes = List.of();
     private static int backgroundGames = 0;
@@ -42,6 +50,10 @@ public final class BotQueueFiller {
         final double targetSeconds;
         long nextAtMs;
         int burstLeft;
+        /** Bots in a row that did not get in; after five the game is left as it is. */
+        int failed;
+        /** The bots this class put into the game, last one first to go. */
+        final List<Bot> bots = new ArrayList<>();
         FillState(double targetSeconds, long nextAtMs) { this.targetSeconds = targetSeconds; this.nextAtMs = nextAtMs; }
     }
 
@@ -56,6 +68,11 @@ public final class BotQueueFiller {
         if (scheduled) return;
         scheduled = true;
         if (System.getProperty("lattice.selftest") != null) return;
+        BotSeats.keeper(new BotSeats.Keeper() {
+            @Override public int bots(LatticeGame g) { return waiting(g) ? seated(g).size() : 0; }
+            @Override public boolean giveUp(LatticeGame g) { return BotQueueFiller.giveUp(g); }
+            @Override public boolean coming(LatticeGame g) { return needsBots(g); }
+        });
         MinecraftServer.getSchedulerManager().buildTask(BotQueueFiller::tick)
                 .delay(TaskSchedule.tick(40))
                 .repeat(TaskSchedule.tick(2)).schedule();
@@ -99,46 +116,174 @@ public final class BotQueueFiller {
         if (gamesRef == null) return;
         long now = System.currentTimeMillis();
         if (enabled) {
+            STATES.keySet().retainAll(running());
             for (Object raw : new ArrayList<>(gamesRef.all())) {
                 if (!(raw instanceof LatticeGame lg)) continue;
-                try { maybeFill(lg, now); } catch (Throwable t) { STATES.put(raw, new FillState(1, Long.MAX_VALUE)); }
+                try { maybeFill(lg, now); } catch (Throwable t) {
+                    FillState st = STATES.computeIfAbsent(raw, k -> newState(now));
+                    st.failed++;
+                    st.nextAtMs = now + 500;
+                }
             }
         }
+        endAbandoned(now);
+        sendIdleAway(now);
         if (now - lastBackgroundAt >= 10_000L) {
             lastBackgroundAt = now;
             maintainBackground();
         }
     }
 
+    /** Bots that have been in a game, and since when they are out of it (0 while they are in one). */
+    private static final Map<Bot, Long> PLAYED = new java.util.WeakHashMap<>();
+
+    /** With {@code lobby-bots: 0} nobody waits in a lobby: a bot that is out of its game leaves the server. */
+    private static void sendIdleAway(long now) {
+        if (LobbyBots.target() > 0) return;
+        for (Bot b : BotRegistry.all()) {
+            if (b.isRemoved()) continue;
+            if (gamesRef.gameAt(b.entity().getInstance()) != null) { PLAYED.put(b, 0L); continue; }
+            Long since = PLAYED.get(b);
+            if (since == null) continue;
+            if (since == 0) PLAYED.put(b, now);
+            else if (now - since > 1000L) { PLAYED.remove(b); BotRegistry.remove(b); }
+        }
+    }
+
+    /**
+     * Bots do not play on by themselves: a game nobody real plays or watches any more ends. One that everybody left
+     * before it began waits five minutes for the next, so that the worlds of many maps do not pile up.
+     */
+    private static void endAbandoned(long now) {
+        LEFT_ALONE.keySet().retainAll(running());
+        for (Object raw : gamesRef.all()) {
+            if (!(raw instanceof LatticeGame lg) || !"PLAYING".equals(lg.gameState()) && !waiting(lg) || "PRACTICE".equalsIgnoreCase(lg.family())) continue;
+            if (hasHuman(lg)) { LEFT_ALONE.put(raw, 0L); continue; }
+            Long since = LEFT_ALONE.get(raw);
+            if (since == null) continue;
+            if (since == 0) LEFT_ALONE.put(raw, now);
+            else if (now - since > (lg.awaitsReturn() || waiting(lg) ? ALONE_RETURN_MS : ALONE_MS)) {
+                LEFT_ALONE.remove(raw);
+                lg.shutdown();
+            }
+        }
+    }
+
+    /** Identity set of the running games: a finished game takes its fill state with it. */
+    private static java.util.Set<Object> running() {
+        java.util.Set<Object> out = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        out.addAll(gamesRef.all());
+        return out;
+    }
+
+    private static boolean waiting(LatticeGame lg) {
+        String st = lg.gameState();
+        return "WAITING".equals(st) || "COUNTDOWN".equals(st);
+    }
+
+    /** A real player is in the game, and not only watching. */
+    private static boolean hasPlayer(LatticeGame lg) {
+        Instance inst = lg.instance();
+        if (inst == null) return false;
+        for (net.minestom.server.entity.Player p : inst.getPlayers())
+            if (!Lobby.isBot(p) && p.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR) return true;
+        return false;
+    }
+
+    /** A waiting game that gets bots and has free seats. */
+    private static boolean needsBots(LatticeGame lg) {
+        if (!enabled || !fillable(lg) || !hasPlayer(lg) && !BACKGROUND.containsKey(lg)) return false;
+        FillState st = STATES.get(lg);
+        return (st == null || st.failed < 5) && !net.h2020.api.core.ReplayState.isHost(lg.gameId());
+    }
+
+    private static List<Bot> seated(LatticeGame lg) {
+        List<Bot> out = new ArrayList<>();
+        for (Bot b : BotRegistry.all()) if (!b.isRemoved() && b.entity().getInstance() == lg.instance()) out.add(b);
+        return out;
+    }
+
+    /** The bot that came last leaves the waiting game, so that a player can have its seat. */
+    private static synchronized boolean giveUp(LatticeGame lg) {
+        if (!waiting(lg)) return false;
+        List<Bot> all = seated(lg);
+        if (all.isEmpty()) return false;
+        Bot b = all.get(all.size() - 1);
+        FillState st = STATES.get(lg);
+        if (st != null) st.bots.remove(b);
+        try { lg.leave(b.uuid()); } finally { BotRegistry.remove(b); }
+        return true;
+    }
+
+    private static boolean hasHuman(LatticeGame lg) {
+        Instance inst = lg.instance();
+        if (inst == null) return false;
+        for (net.minestom.server.entity.Player p : inst.getPlayers()) if (!Lobby.isBot(p)) return true;
+        return false;
+    }
+
+    /** A waiting game of this mode that still has a seat for a bot, or null. */
+    public static synchronized LatticeGame needingBot(String modeId) {
+        if (gamesRef == null || modeId == null) return null;
+        for (Object raw : gamesRef.all())
+            if (raw instanceof LatticeGame lg && modeId.equalsIgnoreCase(lg.gameModeId()) && needsBots(lg)) return lg;
+        return null;
+    }
+
+    /** Put a bot whose own game is over into a game that needs one, so it is counted like a freshly queued bot. */
+    public static synchronized boolean requeue(Bot bot, String modeId) {
+        LatticeGame lg = needingBot(modeId);
+        if (lg == null || !lg.addPlayer(bot.entity())) return false;
+        FillState st = STATES.get(lg);
+        if (st == null) STATES.put(lg, st = newState(System.currentTimeMillis()));
+        st.bots.add(bot);
+        return true;
+    }
+
+    /** Nobody real is left: the bots this class added leave the waiting game and the server. */
+    private static void release(LatticeGame lg, FillState st) {
+        st.bots.removeIf(b -> b.isRemoved() || b.entity().getInstance() != lg.instance());
+        while (!st.bots.isEmpty()) {
+            Bot b = st.bots.remove(st.bots.size() - 1);
+            try { lg.leave(b.uuid()); } finally { BotRegistry.remove(b); }
+        }
+    }
+
+    private static FillState newState(long now) {
+        return new FillState(rand(minSeconds, maxSeconds) / speed, now + (long) (rand(0.5, 2.5) * 1000 / speed));
+    }
+
     private static boolean fillable(LatticeGame lg) {
         String fam = lg.family();
         if (fam == null || fam.isEmpty() || fam.equalsIgnoreCase("PRACTICE")) return false;
-        String st = lg.gameState();
-        if (!"WAITING".equals(st) && !"COUNTDOWN".equals(st)) return false;
+        if (!waiting(lg) || lg.privateCode() != null) return false; // that one is only for those who have the code
         int max = lg.maxPlayers();
         return max > 0 && lg.gamePlayerCount() < max && lg.instance() != null;
     }
 
     private static void maybeFill(LatticeGame lg, long now) {
-        if (!fillable(lg)) return;
-        if (net.h2020.api.core.ReplayState.isHost(lg.gameId())) return;
+        FillState st = STATES.get(lg);
+        if (st != null && waiting(lg) && !hasPlayer(lg) && !BACKGROUND.containsKey(lg)) release(lg, st);
+        if (!needsBots(lg)) return;
         // A duel needs exactly one opponent; the second seat is filled at once every filler tick (Bukkit rule).
         if ("DUELS".equalsIgnoreCase(lg.family())) {
-            if (spawnInto(lg) == null) STATES.put(lg, new FillState(1, Long.MAX_VALUE));
+            if (st == null) STATES.put(lg, st = new FillState(1, now));
+            if (now < st.nextAtMs) return;
+            Bot b = spawnInto(lg);
+            if (b == null) { st.failed++; st.nextAtMs = now + 500; } else { st.failed = 0; st.bots.add(b); }
             return;
         }
-        FillState st = STATES.get(lg);
-        if (st == null) {
-            double target = rand(minSeconds, maxSeconds) / speed;
-            st = new FillState(target, now + (long) (rand(0.5, 2.5) * 1000 / speed));
-            STATES.put(lg, st);
-        }
+        if (st == null) STATES.put(lg, st = newState(now));
+        // The countdown begins with half a lobby or less: whoever is still missing comes in the time that is left,
+        // the last one three seconds before the start.
+        int startsIn = lg.startsIn(), free = lg.maxPlayers() - lg.gamePlayerCount();
+        if (startsIn >= 0) st.nextAtMs = Math.min(st.nextAtMs, now + Math.max(0, startsIn * 50L - 3000) / free);
         if (now < st.nextAtMs) return;
         Bot b = spawnInto(lg);
-        if (b == null) { st.nextAtMs = Long.MAX_VALUE; return; }
-        int size = lg.gamePlayerCount(), max = lg.maxPlayers();
-        if (size >= max) { STATES.remove(lg); return; }
-        st.nextAtMs = now + nextGapMs(st, size, max);
+        if (b == null) { st.failed++; st.nextAtMs = now + 500; return; }
+        st.failed = 0;
+        st.bots.add(b);
+        st.nextAtMs = now + nextGapMs(st, lg.gamePlayerCount(), lg.maxPlayers());
     }
 
     /** Bukkit nextGapMs: exponential gaps, faster near full, occasional bursts of 2-4. */
@@ -214,17 +359,12 @@ public final class BotQueueFiller {
         String id = backgroundTypes.get(RND.nextInt(backgroundTypes.size()));
         GameModes.Mode mode = GameModes.byId(id);
         if (mode == null || mode.family().equalsIgnoreCase("PRACTICE")) return;
-        String fam = mode.family().toUpperCase(Locale.ROOT);
-        if (fam.startsWith("BEDWARS")) fam = "BEDWARS";
-        List<MapInfo> fitting = new ArrayList<>();
-        for (MapInfo m : catalogRef.arenas(fam)) {
-            if (m.isLobby()) continue;
-            if (m.teams().isEmpty() || m.teams().contains(mode.teams())) fitting.add(m);
-        }
+        List<MapInfo> fitting = catalogRef.arenas(mode);
         if (fitting.isEmpty()) return;
         MapInfo map = fitting.get(RND.nextInt(fitting.size()));
         try {
             Object created = GameStart.create(gamesRef, map, mode);
+            if (created instanceof LatticeGame) BACKGROUND.put(created, true);
             if (created instanceof LatticeGame lg)
                 System.out.println("[bots] background game " + lg.family().toLowerCase(Locale.ROOT) + "/"
                         + lg.gameMap() + " (" + mode.id() + ")");

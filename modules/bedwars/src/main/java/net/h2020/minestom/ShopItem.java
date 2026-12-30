@@ -124,7 +124,30 @@ public enum ShopItem {
     private static final java.util.Set<ShopItem> DISABLED =
             java.util.EnumSet.noneOf(ShopItem.class);
 
+    /** What shops/bedwars.yml shows a player; what is handed over does not change. Null keeps the code table's. */
+    record Look(String name, String description, Material icon, ShopCategory category) { }
+
+    private static final java.util.Map<ShopItem, Look> LOOK = new java.util.EnumMap<ShopItem, Look>(ShopItem.class);
+
+    static void setLook(ShopItem item, Look look) { LOOK.put(item, look); }
+
+    public String shownName() { Look l = LOOK.get(this); return l == null || l.name == null ? displayName : l.name; }
+
+    public String shownDescription() {
+        Look l = LOOK.get(this);
+        return l == null || l.description == null ? description : l.description;
+    }
+
+    public ShopCategory shownCategory() {
+        Look l = LOOK.get(this);
+        return l == null || l.category == null ? category : l.category;
+    }
+
+    /** The icon from shops/bedwars.yml, or null. */
+    public Material iconOverride() { Look l = LOOK.get(this); return l == null ? null : l.icon; }
+
     public static void resetOverrides() {
+        LOOK.clear();
         COST_OVERRIDE.clear();
         CURRENCY_OVERRIDE.clear();
         DISABLED.clear();

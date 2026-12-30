@@ -65,6 +65,8 @@ public final class Combat {
     public boolean allowRod = true;
     /** Set by a range drill: every fight is a bow fight, whatever the persona likes. */
     public boolean forceBow;
+    /** There is nobody else to fight here: never leave a target alone for a while because a fight got nowhere. */
+    public boolean onlyEnemy;
     public boolean allowBow = true, allowThrowables = true, allowFireball = false, allowPearl = false, allowGapple = true;
     public boolean allowChase = true;
     /** Our bed is gone (set by the Bed Wars brain): trade kills and beds, and use the clutch kit. */
@@ -215,7 +217,7 @@ public final class Combat {
     // progress toward the target: a fight that never gets into reach (target across the void, behind a wall, no path)
     // is given up instead of standing there forever
     private double bestDist;
-    private long bestDistTick;
+    private long bestDistTick, triedAgain;
     private final java.util.Map<java.util.UUID, Long> ignoreUntil = new java.util.HashMap<>();
     private int losCache = Raycast.CLEAR;
     private long losTick = -100;
@@ -302,7 +304,21 @@ public final class Combat {
         return until != null && ctx.tick < until;
     }
 
+    /** Given up on, or out of sight for so long that tick() would drop the fight again at once. */
+    public boolean pointless(Player p) {
+        Sighting s = ctx.perception.get(p);
+        return ignoring(p) || outOfSight(s);
+    }
+
+    private boolean outOfSight(Sighting s) { return s != null && !s.visible && s.unseenSeconds(ctx.tick) > 6; }
+
     private void giveUp() {
+        if (onlyEnemy) {
+            bestDist = Double.MAX_VALUE;
+            bestDistTick = triedAgain = ctx.tick;
+            if (ctx.nav.failed()) ctx.nav.stop();
+            return;
+        }
         if (target != null) ignoreUntil.put(target.getUniqueId(), ctx.tick + 400);
         disengage();
         if (ctx.nav.active() || ctx.nav.failed()) ctx.nav.stop();
@@ -344,7 +360,6 @@ public final class Combat {
             }
             return;      // a committed duel body fights to the death; this is the label, not a real game
         }
-        net.h2020.minestom.ai.combat.ZestTap.grounded = false;
         if (target != null) {
             int hits = hitsLanded - hitsAtStart;
             int swings = ctx.c.swings() - swingsAtStart;
@@ -727,7 +742,7 @@ public final class Combat {
         Location tl = targetPos();
         double d = me.distance(tl);
         Sighting s = ctx.perception.get(target);
-        if (d > 60 || (s != null && !s.visible && s.unseenSeconds(ctx.tick) > 6)) { disengage(); return; }
+        if (d > 60 || outOfSight(s)) { disengage(); return; }
         if (anchor != null && anchor.getWorld() == tl.getWorld() && anchor.distance(tl) > leash && d > 8) { disengage(); return; }
         if (critCooldown > 0) critCooldown--;
         if (rangedCooldown > 0) rangedCooldown--;
@@ -735,7 +750,7 @@ public final class Combat {
         if (rodCooldown > 0) rodCooldown--;
         if (ctx.tick % 30 == 0) cpsNow = sampleCps();
         if (d < bestDist - 0.5) { bestDist = d; bestDistTick = ctx.tick; }
-        long noHitsFor = ctx.tick - Math.max(Math.max(lastHitLanded, lastHurt), engagedAt);
+        long noHitsFor = ctx.tick - Math.max(Math.max(lastHitLanded, lastHurt), Math.max(engagedAt, triedAgain));
         // closing in, or trading hits, is progress; standing in "reach" swinging at a wall/pane is not
         long stalledFor = Math.min(ctx.tick - bestDistTick, noHitsFor);
         if (CombatStats.v2) { v2Tick(me, tl, d, stalledFor, noHitsFor); return; }
@@ -837,8 +852,10 @@ public final class Combat {
                 ctx.nav.tick();
                 if (ctx.nav.failed()) { giveUp(); return; }
             }
-            // bridging/pillaring toward them: eyes stay on the blocks (the bridger glances up on its own)
-            if (los && d < 14 && (!ctx.nav.doingAction() || d < 4.5)) aimTarget(Motor.P_COMBAT, AimIntent.COMBAT);
+            // bridging/pillaring toward them: eyes stay on the blocks (the bridger glances up on its own) until they can
+            // be hit. Looking up any earlier stops the bridge, and two that met like that stared at each other for ages
+            if (ctx.nav.doingAction() && los && d < 3.0) ctx.nav.stop();
+            if (los && d < 14 && !ctx.nav.doingAction()) aimTarget(Motor.P_COMBAT, AimIntent.COMBAT);
             // (mid-bridge the hand stays on the blocks: swapping to the sword every tick made the bridger right-click
             // with a sword and never place)
             if (!ctx.nav.doingAction()) {
@@ -853,7 +870,12 @@ public final class Combat {
 
     // ------------------------------------------------------------------------------------------------ v2
 
+    /** What the fight is doing this tick, for traces. */
+    private String doing = "";
+    public String doing() { return doing; }
+
     private void v2Tick(Location me, Location tl, double d, long stalledFor, long noHitsFor) {
+        doing = "bait";
         if (stalledFor > 200 && noHitsFor > 200) {
             // unreachable: a pearl across the gap first, if we have one
             if (tryEngagePearl(tl, d)) return;
@@ -862,9 +884,9 @@ public final class Combat {
         }
         // grounded only while actually in the combo: within reach and on solid ground. A knockback at a ledge still
         // gets its jump reset, because that one is survival, not rhythm.
-        net.h2020.minestom.ai.combat.ZestTap.grounded = net.h2020.minestom.ai.combat.ZestTap.enabled() && d < 4.0
+        ctx.motor.stayGrounded(net.h2020.minestom.ai.combat.ZestTap.enabled() && d < 4.0
                 && ctx.world().voidSides((int) Math.floor(me.getX()), (int) Math.floor(me.getY() + 0.01),
-                (int) Math.floor(me.getZ())) < 2;
+                (int) Math.floor(me.getZ())) < 2);
         boolean los = los(tl);
         double hp = ctx.health();
         // bait: give ground onto narrow footing and cut their way back (v2 path owns the fight tick)
@@ -880,9 +902,12 @@ public final class Combat {
         if (ctx.tick % 3 == 0) edgeBehind = edgeBehind(me, tl);
 
         // blocks: towering / walls / cutting in progress
+        doing = "blocks";
         if (tactics.busy()) {
-            if (tactics.tick()) return;
+            if (tactics.digging() && d < 3.2 && los && ctx.tick - lastHurt < 5) tactics.cancel();
+            else if (tactics.tick()) return;
         }
+        doing = "items";
         // items: potions, gapples, lava, fire, TNT
         items.allowGapple = allowGapple;
         items.allowTnt = ctx.bot.brain() instanceof net.h2020.minestom.ai.brain.BedwarsBrain;
@@ -907,6 +932,7 @@ public final class Combat {
             pWinTick = ctx.tick;
         }
         boolean losing = hp <= ctx.persona.retreatHealth + 2 && target.getHealth() > hp + 3;
+        doing = "bed";
         // the bed is right there and the defender is busy: put the sword away and break it now
         double enemyNear = nearestEnemyDist(d);
         if (bedRaid.active()) {
@@ -934,12 +960,14 @@ public final class Combat {
             }
         }
         net.h2020.minestom.ai.api.stats.CombatStats.inc("pre.consider.reach");
+        doing = "newblocks";
         tactics.cps = cpsNow;
         tactics.winProb = pWin;
         if (tactics.consider(target, d, losing || (retreating && hp <= 8))) return;
 
         // on top of a tower we just built: hold it (bow / throws / hit them if they pillar up next to us)
         if (tactics.holdingHigh()) {
+            doing = "tower";
             ctx.motor.sneak(true); // (sneaking: never steps off the tower)
             aimTarget(Motor.P_COMBAT, AimIntent.COMBAT);
             if (los && ranged(d, tl)) return;
@@ -957,6 +985,7 @@ public final class Combat {
             CombatStats.inc("corner.stand");
         }
         if (retreating && ctx.persona.skill.aggression < 0.85) {
+            doing = "retreat";
             aimTarget(Motor.P_COMBAT, AimIntent.COMBAT);
             if (allowPearl && !pearlUsed && hp <= 5 && d < 6 && Inv.findHotbar(ctx.player, Inv.PEARL) >= 0
                     && ctx.tick % 10 == 0 && ctx.rng.nextDouble() < 0.15 + 0.35 * ctx.persona.skill.overall) {
@@ -976,28 +1005,67 @@ public final class Combat {
         drawTicks = 0;
 
         // chase when far / unreachable directly
-        if (d > 6.5 || Math.abs(tl.getY() - me.getY()) > 2.5 || (stalledFor > 50 && (d > clickRange() || noHitsFor > 60))) {
+        if (heldAtEdge > 15) acrossUntil = ctx.tick + 60;
+        boolean across = d > 2.9 && ctx.tick < acrossUntil;
+        if (across || ctx.tick < roundUntil || d > 6.5 || Math.abs(tl.getY() - me.getY()) > 2.5 || (stalledFor > 50 && (d > clickRange() || noHitsFor > 60))) {
+            heldAtEdge = 0;
+            doing = "chase";
             if (allowChase) {
-                ctx.nav.follow(tl, 1.8, chaseOptions);
+                ctx.motor.stayGrounded(false);         // the way there may need a step up
+                // near and still no hit: something is between the two, so right up to them
+                ctx.nav.follow(tl, d < 3.5 && noHitsFor > 60 ? 0.9 : 1.8, chaseOptions);
                 ctx.nav.tick();
                 if (ctx.nav.failed()) {
                     if (tryEngagePearl(tl, d)) return;
                     giveUp();
                     return;
                 }
+                if (ctx.nav.arrived() && d < 3.5) {      // there: fight instead of waiting on the spot
+                    ctx.nav.stop();
+                    doing = "melee";
+                    meleeV2(tl, d);
+                    return;
+                }
             }
-            if (los && d < 14 && (!ctx.nav.doingAction() || d < 4.5)) aimTarget(Motor.P_COMBAT, AimIntent.COMBAT);
+            if (ctx.nav.doingAction() && los && d < 3.0) ctx.nav.stop(); // close enough to hit: the blocks can wait
+            if (los && d < 14 && !ctx.nav.doingAction()) aimTarget(Motor.P_COMBAT, AimIntent.COMBAT);
             if (!ctx.nav.doingAction()) {
                 if (d < clickRange()) fire(cpsNow);
                 selectWeapon();
             }
             return;
         }
+        if (heldAtEdge > 0) heldAtEdge--;
+        doing = "melee";
         if (ctx.nav.active()) ctx.nav.stop();
         meleeV2(tl, d);
     }
 
     private int pearlEscapeTicks;
+    /** How long a wall has been in the way, and until when we take a path round it. */
+    private int walled;
+    private long roundUntil;
+
+    /** Walking against something in a fight: up it when it is one block high, round it when it is higher. */
+    private void againstBlock(Location me, double wx, double wz) {
+        double len = Math.sqrt(wx * wx + wz * wz);
+        net.h2020.minestom.ai.world.WorldView wv = ctx.world();
+        int x = floor(me.getX() + wx / len * 0.6), y = floor(me.getY() + 0.01), z = floor(me.getZ() + wz / len * 0.6);
+        if (!wv.passable(x, y, z) && wv.passable(x, y + 1, z) && wv.passable(x, y + 2, z)
+                && wv.passable(floor(me.getX()), y + 2, floor(me.getZ()))) {
+            ctx.motor.stayGrounded(false);
+            ctx.motor.jump(true);
+            CombatStats.inc("pvp.stepup");
+        } else if (++walled > 12 && ctx.tick - lastHitLanded > 15) {
+            walled = 0;
+            roundUntil = ctx.tick + 40;
+            CombatStats.inc("pvp.round");
+        }
+    }
+
+    /** How long the void has been keeping us from walking up to the target, and until when we cross it instead. */
+    private int heldAtEdge;
+    private long acrossUntil;
     private Vector nearVoid;
     private long nearTick = -100;
     /** Cached staging spot for reversing a bad stance; recomputed every second, used for the ticks in between. */
@@ -1293,6 +1361,11 @@ public final class Combat {
             case net.h2020.minestom.ai.ml.DuelPolicy.JUMP_CRIT: { fwd = 1; if (ground) ctx.motor.jump(true); break; }
             default: break;
         }
+        // on top of each other: step round them instead of through them, or both look the wrong way half of the time
+        if (d < 1.5 && !edgeBehind && !onBridge && !jumpedNow && duelStance != net.h2020.minestom.ai.ml.DuelPolicy.SPACE) {
+            fwd = -0.4;
+            strafe = true;
+        }
         // Classic 1.8 reach control: the swing reaches about three blocks, so a good player lives at the edge of it -
         // in for the hit, out of theirs. Only when the stance is not dictating footwork, and only for hands that can
         // hold a distance at all.
@@ -1300,10 +1373,10 @@ public final class Combat {
             // Reach is 3 blocks of ray but the swing starts at 4.0-4.2, so the correct behaviour is to keep closing
             // until the click lands, then hold that distance by strafing. Backing off inside 3.3 blocks - which is
             // well inside our own reach - was why bots hovered at the edge of the fight and looked stationary.
-            if (comboing) { fwd = 1; CombatStats.inc("pvp.reach.combo"); }
+            if (comboing && d > 1.5) { fwd = 1; CombatStats.inc("pvp.reach.combo"); }
             else if (d > 3.9) { fwd = 1; CombatStats.inc("pvp.reach.close"); }
             else if (d > 2.9) { fwd = 0.35f; CombatStats.inc("pvp.reach.hold"); }
-            else { fwd = 1; CombatStats.inc("pvp.reach.press"); }
+            else if (d > 1.5) { fwd = 1; CombatStats.inc("pvp.reach.press"); }
         }
         // turning into their swing: a hit that lands while we face it pushes us less far off line than one we never
         // saw. The strafe flips the tick we take damage, which also breaks their aim pattern.
@@ -1320,7 +1393,7 @@ public final class Combat {
         }
         // bunny-hop in: past reach, a sprint jump closes four blocks in the time a walk closes two, and lands on the
         // way down with the crit bonus
-        if (ground && d > 4.5 && d < 8.0 && ctx.persona.skill.overall > 0.5 && !net.h2020.minestom.ai.combat.ZestTap.grounded
+        if (ground && d > 4.5 && d < 8.0 && ctx.persona.skill.overall > 0.5 && !ctx.motor.staysGrounded()
                 && ctx.tick % 14 == 0) {
             ctx.motor.jump(true);
             ctx.motor.sprint(true);
@@ -1335,7 +1408,14 @@ public final class Combat {
             if (strafe && safe(me, ax, az)) { strafeDir = -strafeDir; wx = ax; wz = az; }
             else if (safe(me, mx * fwd, mz * fwd)) { wx = mx * fwd; wz = mz * fwd; }
             else if (safe(me, mx, mz)) { wx = mx; wz = mz; }
-            else { wx = 0; wz = 0; ctx.motor.sneak(onBridge || edgeBehind); }
+            else {
+                // a gap between the two: walk along it instead of staring across, and cross it if that goes on
+                heldAtEdge = Math.min(40, heldAtEdge + 2);
+                double ex = -uz * strafeDir, ez = ux * strafeDir;
+                if (!onBridge && safe(me, ex, ez)) { wx = ex; wz = ez; }
+                else if (!onBridge && safe(me, -ex, -ez)) { strafeDir = -strafeDir; wx = -ex; wz = -ez; }
+                else { wx = 0; wz = 0; ctx.motor.sneak(onBridge || edgeBehind); }
+            }
             CombatStats.inc("edgestop");
         }
         applyZest(me);
@@ -1345,7 +1425,11 @@ public final class Combat {
             wx = ux; wz = uz;
             CombatStats.inc("combat.noIdleInFight");
         }
-        if (Math.abs(wx) + Math.abs(wz) > 1e-3) ctx.motor.moveToward(wx, wz);
+        if (Math.abs(wx) + Math.abs(wz) > 1e-3) {
+            ctx.motor.moveToward(wx, wz);
+            if (ground && ctx.c.collidedHorizontally()) againstBlock(me, wx, wz);
+            else if (walled > 0) walled--;
+        }
         if (ctx.tick < comboUntil) { fwd = 1; ctx.motor.sprint(true); CombatStats.inc("combo.press"); }
         else ctx.motor.sprint(fwd > 0 && wtapTicks == 0);
         // sprint-cancel defence: a sprinting victim takes more knockback, so let go of W on the tick their swing is
@@ -1688,12 +1772,12 @@ public final class Combat {
             if (style.kiter && gearDiff > 4) wantBow = true;
         }
         double minBow = v2 && (punch || (style.kiter && gearDiff > 4)) ? 7 : 9;
-        boolean bowRange = d > minBow && d < 45;
+        boolean bowRange = (d > minBow || forceBow) && d < 45;
         if (allowBow && wantBow && (bowRange || drawTicks > 0) && hasBow) {
-            if (d < 6) { drawTicks = 0; return false; } // they closed in: switch to sword
+            if (d < 6 && !forceBow) { drawTicks = 0; return false; } // they closed in: switch to sword
             if (!Inv.equip(ctx.player, ctx.c, Inv.BOW, 2)) return true;
             if (drawTicks == 0) {
-                if (rangedCooldown > 0) { standOrStrafe(); return true; }
+                if (rangedCooldown > 0) { bowSteps(tl, d); return true; }
                 drawTarget = AIMath.range(ctx.rng, 15, 24);
                 if (v2 && d > 25) drawTarget = AIMath.range(ctx.rng, 20, 26); // full draw for long shots
             }
@@ -1711,10 +1795,31 @@ public final class Combat {
                 rangedCooldown = AIMath.range(ctx.rng, 6, 14);
                 CombatStats.inc(punch ? "bow.punch" : "bow");
             }
-            standOrStrafe();
+            bowSteps(tl, d);
             return true;
         }
         return false;
+    }
+
+    /** Footwork between two bows: from side to side, away from somebody close and towards somebody far off. */
+    private void bowSteps(Location tl, double d) {
+        if (!forceBow) { standOrStrafe(); return; }
+        if (ctx.tick >= nextStrafeSwitch) {
+            strafeDir = -strafeDir;
+            nextStrafeSwitch = ctx.tick + AIMath.range(ctx.rng, 10, 32);
+        }
+        if (drawTicks == 0) ctx.motor.aimPoint(Motor.P_COMBAT, tl.clone().add(0, 1.4, 0), AimIntent.COMBAT, 0.6);
+        Location me = ctx.pos();
+        double dx = tl.getX() - me.getX(), dz = tl.getZ() - me.getZ(), len = Math.max(1e-3, Math.sqrt(dx * dx + dz * dz));
+        double on = d < 11 ? -1 : d > 20 ? 1 : 0;
+        for (int side : new int[]{strafeDir, -strafeDir, 0}) {
+            double x = (dx * on - dz * side) / len, z = (dz * on + dx * side) / len;
+            if (Math.abs(x) + Math.abs(z) < 1e-3 || !safe(me, x, z)) continue;
+            if (side == -strafeDir) strafeDir = side;
+            ctx.motor.moveToward(x, z);
+            break;
+        }
+        if (drawTicks == 0 && ctx.c.onGround() && ctx.rng.nextDouble() < 0.04) ctx.motor.jump(true);
     }
 
     private void standOrStrafe() {

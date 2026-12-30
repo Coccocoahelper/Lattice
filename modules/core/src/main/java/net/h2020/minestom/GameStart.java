@@ -44,6 +44,20 @@ public final class GameStart {
 
     /** Start the game for a mode on a random arena of its family that seats that team count. */
     public static String byMode(Games games, MapCatalog catalog, Player player, GameModes.Mode mode) {
+        LatticeGame from = Lobby.gameOf(player);
+        if (from != null && !from.isGhost(player) && mode.id().equalsIgnoreCase(from.gameModeId())
+                && (from.gameState().equals("WAITING") || from.gameState().equals("COUNTDOWN")))
+            return "\u00a7cYou are already waiting for this game.";
+        String said = queue(games, catalog, player, mode);
+        // no game came of it: not left behind in the world of the last one (a new world takes a moment to load)
+        if (from != null) net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (player.isOnline() && Lobby.gameOf(player) == from && player.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR)
+                Lobby.send(player);
+        }).delay(net.minestom.server.timer.TaskSchedule.seconds(3)).schedule();
+        return said;
+    }
+
+    private static String queue(Games games, MapCatalog catalog, Player player, GameModes.Mode mode) {
         Lobby.enterGame(player);
         String family = mode.family().toUpperCase(Locale.ROOT);
         if (family.startsWith("BEDWARS")) family = "BEDWARS";
@@ -59,9 +73,7 @@ public final class GameStart {
             LastMode.record(player, mode);
             return waiting;
         }
-        List<MapInfo> fitting = new ArrayList<MapInfo>();
-        for (MapInfo m : catalog.arenas(family))
-            if (m.teams().contains(mode.teams())) fitting.add(m);
+        List<MapInfo> fitting = catalog.arenas(mode);
         if (fitting.isEmpty()) return "No " + mode.family().toLowerCase() + " map for " + mode.id() + ".";
         MapInfo map = fitting.get(ThreadLocalRandom.current().nextInt(fitting.size()));
         boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");
@@ -78,6 +90,16 @@ public final class GameStart {
     }
 
     public static String byMap(Games games, Player player, MapInfo map) { return byMap(games, player, map, false); }
+
+    /** The same for a map picked for a mode, which decides team size and seats. */
+    public static String byMap(Games games, Player player, MapInfo map, GameModes.Mode mode) {
+        boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");
+        Launcher l = LAUNCHERS.get(map.family().toUpperCase(Locale.ROOT));
+        if (l == null) return "No game for family " + map.family() + ".";
+        Lobby.enterGame(player);
+        LastMode.record(player, mode);
+        return l.startWithMode(games, player, map, insane, mode);
+    }
 
     /** Start the game a map belongs to and put the player on it. Returns the message to show them. */
     public static String byMap(Games games, Player player, MapInfo map, boolean insane) {

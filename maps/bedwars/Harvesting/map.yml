@@ -13,13 +13,13 @@ points:
     - {x: 0, y: 76, z: -76}
     - {x: 0, y: 76, z: -77}
   team.red.spawn:
-    - {x: 0.5, y: 80, z: -85.5, yaw: 0.30000001192092896}
+    - {x: 0.5, y: 80, z: -91.5, yaw: 0.3}
   team.red.generator:
-    - {x: 0.5, y: 80, z: -92.5}
+    - {x: 0.5, y: 80, z: -95.5}
   team.red.shop:
     - {x: -2.5, y: 80, z: -92.5, yaw: 358.5}
   team.red.upgrades:
-    - {x: 3.5, y: 80, z: -92.5, yaw: 2.200000047683716}
+    - {x: 3.5, y: 80, z: -92.5, yaw: 2.2}
   team.red.base:
     - {x: -12, y: 66, z: -102}
     - {x: 12, y: 96, z: -71}
@@ -27,13 +27,13 @@ points:
     - {x: 76, y: 76, z: 0}
     - {x: 77, y: 76, z: 0}
   team.blue.spawn:
-    - {x: 86.5, y: 80, z: 0.5, yaw: 90.30000305175781}
+    - {x: 92.5, y: 80, z: 0.5, yaw: 90.3}
   team.blue.generator:
-    - {x: 93.5, y: 80, z: 0.5}
+    - {x: 96.5, y: 80, z: 0.5}
   team.blue.shop:
     - {x: 93.5, y: 80, z: -2.5, yaw: 88.5}
   team.blue.upgrades:
-    - {x: 93.5, y: 80, z: 3.5, yaw: 92.0999984741211}
+    - {x: 93.5, y: 80, z: 3.5, yaw: 92.1}
   team.blue.base:
     - {x: 71, y: 66, z: -12}
     - {x: 102, y: 96, z: 12}
@@ -41,11 +41,11 @@ points:
     - {x: 0, y: 76, z: 76}
     - {x: 0, y: 76, z: 77}
   team.green.spawn:
-    - {x: 0.5, y: 80, z: 86.5, yaw: 179.6999969482422}
+    - {x: 0.5, y: 80, z: 92.5, yaw: 179.7}
   team.green.generator:
-    - {x: 0.5, y: 80, z: 93.5}
+    - {x: 0.5, y: 80, z: 96.5}
   team.green.shop:
-    - {x: 3.5, y: 80, z: 93.5, yaw: 177.89999389648438}
+    - {x: 3.5, y: 80, z: 93.5, yaw: 177.9}
   team.green.upgrades:
     - {x: -2.5, y: 80, z: 93.5, yaw: 181.5}
   team.green.base:
@@ -55,11 +55,11 @@ points:
     - {x: -76, y: 76, z: 0}
     - {x: -77, y: 76, z: 0}
   team.yellow.spawn:
-    - {x: -85.5, y: 80, z: 0.5, yaw: 269.70001220703125}
+    - {x: -91.5, y: 80, z: 0.5, yaw: 269.7}
   team.yellow.generator:
-    - {x: -92.5, y: 80, z: 0.5}
+    - {x: -95.5, y: 80, z: 0.5}
   team.yellow.shop:
-    - {x: -92.5, y: 80, z: 3.5, yaw: 267.79998779296875}
+    - {x: -92.5, y: 80, z: 3.5, yaw: 267.8}
   team.yellow.upgrades:
     - {x: -92.5, y: 80, z: -2.5, yaw: 271.5}
   team.yellow.base:

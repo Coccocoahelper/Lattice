@@ -76,6 +76,7 @@ import net.minestom.server.network.packet.server.play.WindowPropertyPacket;
 import net.minestom.server.network.packet.server.play.WorldEventPacket;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
@@ -98,8 +99,10 @@ final class LegacyPlayS2C {
             s.sendLegacy(0x05, w.toByteArray());
         } else if (p instanceof ChunkDataPacket chunk) {
             Wire.Writer w = new Wire.Writer();
-            LegacyChunks.writeChunkPacket(w, chunk, s.registries(), s.hasSkyLight());
+            List<LegacyTiles.At> tiles = new ArrayList<>();
+            LegacyChunks.writeChunkPacket(w, chunk, s.registries(), s.hasSkyLight(), s.bottomSection, tiles);
             s.sendLegacy(0x21, w.toByteArray());
+            for (LegacyTiles.At t : tiles) LegacyTiles.send(s, t.x(), t.y(), t.z(), t.state());
         } else if (p instanceof net.minestom.server.network.packet.server.play.UnloadChunkPacket unload) {
             Wire.Writer w = new Wire.Writer();
             LegacyChunks.writeEmptyChunk(w, unload.chunkX(), unload.chunkZ());
@@ -113,6 +116,7 @@ final class LegacyPlayS2C {
             w.writePosition(pos.blockX(), pos.blockY(), pos.blockZ());
             w.writeVarInt(legacy);
             s.sendLegacy(0x23, w.toByteArray());
+            if (LegacyTiles.has(legacy >> 4)) LegacyTiles.send(s, pos.blockX(), pos.blockY(), pos.blockZ(), bc.blockStateId());
         } else if (p instanceof MultiBlockChangePacket mbc) {
             handleMultiBlockChange(s, mbc);
         } else if (p instanceof BlockBreakAnimationPacket bba) {
@@ -155,6 +159,7 @@ final class LegacyPlayS2C {
         } else if (p instanceof EntityRotationPacket er) {
             LegacyEntityTracker.TrackedEntity te = s.entities().get(er.entityId());
             if (te != null) {
+                if (te.display) return;
                 te.yaw = er.yaw();
                 te.pitch = er.pitch();
                 Wire.Writer w = new Wire.Writer();
@@ -165,12 +170,15 @@ final class LegacyPlayS2C {
                 s.sendLegacy(0x16, w.toByteArray());
             }
         } else if (p instanceof EntityHeadLookPacket ehl) {
+            if (s.entities().get(ehl.entityId()) == null) return;
             Wire.Writer w = new Wire.Writer();
             w.writeVarInt(ehl.entityId());
             w.writeByte(angle(ehl.yaw()));
             s.sendLegacy(0x19, w.toByteArray());
         } else if (p instanceof EntityVelocityPacket ev) {
             LegacyEntityTracker.TrackedEntity te = s.entities().get(ev.entityId());
+            // the client does not move other players by it, and a stand has to stay where it is
+            if (te != null && ev.entityId() != s.playerEntityId && (te.legacyType == 30 || te.typeKey.equals("player"))) return;
             Vec v = ev.velocity();
             Wire.Writer w = new Wire.Writer();
             w.writeVarInt(ev.entityId());
@@ -229,24 +237,23 @@ final class LegacyPlayS2C {
             w.writeVarInt(ci.collectorEntityId());
             s.sendLegacy(0x0D, w.toByteArray());
         } else if (p instanceof SetPassengersPacket) {
-            // 1.8 has no Set Passengers packet (attached entities use Attach Entity); ignored.
+            s.setPassengers(((SetPassengersPacket) p).vehicleEntityId(), ((SetPassengersPacket) p).passengersId());
         } else if (p instanceof AttachEntityPacket attach) {
             Wire.Writer w = new Wire.Writer();
             w.writeInt(attach.attachedEntityId());
             w.writeInt(attach.holdingEntityId());
-            w.writeBoolean(false);
+            w.writeByte(1); // a leash; riding goes through the passengers
             s.sendLegacy(0x1B, w.toByteArray());
         } else if (p instanceof PlayerPositionAndLookPacket pos) {
-            s.markTeleport(pos.teleportId(), pos.position(), pos.yaw(), pos.pitch());
+            s.markTeleport(pos.teleportId(), pos.position(), pos.flags());
             Wire.Writer w = new Wire.Writer();
             w.writeDouble(pos.position().x());
             w.writeDouble(pos.position().y());
             w.writeDouble(pos.position().z());
             w.writeFloat(pos.yaw());
             w.writeFloat(pos.pitch());
-            w.writeByte(0);
+            w.writeByte(pos.flags() & 0x1F);
             s.sendLegacy(0x08, w.toByteArray());
-            s.sendTeleportConfirm();
         } else if (p instanceof PlayerAbilitiesPacket ab) {
             Wire.Writer w = new Wire.Writer();
             w.writeByte(ab.flags());
@@ -291,23 +298,23 @@ final class LegacyPlayS2C {
             w.writeVarInt(3);
             w.writeDouble(wb.x());
             w.writeDouble(wb.z());
-            w.writeDouble(wb.oldDiameter() / 2.0);
-            w.writeDouble(wb.newDiameter() / 2.0);
+            w.writeDouble(wb.oldDiameter());
+            w.writeDouble(wb.newDiameter());
             w.writeVarInt((int) Math.min(Integer.MAX_VALUE, wb.speed()));
             w.writeVarInt(wb.portalTeleportBoundary());
-            w.writeVarInt(wb.warningTime());
             w.writeVarInt(wb.warningBlocks());
+            w.writeVarInt(wb.warningTime());
             s.sendLegacy(0x44, w.toByteArray());
         } else if (p instanceof net.minestom.server.network.packet.server.play.WorldBorderSizePacket wb) {
             Wire.Writer w = new Wire.Writer();
             w.writeVarInt(0);
-            w.writeDouble(wb.diameter() / 2.0);
+            w.writeDouble(wb.diameter());
             s.sendLegacy(0x44, w.toByteArray());
         } else if (p instanceof net.minestom.server.network.packet.server.play.WorldBorderLerpSizePacket wb) {
             Wire.Writer w = new Wire.Writer();
             w.writeVarInt(1);
-            w.writeDouble(wb.oldDiameter() / 2.0);
-            w.writeDouble(wb.newDiameter() / 2.0);
+            w.writeDouble(wb.oldDiameter());
+            w.writeDouble(wb.newDiameter());
             w.writeVarInt((int) Math.min(Integer.MAX_VALUE, wb.speed()));
             s.sendLegacy(0x44, w.toByteArray());
         } else if (p instanceof net.minestom.server.network.packet.server.play.WorldBorderCenterPacket wb) {
@@ -335,9 +342,19 @@ final class LegacyPlayS2C {
             }
             s.sendLegacy(0x2B, w.toByteArray());
         } else if (p instanceof RespawnPacket respawn) {
-            s.setDimensionFromSpawnInfo(respawn.playerSpawnInfo());
-            s.entities().clear();
+            boolean other = s.setDimensionFromSpawnInfo(respawn.playerSpawnInfo());
             Wire.Writer w = new Wire.Writer();
+            if (other) {
+                // the client only drops the old world, its chunks and its entities for another dimension
+                s.entities().clear();
+                s.entities().track(s.playerEntityId, "minecraft:player");
+                w.writeInt(s.dimension == 0 ? -1 : 0);
+                w.writeByte(s.difficulty);
+                w.writeByte(s.gameMode);
+                w.writeString("default");
+                s.sendLegacy(0x07, w.toByteArray());
+                w = new Wire.Writer();
+            }
             w.writeInt(s.dimension);
             w.writeByte(s.difficulty);
             w.writeByte(s.gameMode);
@@ -352,13 +369,14 @@ final class LegacyPlayS2C {
             w.writeVarInt((int) ka.id());
             s.sendLegacy(0x00, w.toByteArray());
         } else if (p instanceof SystemChatPacket chat) {
-            s.sendChat(chat.message(), chat.overlay() ? 2 : 1);
+            if (chat.overlay()) s.sendChat(chat.message(), 2);
+            else s.sendChatLine(chat.message(), 1);
         } else if (p instanceof DisguisedChatPacket chat) {
-            s.sendChat(chat.message(), 0);
+            s.sendChatLine(chat.message(), 0);
         } else if (p instanceof PlayerChatMessagePacket chat) {
             Component content = chat.unsignedContent() != null ? chat.unsignedContent()
                     : Component.text(chat.messageBody().content());
-            s.sendChat(content, 0);
+            s.sendChatLine(content, 0);
         } else if (p instanceof ActionBarPacket bar) {
             s.sendChat(bar.text(), 2);
         } else if (p instanceof SetTitleTextPacket title) {
@@ -390,45 +408,45 @@ final class LegacyPlayS2C {
         } else if (p instanceof PlayerInfoUpdatePacket info) {
             handlePlayerInfo(s, info);
         } else if (p instanceof PlayerInfoRemovePacket remove) {
-            Wire.Writer w = new Wire.Writer();
-            w.writeVarInt(4);
-            w.writeVarInt(remove.uuids().size());
-            for (java.util.UUID id : remove.uuids()) w.writeUuid(id);
-            s.sendLegacy(0x38, w.toByteArray());
+            s.removeFromTab(remove.uuids());
         } else if (p instanceof ScoreboardObjectivePacket obj) {
+            String name = cut(obj.objectiveName(), 16);
+            int mode = obj.mode() == 1 ? 1 : s.objectives.contains(name) ? 2 : 0;
+            if (mode == 1 ? !s.objectives.remove(name) : obj.mode() == 2 && mode == 0) return;
+            if (mode == 0) s.objectives.add(name);
             Wire.Writer w = new Wire.Writer();
-            w.writeString(obj.objectiveName());
-            w.writeByte(obj.mode());
-            if (obj.mode() == 0 || obj.mode() == 2) {
-                w.writeString(LegacyComponents.json(obj.objectiveValue()));
+            w.writeString(name);
+            w.writeByte(mode);
+            if (mode != 1) {
+                w.writeString(LegacyComponents.legacy(obj.objectiveValue(), 32));
                 w.writeString("integer");
             }
             s.sendLegacy(0x3B, w.toByteArray());
         } else if (p instanceof DisplayScoreboardPacket disp) {
             Wire.Writer w = new Wire.Writer();
             w.writeByte(disp.position());
-            w.writeString(disp.scoreName());
+            w.writeString(cut(disp.scoreName(), 16));
             s.sendLegacy(0x3D, w.toByteArray());
         } else if (p instanceof UpdateScorePacket score) {
             Wire.Writer w = new Wire.Writer();
+            w.writeString(cut(score.entityName(), 40));
             w.writeByte(0);
-            w.writeString(score.entityName());
-            w.writeString(score.objectiveName());
+            w.writeString(cut(score.objectiveName(), 16));
             w.writeVarInt(score.score());
             s.sendLegacy(0x3C, w.toByteArray());
         } else if (p instanceof ResetScorePacket reset) {
             if (reset.objective() != null) {
                 Wire.Writer w = new Wire.Writer();
+                w.writeString(cut(reset.owner(), 40));
                 w.writeByte(1);
-                w.writeString(reset.owner());
-                w.writeString(reset.objective());
+                w.writeString(cut(reset.objective(), 16));
                 s.sendLegacy(0x3C, w.toByteArray());
             }
         } else if (p instanceof net.minestom.server.network.packet.server.play.TabCompletePacket tab) {
             Wire.Writer w = new Wire.Writer();
             w.writeVarInt(tab.matches().size());
             for (net.minestom.server.network.packet.server.play.TabCompletePacket.Match m : tab.matches()) {
-                w.writeString(m.match());
+                w.writeString(s.completed(tab.start(), m.match()));
             }
             s.sendLegacy(0x3A, w.toByteArray());
         } else if (p instanceof net.minestom.server.network.packet.server.common.ResourcePackPushPacket rp) {
@@ -456,6 +474,16 @@ final class LegacyPlayS2C {
             w.writeShort(slot.slot());
             LegacyItems.writeSlot(w, slot.itemStack());
             s.sendLegacy(0x2F, w.toByteArray());
+        } else if (p instanceof net.minestom.server.network.packet.server.play.SetPlayerInventorySlotPacket slot) {
+            int at = slot.slot();
+            if (at < 0 || at > 39) return; // 40 is the off hand
+            // 1.8 takes window 0 only for the hotbar while another window is open; the rest goes by that window
+            boolean open = s.openWindowId != 0 && at >= 9 && at < 36;
+            Wire.Writer w = new Wire.Writer();
+            w.writeByte(open ? s.openWindowId : 0);
+            w.writeShort(at < 9 ? 36 + at : at >= 36 ? 44 - at : open ? s.openWindowSlots + at - 9 : at);
+            LegacyItems.writeSlot(w, slot.itemStack());
+            s.sendLegacy(0x2F, w.toByteArray());
         } else if (p instanceof SetCursorItemPacket cursor) {
             Wire.Writer w = new Wire.Writer();
             w.writeByte(-1);
@@ -464,9 +492,19 @@ final class LegacyPlayS2C {
             s.sendLegacy(0x2F, w.toByteArray());
         } else if (p instanceof WindowPropertyPacket prop) {
             Wire.Writer w = new Wire.Writer();
+            int property = prop.property(), value = prop.value();
+            if (s.openWindowType == 14 && prop.windowId() == s.openWindowId && property >= 4) {
+                // 1.8 has the enchantment and its level in one number, sent apart now: the level comes second
+                if (property > 9) return;
+                s.enchants[property - 4] = value;
+                if (property < 7) return;
+                int id = s.enchants[property - 7];
+                property -= 3;
+                value = id < 0 || value < 0 ? -1 : LegacyItems.enchantment(id) | value << 8;
+            }
             w.writeByte(prop.windowId());
-            w.writeShort(prop.property());
-            w.writeShort(prop.value());
+            w.writeShort(property);
+            w.writeShort(value);
             s.sendLegacy(0x31, w.toByteArray());
         } else if (p instanceof net.minestom.server.network.packet.server.play.ChunkBatchFinishedPacket finished) {
             // A modern client acknowledges every chunk batch; 1.8 has no equivalent, so the proxy acks for it.
@@ -486,9 +524,16 @@ final class LegacyPlayS2C {
         } else if (p instanceof WorldEventPacket ev) {
             Point pos = ev.position();
             Wire.Writer w = new Wire.Writer();
-            w.writeInt(ev.effectId());
+            int effect = ev.effectId();
+            if (effect != 1000 && effect != 1001 && effect != 1002 && (effect < 2000 || effect > 2005)) return;
+            int data = ev.data();
+            if (effect == 2001) {
+                int legacy = LegacyBlocks.legacyStateId(data);
+                data = legacy >> 4 | (legacy & 15) << 12;
+            } else if (effect == 2002) data = 0;
+            w.writeInt(effect);
             w.writePosition(pos.blockX(), pos.blockY(), pos.blockZ());
-            w.writeInt(ev.data());
+            w.writeInt(data);
             w.writeBoolean(ev.disableRelativeVolume());
             s.sendLegacy(0x28, w.toByteArray());
         } else if (p instanceof net.minestom.server.network.packet.server.play.EntityEffectPacket effect) {
@@ -498,8 +543,8 @@ final class LegacyPlayS2C {
                 w.writeVarInt(effect.entityId());
                 w.writeByte(effectId);
                 w.writeByte(effect.potion().amplifier());
-                w.writeVarInt(effect.potion().duration());
-                w.writeBoolean(effect.potion().isAmbient());
+                w.writeVarInt(effect.potion().duration() < 0 ? 32767 : effect.potion().duration());
+                w.writeBoolean(!effect.potion().hasParticles());
                 s.sendLegacy(0x1D, w.toByteArray());
             }
         } else if (p instanceof net.minestom.server.network.packet.server.play.RemoveEntityEffectPacket effect) {
@@ -510,6 +555,12 @@ final class LegacyPlayS2C {
                 w.writeByte(effectId);
                 s.sendLegacy(0x1E, w.toByteArray());
             }
+        } else if (p instanceof net.minestom.server.network.packet.server.play.EntityAttributesPacket attributes) {
+            handleAttributes(s, attributes);
+        } else if (p instanceof net.minestom.server.network.packet.server.play.CameraPacket camera) {
+            Wire.Writer w = new Wire.Writer();
+            w.writeVarInt(camera.cameraId());
+            s.sendLegacy(0x43, w.toByteArray());
         } else if (p instanceof SetCooldownPacket cooldown) {
             maybeCooldownIndicator(s, cooldown);
         } else if (p instanceof ExplosionPacket explosion) {
@@ -528,6 +579,47 @@ final class LegacyPlayS2C {
         }
     }
 
+    /** The id 1.8 gives its own sprint modifier; under any other id the client would add a second one. */
+    private static final java.util.UUID SPRINT = java.util.UUID.fromString("662A6B8D-DA3E-4C1C-8813-96EA6097278D");
+
+    /** Speed, slowness, sprinting and extra hearts: a 1.8 client takes them from here, not from the effect. */
+    private static String cut(String s, int max) { return s.length() <= max ? s : s.substring(0, max); }
+
+    private static void handleAttributes(LegacySession s,
+            net.minestom.server.network.packet.server.play.EntityAttributesPacket packet) throws IOException {
+        Wire.Writer w = new Wire.Writer();
+        int count = 0;
+        for (var property : packet.properties()) {
+            String key = switch (property.attribute().key().value()) {
+                case "movement_speed" -> "generic.movementSpeed";
+                case "max_health" -> "generic.maxHealth";
+                case "attack_damage" -> "generic.attackDamage";
+                case "knockback_resistance" -> "generic.knockbackResistance";
+                case "follow_range" -> "generic.followRange";
+                default -> null;
+            };
+            if (key == null) continue;
+            count++;
+            w.writeString(key);
+            w.writeDouble(property.value());
+            w.writeVarInt(property.modifiers().size());
+            for (var m : property.modifiers()) {
+                java.util.UUID id = m.id().value().equals("sprinting") ? SPRINT
+                        : java.util.UUID.nameUUIDFromBytes(m.id().asString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                w.writeLong(id.getMostSignificantBits());
+                w.writeLong(id.getLeastSignificantBits());
+                w.writeDouble(m.amount());
+                w.writeByte(m.operation().ordinal());
+            }
+        }
+        if (count == 0) return;
+        Wire.Writer head = new Wire.Writer();
+        head.writeVarInt(packet.entityId());
+        head.writeInt(count);
+        head.writeBytes(w.toByteArray());
+        s.sendLegacy(0x20, head.toByteArray());
+    }
+
     private static void handleJoin(LegacySession s, JoinGamePacket join) throws IOException {
         s.playerEntityId = join.entityId();
         s.setDimensionFromSpawnInfo(join.playerSpawnInfo());
@@ -543,6 +635,8 @@ final class LegacyPlayS2C {
         w.writeString("default");
         w.writeBoolean(join.reducedDebugInfo());
         s.sendLegacy(0x01, w.toByteArray());
+        s.objectives.clear();      // joining makes a new scoreboard
+        s.teams.clear();
     }
 
     private static void handleMultiBlockChange(LegacySession s, MultiBlockChangePacket mbc) throws IOException {
@@ -558,8 +652,10 @@ final class LegacyPlayS2C {
             int z = (chunkZ << 4) + ((index >> 4) & 15);
             Wire.Writer w = new Wire.Writer();
             w.writePosition(x, y, z);
-            w.writeVarInt(LegacyBlocks.legacyStateId(modernState));
+            int legacy = LegacyBlocks.legacyStateId(modernState);
+            w.writeVarInt(legacy);
             s.sendLegacy(0x23, w.toByteArray());
+            if (LegacyTiles.has(legacy >> 4)) LegacyTiles.send(s, x, y, z, modernState);
         }
     }
 
@@ -573,8 +669,23 @@ final class LegacyPlayS2C {
         te.yaw = pos.yaw();
         te.pitch = pos.pitch();
         te.spawned = true;
+        if (te.legacyType < 0) { // nothing in 1.8 looks like it
+            s.entities().remove(spawn.entityId());
+            return;
+        }
 
-        if (key.equals("player") || key.equals("minecraft:player")) {
+        if (te.display) {
+            Wire.Writer w = new Wire.Writer();
+            w.writeVarInt(spawn.entityId());
+            w.writeByte(te.legacyType);
+            w.writeFixedPosition(pos.x(), pos.y() + te.lift, pos.z());
+            for (int i = 0; i < 3; i++) w.writeByte(0);
+            for (int i = 0; i < 3; i++) w.writeShort(0);
+            writeMeta(w, 0, 0, 0x20);
+            writeMeta(w, 10, 0, 2 | 8 | 16);
+            w.writeByte(0x7F);
+            s.sendLegacy(0x0F, w.toByteArray());
+        } else if (key.equals("player") || key.equals("minecraft:player")) {
             Wire.Writer w = new Wire.Writer();
             w.writeVarInt(spawn.entityId());
             w.writeUuid(spawn.uuid());
@@ -584,7 +695,7 @@ final class LegacyPlayS2C {
             w.writeShort(0);
             w.writeByte(0x7F);
             s.sendLegacy(0x0C, w.toByteArray());
-        } else if (te.legacyType == 2) {
+        } else if (key.equals("experience_orb")) {
             Wire.Writer w = new Wire.Writer();
             w.writeVarInt(spawn.entityId());
             w.writeFixedPosition(pos.x(), pos.y(), pos.z());
@@ -604,7 +715,7 @@ final class LegacyPlayS2C {
             w.writeShort(clampVelocity(v.z()));
             w.writeByte(0x7F);
             s.sendLegacy(0x0F, w.toByteArray());
-        } else if (te.legacyType == 9) {
+        } else if (key.equals("painting")) {
             Wire.Writer w = new Wire.Writer();
             w.writeVarInt(spawn.entityId());
             w.writeString("Kebab");
@@ -618,24 +729,61 @@ final class LegacyPlayS2C {
             w.writeFixedPosition(pos.x(), pos.y(), pos.z());
             w.writeByte(angle(pos.pitch()));
             w.writeByte(angle(pos.yaw()));
-            int data = spawn.data();
+            // without a number above zero the client reads no speed, and a fireball without speed has no place either
+            int data = Math.max(1, objectData(key, spawn));
             w.writeInt(data);
-            if (data > 0) {
+            {
                 Vec v = spawn.velocity();
+                if (te.legacyType >= 63 && te.legacyType <= 66 && te.legacyType != 65 && v.lengthSquared() < 1e-6) {
+                    v = Pos.ZERO.withView(pos.yaw(), pos.pitch()).direction().mul(0.1);
+                }
                 w.writeShort(clampVelocity(v.x()));
                 w.writeShort(clampVelocity(v.y()));
                 w.writeShort(clampVelocity(v.z()));
             }
             s.sendLegacy(0x0E, w.toByteArray());
-            Vec v = spawn.velocity();
-            if (data <= 0 && (v.x() != 0 || v.y() != 0 || v.z() != 0)) {
-                Wire.Writer vel = new Wire.Writer();
-                vel.writeVarInt(spawn.entityId());
-                vel.writeShort(clampVelocity(v.x()));
-                vel.writeShort(clampVelocity(v.y()));
-                vel.writeShort(clampVelocity(v.z()));
-                s.sendLegacy(0x12, vel.toByteArray());
+            if (te.legacyType == 90 && data == 1) s.entities().remove(spawn.entityId());
+        }
+    }
+
+    /** The one number a thing is spawned with: whose it is, which block or potion, or the kind of a minecart. */
+    private static int objectData(String key, SpawnEntityPacket spawn) {
+        return switch (key) {
+            case "falling_block" -> {
+                int legacy = LegacyBlocks.legacyStateId(spawn.data());
+                yield legacy >> 4 | (legacy & 15) << 12;
             }
+            case "splash_potion", "lingering_potion", "potion" -> 0x4000 | 5;
+            case "chest_minecart" -> 1;
+            case "furnace_minecart" -> 2;
+            case "tnt_minecart" -> 3;
+            case "spawner_minecart" -> 4;
+            case "hopper_minecart" -> 5;
+            case "item_frame", "glow_item_frame" -> switch (spawn.data()) {
+                case 4 -> 1;
+                case 2 -> 2;
+                case 5 -> 3;
+                default -> 0;
+            };
+            default -> spawn.data();
+        };
+    }
+
+    /** The block of a floating block and how far it has turned. */
+    private static void handleDisplay(LegacySession s, int id, LegacyEntityTracker.TrackedEntity te,
+                                      Map<Integer, Metadata.Entry<?>> entries) throws IOException {
+        var spin = entries.get(net.minestom.server.entity.MetadataDef.Display.ROTATION_LEFT.index());
+        if (spin != null && spin.value() instanceof float[] q && q.length == 4) {
+            te.yaw = (float) -Math.toDegrees(2 * Math.atan2(q[1], q[3]));
+            moveEntityTeleport(s, id, te.x, te.y, te.z, te.yaw, 0, false);
+        }
+        for (Metadata.Entry<?> e : entries.values()) {
+            if (!(e.value() instanceof Block block) || block.registry().material() == null) continue;
+            Wire.Writer w = new Wire.Writer();
+            w.writeVarInt(id);
+            w.writeShort(4);
+            LegacyItems.writeSlot(w, ItemStack.of(block.registry().material()));
+            s.sendLegacy(0x04, w.toByteArray());
         }
     }
 
@@ -643,24 +791,27 @@ final class LegacyPlayS2C {
         LegacyEntityTracker.TrackedEntity te = s.entities().get(md.entityId());
         if (te == null) return;
         Map<Integer, Metadata.Entry<?>> entries = md.entries();
+        if (te.display) {
+            handleDisplay(s, md.entityId(), te, entries);
+            return;
+        }
+        boolean isStand = te.legacyType == 30;
         boolean isPlayer = te.typeKey.equals("player") || te.typeKey.equals("minecraft:player");
         boolean isItem = te.typeKey.equals("item") || te.typeKey.equals("minecraft:item");
-        int modernFlags = 0;
-        boolean activeHand = false;
         boolean hasFlags = false;
         for (Map.Entry<Integer, Metadata.Entry<?>> e : entries.entrySet()) {
             int idx = e.getKey();
             Object v = e.getValue().value();
             if (idx == 0 && v instanceof Byte b) {
-                modernFlags = b & 0xFF;
+                te.flags = b & 0xFF;
                 hasFlags = true;
             } else if (idx == 8 && te.living && v instanceof Byte b) {
-                activeHand = (b & 1) != 0;
+                te.usingItem = (b & 1) != 0;
                 hasFlags = true;
             }
         }
-        int legacyFlags = modernFlags & (0x01 | 0x02 | 0x08 | 0x20);
-        if (activeHand) legacyFlags |= 0x10;
+        int legacyFlags = te.flags & (0x01 | 0x02 | 0x08 | 0x20);
+        if (te.usingItem) legacyFlags |= 0x10;
 
         Wire.Writer w = new Wire.Writer();
         w.writeVarInt(md.entityId());
@@ -675,7 +826,7 @@ final class LegacyPlayS2C {
                 writeMeta(w, 1, 1, (short) air.intValue());
             } else if (idx == 2) {
                 if (v instanceof Component c) {
-                    writeMeta(w, 2, 4, LegacyComponents.json(c));
+                    writeMeta(w, 2, 4, LegacyComponents.legacy(c));
                 } else if (v == null) {
                     writeMeta(w, 2, 4, "");
                 }
@@ -694,6 +845,24 @@ final class LegacyPlayS2C {
                 writeMeta(w, 9, 0, (byte) (n.intValue() & 0xFF));
             } else if (idx == 16 && isPlayer && v instanceof Byte b) {
                 writeMeta(w, 10, 0, b);
+            } else if (idx == 17 && isPlayer && v instanceof Float f) {
+                writeMeta(w, 17, 3, f); // the yellow hearts
+            } else if (idx == 18 && isPlayer && v instanceof Integer n) {
+                writeMeta(w, 18, 2, n);
+            } else if (idx == 15 && isStand && v instanceof Byte b) {
+                writeMeta(w, 10, 0, b & (1 | 4 | 8 | 16) | 2);
+            } else if (idx >= 16 && idx <= 21 && isStand && v instanceof Point turn) {
+                w.writeByte(7 << 5 | idx - 5);
+                w.writeFloat((float) turn.x());
+                w.writeFloat((float) turn.y());
+                w.writeFloat((float) turn.z());
+            } else if (idx == 8 && te.legacyType == 76 && v instanceof ItemStack stack) {
+                w.writeByte((5 << 5) | 8);
+                LegacyItems.writeSlot(w, stack);
+            } else if (idx == 16 && te.living && !isPlayer && !isStand && v instanceof Boolean baby) {
+                writeMeta(w, 12, 0, (byte) (baby ? te.legacyType == 54 || te.legacyType == 57 ? 1 : -1 : 0));
+            } else if (idx == 16 && (te.legacyType == 55 || te.legacyType == 62) && te.living && v instanceof Integer size) {
+                writeMeta(w, 16, 0, size);
             }
         }
         w.writeByte(0x7F);
@@ -743,6 +912,12 @@ final class LegacyPlayS2C {
                 }
             }
             s.sendLegacy(0x38, w.toByteArray());
+            // 1.8 has no unlisted entries: once the client has the skin, the name comes off the tab list again
+            if (actions.contains(PlayerInfoUpdatePacket.Action.UPDATE_LISTED)) {
+                List<java.util.UUID> hidden = new ArrayList<>();
+                for (PlayerInfoUpdatePacket.Entry e : entries) if (!e.listed()) hidden.add(e.uuid());
+                if (!hidden.isEmpty()) s.removeFromTabLater(hidden);
+            }
         }
         if (actions.contains(PlayerInfoUpdatePacket.Action.UPDATE_GAME_MODE)) {
             Wire.Writer w = new Wire.Writer();
@@ -782,9 +957,33 @@ final class LegacyPlayS2C {
     }
 
     private static void handleTeam(LegacySession s, TeamsPacket team) throws IOException {
-        Wire.Writer w = new Wire.Writer();
-        w.writeString(team.teamName());
         TeamsPacket.Action action = team.action();
+        String name = cut(team.teamName(), 16);
+        // a 1.8 client throws at a team it has already, or one it does not have, and leaves the rest undone
+        java.util.Set<String> members = s.teams.get(name);
+        if (action instanceof TeamsPacket.CreateTeamAction create) {
+            if (members != null) s.sendLegacy(0x3E, new Wire.Writer().writeString(name).writeByte(1).toByteArray());
+            s.teams.put(name, new java.util.HashSet<>(create.entities()));
+            for (var e : s.teams.entrySet()) if (!e.getKey().equals(name)) e.getValue().removeAll(create.entities());
+        } else if (members == null) {
+            return;
+        } else if (action instanceof TeamsPacket.RemoveTeamAction) {
+            s.teams.remove(name);
+        } else if (action instanceof TeamsPacket.AddEntitiesToTeamAction add) {
+            for (var of : s.teams.values()) of.removeAll(add.entities());
+            members.addAll(add.entities());
+        } else if (action instanceof TeamsPacket.RemoveEntitiesToTeamAction remove) {
+            List<String> there = new ArrayList<>(remove.entities());
+            there.retainAll(members);
+            members.removeAll(there);
+            if (there.isEmpty()) return;
+            Wire.Writer out = new Wire.Writer().writeString(name).writeByte(4).writeVarInt(there.size());
+            for (String e : there) out.writeString(e);
+            s.sendLegacy(0x3E, out.toByteArray());
+            return;
+        }
+        Wire.Writer w = new Wire.Writer();
+        w.writeString(name);
         if (action instanceof TeamsPacket.CreateTeamAction create) {
             w.writeByte(0);
             writeTeamSettings(w, create.settings());
@@ -799,10 +998,6 @@ final class LegacyPlayS2C {
             w.writeByte(3);
             w.writeVarInt(add.entities().size());
             for (String e : add.entities()) w.writeString(e);
-        } else if (action instanceof TeamsPacket.RemoveEntitiesToTeamAction remove) {
-            w.writeByte(4);
-            w.writeVarInt(remove.entities().size());
-            for (String e : remove.entities()) w.writeString(e);
         } else {
             return;
         }
@@ -810,19 +1005,25 @@ final class LegacyPlayS2C {
     }
 
     private static void writeTeamSettings(Wire.Writer w, TeamsPacket.Settings settings) {
-        w.writeString(LegacyComponents.json(settings.displayName()));
-        w.writeString(LegacyComponents.json(settings.teamPrefix()));
-        w.writeString(LegacyComponents.json(settings.teamSuffix()));
-        // 1.8 friendly fire: 0 = always, 1 = never, 2 = only own team? Use never when bit 0 is unset.
-        boolean allowFriendly = (settings.friendlyFlags() & 1) != 0;
-        w.writeByte(allowFriendly ? 0 : 1);
+        // plain strings here, unlike chat; the name takes its colour from the end of the prefix
+        String code = settings.color() == null ? "" : "\u00a7" + Integer.toHexString(settings.color().ordinal());
+        String whole = LegacyComponents.legacy(settings.teamPrefix()), suffix = LegacyComponents.legacy(settings.teamSuffix());
+        String prefix = LegacyComponents.start(whole, 16 - code.length());
+        if (prefix.length() < whole.length() && suffix.isEmpty()) {
+            // a line of the side board: what does not fit goes behind the (invisible) name, in the colour it had
+            suffix = LegacyComponents.format(prefix) + whole.substring(prefix.length());
+        }
+        w.writeString(LegacyComponents.legacy(settings.displayName(), 32));
+        w.writeString(prefix.endsWith(code) ? prefix : prefix + code);
+        w.writeString(LegacyComponents.start(suffix, 16));
+        w.writeByte(settings.friendlyFlags() & 3);
         w.writeString(switch (settings.nameTagVisibility()) {
             case ALWAYS -> "always";
             case NEVER -> "never";
             case HIDE_FOR_OTHER_TEAMS -> "hideForOtherTeams";
             case HIDE_FOR_OWN_TEAM -> "hideForOwnTeam";
         });
-        int color = settings.color() == null ? 16 : settings.color().ordinal();
+        int color = settings.color() == null ? -1 : settings.color().ordinal();
         w.writeByte(color);
     }
 
@@ -902,12 +1103,12 @@ final class LegacyPlayS2C {
     private static void moveEntityTeleport(LegacySession s, int entityId, double x, double y, double z,
                                            float yaw, float pitch, boolean onGround) throws IOException {
         LegacyEntityTracker.TrackedEntity te = s.entities().get(entityId);
-        if (te != null) {
-            te.x = x; te.y = y; te.z = z; te.yaw = yaw; te.pitch = pitch;
-        }
+        if (te == null) return;
+        if (te.display) yaw = te.yaw;
+        te.x = x; te.y = y; te.z = z; te.yaw = yaw; te.pitch = pitch;
         Wire.Writer w = new Wire.Writer();
         w.writeVarInt(entityId);
-        w.writeFixedPosition(x, y, z);
+        w.writeFixedPosition(x, y + te.lift, z);
         w.writeByte(angle(yaw));
         w.writeByte(angle(pitch));
         w.writeBoolean(onGround);
@@ -958,18 +1159,20 @@ final class LegacyPlayS2C {
         w.writeInt((int) (origin.y() * 8.0));
         w.writeInt((int) (origin.z() * 8.0));
         w.writeFloat(volume);
-        w.writeFloat(pitch);
+        w.writeByte((int) Math.max(0, Math.min(255, pitch * 63f)));
         s.sendLegacy(0x29, w.toByteArray());
     }
 
-    private static String legacySoundName(String key) {
+    /** Every name on the right is one the 1.8 client has; anything it does not know would only fill its log. */
+    static String legacySoundName(String key) {
         String base = key.startsWith("minecraft:") ? key.substring(10) : key;
         return switch (base) {
-            case "block.note_block.harp", "block.note_block.basedrum", "block.note_block.bass",
-                 "block.note_block.bell", "block.note_block.chime", "block.note_block.flute",
-                 "block.note_block.guitar", "block.note_block.xylophone", "block.note_block.iron_xylophone",
-                 "block.note_block.cow_bell", "block.note_block.didgeridoo", "block.note_block.bit",
-                 "block.note_block.banjo", "block.note_block.pling" -> "note.harp";
+            case "block.note_block.harp", "block.note_block.flute", "block.note_block.guitar", "block.note_block.xylophone",
+                 "block.note_block.iron_xylophone", "block.note_block.didgeridoo", "block.note_block.banjo" -> "note.harp";
+            case "block.note_block.pling", "block.note_block.bell", "block.note_block.chime", "block.note_block.cow_bell",
+                 "block.note_block.bit" -> "note.pling";
+            case "block.note_block.basedrum" -> "note.bd";
+            case "block.note_block.bass" -> "note.bass";
             case "block.note_block.snare" -> "note.snare";
             case "block.note_block.hat" -> "note.hat";
             case "entity.player.levelup" -> "random.levelup";
@@ -1050,7 +1253,7 @@ final class LegacyPlayS2C {
             case "block.iron_door.open" -> "random.door_open";
             case "block.iron_door.close" -> "random.door_close";
             case "block.end_portal.spawn" -> "mob.endermen.portal";
-            case "block.end_portal_frame.fill" -> "block.end_portal_frame.fill";
+            case "block.end_portal_frame.fill" -> "random.click";
             case "block.portal.trigger" -> "portal.trigger";
             case "block.portal.ambient" -> "portal.portal";
             case "block.portal.travel" -> "portal.travel";
@@ -1076,11 +1279,6 @@ final class LegacyPlayS2C {
             case "entity.generic.death" -> "game.neutral.die";
             case "entity.generic.big_fall" -> "game.neutral.hurt.fall.big";
             case "entity.generic.small_fall" -> "game.neutral.hurt.fall.small";
-            case "entity.witch.ambient" -> "mob.witch.idle";
-            case "entity.witch.hurt" -> "mob.witch.hurt";
-            case "entity.witch.death" -> "mob.witch.death";
-            case "entity.witch.drink" -> "mob.witch.drink";
-            case "entity.witch.throw" -> "mob.witch.throw";
             case "entity.wither.ambient" -> "mob.wither.idle";
             case "entity.wither.hurt" -> "mob.wither.hurt";
             case "entity.wither.death" -> "mob.wither.death";
@@ -1098,79 +1296,179 @@ final class LegacyPlayS2C {
             case "entity.ender_dragon.death" -> "mob.enderdragon.end";
             case "ambient.weather.rain" -> "ambient.weather.rain";
             case "ambient.weather.thunder" -> "ambient.weather.thunder";
-            default -> base.length() == 0 ? null : base;
+            case "entity.player.attack.strong", "entity.player.attack.knockback", "entity.player.attack.weak" -> null; // newer fighting
+            case "entity.dragon_fireball.explode", "entity.lightning_bolt.explode" -> "random.explode";
+            case "block.lava.extinguish", "block.fire.extinguish" -> "random.fizz";
+            case "block.lava.pop" -> "liquid.lavapop";
+            case "block.fire.ambient" -> "fire.fire";
+            case "item.flintandsteel.use" -> "fire.ignite";
+            case "item.firecharge.use", "entity.blaze.shoot" -> "mob.ghast.fireball";
+            case "entity.splash_potion.break" -> "game.potion.smash";
+            case "entity.splash_potion.throw", "entity.experience_bottle.throw" -> "random.bow";
+            case "entity.arrow.hit_block" -> "random.bowhit";
+            case "entity.chicken.ambient" -> "mob.chicken.say";
+            case "entity.cat.ambient" -> "mob.cat.meow";
+            case "entity.cat.hurt" -> "mob.cat.hitt";
+            case "entity.wolf.ambient" -> "mob.wolf.bark";
+            case "entity.wolf.howl" -> "mob.wolf.howl";
+            case "entity.pig.ambient" -> "mob.pig.say";
+            case "entity.pig.death" -> "mob.pig.death";
+            case "entity.cow.ambient" -> "mob.cow.say";
+            case "entity.sheep.ambient" -> "mob.sheep.say";
+            case "entity.horse.gallop" -> "mob.horse.gallop";
+            case "entity.bat.takeoff" -> "mob.bat.takeoff";
+            case "entity.bat.hurt" -> "mob.bat.hurt";
+            case "entity.iron_golem.attack" -> "mob.irongolem.throw";
+            case "entity.iron_golem.hurt" -> "mob.irongolem.hit";
+            case "entity.iron_golem.death" -> "mob.irongolem.death";
+            case "entity.silverfish.ambient" -> "mob.silverfish.say";
+            case "entity.silverfish.hurt" -> "mob.silverfish.hit";
+            case "entity.silverfish.death" -> "mob.silverfish.kill";
+            case "entity.guardian.attack" -> "mob.guardian.attack";
+            case "entity.elder_guardian.curse" -> "mob.guardian.curse";
+            case "entity.zombie.attack_wooden_door" -> "mob.zombie.wood";
+            case "entity.zombie.break_wooden_door" -> "mob.zombie.woodbreak";
+            case "entity.zombie.attack_iron_door" -> "mob.zombie.metal";
+            case "entity.zombie_villager.cure" -> "mob.zombie.remedy";
+            case "entity.zombie_villager.converted" -> "mob.zombie.unfect";
+            case "entity.wither.shoot" -> "mob.wither.shoot";
+            case "entity.player.swim" -> "game.player.swim";
+            case "entity.player.splash" -> "game.player.swim.splash";
+            case "item.bottle.fill", "item.bucket.fill", "item.bucket.empty" -> "liquid.water";
+            case "block.ender_chest.open" -> "random.chestopen";
+            case "block.ender_chest.close" -> "random.chestclosed";
+            case "block.lever.click", "block.dispenser.dispense", "block.dispenser.fail", "block.comparator.click" -> "random.click";
+            case "block.beacon.activate", "block.beacon.power_select" -> "random.orb";
+            case "block.enchantment_table.use" -> "random.levelup";
+            default -> blockSound(base);
+        };
+    }
+
+    /** block.(kind).(what): digging and placing share a sound per material, as do steps, hits and falls. */
+    private static String blockSound(String base) {
+        String[] parts = base.split("\\.");
+        if (parts.length != 3 || !parts[0].equals("block")) return null;
+        String of = parts[1];
+        String material = of.contains("glass") ? "glass" : of.contains("wool") ? "cloth" : of.contains("gravel") ? "gravel"
+                : of.contains("sand") && !of.contains("stone") ? "sand" : of.contains("snow") ? "snow" : of.contains("ladder") ? "ladder"
+                : of.contains("grass") || of.contains("crop") || of.contains("moss") ? "grass"
+                : of.contains("wood") || of.contains("bamboo") || of.contains("scaffolding") ? "wood" : "stone";
+        return switch (parts[2]) {
+            case "break", "place" -> "dig." + (material.equals("ladder") ? "wood" : material);
+            case "step", "hit", "fall" -> "step." + (material.equals("glass") ? "stone" : material);
+            default -> null;
         };
     }
 
     private static void sendParticle(LegacySession s, ParticlePacket packet) throws IOException {
-        String key = packet.particle().key().value();
-        int id = legacyParticleId(key);
+        var particle = packet.particle();
+        int id = legacyParticleId(particle.key().value());
+        if (id == NONE) return;
         if (id < 0) {
             if (s.settings().rewindBool("replace-particles", true)) id = 11; // smoke
             else return;
         }
+        if (id == 30) {
+            sendDust(s, packet);
+            return;
+        }
+        int[] more = {};
+        if (id == 36) {
+            LegacyBlocks.LegacyItem item = particle instanceof net.minestom.server.particle.Particle.Item i
+                    ? LegacyBlocks.materialItem(i.item().material()) : null;
+            more = item == null ? new int[]{1, 0} : new int[]{item.id(), item.data()};
+        } else if (id == 37 || id == 38) {
+            int state = particle instanceof net.minestom.server.particle.Particle.Block b ? LegacyBlocks.legacyBlock(b.block()) : 16;
+            if (state == 0) return;
+            more = new int[]{state >> 4 | (state & 15) << 12};
+        }
+        writeParticle(s, packet, id, packet.x(), packet.y(), packet.z(), packet.offsetX(), packet.offsetY(), packet.offsetZ(),
+                packet.maxSpeedX(), packet.particleCount(), more);
+    }
+
+    private static void writeParticle(LegacySession s, ParticlePacket packet, int id, double x, double y, double z,
+                                      float ox, float oy, float oz, float speed, int count, int... more) throws IOException {
         Wire.Writer w = new Wire.Writer();
         w.writeInt(id);
         w.writeBoolean(packet.longDistance());
-        w.writeFloat((float) packet.x());
-        w.writeFloat((float) packet.y());
-        w.writeFloat((float) packet.z());
-        w.writeFloat(packet.offsetX());
-        w.writeFloat(packet.offsetY());
-        w.writeFloat(packet.offsetZ());
-        w.writeFloat(packet.maxSpeedX());
-        w.writeInt(packet.particleCount());
+        w.writeFloat((float) x);
+        w.writeFloat((float) y);
+        w.writeFloat((float) z);
+        w.writeFloat(ox);
+        w.writeFloat(oy);
+        w.writeFloat(oz);
+        w.writeFloat(speed);
+        w.writeInt(count);
+        for (int m : more) w.writeVarInt(m);
         s.sendLegacy(0x2A, w.toByteArray());
     }
 
-    private static int legacyParticleId(String key) {
-        String base = key.startsWith("minecraft:") ? key.substring(10) : key;
+    /** Coloured dust: 1.8 takes the colour from the spread of a single one, so a cloud is sent one by one. */
+    private static void sendDust(LegacySession s, ParticlePacket packet) throws IOException {
+        net.kyori.adventure.util.RGBLike c = switch (packet.particle()) {
+            case net.minestom.server.particle.Particle.Dust d -> d.color();
+            case net.minestom.server.particle.Particle.DustColorTransition d -> d.color();
+            default -> null;
+        };
+        float red = c == null ? 1 : Math.max(0.001f, c.red() / 255f);
+        float green = c == null ? 0 : c.green() / 255f, blue = c == null ? 0 : c.blue() / 255f;
+        var random = java.util.concurrent.ThreadLocalRandom.current();
+        for (int i = Math.min(12, Math.max(1, packet.particleCount())); i > 0; i--) {
+            boolean one = packet.particleCount() <= 1;
+            writeParticle(s, packet, 30, packet.x() + (one ? 0 : random.nextGaussian() * packet.offsetX()),
+                    packet.y() + (one ? 0 : random.nextGaussian() * packet.offsetY()),
+                    packet.z() + (one ? 0 : random.nextGaussian() * packet.offsetZ()), red, green, blue, 1f, 0);
+        }
+    }
+
+    /** Particles that belong to newer fighting or have no picture that would fit. */
+    private static final int NONE = -2;
+
+    private static int legacyParticleId(String base) {
         return switch (base) {
-            case "explosion", "poof" -> 0;
-            case "explosion_emitter", "large_explosion" -> 1;
-            case "huge_explosion" -> 2;
-            case "firework" -> 3;
-            case "bubble" -> 4;
+            case "poof" -> 0;
+            case "explosion", "gust" -> 1;
+            case "explosion_emitter", "sonic_boom", "gust_emitter_large", "gust_emitter_small" -> 2;
+            case "firework", "end_rod", "flash" -> 3;
+            case "bubble", "bubble_pop", "bubble_column_up", "current_down" -> 4;
             case "splash" -> 5;
             case "fishing" -> 6;
             case "underwater" -> 7;
             case "crit" -> 9;
             case "enchanted_hit" -> 10;
-            case "smoke" -> 11;
-            case "large_smoke" -> 12;
-            case "spell" -> 13;
+            case "smoke", "white_smoke" -> 11;
+            case "large_smoke", "campfire_cosy_smoke", "campfire_signal_smoke" -> 12;
+            case "effect" -> 13;
             case "instant_effect" -> 14;
-            case "effect" -> 15;
-            case "ambient_entity_effect" -> 16;
+            case "entity_effect" -> 15;
             case "witch" -> 17;
-            case "dripping_water" -> 18;
-            case "dripping_lava" -> 19;
+            case "dripping_water", "falling_water", "landing_water" -> 18;
+            case "dripping_lava", "falling_lava", "landing_lava" -> 19;
             case "angry_villager" -> 20;
-            case "happy_villager" -> 21;
+            case "happy_villager", "composter", "totem_of_undying", "glow", "cherry_leaves" -> 21;
+            case "mycelium", "ash", "white_ash", "spore_blossom_air" -> 22;
             case "note" -> 23;
-            case "portal" -> 24;
-            case "enchant" -> 25;
-            case "flame" -> 26;
+            case "portal", "reverse_portal", "dragon_breath" -> 24;
+            case "enchant", "nautilus" -> 25;
+            case "flame", "small_flame", "soul_fire_flame", "copper_fire_flame" -> 26;
             case "lava" -> 27;
-            case "footstep" -> 28;
             case "cloud" -> 29;
             case "dust", "dust_color_transition" -> 30;
-            case "snowflake" -> 31;
-            case "item_snowball" -> 32;
-            case "slime" -> 33;
+            case "item_snowball" -> 31;
+            case "snowflake" -> 32;
+            case "item_slime" -> 33;
             case "heart" -> 34;
-            case "barrier" -> 35;
             case "item" -> 36;
-            case "block", "block_marker", "falling_dust" -> 38;
-            case "water_drop" -> 39;
-            case "mob_appearance" -> 41;
-            case "totem_of_undying" -> 21;
-            case "critical" -> 9;
+            case "block", "dust_pillar", "block_crumble" -> 37;
+            case "falling_dust" -> 38;
+            case "rain" -> 39;
+            case "elder_guardian" -> 41;
+            case "sweep_attack", "damage_indicator", "block_marker" -> NONE;
             default -> -1;
         };
     }
 
-    private static int legacyEffectId(String key) {
+    static int legacyEffectId(String key) {
         String base = key.startsWith("minecraft:") ? key.substring(10) : key;
         return switch (base) {
             case "speed" -> 1;

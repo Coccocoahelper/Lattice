@@ -128,7 +128,7 @@ public final class LegacyBlocks {
             case 83: return "sugar_cane";
             case 84: return "jukebox";
             case 85: return "oak_fence";
-            case 86: return "pumpkin";
+            case 86: return "carved_pumpkin";                       // the plain one came later
             case 87: return "netherrack";
             case 88: return "soul_sand";
             case 89: return "glowstone";
@@ -141,8 +141,8 @@ public final class LegacyBlocks {
             case 96: return "oak_trapdoor";
             case 97: return monsterEgg(d);
             case 98: return stoneBricks(d);
-            case 99: return "brown_mushroom_block";
-            case 100: return "red_mushroom_block";
+            case 99: return d == 10 || d == 15 ? "mushroom_stem" : "brown_mushroom_block";
+            case 100: return d == 10 || d == 15 ? "mushroom_stem" : "red_mushroom_block";
             case 101: return "iron_bars";
             case 102: return "glass_pane";
             case 103: return "melon";
@@ -160,7 +160,7 @@ public final class LegacyBlocks {
             case 115: return "nether_wart";
             case 116: return "enchanting_table";
             case 117: return "brewing_stand";
-            case 118: return "cauldron";
+            case 118: return (d & 3) == 0 ? "cauldron" : "water_cauldron";
             case 119: return "end_portal";
             case 120: return "end_portal_frame";
             case 121: return "end_stone";
@@ -186,7 +186,7 @@ public final class LegacyBlocks {
             case 141: return "carrots";
             case 142: return "potatoes";
             case 143: return "oak_button";
-            case 144: return d >= 2 && d <= 5 ? "skeleton_wall_skull" : "skeleton_skull";
+            case 144: return (d & 7) >= 2 && (d & 7) <= 5 ? "skeleton_wall_skull" : "skeleton_skull";
             case 145: return anvil(d);
             case 146: return "trapped_chest";
             case 147: return "light_weighted_pressure_plate";
@@ -223,7 +223,7 @@ public final class LegacyBlocks {
             case 178: return "daylight_detector";
             case 179: return redSandstone(d);
             case 180: return "red_sandstone_stairs";
-            case 181: return "red_sandstone";
+            case 181: return (d & 8) != 0 ? "smooth_red_sandstone" : "red_sandstone";
             case 182: return "red_sandstone_slab";
             case 183: return "spruce_fence_gate";
             case 184: return "birch_fence_gate";
@@ -265,7 +265,8 @@ public final class LegacyBlocks {
             b = null;
         }
         if (b == null) return Block.AIR;
-        b = applyState(b, id, d);
+        try { b = applyState(b, id, d); }
+        catch (RuntimeException ignored) { }                    // old worlds hold data values their block never used
         CACHE[key] = b;
         return b;
     }
@@ -353,8 +354,23 @@ public final class LegacyBlocks {
                 return f >= 2 && f <= 5 ? set(b, "facing", CHEST_6[f]) : b;
             }
 
-            case 96: case 167: {                                    // trapdoor: facing 0..3, bit 4 open, bit 8 top
-                b = set(b, "facing", DOOR_4[d & 3]);
+            case 8: case 9: case 10: case 11:                       // 0 still, 1..7 flowing out, 8 and more falling
+                return set(b, "level", String.valueOf(d));
+
+            case 99: case 100: {                                    // caps 1..9 from north west to south east, 14 all round
+                boolean cap = d >= 1 && d <= 9, all = d == 14 || d == 15;
+                b = set(b, "up", String.valueOf(all || cap));
+                b = set(b, "down", String.valueOf(all));
+                b = set(b, "north", String.valueOf(all || d == 10 || cap && d <= 3));
+                b = set(b, "south", String.valueOf(all || d == 10 || cap && d >= 7));
+                b = set(b, "west", String.valueOf(all || d == 10 || cap && d % 3 == 1));
+                return set(b, "east", String.valueOf(all || d == 10 || cap && d % 3 == 0));
+            }
+            case 118:                                               // cauldron, a third per step
+                return set(b, "level", String.valueOf(d & 3));
+
+            case 96: case 167: {                                    // trapdoor: north, south, west, east, bit 4 open, bit 8 top
+                b = set(b, "facing", DIR_6[(d & 3) + 2]);
                 b = set(b, "half", (d & 8) != 0 ? "top" : "bottom");
                 return set(b, "open", (d & 4) != 0 ? "true" : "false");
             }
@@ -375,13 +391,14 @@ public final class LegacyBlocks {
                 return rail(b, d);
 
             case 93: case 94: {                                     // repeater: facing 0..3, delay = (d>>2)+1, powered
-                b = set(b, "facing", DOOR_4[d & 3]);
+                b = set(b, "facing", BED_4[d & 3]);
                 b = set(b, "delay", String.valueOf(((d >> 2) & 3) + 1));
                 return set(b, "powered", id == 94 ? "true" : "false");
             }
-            case 149: case 150: {                                   // comparator: facing 0..3, mode bit 4? powered id150
-                b = set(b, "facing", DOOR_4[d & 3]);
-                return set(b, "powered", id == 150 ? "true" : "false");
+            case 149: case 150: {                                   // comparator: facing 0..3, bit 4 subtract, bit 8 powered
+                b = set(b, "facing", BED_4[d & 3]);
+                b = set(b, "mode", (d & 4) != 0 ? "subtract" : "compare");
+                return set(b, "powered", id == 150 || (d & 8) != 0 ? "true" : "false");
             }
 
             case 78:                                                // snow layers 0..7 -> 1..8
@@ -395,8 +412,9 @@ public final class LegacyBlocks {
                 return set(b, "age", String.valueOf(d & 7));
             case 115:                                               // nether wart age 0..3
                 return set(b, "age", String.valueOf(d & 3));
-            case 127:                                               // cocoa age 0..2
-                return set(b, "age", String.valueOf(d & 3));
+            case 127:                                               // cocoa: facing 0..3, age from bit 4
+                b = set(b, "facing", BED_4[d & 3]);
+                return set(b, "age", String.valueOf(Math.min(2, d >> 2)));
 
             case 106: {                                             // vine: 1=south,2=west,4=north,8=east
                 b = set(b, "south", (d & 1) != 0 ? "true" : "false");
@@ -406,21 +424,25 @@ public final class LegacyBlocks {
             }
 
             case 107: case 183: case 184: case 185: case 186: case 187: { // fence gates
-                b = set(b, "facing", DOOR_4[d & 3]);
+                b = set(b, "facing", BED_4[d & 3]);
                 b = set(b, "open", (d & 4) != 0 ? "true" : "false");
                 b = set(b, "powered", (d & 8) != 0 ? "true" : "false");
                 return b;
             }
 
-            case 131: {                                             // tripwire hook: facing 0..3, powered bit 8
-                b = set(b, "facing", DOOR_4[d & 3]);
+            case 131: {                                             // tripwire hook: facing 0..3, attached bit 4, powered bit 8
+                b = set(b, "facing", BED_4[d & 3]);
+                b = set(b, "attached", (d & 4) != 0 ? "true" : "false");
                 return set(b, "powered", (d & 8) != 0 ? "true" : "false");
             }
-            case 132: {                                             // tripwire: attached bit 1, powered bit 8
-                b = set(b, "attached", (d & 1) != 0 ? "true" : "false");
-                return set(b, "powered", (d & 8) != 0 ? "true" : "false");
+            case 132: {                                             // tripwire: powered bit 1, attached bit 4, cut bit 8
+                b = set(b, "powered", (d & 1) != 0 ? "true" : "false");
+                b = set(b, "disarmed", (d & 8) != 0 ? "true" : "false");
+                return set(b, "attached", (d & 4) != 0 ? "true" : "false");
             }
-            case 70: case 72: case 147: case 148:                   // pressure plates: powered bit 1
+            case 147: case 148:                                     // weighted plates count
+                return set(b, "power", String.valueOf(d));
+            case 70: case 72:                                       // pressure plates: powered bit 1
                 return set(b, "powered", (d & 1) != 0 ? "true" : "false");
 
             case 120:                                               // end portal frame: facing 0..3, eye bit 4
@@ -470,7 +492,7 @@ public final class LegacyBlocks {
                 return set(b, "facing", DIR_6[d & 7]);
             }
             case 144: {                                             // skull: 1 up, 2..5 wall facing
-                if (d >= 2 && d <= 5) return set(b, "facing", DIR_6[d & 7]);
+                if ((d & 7) >= 2 && (d & 7) <= 5) return set(b, "facing", DIR_6[d & 7]);
                 return b;
             }
             case 117: {                                             // brewing stand bottles bits 1..3
@@ -496,7 +518,7 @@ public final class LegacyBlocks {
 
     private static Block lever(Block b, int f) {
         switch (f) {
-            case 0: b = set(b, "face", "ceiling"); return set(b, "facing", "north");
+            case 0: b = set(b, "face", "ceiling"); return set(b, "facing", "east");
             case 1: b = set(b, "face", "wall"); return set(b, "facing", "east");
             case 2: b = set(b, "face", "wall"); return set(b, "facing", "west");
             case 3: b = set(b, "face", "wall"); return set(b, "facing", "south");
@@ -525,10 +547,10 @@ public final class LegacyBlocks {
                 "north_south", "east_west", "ascending_east", "ascending_west", "ascending_north", "ascending_south",
                 "south_east", "south_west", "north_west", "north_east"
         };
-        int s = d & 7;
-        String shape = shapes[s <= 9 ? s : 0];
-        b = set(b, "shape", shape);
-        if (b.getProperty("powered") != null) b = set(b, "powered", (d & 8) != 0 ? "true" : "false");
+        boolean plain = b.getProperty("powered") == null;           // only plain rails have curves, in the same bits
+        int s = plain ? d : d & 7;
+        b = set(b, "shape", shapes[s <= 9 ? s : 0]);
+        if (!plain) b = set(b, "powered", (d & 8) != 0 ? "true" : "false");
         return b;
     }
 
@@ -579,7 +601,7 @@ public final class LegacyBlocks {
     private static String sandstone(int d) {
         switch (d & 7) {
             case 1: return "chiseled_sandstone";
-            case 2: return "smooth_sandstone";
+            case 2: return "cut_sandstone";
             default: return "sandstone";
         }
     }
@@ -587,7 +609,7 @@ public final class LegacyBlocks {
     private static String redSandstone(int d) {
         switch (d & 7) {
             case 1: return "chiseled_red_sandstone";
-            case 2: return "smooth_red_sandstone";
+            case 2: return "cut_red_sandstone";
             default: return "red_sandstone";
         }
     }
@@ -606,6 +628,8 @@ public final class LegacyBlocks {
     }
 
     private static String doubleSlab(int d) {
+        if (d == 9) return "smooth_sandstone";
+        if (d == 15) return "smooth_quartz";
         switch (d & 7) {
             case 1: return "sandstone";
             case 2: return "oak_planks";

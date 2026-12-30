@@ -101,7 +101,7 @@ public final class DreamMenu {
     }
 
     public static void open(Player p) {
-        if (p != null) p.openInventory(build());
+        if (p != null) MenuStyle.open(p, "dream-modes", build());
     }
 
     private static void queue(BedwarsDreamRotation.RotationEntry e) {
@@ -113,7 +113,6 @@ public final class DreamMenu {
             p.sendMessage(Component.text("\u00a7cDream mode is not registered: " + e.mode().modeId()));
             return;
         }
-        Lobby.enterGame(p);
         p.sendMessage(Component.text(GameStart.byMode(games, catalog, p, mode)));
     }
 

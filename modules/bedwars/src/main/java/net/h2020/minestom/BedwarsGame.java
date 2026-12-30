@@ -182,6 +182,18 @@ public final class BedwarsGame implements LatticeGame {
                 io.github.term4.polyp.MechanicsKeys.HUNGER,
                 io.github.term4.polyp.presets.vanilla18.Vanilla18.hunger().toBuilder()
                         .exhaustionScale(0f).build());
+        // an egg builds a bridge here and a snowball hatches a bedbug (BedwarsModule): not Polyp's plain throws too
+        io.github.term4.polyp.mechanics.projectile.ProjectileConfig throwing = io.github.term4.polyp.Polyp.getInstance()
+                .profiles().resolve(null, io.github.term4.polyp.MechanicsKeys.PROJECTILES);
+        io.github.term4.polyp.mechanics.projectile.ProjectileConfig.Builder own =
+                io.github.term4.polyp.mechanics.projectile.ProjectileConfig.builder().defaults(throwing.defaults())
+                        .shootables(throwing.shootables().toArray(new io.github.term4.polyp.mechanics.projectile.shootables.Shootable[0]));
+        throwing.typeConfigs.forEach((key, config) -> {
+            if (!key.equals(io.github.term4.polyp.mechanics.projectile.types.Egg.KEY)
+                    && !key.equals(io.github.term4.polyp.mechanics.projectile.types.Snowball.KEY)) own.typeConfigs(config);
+        });
+        io.github.term4.polyp.Polyp.getInstance().profiles().setInstance(arena.instance(),
+                io.github.term4.polyp.MechanicsKeys.PROJECTILES, own.build());
         GameEvents.fire(new GameStateChangeEvent(eventView, null, GameState.WAITING));
     }
 
@@ -424,6 +436,11 @@ public final class BedwarsGame implements LatticeGame {
         if (id == null || state != State.PLAYING) return false;
         String team = rejoinTeams.get(id);
         return team != null && teams.containsKey(team) && !eliminated.contains(team);
+    }
+
+    @Override public boolean awaitsReturn() {
+        for (UUID id : rejoinTeams.keySet()) if (canRejoin(id)) return true;
+        return false;
     }
 
     /** Put a disconnected player back on their old team with a fresh spawn kit. */
@@ -1251,6 +1268,12 @@ public final class BedwarsGame implements LatticeGame {
         return null;
     }
 
+    @Override public boolean sameTeam(Player a, Player b) {
+        if (a == null || b == null || a.getUuid().equals(b.getUuid())) return false;
+        String team = teamOf(a.getUuid());
+        return team != null && team.equals(teamOf(b.getUuid()));
+    }
+
     /** The team a player is on, or null. */
     public String teamOf(UUID player) {
         for (Map.Entry<String, List<UUID>> e : teams.entrySet())
@@ -1799,7 +1822,7 @@ public final class BedwarsGame implements LatticeGame {
         // Bukkit addPlayer only accepts a waiting/starting game; a started game refuses new joins
         if (state != State.WAITING && state != State.COUNTDOWN) return null;
         if (privateCode != null && !allowPrivate) return null;
-        if (totalPlayers() >= maxPlayers()) return null;
+        if (!BotSeats.make(this, player)) return null;
         for (BedwarsGame other : new ArrayList<BedwarsGame>(LIVE)) {
             if (other == this) continue;
             if (other.waiting.contains(id) || other.teamOf(id) != null) other.leave(id);
@@ -1879,7 +1902,31 @@ public final class BedwarsGame implements LatticeGame {
     public Pos teamSpawn(String team) {
         double[] p = arena.map().point("team." + team + ".spawn");
         if (p == null) return arena.defaultSpawn();
-        return new Pos(p[0], p[1], p[2], (float) p[3], 0f);
+        return onTop(new Pos(p[0], p[1], p[2], facing(p), 0f));
+    }
+
+    /** The way a team spawn looks; towards the middle of the teams on a map whose spawns all lack a direction. */
+    private float facing(double[] spawn) {
+        double x = 0, z = 0;
+        int n = 0;
+        for (String team : teams.keySet()) {
+            double[] p = arena.map().point("team." + team + ".spawn");
+            if (p == null) continue;
+            if (p[3] != 0) return (float) spawn[3];
+            x += p[0]; z += p[2]; n++;
+        }
+        return n < 2 ? 0f : (float) Math.toDegrees(Math.atan2(spawn[0] - x / n, z / n - spawn[2]));
+    }
+
+    /** Map spawns are whole blocks; where a slab or a stair fills that cell, stand on it instead of stuck inside it. */
+    private Pos onTop(Pos at) {
+        for (int i = 0; i < 2 && arena.instance().isChunkLoaded(at); i++) {
+            net.minestom.server.instance.block.Block b = arena.instance().getBlock(at);
+            double top = b.air() ? 0 : at.blockY() + b.collisionShape().relativeEnd().y();
+            if (at.y() >= top) return at;
+            at = at.withY(top);
+        }
+        return at;
     }
 
     /**
@@ -1920,6 +1967,8 @@ public final class BedwarsGame implements LatticeGame {
         if (left != null && board != null) board.hide(left);
         if (waitingState) updateWaitingBoards();
         checkWin();
+        // the queue does not lead into a private game, so an empty one is of no use to anybody
+        if (waitingState && privateCode != null && totalPlayers() == 0) shutdown();
     }
 
     public int totalPlayers() {
@@ -1933,8 +1982,10 @@ public final class BedwarsGame implements LatticeGame {
     /** True for 3v3v3v3 / 4v4v4v4 pricing (the maps with four teams or fewer). */
     public boolean bigMode() { return teams.size() <= 4; }
 
+    @Override public int startsIn() { return state == State.COUNTDOWN ? Math.max(0, countdown) : -1; }
+
     /** Players needed before the countdown starts: the configured minimum or Hypixel's half-lobby rule. */
-    public int minPlayers() {
+    @Override public int minPlayers() {
         BedwarsSettings s = BedwarsSettings.get();
         int cap = maxPlayers();
         if (s.minPlayers > 0) return Math.min(s.minPlayers, cap);
@@ -1998,6 +2049,7 @@ public final class BedwarsGame implements LatticeGame {
                 } else {
                     countdown -= 20;
                 }
+                if (countdown <= 0 && BotSeats.coming(this)) countdown = 1;
                 if (countdown <= 0) {
                     countdown = 0;
                     forceStart();
@@ -2015,7 +2067,7 @@ public final class BedwarsGame implements LatticeGame {
      */
     private void assignWaitingTeams() {
         if (waiting.isEmpty() || teams.isEmpty()) return;
-        List<UUID> list = new ArrayList<UUID>(waiting);
+        List<UUID> came = new ArrayList<UUID>(waiting), list = new ArrayList<UUID>(waiting);
         waiting.clear();
         if (modeId != null && modeId.contains("duel")) {
             List<String> duel = new ArrayList<String>();
@@ -2030,20 +2082,29 @@ public final class BedwarsGame implements LatticeGame {
         java.util.Collections.shuffle(list);
         GameModes.Mode mode = modeId == null ? null : GameModes.byId(modeId);
         int teamSize = mode != null ? Math.max(1, mode.teamSize()) : 1;
-        int used = Math.min(teams.size(), Math.max(1, (int) Math.ceil(list.size() / (double) teamSize)));
+        // two teams at least: a few friends in a private game would all be on one, with nobody against them
+        int used = Math.min(teams.size(), Math.max(Math.min(2, list.size()), (int) Math.ceil(list.size() / (double) teamSize)));
         List<String> names = new ArrayList<String>(teams.keySet());
-        int i = 0;
+        if (teamSize > 1 && privateCode == null) {
+            // those who come together play together: real players share a team in the order they came, bots fill up
+            List<UUID> real = new ArrayList<UUID>(came);
+            real.removeIf(id -> !list.contains(id) || Lobby.isBot(net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id)));
+            list.removeAll(real);
+            java.util.Collections.shuffle(names);
+            // nobody else there: two sides
+            int seats = list.isEmpty() ? Math.min(teamSize, (real.size() + 1) / 2) : teamSize;
+            for (int n = 0; n < real.size(); n++) {
+                String at = names.get(Math.min(used - 1, n / seats));
+                teams.get(at).add(real.get(n));
+            }
+        }
         for (UUID id : list) {
+            // the emptiest of the teams that play, and when all of those are full the emptiest of all
             String pick = null;
-            for (int tries = 0; tries < used; tries++) {
-                String cand = names.get((i + tries) % used);
-                if (teams.get(cand).size() < teamSize) { pick = cand; i = i + tries + 1; break; }
-            }
-            if (pick == null) {
-                for (String cand : names)
-                    if (pick == null || teams.get(cand).size() < teams.get(pick).size()) pick = cand;
-                if (pick != null) i++;
-            }
+            for (String cand : names.subList(0, used))
+                if (teams.get(cand).size() < teamSize && (pick == null || teams.get(cand).size() < teams.get(pick).size())) pick = cand;
+            if (pick == null) for (String cand : names)
+                if (pick == null || teams.get(cand).size() < teams.get(pick).size()) pick = cand;
             if (pick != null) teams.get(pick).add(id);
         }
     }
@@ -2283,6 +2344,10 @@ public final class BedwarsGame implements LatticeGame {
                 Player p = playerById(id);
                 if (p == null || p.getInstance() != arena.instance()) continue;
                 if (p.getPosition().y() < 0) {
+                    if (respawning(id)) {          // a ghost that flew down there is not a second death
+                        p.teleport(spectatorSpawn());
+                        continue;
+                    }
                     if (isDream("voidless")) {
                         Pos back = teamSpawn(e.getKey());
                         if (back != null) p.teleport(back);
@@ -2505,6 +2570,7 @@ public final class BedwarsGame implements LatticeGame {
         for (UUID id : rejoinTeams.keySet()) Profiles.setPlayerData(id, "bedwars.rejoin", null);
         rejoinTeams.clear();
         for (Player p : gamePlayers()) Lobby.send(p, Lobby.BEDWARS);
+        stop();
     }
 
     // ---------------------------------------------------------------- build rules
@@ -2543,6 +2609,9 @@ public final class BedwarsGame implements LatticeGame {
         }
         return null;
     }
+
+    /** A bucket is used up here. */
+    @Override public boolean keepsBuckets() { return false; }
 
     private static boolean inBox(double[] c, double x, int y, double z, double r, double dyMin, double dyMax) {
         return x >= c[0] - r && x <= c[0] + r && z >= c[2] - r && z <= c[2] + r
@@ -2683,7 +2752,7 @@ public final class BedwarsGame implements LatticeGame {
                 }
             }
         }
-        // water: douse touching fire (a bucket water source is tracked; it does not flow in this simple model)
+        // water: douse touching fire (how it flows is in Liquids)
         for (net.minestom.server.coordinate.BlockVec p : new java.util.ArrayList<>(waterBlocks)) {
             if (!isWaterBlock(inst.getBlock(p).name())) { waterBlocks.remove(p); continue; }
             for (int[] d : SIDE4) {
@@ -2716,6 +2785,7 @@ public final class BedwarsGame implements LatticeGame {
     public void onBlockBroken(Player player, net.minestom.server.coordinate.BlockVec pos,
                               net.minestom.server.instance.block.Block block) {
         placedBlocks.remove(key(pos.blockX(), pos.blockY(), pos.blockZ()));
+        BlockDrops.drop(player, arena.instance(), pos, block);
         if (block != null && ("minecraft:chest".equals(block.name())
                 || "minecraft:trapped_chest".equals(block.name()))) {
             int x = pos.blockX(), y = pos.blockY(), z = pos.blockZ();

@@ -18,7 +18,11 @@ import net.h2020.minestom.PracticeGame;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.ServerFlag;
+import net.minestom.server.collision.Aerodynamics;
+import net.minestom.server.color.TeamColor;
 import net.minestom.server.command.CommandSender;
+import net.minestom.server.coordinate.BlockVec;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -27,6 +31,7 @@ import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.ItemEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
+import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
 import net.minestom.server.event.player.PlayerEntityInteractEvent;
 import net.minestom.server.event.player.PlayerHandAnimationEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
@@ -35,12 +40,16 @@ import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.network.packet.server.play.BlockBreakAnimationPacket;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.particle.Particle;
 import net.minestom.server.timer.TaskSchedule;
 
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -59,10 +68,8 @@ import java.util.logging.Logger;
  * player (a fake Minestom Player via {@link PacketNpc}), moving at the recording's times, with blocks, items,
  * projectiles, chat and the sidebar replayed against the same clock.
  *
- * <p>The full Bukkit viewer used raw 1.8 packets for puppets, crack overlays and action bars. On Minestom the
- * puppet is a real entity with a dead connection, the action bar is Adventure, and block crack stages / particle
- * effects are omitted (see PORTING.md); everything data-level (parse, seek folding, chat timeline, block reverts,
- * menu, training tools) is ported.
+ * <p>The Bukkit viewer used raw 1.8 packets for puppets, crack overlays and action bars. On Minestom the puppet is a
+ * real entity with a dead connection that carries its own tab-list profile, and the action bar is Adventure.
  */
 public final class ReplayViewer {
     private static final Logger LOG = Logger.getLogger("Lattice");
@@ -83,7 +90,6 @@ public final class ReplayViewer {
         int[] worn = new int[]{-1, -1, -1, -1, -1};
         int sneakState = -1;
         boolean invisible;
-        boolean dead;
         String label;
     }
 
@@ -97,11 +103,13 @@ public final class ReplayViewer {
         List<Map<String, double[]>> frames = new ArrayList<Map<String, double[]>>();
         List<Object[]> events = new ArrayList<Object[]>();
         List<Puppet> puppets = new ArrayList<Puppet>();
-        int idx;
+        int idx = -1;
         double speed = 1.0;
         boolean paused;
         long pausedFor;
         long startedAt;
+        /** When this session was last ticked, for {@link #holdWhileLate}. */
+        long tickedAt;
         long lastT;
         Instance cameFromInstance;
         Pos cameFrom;
@@ -198,15 +206,15 @@ public final class ReplayViewer {
             double[] speeds = {0.25, 0.5, 1, 2, 4, 8};
             int cur = 0;
             for (int i = 0; i < speeds.length; i++) if (Math.abs(speeds[i] - ses.speed) < 1e-6) cur = i;
+            long at = position(ses);
             ses.speed = speeds[(cur + 1) % speeds.length];
+            setPosition(ses, at);
             giveControls(p, ses);
             send(p, Messages.get("replay.replayviewer.speed-x", "p1", ses.speed));
         } else if (mt == Material.PAPER) {
-            long now = System.currentTimeMillis();
-            long cur = (long) ((now - ses.startedAt) * ses.speed);
-            seek(ses, Math.max(0, cur + (slot == 3 ? -10_000 : 10_000)));
+            seek(ses, Math.max(0, position(ses) + (slot == 3 ? -10_000 : 10_000)));
             send(p, Messages.get("replay.replayviewer.at-s-of-s",
-                    "p1", ((long) ((System.currentTimeMillis() - ses.startedAt) * ses.speed) / 1000),
+                    "p1", position(ses) / 1000,
                     "p2", (ses.times.get(ses.times.size() - 1)[0] / 1000)));
         } else if (mt == Material.SLIME_BALL) {
             ses.paused = !ses.paused;
@@ -223,8 +231,16 @@ public final class ReplayViewer {
 
     // ------------------------------------------------------------------------------------------------ commands
 
+    /** What everybody may do for themselves; the rest, and starting a replay for somebody else, is for operators. */
+    private static final java.util.Set<String> OPEN = java.util.Set.of(
+            "list", "menu", "gui", "browse", "find", "start", "pause", "resume", "seek", "stop");
+
     public static void command(CommandSender s, String[] a) {
         String sub = a.length > 1 ? a[1].toLowerCase(Locale.ROOT) : "list";
+        if (!net.h2020.minestom.ManagementCommands.isOperator(s) && (!OPEN.contains(sub) || a.length > 4)) {
+            send(s, "\u00a7cYou do not have permission to use this command.");
+            return;
+        }
         if (sub.equals("chatdump")) {
             if (a.length < 3) { send(s, "\u00a7cchatdump <gameId>"); return; }
             chatDump(s, a[2]);
@@ -446,10 +462,11 @@ public final class ReplayViewer {
         }
     }
 
-    private static Object[] parseChat(String line, long t) {
-        int start = line.indexOf("\"c\":[");
-        if (start < 0) return null;
-        start += 5;
+    /** The JSON strings of one array field. */
+    private static List<String> strings(String line, String key) {
+        int start = line.indexOf(key);
+        if (start < 0) return List.of();
+        start += key.length();
         List<String> parts = new ArrayList<String>();
         StringBuilder cur = new StringBuilder();
         boolean inStr = false;
@@ -468,6 +485,11 @@ public final class ReplayViewer {
             if (!inStr) { if (c == ']') break; continue; }
             cur.append(c);
         }
+        return parts;
+    }
+
+    private static Object[] parseChat(String line, long t) {
+        List<String> parts = strings(line, "\"c\":[");
         if (parts.isEmpty()) return null;
         String speaker = parts.get(0);
         String text = parts.size() > 1 ? parts.get(1) : "";
@@ -502,7 +524,8 @@ public final class ReplayViewer {
 
     private static void start(Player p, String gameId, double speed) {
         File f = new File(Recorder.dir(), gameId + ".jsonl");
-        if (!f.isFile()) { send(p, Messages.get("replay.replayviewer.no-recording-called", "p1", gameId)); return; }
+        // the id is typed by players: a name in that folder, never a path
+        if (!new File(gameId).getName().equals(gameId) || !f.isFile()) { send(p, Messages.get("replay.replayviewer.no-recording-called", "p1", gameId)); return; }
         stop(p);
         String mapName = null;
         String modeId = null;
@@ -513,6 +536,7 @@ public final class ReplayViewer {
         List<Object[]> chatList = new ArrayList<Object[]>();
         List<long[]> blocks = new ArrayList<long[]>();
         Map<String, String> names = new LinkedHashMap<String, String>();
+        Map<String, List<String>> skins = new HashMap<String, List<String>>();
         BufferedReader r = null;
         try {
             r = new BufferedReader(new FileReader(f));
@@ -528,13 +552,19 @@ public final class ReplayViewer {
                             if (c.length < 4) continue;
                             Object[] ev = new Object[]{0L, "npc", c[0].replace("\"", ""),
                                     parse(c[1], 0), parse(c[2], 0), parse(c[3], 0),
-                                    c.length > 5 ? c[5].replace("\"", "") : ""};
+                                    c.length > 5 ? c[5].replace("\"", "") : "",
+                                    c.length > 4 ? parse(c[4], 0) : 0.0};
                             npcList.add(ev);
                         }
                     }
                     continue;
                 }
                 if (line.startsWith("{\"end\":")) continue;
+                if (line.startsWith("{\"s\":[")) {
+                    List<String> skin = strings(line, "\"s\":[");
+                    if (skin.size() == 3) skins.put(skin.get(0), skin);
+                    continue;
+                }
                 if (line.contains("\"c\":[")) {
                     long ct = (long) num(line, "t", 0);
                     Object[] row = parseChat(line, ct);
@@ -548,11 +578,11 @@ public final class ReplayViewer {
                     String[] c = body.split(",");
                     if (c.length < 1) continue;
                     Object[] ev = new Object[]{et, c[0].replace("\"", ""), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ""};
-                    for (int k = 1; k < c.length && k <= 7; k++) {
+                    for (int k = 1; k < c.length && k <= 6; k++) {
                         String v = c[k].replace("\"", "");
                         ev[k + 1] = parse(v, 0);
                     }
-                    if (c.length > 8) ev[8] = c[8].replace("\"", "");
+                    if (c.length > 7) ev[8] = c[7].replace("\"", "");
                     events.add(ev);
                     continue;
                 }
@@ -581,7 +611,7 @@ public final class ReplayViewer {
                     String[] c = row.split(",");
                     if (c.length < 10) continue;
                     String nm = c[0].replace("\"", "");
-                    if (!names.containsKey(nm)) names.put(nm, c[1].replace("\"", ""));
+                    if (names.getOrDefault(nm, "-").equals("-")) names.put(nm, c[1].replace("\"", ""));
                     double[] v = new double[13];
                     v[0] = parse(c[2], 0); v[1] = parse(c[3], 0); v[2] = parse(c[4], 0);
                     v[3] = parse(c[5], 0); v[4] = parse(c[6], 0); v[5] = parse(c[7], 20);
@@ -639,8 +669,9 @@ public final class ReplayViewer {
             pu.name = nm;
             pu.team = e2.getValue();
             try {
+                List<String> skin = skins.get(nm);
                 pu.npc = new PacketNpc(world, nm, new Pos(v[0], v[1] + lift, v[2], (float) v[3], (float) v[4]),
-                        null, null);
+                        skin == null ? null : skin.get(1), skin == null || skin.get(2).isEmpty() ? null : skin.get(2));
             } catch (Throwable t) {
                 LOG.warning("[replay] puppet " + nm + " failed: " + t);
                 continue;
@@ -648,7 +679,7 @@ public final class ReplayViewer {
             ses.puppets.add(pu);
         }
         ses.lift = lift;
-        ses.startedAt = System.currentTimeMillis();
+        ses.startedAt = ses.tickedAt = System.currentTimeMillis();
         try {
             BufferedReader hr = new BufferedReader(new FileReader(f));
             try {
@@ -661,6 +692,8 @@ public final class ReplayViewer {
         double[] first = null;
         for (Map<String, double[]> fr : frames) { if (!fr.isEmpty()) { first = fr.values().iterator().next(); break; } }
         double sx = first == null ? 0.5 : first[0], sz = first == null ? 0.5 : first[2], sy = first == null ? 90 : first[1];
+        // out of a running game properly, not with its items into the lobby afterwards
+        if (net.h2020.minestom.Lobby.gameOf(p) != null) net.h2020.minestom.Lobby.enterGame(p);
         ses.cameFromInstance = p.getInstance();
         ses.cameFrom = p.getPosition();
         ses.savedInv = copyInventory(p);
@@ -672,7 +705,6 @@ public final class ReplayViewer {
         p.setAllowFlying(true);
         p.setFlying(true);
         giveControls(p, ses);
-        for (Puppet pu : ses.puppets) { pu.npc.show(p); pu.visible = true; }
         replayBoard(p, ses);
         SESSIONS.put(p.getUuid(), ses);
         ReplayState.watching(p.getUuid(), true);
@@ -718,9 +750,7 @@ public final class ReplayViewer {
             ScoreboardService sb = H2020.find(ScoreboardService.class);
             if (sb == null) return;
             long duration = ses.times.isEmpty() ? 0 : ses.times.get(ses.times.size() - 1)[0];
-            long now = ses.paused ? (long) ((ses.pausedFor - ses.startedAt) * ses.speed)
-                    : (long) ((System.currentTimeMillis() - ses.startedAt) * ses.speed);
-            now = Math.max(0, Math.min(duration, now));
+            long now = Math.max(0, Math.min(duration, position(ses)));
             List<String> lines = new ArrayList<String>();
             lines.add("\u00a77Game \u00a7f" + ses.gameId);
             lines.add("\u00a77Map \u00a7f" + (ses.mapName == null ? "?" : ses.mapName));
@@ -752,25 +782,44 @@ public final class ReplayViewer {
         Session ses = SESSIONS.remove(p.getUuid());
         ReplayState.watching(p.getUuid(), false);
         if (ses == null) return;
-        for (Puppet pu : ses.puppets) {
-            try { if (pu.npc != null) { pu.npc.hide(p); pu.npc.remove(); } } catch (Throwable ignored) { }
-        }
-        try { revertBlocks(ses); } catch (Throwable ignored) { }
-        lastStopClean = ses.originals.isEmpty();
-        for (Entity e : ses.npcs) { try { e.remove(); } catch (Throwable ignored) { } }
-        ses.npcs.clear();
-        try { giveInventoryBack(p, ses); } catch (Throwable ignored) { }
+        boolean here = p.getInstance() == ses.world;
+        clearScene(ses);
+        try { if (here) giveInventoryBack(p, ses); } catch (Throwable ignored) { }
         try {
             ScoreboardService sb = H2020.find(ScoreboardService.class);
             if (sb != null) sb.clearSidebar(p);
         } catch (Throwable ignored) { }
         try {
-            if (LOBBY != null && LOBBY_SPAWN != null) p.setInstance(LOBBY, LOBBY_SPAWN).join();
+            // whoever has gone somewhere else already stays there
+            if (!here) LOG.fine("[replay] " + ses.gameId + ": the viewer has left");
+            else if (LOBBY != null && LOBBY_SPAWN != null) net.h2020.minestom.Lobby.send(p);
             else if (ses.cameFromInstance != null && ses.cameFrom != null) p.setInstance(ses.cameFromInstance, ses.cameFrom).join();
         } catch (Throwable ignored) { }
+        dropWorld(ses);
+    }
+
+    private static void clearScene(Session ses) {
+        for (Puppet pu : ses.puppets) {
+            try { pu.npc.hide(ses.viewer); pu.npc.remove(); } catch (Throwable ignored) { }
+        }
+        clearLive(ses);
+        try { revertBlocks(ses); } catch (Throwable ignored) { }
+        lastStopClean = ses.originals.isEmpty();
+        for (Entity e : ses.npcs) { try { e.remove(); } catch (Throwable ignored) { } }
+        ses.npcs.clear();
+    }
+
+    private static void dropWorld(Session ses) {
         if (ses.world != null) {
             REPLAY_WORLDS.remove(ses.world);
             if (ses.ownsWorld) {
+                if (!ses.world.getPlayers().isEmpty()) {
+                    // still on the way out: a world with somebody in it cannot be removed
+                    REPLAY_WORLDS.add(ses.world);
+                    MinecraftServer.getSchedulerManager().buildTask(() -> dropWorld(ses))
+                            .delay(net.minestom.server.timer.TaskSchedule.tick(10)).schedule();
+                    return;
+                }
                 ses.ownsWorld = false;
                 OWNED_WORLDS.remove(ses.world);
                 try { MinecraftServer.getInstanceManager().unregisterInstance(ses.world); } catch (Throwable ignored) { }
@@ -895,6 +944,19 @@ public final class ReplayViewer {
 
     public static void openBrowser(Player p) { ReplayMenu.open(p); }
 
+    private static TeamColor nameColor(String team) {
+        return switch (team == null ? "" : team.toUpperCase(Locale.ROOT)) {
+            case "RED" -> TeamColor.RED;
+            case "BLUE" -> TeamColor.BLUE;
+            case "GREEN" -> TeamColor.GREEN;
+            case "YELLOW" -> TeamColor.YELLOW;
+            case "AQUA" -> TeamColor.AQUA;
+            case "PINK" -> TeamColor.LIGHT_PURPLE;
+            case "GRAY" -> TeamColor.DARK_GRAY;
+            default -> TeamColor.WHITE;
+        };
+    }
+
     private static String teamColor(String team) {
         if (team == null) return "\u00a7f";
         try {
@@ -931,7 +993,6 @@ public final class ReplayViewer {
         ses.originals.clear();
         ses.blockIdx = 0;
         ses.appliedT = -1;
-        clearLive(ses);
     }
 
     private static void applyBlocks(Session ses, long t, Player p) {
@@ -948,7 +1009,10 @@ public final class ReplayViewer {
                 if (!ses.originals.containsKey(key)) ses.originals.put(key, w.getBlock(x, y, z));
                 Block target = id == 0 ? Block.AIR : LegacyIds.blockFromLegacy(id, data);
                 w.setBlock(x, y, z, target);
-                playSound(p, blockSound(id == 0 ? old : id, id != 0), x + 0.5, y + 0.5, z + 0.5, 0.7f, 1f);
+                if (id == 0 && ses.breaking.remove(key) != null) crack(p, key, -1);
+                // silent: what a seek passes all at once, and blocks taken away without a player breaking them
+                if (t - ev[0] < 1000 && (id != 0 || old != 0))
+                    playSound(p, blockSound(id == 0 ? old : id, id != 0), x + 0.5, y + 0.5, z + 0.5, 0.7f, 1f);
                 ses.blocksApplied++;
             } catch (Throwable err) {
                 ses.blockErrors++;
@@ -986,16 +1050,21 @@ public final class ReplayViewer {
                     EntityType type = EntityType.fromKey("minecraft:" + typeName);
                     if (type == null) type = EntityType.ARROW;
                     Entity e = new Entity(type);
+                    e.setAerodynamics(new Aerodynamics(type == EntityType.FIREBALL ? 0
+                            : type == EntityType.ARROW ? 0.05 : 0.03, 0.99, 0.99));
                     e.setInstance(ses.world, at).join();
-                    e.setVelocity(new Vec(a, b, c));
+                    e.setVelocity(new Vec(a, b, c).mul(ServerFlag.SERVER_TICKS_PER_SECOND));
+                    e.scheduleRemove(Duration.ofSeconds(5));
                     ses.live.put(ses.nextLive++, e);
                     playSound(p, type == EntityType.ENDER_PEARL ? "minecraft:entity.enderman.teleport"
                             : "minecraft:entity.arrow.shoot", x, y, z, 1f, 1f);
                 } else if (kind.equals("ph")) {
                     removeNearest(ses, at, 4.0, true);
+                    p.sendPacket(new ParticlePacket(Particle.CRIT, at, new Vec(0.2, 0.2, 0.2), 0f, 6));
                 } else if (kind.equals("i")) {
                     ItemStack item = LegacyIds.itemFromPacked(((int) a) * 100 + (int) b, 0);
                     ItemEntity ie = new ItemEntity(item);
+                    ie.setPickable(false);
                     ie.setInstance(ses.world, at).join();
                     ie.setVelocity(new Vec(0, 0.1, 0));
                     ses.live.put(ses.nextLive++, ie);
@@ -1003,8 +1072,9 @@ public final class ReplayViewer {
                     removeNearest(ses, at, 2.5, false);
                 } else if (kind.equals("br")) {
                     long ticks = (long) Math.max(4, a);
-                    ses.breaking.put((int) x + "," + (int) y + "," + (int) z, new long[]{t, t + ticks * 50});
+                    ses.breaking.put((int) x + "," + (int) y + "," + (int) z, new long[]{t, t + ticks * 50, -1});
                 } else if (kind.equals("x")) {
+                    p.sendPacket(new ParticlePacket(Particle.EXPLOSION, at, Vec.ZERO, 0f, 1));
                     playSound(p, "minecraft:entity.generic.explode", x, y, z, 1.2f, 1f);
                 }
             } catch (Throwable ignored) { }
@@ -1012,9 +1082,23 @@ public final class ReplayViewer {
         for (java.util.Iterator<Map.Entry<String, long[]>> it = ses.breaking.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<String, long[]> e = it.next();
             long[] span = e.getValue();
-            if (t > span[1]) it.remove();
+            if (t > span[1]) {
+                crack(p, e.getKey(), -1);
+                it.remove();
+                continue;
+            }
+            long stage = Math.min(9, Math.max(0, (t - span[0]) * 10 / Math.max(1, span[1] - span[0])));
+            if (stage != span[2]) crack(p, e.getKey(), (int) stage);
+            span[2] = stage;
         }
         ses.appliedEventT = t;
+    }
+
+    /** The crack overlay on a block, 0 to 9; -1 takes it off. */
+    private static void crack(Player p, String key, int stage) {
+        String[] at = key.split(",");
+        p.sendPacket(new BlockBreakAnimationPacket(1_000_000_000 + (key.hashCode() & 0xFFFFFF), new BlockVec(
+                Integer.parseInt(at[0]), Integer.parseInt(at[1]), Integer.parseInt(at[2])), (byte) stage));
     }
 
     private static void removeNearest(Session ses, Pos at, double radius, boolean projectile) {
@@ -1038,14 +1122,32 @@ public final class ReplayViewer {
         ses.live.clear();
         ses.eventIdx = 0;
         ses.appliedEventT = -1;
+        for (String key : ses.breaking.keySet()) crack(ses.viewer, key, -1);
         ses.breaking.clear();
+    }
+
+    /** Where the playback clock stands, in recording time. */
+    private static long position(Session ses) {
+        return (long) (((ses.paused ? ses.pausedFor : System.currentTimeMillis()) - ses.startedAt) * ses.speed);
+    }
+
+    /** A server that stalls, as it does while the world loads, holds the clock: nothing recorded goes by unseen. */
+    private static void holdWhileLate(Session ses) {
+        long now = System.currentTimeMillis(), late = now - ses.tickedAt - 50;
+        ses.tickedAt = now;
+        if (late > 100 && !ses.paused) ses.startedAt += late;
+    }
+
+    private static void setPosition(Session ses, long t) {
+        ses.startedAt = (ses.paused ? ses.pausedFor : System.currentTimeMillis()) - (long) (t / ses.speed);
     }
 
     private static void seek(Session ses, long t) {
         long duration = ses.times.get(ses.times.size() - 1)[0];
         long target = Math.max(0, Math.min(duration, t));
-        ses.startedAt = System.currentTimeMillis() - (long) (target / ses.speed);
-        ses.idx = indexAt(ses, target);
+        setPosition(ses, target);
+        ses.idx = -1;
+        clearLive(ses);
         int lo = 0, hi = ses.events.size();
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
@@ -1053,9 +1155,6 @@ public final class ReplayViewer {
             else hi = mid;
         }
         ses.eventIdx = lo;
-        ses.appliedEventT = -1;
-        clearLive(ses);
-        ses.breaking.clear();
         ses.stateIdx = 0;
         reseedState(ses, target);
         if (ses.paused) ses.forceTick = true;
@@ -1075,9 +1174,6 @@ public final class ReplayViewer {
                 if (v.length < 13) continue;
                 int[] eq = {(int) v[7], (int) v[11], (int) v[10], (int) v[9], (int) v[8]};
                 for (int slot = 0; slot < 5; slot++) if (eq[slot] >= 0) pu.worn[slot] = eq[slot];
-                pu.sneakState = (int) v[6];
-                pu.invisible = ((int) v[12] & 8) != 0;
-                pu.dead = v[5] <= 0;
             }
         }
         ses.forceEquipment = true;
@@ -1093,16 +1189,23 @@ public final class ReplayViewer {
 
     private static synchronized void tick() {
         if (SESSIONS.isEmpty()) return;
-        long now = System.currentTimeMillis();
         for (Map.Entry<UUID, Session> e : new ArrayList<Map.Entry<UUID, Session>>(SESSIONS.entrySet())) {
             Session ses = e.getValue();
             Player p = ses.viewer;
             if (p == null || p.isRemoved()) p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(e.getKey());
-            if (p == null || p.isRemoved()) { SESSIONS.remove(e.getKey()); continue; }
+            if (p == null || p.isRemoved()) {
+                SESSIONS.remove(e.getKey());
+                ReplayState.watching(e.getKey(), false);
+                clearScene(ses);
+                dropWorld(ses);
+                continue;
+            }
             ses.viewer = p;
+            if (p.getInstance() != ses.world) { stop(p); continue; }
+            holdWhileLate(ses);
             if (ses.paused && !ses.forceTick) continue;
-            long t = (long) ((now - ses.startedAt) * ses.speed);
-            if (t > ses.times.get(ses.times.size() - 1)[0]) {
+            long t = position(ses);
+            if (t > ses.times.get(ses.times.size() - 1)[0] && ses.idx >= ses.frames.size() - 1) {
                 LOG.info("[replay] " + ses.gameId + " finished: " + ses.blocksApplied + " blocks, "
                         + ses.blockErrors + " errors");
                 send(p, Messages.get("replay.finished", "blocks", ses.blocksApplied,
@@ -1139,14 +1242,16 @@ public final class ReplayViewer {
                         + (ses.follow != null ? "\u00a7b  " + ses.follow : ""));
             }
             int idx = indexAt(ses, t);
+            // a late tick is followed by a quick one: that one shows the next frame, instead of the late one leaving it out
+            if (ses.speed <= 1 && ses.idx >= 0 && idx > ses.idx && idx - ses.idx <= 6) idx = ses.idx + 1;
             if (idx == ses.idx) continue;
+            int from = ses.idx < 0 ? idx : Math.min(idx, ses.idx + 1);
             ses.idx = idx;
             Map<String, double[]> frame = ses.frames.get(idx);
             for (Puppet pu : ses.puppets) {
                 double[] v = frame.get(pu.name);
-                if (v == null) continue;
-                boolean dead = v[5] <= 0;
-                if (dead && pu.visible) { pu.npc.destroy(p); pu.visible = false; continue; }
+                boolean dead = v == null || v[5] <= 0;      // dead, out of the game, or gone from it
+                if (dead && pu.visible) { pu.npc.hide(p); pu.visible = false; continue; }
                 if (!dead && !pu.visible) {
                     pu.npc.show(p);
                     pu.visible = true;
@@ -1158,7 +1263,17 @@ public final class ReplayViewer {
                 }
                 if (dead) continue;
                 pu.npc.moveTo(p, v[0], v[1] + ses.lift, v[2], (float) v[3], (float) v[4]);
-                int[] eq = {(int) v[7], (int) v[11], (int) v[10], (int) v[9], (int) v[8]};
+                int[] eq = {-1, -1, -1, -1, -1};
+                int flags = (int) v[12] & 8;
+                for (int i = from; i <= idx; i++) {     // at speed, frames are skipped: what happened in them is not
+                    double[] f = ses.frames.get(i).get(pu.name);
+                    if (f == null) continue;
+                    for (int slot = 0; slot < 5; slot++) {
+                        int packed = (int) f[slot == 0 ? 7 : 12 - slot];
+                        if (packed >= 0) eq[slot] = packed;
+                    }
+                    flags |= (int) f[12] & 7;
+                }
                 if (ses.forceEquipment) {
                     for (int slot = 0; slot < 5; slot++)
                         if (pu.worn[slot] != Integer.MIN_VALUE) pu.npc.setEquipment(p, slot, pu.worn[slot]);
@@ -1170,7 +1285,6 @@ public final class ReplayViewer {
                     pu.worn[slot] = packed;
                     pu.npc.setEquipment(p, slot, packed);
                 }
-                int flags = (int) v[12];
                 boolean invis = (flags & 8) != 0;
                 if (invis != pu.invisible) { pu.invisible = invis; pu.npc.setInvisible(p, invis); }
                 int sneak = (int) v[6];
@@ -1182,17 +1296,11 @@ public final class ReplayViewer {
                     pu.npc.animate(p, 1);
                     playSound(p, "minecraft:entity.player.hurt", v[0], v[1], v[2], 1f, 1f);
                 }
-                if ((flags & 4) != 0) pu.npc.animate(p, 3);
+                if ((flags & 4) != 0) playSound(p, "minecraft:entity.generic.eat", v[0], v[1], v[2], 1f, 1f);
                 if ((flags & 1) != 0) pu.npc.animate(p, 0);
                 int hpNow = (int) Math.max(0, Math.min(20, v[5]));
-                StringBuilder bar = new StringBuilder("\u00a78[");
-                for (int h = 0; h < 10; h++) {
-                    boolean full = h < Math.round(hpNow / 2f);
-                    bar.append(full ? (hpNow > 10 ? "\u00a7a" : "\u00a76") : "\u00a78").append('|');
-                }
-                bar.append("\u00a78]");
-                String label = pu.name + "\u00a77 " + pu.team + " " + bar + "\u00a7c " + hpNow;
-                if (!label.equals(pu.label)) { pu.label = label; pu.npc.setLabel(p, label); }
+                String label = (hpNow > 10 ? " \u00a7a" : " \u00a76") + hpNow + "\u00a7c\u2764";
+                if (!label.equals(pu.label)) { pu.label = label; pu.npc.setLabel(p, nameColor(pu.team), label); }
             }
             ses.forceTick = false;
             ses.forceEquipment = false;
@@ -1215,7 +1323,6 @@ public final class ReplayViewer {
         if (text == null || text.isEmpty()) return;
         try {
             Entity stand = new Entity(EntityType.ARMOR_STAND);
-            stand.setAutoViewable(false);
             stand.setNoGravity(true);
             stand.setInvisible(true);
             stand.setCustomName(Messages.component(text));
@@ -1228,6 +1335,9 @@ public final class ReplayViewer {
     /** Static entities recorded in the game world (shops, generators, decorations) come back as real entities. */
     private static List<Entity> spawnNpcs(Instance w, List<Object[]> list) {
         List<Entity> out = new ArrayList<Entity>();
+        // recordings made here list the shop's own floating text; Bukkit ones only name the keeper
+        boolean signed = false;
+        for (Object[] e : list) signed |= "ARMOR_STAND".equals(e[2]) && String.valueOf(e[6]).contains("RIGHT CLICK");
         for (Object[] e : list) {
             try {
                 String kindName = (String) e[2];
@@ -1242,18 +1352,22 @@ public final class ReplayViewer {
                     type = EntityType.fromKey("minecraft:" + kindName.toLowerCase(Locale.ROOT));
                     if (type == null) type = EntityType.VILLAGER;
                 }
-                Pos at = new Pos((Double) e[3], (Double) e[4], (Double) e[5]);
+                Pos at = new Pos((Double) e[3], (Double) e[4], (Double) e[5], ((Double) e[7]).floatValue(), 0f);
                 Entity spawned = new Entity(type);
                 spawned.setNoGravity(true);
                 spawned.setSilent(true);
                 String label = e.length > 6 && e[6] != null ? (String) e[6] : "";
                 if (spawned.getEntityType() == EntityType.ARMOR_STAND) spawned.setInvisible(true);
-                if (!label.isEmpty() && !(shop || upgrades)) {
+                if (spawned.getEntityMeta() instanceof BlockDisplayMeta display) {
+                    Block shown = label.isEmpty() ? null : Block.fromKey(label);
+                    if (shown == null) continue;
+                    display.setBlockState(shown);
+                } else if (!label.isEmpty() && !(shop || upgrades)) {
                     spawned.setCustomName(Messages.component(label));
                     spawned.setCustomNameVisible(true);
                 }
                 spawned.setInstance(w, at).join();
-                if (shop || upgrades) {
+                if ((shop || upgrades) && !signed) {
                     sign(w, at.add(0, 2.55, 0), label, out);
                     sign(w, at.add(0, 2.25, 0), "\u00a7e\u00a7lRIGHT CLICK", out);
                 }
@@ -1326,6 +1440,12 @@ public final class ReplayViewer {
         if (ses == null) return "none";
         return "game=" + ses.gameId + " puppets=" + ses.puppets.size() + " blocks=" + ses.blocksApplied
                 + " chat=" + ses.chat.size() + " world=" + (ses.world != null);
+    }
+
+    /** Headless test hook: where playback stands in recording time, or -1. */
+    public static long sessionPosition(UUID viewer) {
+        Session ses = SESSIONS.get(viewer);
+        return ses == null ? -1 : position(ses);
     }
 
     public static Instance sessionWorld(UUID viewer) {

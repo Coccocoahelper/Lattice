@@ -76,12 +76,12 @@ public final class TrackerMenu {
         put(inv, 11, item(Material.EMERALD, "\u00a7aQuick Communications",
                 "\u00a77Send highlighted chat messages to", "\u00a77your teammates!", "",
                 "\u00a7eClick to open!"),
-                () -> p.openInventory(quickCommunications(game, p)));
+                () -> MenuStyle.open(p, "bedwars-tracker", quickCommunications(game, p)));
         put(inv, 15, item(Material.COMPASS, "\u00a7aTracker Shop",
                 "\u00a77Purchase a tracking upgrade for your", "\u00a77compass which will track each player",
                 "\u00a77on a specific team until you die.", "",
                 "\u00a7eClick to open!"),
-                () -> p.openInventory(trackerShop(game, p)));
+                () -> MenuStyle.open(p, "bedwars-tracker", trackerShop(game, p)));
         fill(inv);
         return inv;
     }
@@ -96,13 +96,13 @@ public final class TrackerMenu {
                 () -> sendAndClose(game, p, "I'm defending!"));
         put(inv, 13, item(Material.IRON_SWORD, "\u00a7aI'm attacking!",
                 "\u00a77You will be able to select the Team.", "", "\u00a7eClick to select!"),
-                () -> p.openInventory(teamSelect(game, p, "I'm attacking")));
+                () -> MenuStyle.open(p, "bedwars-tracker", teamSelect(game, p, "I'm attacking")));
         put(inv, 14, item(Material.DIAMOND, "\u00a7aI'm collecting resources!",
                 "\u00a77You will be able to select the", "\u00a77Resource.", "", "\u00a7eClick to select!"),
-                () -> p.openInventory(resourceSelect(game, p, "I'm collecting")));
+                () -> MenuStyle.open(p, "bedwars-tracker", resourceSelect(game, p, "I'm collecting")));
         put(inv, 15, item(Material.CHEST, "\u00a7aI have resources!",
                 "\u00a77You will be able to select the", "\u00a77Resource.", "", "\u00a7eClick to select!"),
-                () -> p.openInventory(resourceSelect(game, p, "I have")));
+                () -> MenuStyle.open(p, "bedwars-tracker", resourceSelect(game, p, "I have")));
         put(inv, 20, item(Material.BOOK, "\u00a7aThank You!", "", "\u00a7eClick to send!"),
                 () -> sendAndClose(game, p, "Thank You!"));
         put(inv, 21, item(Material.BOOK, "\u00a7aGet back to base!", "", "\u00a7eClick to send!"),
@@ -111,13 +111,13 @@ public final class TrackerMenu {
                 () -> sendAndClose(game, p, "Please defend!"));
         put(inv, 23, item(Material.IRON_SWORD, "\u00a7aLet's attack!",
                 "\u00a77You will be able to select the Team.", "", "\u00a7eClick to select!"),
-                () -> p.openInventory(teamSelect(game, p, "Let's attack")));
+                () -> MenuStyle.open(p, "bedwars-tracker", teamSelect(game, p, "Let's attack")));
         put(inv, 24, item(Material.DIAMOND, "\u00a7aWe need resources!",
                 "\u00a77You will be able to select the", "\u00a77Resource.", "", "\u00a7eClick to select!"),
-                () -> p.openInventory(resourceSelect(game, p, "We need")));
+                () -> MenuStyle.open(p, "bedwars-tracker", resourceSelect(game, p, "We need")));
         put(inv, 25, item(Material.FEATHER, "\u00a7aPlayer incoming!!", "", "\u00a7eClick to send!"),
                 () -> sendAndClose(game, p, "Player incoming!!"));
-        put(inv, 40, item(Material.ARROW, "\u00a77Back"), () -> p.openInventory(build(game, p)));
+        put(inv, 40, item(Material.ARROW, "\u00a77Back"), () -> MenuStyle.open(p, "bedwars-tracker", build(game, p)));
         fill(inv);
         return inv;
     }
@@ -141,7 +141,7 @@ public final class TrackerMenu {
                     "\u00a77Click to send!", "", "\u00a7eClick to select!"),
                     () -> sendAndClose(game, p, action + " " + TeamColors.displayName(t) + " Team!"));
         }
-        put(inv, 31, item(Material.ARROW, "\u00a77Back"), () -> p.openInventory(quickCommunications(game, p)));
+        put(inv, 31, item(Material.ARROW, "\u00a77Back"), () -> MenuStyle.open(p, "bedwars-tracker", quickCommunications(game, p)));
         fill(inv);
         return inv;
     }
@@ -160,7 +160,7 @@ public final class TrackerMenu {
                     "\u00a77Click to send!", "", "\u00a7eClick to select!"),
                     () -> sendAndClose(game, p, action + " " + res + "!"));
         }
-        put(inv, 31, item(Material.ARROW, "\u00a77Back"), () -> p.openInventory(quickCommunications(game, p)));
+        put(inv, 31, item(Material.ARROW, "\u00a77Back"), () -> MenuStyle.open(p, "bedwars-tracker", quickCommunications(game, p)));
         fill(inv);
         return inv;
     }
@@ -223,9 +223,9 @@ public final class TrackerMenu {
             put(inv, slots[i], item(Material.RED_BED,
                     color + "Track Team " + TeamColors.chat(team) + TeamColors.displayName(team),
                     lore.toArray(new String[0])),
-                    () -> { purchaseTracker(p, game, team); p.openInventory(trackerShop(game, p)); });
+                    () -> { purchaseTracker(p, game, team); MenuStyle.open(p, "bedwars-tracker", trackerShop(game, p)); });
         }
-        put(inv, 31, item(Material.ARROW, "\u00a77Back"), () -> p.openInventory(build(game, p)));
+        put(inv, 31, item(Material.ARROW, "\u00a77Back"), () -> MenuStyle.open(p, "bedwars-tracker", build(game, p)));
         fill(inv);
         return inv;
     }

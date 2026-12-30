@@ -13,13 +13,13 @@ points:
     - {x: 0, y: 76, z: -57}
     - {x: 0, y: 76, z: -56}
   team.red.spawn:
-    - {x: 0.5, y: 76, z: -65.5, yaw: 0.4000000059604645}
+    - {x: 0.5, y: 76, z: -70.5, yaw: 0.4}
   team.red.generator:
     - {x: 0.5, y: 76, z: -75.5}
   team.red.shop:
-    - {x: -2.5, y: 76, z: -73.5, yaw: 358.1000061035156}
+    - {x: 6.5, y: 76, z: -69.5, yaw: 5.3}
   team.red.upgrades:
-    - {x: 3.5, y: 76, z: -73.5, yaw: 2.700000047683716}
+    - {x: -5.5, y: 76, z: -69.5, yaw: 355.5}
   team.red.base:
     - {x: -12, y: 66, z: -80}
     - {x: 13, y: 96, z: -50}
@@ -27,13 +27,13 @@ points:
     - {x: 57, y: 76, z: 0}
     - {x: 56, y: 76, z: 0}
   team.blue.spawn:
-    - {x: 66.5, y: 76, z: 0.5, yaw: 90.4000015258789}
+    - {x: 71.5, y: 76, z: 0.5, yaw: 90.4}
   team.blue.generator:
     - {x: 76.5, y: 76, z: 0.5}
   team.blue.shop:
-    - {x: 74.5, y: 76, z: -2.5, yaw: 88.0999984741211}
+    - {x: 70.5, y: 76, z: 6.5, yaw: 95.3}
   team.blue.upgrades:
-    - {x: 74.5, y: 76, z: 3.5, yaw: 92.69999694824219}
+    - {x: 70.5, y: 76, z: -5.5, yaw: 85.5}
   team.blue.base:
     - {x: 50, y: 66, z: -12}
     - {x: 80, y: 96, z: 13}
@@ -41,13 +41,13 @@ points:
     - {x: 0, y: 76, z: 57}
     - {x: 0, y: 76, z: 56}
   team.green.spawn:
-    - {x: 0.5, y: 76, z: 66.5, yaw: 179.60000610351562}
+    - {x: 0.5, y: 76, z: 71.5, yaw: 179.6}
   team.green.generator:
     - {x: 0.5, y: 76, z: 76.5}
   team.green.shop:
-    - {x: 3.5, y: 76, z: 74.5, yaw: 177.3000030517578}
+    - {x: -5.5, y: 76, z: 70.5, yaw: 184.5}
   team.green.upgrades:
-    - {x: -2.5, y: 76, z: 74.5, yaw: 181.89999389648438}
+    - {x: 6.5, y: 76, z: 70.5, yaw: 174.7}
   team.green.base:
     - {x: -13, y: 66, z: 50}
     - {x: 12, y: 96, z: 80}
@@ -55,13 +55,13 @@ points:
     - {x: -57, y: 76, z: 0}
     - {x: -56, y: 76, z: 0}
   team.yellow.spawn:
-    - {x: -65.5, y: 76, z: 0.5, yaw: 269.6000061035156}
+    - {x: -70.5, y: 76, z: 0.5, yaw: 269.6}
   team.yellow.generator:
     - {x: -75.5, y: 76, z: 0.5}
   team.yellow.shop:
-    - {x: -73.5, y: 76, z: 3.5, yaw: 267.29998779296875}
+    - {x: -69.5, y: 76, z: -5.5, yaw: 274.5}
   team.yellow.upgrades:
-    - {x: -73.5, y: 76, z: -2.5, yaw: 271.8999938964844}
+    - {x: -69.5, y: 76, z: 6.5, yaw: 264.7}
   team.yellow.base:
     - {x: -80, y: 66, z: -13}
     - {x: -50, y: 96, z: 12}
@@ -71,6 +71,8 @@ points:
     - {x: 57.5, y: 81, z: -56.5}
     - {x: 57.5, y: 81, z: 57.5}
   gen.emerald:
+    - {x: -15.5, y: 71, z: 16.5}
+    - {x: 16.5, y: 71, z: -15.5}
   mid:
     - {x: -6.5, y: 77, z: -13.5}
   spectator:

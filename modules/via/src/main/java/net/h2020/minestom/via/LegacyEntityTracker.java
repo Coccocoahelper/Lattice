@@ -17,6 +17,12 @@ final class LegacyEntityTracker {
         double x, y, z;
         float yaw, pitch;
         boolean spawned;
+        /** Modern flag byte and using-an-item, which 1.8 packs into one byte; a change brings only one of them. */
+        int flags;
+        boolean usingItem;
+        /** A floating block: 1.8 shows it as an invisible armor stand with the block on its head. */
+        boolean display;
+        double lift;
     }
 
     private final Map<Integer, TrackedEntity> entities = new HashMap<>();
@@ -34,8 +40,10 @@ final class LegacyEntityTracker {
         }
         e.typeKey = typeKey;
         int legacy = legacyType(typeKey);
-        if (legacy >= 0) e.legacyType = legacy;
+        e.legacyType = legacy;
         e.living = isLiving(e.typeKey);
+        e.display = typeKey.endsWith("block_display");
+        e.lift = e.display ? -1.42 : 0;
         return e;
     }
 
@@ -63,33 +71,27 @@ final class LegacyEntityTracker {
         if (key == null) return 90;
         String base = key.startsWith("minecraft:") ? key.substring(10) : key;
         return switch (base) {
-            case "item" -> 1;
-            case "experience_orb" -> 2;
-            case "experience_orb_entity" -> 2;
-            case "egg" -> 7;
-            case "leash_knot" -> 8;
-            case "painting" -> 9;
-            case "arrow", "spectral_arrow" -> 10;
-            case "snowball" -> 11;
-            case "fireball" -> 12;
-            case "small_fireball" -> 13;
-            case "ender_pearl" -> 14;
-            case "eye_of_ender" -> 15;
-            case "potion", "splash_potion", "lingering_potion" -> 16;
-            case "experience_bottle" -> 17;
-            case "item_frame" -> 18;
-            case "wither_skull" -> 19;
-            case "tnt" -> 20;
-            case "falling_block" -> 21;
-            case "firework_rocket" -> 22;
-            case "armor_stand" -> 30;
-            case "boat", "oak_boat", "spruce_boat", "birch_boat", "jungle_boat", "acacia_boat", "dark_oak_boat" -> 41;
-            case "minecart" -> 42;
-            case "chest_minecart" -> 43;
-            case "furnace_minecart" -> 44;
-            case "tnt_minecart" -> 45;
-            case "hopper_minecart" -> 46;
-            case "spawner_minecart" -> 47;
+            // things are numbered on their own, apart from the creatures below
+            case "item", "experience_orb", "painting" -> 2;
+            case "egg" -> 62;
+            case "leash_knot" -> 77;
+            case "arrow", "spectral_arrow", "trident" -> 60;
+            case "snowball", "wind_charge", "breeze_wind_charge" -> 61;
+            case "fireball", "dragon_fireball" -> 63;
+            case "small_fireball" -> 64;
+            case "ender_pearl" -> 65;
+            case "eye_of_ender" -> 72;
+            case "potion", "splash_potion", "lingering_potion" -> 73;
+            case "experience_bottle" -> 75;
+            case "item_frame", "glow_item_frame" -> 71;
+            case "wither_skull" -> 66;
+            case "tnt" -> 50;
+            case "falling_block" -> 70;
+            case "firework_rocket" -> 76;
+            case "fishing_bobber" -> 90;
+            case "armor_stand", "block_display" -> 30;
+            case "boat", "oak_boat", "spruce_boat", "birch_boat", "jungle_boat", "acacia_boat", "dark_oak_boat" -> 1;
+            case "minecart", "chest_minecart", "furnace_minecart", "tnt_minecart", "hopper_minecart", "spawner_minecart" -> 10;
             case "creeper" -> 50;
             case "skeleton", "stray", "bogged", "wither_skeleton" -> 51;
             case "spider" -> 52;
@@ -122,8 +124,8 @@ final class LegacyEntityTracker {
             case "horse", "donkey", "mule", "skeleton_horse", "zombie_horse" -> 100;
             case "rabbit" -> 101;
             case "villager", "wandering_trader" -> 120;
-            case "end_crystal" -> 200;
-            default -> 54;
+            case "end_crystal" -> 51;
+            default -> isLiving(base) ? 54 : -1;
         };
     }
 

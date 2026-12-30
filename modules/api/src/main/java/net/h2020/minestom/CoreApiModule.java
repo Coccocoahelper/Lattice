@@ -19,6 +19,10 @@ public final class CoreApiModule implements LatticeModule {
     @Override
     public void install(LatticeContext ctx) {
         StatsListener.install();
+        ctx.games().onClosed((world, game) -> {
+            net.h2020.api.game.PlacedRegistry.unregister(world);
+            net.h2020.api.game.GeneratorRegistry.clear(world);
+        });
         net.h2020.api.core.PlayAgainFlow.install(ctx.catalog(), ctx.games());
         AdminCommand.install(ctx);
         ctx.command().setFallback(AdminCommand::dispatch);

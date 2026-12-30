@@ -604,7 +604,7 @@ final class ViaClientProbe {
         return json.substring(start, Math.min(end, start + 40));
     }
 
-    private static void handshake(OutputStream out, int protocol, String host, int port, int nextState)
+    static void handshake(OutputStream out, int protocol, String host, int port, int nextState)
             throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         writeVarInt(b, 0x00);
@@ -616,7 +616,7 @@ final class ViaClientProbe {
         send(out, b.toByteArray(), false, -1);
     }
 
-    private static void sendKeepAlive(OutputStream out, int id, boolean compressed, int threshold)
+    static void sendKeepAlive(OutputStream out, int id, boolean compressed, int threshold)
             throws IOException {
         ByteArrayOutputStream ka = new ByteArrayOutputStream();
         writeVarInt(ka, 0x00);
@@ -624,7 +624,7 @@ final class ViaClientProbe {
         send(out, ka.toByteArray(), compressed, threshold);
     }
 
-    private static void send(OutputStream out, byte[] payload, boolean compressed, int threshold)
+    static void send(OutputStream out, byte[] payload, boolean compressed, int threshold)
             throws IOException {
         if (!compressed) {
             writeVarInt(out, payload.length);
@@ -662,7 +662,7 @@ final class ViaClientProbe {
         return out.toByteArray();
     }
 
-    private static Packet readPacket(DataInputStream in, boolean compressed) throws IOException {
+    static Packet readPacket(DataInputStream in, boolean compressed) throws IOException {
         int len = readVarInt(in);
         if (len < 0 || len > 4 * 1024 * 1024) throw new IOException("bad packet length " + len);
         byte[] buf = new byte[len];
@@ -731,7 +731,7 @@ final class ViaClientProbe {
         }
     }
 
-    private static void writeString(ByteArrayOutputStream out, String s) throws IOException {
+    static void writeString(ByteArrayOutputStream out, String s) throws IOException {
         byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
         writeVarInt(out, bytes.length);
         out.write(bytes);
@@ -741,11 +741,11 @@ final class ViaClientProbe {
         for (int i = 7; i >= 0; i--) out.write((int) ((v >>> (i * 8)) & 0xFF));
     }
 
-    private static void writeDouble(ByteArrayOutputStream out, double v) {
+    static void writeDouble(ByteArrayOutputStream out, double v) {
         writeLong(out, Double.doubleToLongBits(v));
     }
 
-    private static void writeFloat(ByteArrayOutputStream out, float v) {
+    static void writeFloat(ByteArrayOutputStream out, float v) {
         int bits = Float.floatToIntBits(v);
         out.write((bits >>> 24) & 0xFF);
         out.write((bits >>> 16) & 0xFF);
@@ -753,7 +753,7 @@ final class ViaClientProbe {
         out.write(bits & 0xFF);
     }
 
-    private static final class Packet {
+    static final class Packet {
         final int id;
         final byte[] data;
         final int offset;
@@ -765,7 +765,7 @@ final class ViaClientProbe {
         }
     }
 
-    private static final class Cursor {
+    static final class Cursor {
         private final byte[] data;
         private int pos;
 
@@ -794,6 +794,29 @@ final class ViaClientProbe {
 
         int remaining() {
             return data.length - pos;
+        }
+
+        /** Steps over an item's tag: a lone 0, or a named compound. */
+        void skipNbt() throws IOException {
+            int type = readUnsignedByte();
+            if (type == 0) return;
+            readBytes(readUnsignedShort());
+            skipTag(type);
+        }
+
+        private void skipTag(int type) throws IOException {
+            switch (type) {
+                case 1 -> readBytes(1);
+                case 2 -> readBytes(2);
+                case 3, 5 -> readBytes(4);
+                case 4, 6 -> readBytes(8);
+                case 7 -> readBytes(readInt());
+                case 8 -> readBytes(readUnsignedShort());
+                case 9 -> { int of = readUnsignedByte(); for (int n = readInt(); n > 0; n--) skipTag(of); }
+                case 10 -> { for (int of; (of = readUnsignedByte()) != 0; ) { readBytes(readUnsignedShort()); skipTag(of); } }
+                case 11 -> readBytes(4 * readInt());
+                default -> throw new IOException("bad tag type " + type);
+            }
         }
 
         String readString() throws IOException {

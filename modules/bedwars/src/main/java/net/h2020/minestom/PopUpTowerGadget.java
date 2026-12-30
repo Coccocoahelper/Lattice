@@ -1,6 +1,8 @@
 package net.h2020.minestom;
 
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.BlockVec;
+import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.Material;
@@ -44,7 +46,8 @@ public final class PopUpTowerGadget {
     }
 
     /** Build the tower from where the player stands, facing the way they look (Bukkit takes yaw). */
-    public static void build(Instance instance, int bx, int by, int bz, String team, float yaw) {
+    public static void build(Player owner, BedwarsGame game, int bx, int by, int bz, String team, float yaw) {
+        Instance instance = game.instance();
         double rad = Math.toRadians(yaw);
         int dx = (int) Math.round(-Math.sin(rad));
         int dz = (int) Math.round(Math.cos(rad));
@@ -57,13 +60,16 @@ public final class PopUpTowerGadget {
                 int[] c = cells.get(i[0]);
                 if (!instance.isChunkLoaded(c[0] >> 4, c[2] >> 4)) continue;
                 if (!instance.getBlock(c[0], c[1], c[2]).air()) continue;
+                BlockVec pos = new BlockVec(c[0], c[1], c[2]);
+                Block block = Block.fromKey(wool.name());
                 if (c[3] != 0) {
                     String facing = c[3] == 2 ? "north" : c[3] == 3 ? "south" : c[3] == 4 ? "west" : "east";
-                    instance.setBlock(c[0], c[1], c[2],
-                            Block.fromKey("minecraft:ladder").withProperty("facing", facing));
-                } else {
-                    instance.setBlock(c[0], c[1], c[2], Block.fromKey(wool.name()));
+                    block = Block.fromKey("minecraft:ladder").withProperty("facing", facing);
                 }
+                // blocks of a player like any other: not where nobody may build, and to be broken again
+                if (owner != null && game.placeDenial(owner, pos, block) != null) continue;
+                instance.setBlock(pos, block);
+                if (owner != null) game.onBlockPlaced(owner, pos, block);
             }
             if (i[0] >= cells.size()) task[0].cancel();
         }).repeat(TaskSchedule.tick(1)).schedule();

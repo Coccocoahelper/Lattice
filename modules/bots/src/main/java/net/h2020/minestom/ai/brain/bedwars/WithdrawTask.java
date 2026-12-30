@@ -4,7 +4,6 @@ import net.h2020.minestom.ai.api.bot.AimIntent;
 import net.h2020.minestom.ai.brain.BedwarsBrain;
 import net.h2020.minestom.ai.inv.Inv;
 import net.h2020.minestom.ai.motor.Motor;
-import net.h2020.minestom.ai.nav.NavOptions;
 import net.h2020.minestom.ai.compat.Location;
 import net.h2020.minestom.ai.compat.Material;
 import net.h2020.minestom.ai.compat.block.Block;
@@ -39,12 +38,19 @@ public final class WithdrawTask extends BwTask {
         Location me = brain.context().pos();
         Block best = null;
         double bd = 30;
-        for (int dx = -20; dx <= 20; dx++) for (int dy = -6; dy <= 6; dy++) for (int dz = -20; dz <= 20; dz++) {
-            int x = base.getBlockX() + dx, y = base.getBlockY() + dy, z = base.getBlockZ() + dz;
-            Block b = base.getWorld().getBlockAt(x, y, z);
-            if (b.getType() != Material.CHEST) continue;
-            if (!hasDiamonds(b)) continue;
-            double d = me.distance(new Location(me.getWorld(), x + 0.5, y + 0.5, z + 0.5));
+        // the places are looked up every ten seconds, what is in the chests every time
+        long now = brain.context().tick;
+        if (brain.baseChests == null || now - brain.baseChestsAt > 200 || now < brain.baseChestsAt) {
+            brain.baseChestsAt = now;
+            brain.baseChests = new java.util.ArrayList<>();
+            for (int dx = -20; dx <= 20; dx++) for (int dy = -6; dy <= 6; dy++) for (int dz = -20; dz <= 20; dz++) {
+                Block b = base.getWorld().getBlockAt(base.getBlockX() + dx, base.getBlockY() + dy, base.getBlockZ() + dz);
+                if (b.getType() == Material.CHEST) brain.baseChests.add(b);
+            }
+        }
+        for (Block b : brain.baseChests) {
+            if (b.getType() != Material.CHEST || !hasDiamonds(b)) continue;
+            double d = me.distance(new Location(me.getWorld(), b.getX() + 0.5, b.getY() + 0.5, b.getZ() + 0.5));
             if (d < bd) { bd = d; best = b; }
         }
         return best;
@@ -72,7 +78,7 @@ public final class WithdrawTask extends BwTask {
                     wait = ctx.tick + 12;
                     return true;
                 }
-                ctx.nav.goTo(chest.getLocation(), 2.0, NavOptions.walk());
+                ctx.nav.goTo(chest.getLocation(), 2.0, homeward(chest.getLocation()));
                 ctx.nav.tick();
                 return !ctx.nav.failed();
             }

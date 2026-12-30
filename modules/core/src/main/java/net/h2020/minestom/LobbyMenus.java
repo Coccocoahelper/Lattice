@@ -12,6 +12,7 @@ import net.minestom.server.item.Material;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * The 2020 lobby chest menus: Game Menu (family picker), My Profile, Collectibles, Lobby Selector and the map
@@ -21,7 +22,7 @@ import java.util.Map;
 public final class LobbyMenus {
 
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
-    private static final Map<Inventory, Map<Integer, Action>> MENUS = new LinkedHashMap<Inventory, Map<Integer, Action>>();
+    private static final Map<Inventory, Map<Integer, Action>> MENUS = new WeakHashMap<Inventory, Map<Integer, Action>>();
     private static java.util.function.Consumer<Player> BOT_SETTINGS_OPENER;
 
     /** The bots module installs its settings screen here so the profile menu can open it. */
@@ -69,7 +70,7 @@ public final class LobbyMenus {
 
     /** Handle a click in one of our menus. Returns true when the inventory was ours. */
     public static boolean click(Player p, Inventory inv, int slot) {
-        Map<Integer, Action> actions = MENUS.remove(inv);
+        Map<Integer, Action> actions = MENUS.get(inv);
         if (actions == null) return false;
         Action a = actions.get(slot);
         if (a != null) a.run(p);
@@ -127,8 +128,8 @@ public final class LobbyMenus {
                 "\u00a77match on the server is recorded.", "",
                 "\u00a7a\u25b8 Click to Connect"), pl -> {
                     pl.closeInventory();
-                    try { net.minestom.server.MinecraftServer.getCommandManager().execute(pl, "h2020 replay list"); }
-                    catch (Throwable t) { pl.sendMessage(Component.text("Use /replay list to browse recorded games.")); }
+                    try { net.minestom.server.MinecraftServer.getCommandManager().execute(pl, "lattice replay list"); }
+                    catch (Throwable t) { pl.sendMessage(Component.text("Use /lattice replay list to browse recorded games.")); }
                 });
         deco(inv, 15, Material.OAK_SAPLING, "SkyBlock", "Sandbox",
                 "Collect resources, craft items, and grow your island in the brand-new SkyBlock world!", 31000, 1);
@@ -169,7 +170,7 @@ public final class LobbyMenus {
                 "\u00a77Players online: \u00a7a" + players, "",
                 "\u00a77Select a game below to connect",
                 "\u00a77to its lobby!"));
-        p.openInventory(inv);
+        MenuStyle.open(p, "game-menu", inv);
     }
 
     private static void deco(Inventory inv, int slot, Material icon, String name, String sub, String desc,
@@ -261,7 +262,7 @@ public final class LobbyMenus {
             openGameMenu(pl);
         });
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
-        p.openInventory(inv);
+        MenuStyle.open(p, "profile", inv);
     }
 
     private static final String[] COLLECTIBLE_NAMES = {"Pets", "Mounts", "Gadgets", "Particle Packs", "Hats",
@@ -292,7 +293,7 @@ public final class LobbyMenus {
         }
         put(inv, 49, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
-        p.openInventory(inv);
+        MenuStyle.open(p, "collectibles", inv);
     }
 
     /** A collectible/shop category page: every item with its status, click buys/equips it. */
@@ -325,7 +326,7 @@ public final class LobbyMenus {
             }
         });
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
-        p.openInventory(inv);
+        MenuStyle.open(p, "cosmetics", inv);
     }
 
     public static int collectibleCategoryCount() { return COLLECTIBLE_NAMES.length; }
@@ -360,7 +361,7 @@ public final class LobbyMenus {
         put(inv, 40, item(Material.EMERALD, "\u00a77Total Coins: \u00a76" + Profiles.commas(bw ? pr.bwCoins : pr.swCoins),
                 "\u00a76https://store.hypixel.net"), pl -> { });
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
-        p.openInventory(inv);
+        MenuStyle.open(p, "lobby-shop", inv);
     }
 
     public static void openLobbySelector(Player p) {
@@ -398,7 +399,7 @@ public final class LobbyMenus {
         }
         put(inv, rows * 9 - 1, item(Material.BARRIER, "\u00a7cClose"), Player::closeInventory);
         fill(inv, Material.GRAY_STAINED_GLASS_PANE);
-        p.openInventory(inv);
+        MenuStyle.open(p, "lobby-selector", inv);
     }
 
     public static void openMapSelector(Player p) {

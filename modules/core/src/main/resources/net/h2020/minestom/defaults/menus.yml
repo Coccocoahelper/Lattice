@@ -1,5 +1,37 @@
-# Lobby menu presentation, per mode id. Everything is optional: the mode's own icon, order and text are the defaults,
-# and whatever is set here wins. This is how a network changes what players see without a code change.
+# What the menus look like. Everything is optional, and what is set here wins. /lattice reload applies a change to menus
+# opened after it.
+#
+# Icons are item ids (red_bed, ender_eye). Text takes & colour codes.
+
+# Every chest menu, by name:
+#   game-menu, profile, collectibles, cosmetics, lobby-shop, lobby-selector, map-selector, settings, bedwars-stats,
+#   dream-modes, play-bedwars, play-skywars, play-duels, play-practice, bot-settings, bedwars-shop, bedwars-upgrades,
+#   bedwars-tracker, spectator-teleporter, spectator-settings, skywars-kits
+#
+# For each: title (%title% is the usual one), filler (the glass around the items, or none), items and add.
+# An item is found by its name without colours, or by its slot: 0 is the top left, 9 the start of the second row. It takes
+# icon, name (%name%), lore (a line %lore% is replaced by the usual text), amount, slot (to move it) and hidden.
+# Under add are items of your own; command runs as the player who clicks.
+menus: {}
+#  game-menu:
+#    title: "&8Pick a game"
+#    filler: black_stained_glass_pane
+#    items:
+#      "Bed Wars":
+#        icon: white_bed
+#        lore: ["&7Our favourite.", "", "%lore%"]
+#        slot: 20
+#      "SkyBlock": {hidden: true}
+#    add:
+#      quick-play: {slot: 40, icon: clock, name: "&aQuick play", lore: ["&7Solo Bed Wars"], command: play bedwars_eight_one}
+
+# The lobby hotbar: game-menu, profile, shop, map-selector, collectibles, visibility and lobby-selector take the same
+# settings as an item above (slots 0 to 8), and add works the same way.
+hotbar: {}
+#  map-selector: {hidden: true}
+#  shop: {icon: gold_ingot, name: "&6Shop", slot: 3}
+
+# The modes in the play menus, per mode id.
 
 bedwars_duel:
   icon: BED

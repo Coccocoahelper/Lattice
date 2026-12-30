@@ -69,7 +69,7 @@ public final class ItemDrop {
     /** Lobby menu items are never droppable; game rules (Bed Wars tools/spectators) deny through {@link LatticeGame}. */
     private static boolean mayDrop(Player player, ItemStack stack, Games games) {
         if (Lobby.isInLobby(player)
-                && (LobbyItems.kind(stack) != null || Cosmetics.isCosmeticItem(stack))) return false;
+                && (LobbyItems.isLobbyItem(stack) || Cosmetics.isCosmeticItem(stack))) return false;
         Games registry = games != null ? games : Games.current();
         Object running = registry == null || player.getInstance() == null ? null
                 : registry.gameAt(player.getInstance());

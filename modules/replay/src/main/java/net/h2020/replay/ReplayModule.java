@@ -66,6 +66,7 @@ public final class ReplayModule implements LatticeModule {
         Ledger.install(dataDir);
         League.install(dataDir);
         Recorder.install(ctx, dataDir);
+        ctx.games().onClosed((world, game) -> ReplayGames.forget(game));
         ReplayViewer.install(ctx);
         Arena.install(ctx);
         Trainer.install(ctx);

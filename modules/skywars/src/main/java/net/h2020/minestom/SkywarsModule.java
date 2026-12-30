@@ -48,6 +48,12 @@ public final class SkywarsModule implements LatticeModule {
         return s != null && s.material() == Material.RED_BED && customName(s).contains("Leave");
     }
 
+    /** {@link SkywarsGame#join} moves an online player itself, and moving them into the same world twice is an error. */
+    private static void enter(Player player, SkywarsGame game) {
+        if (player.getInstance() != game.arena().instance())
+            player.setInstance(game.arena().instance(), game.spawnFor(player.getUuid()));
+    }
+
     @Override
     public void install(LatticeContext ctx) {
         final Games games = ctx.games();
@@ -62,8 +68,7 @@ public final class SkywarsModule implements LatticeModule {
                 game.start();
                 int i = game.join(player.getUuid());
                 if (i < 0) return map.name() + " has no free island spawn.";
-                player.setInstance(game.arena().instance(), game.spawnFor(player.getUuid()));
-                game.forceStart();
+                enter(player, game);
                 SkywarsScoreboard board = new SkywarsScoreboard(game);
                 board.show(player);
                 game.onSecond(board::update);
@@ -78,7 +83,7 @@ public final class SkywarsModule implements LatticeModule {
                 game.start();
                 int i = game.join(player.getUuid());
                 if (i < 0) return map.name() + " has no free island spawn.";
-                player.setInstance(game.arena().instance(), game.spawnFor(player.getUuid()));
+                enter(player, game);
                 SkywarsScoreboard board = new SkywarsScoreboard(game);
                 board.show(player);
                 game.onSecond(board::update);
@@ -93,13 +98,13 @@ public final class SkywarsModule implements LatticeModule {
                     if (sw.state() != SkywarsGame.State.WAITING && sw.state() != SkywarsGame.State.COUNTDOWN)
                         continue;
                     if (sw.modeId() == null || mode == null || !sw.modeId().equalsIgnoreCase(mode.id())) continue;
-                    if (sw.playerCount() >= sw.maxPlayers()) continue;
-                    if (sw.playerCount() > bestCount) { best = sw; bestCount = sw.playerCount(); }
+                    if (!BotSeats.room(sw, player)) continue;
+                    if (BotSeats.rank(sw) > bestCount) { best = sw; bestCount = BotSeats.rank(sw); }
                 }
                 if (best == null) return null;
                 int island = best.join(player.getUuid());
                 if (island < 0) return null;
-                player.setInstance(best.arena().instance(), best.spawnFor(player.getUuid()));
+                enter(player, best);
                 SkywarsScoreboard board = new SkywarsScoreboard(best);
                 board.show(player);
                 best.onSecond(board::update);
@@ -177,7 +182,10 @@ public final class SkywarsModule implements LatticeModule {
             lastCause.put(victim.getUuid(), cause);
             if (killerId != null) lastDamager.put(victim.getUuid(), killerId);
             float hp = victim.getHealth();
-            if (!typeKey.contains("void") && hp - dmg.getAmount() > 0) return;
+            if (!typeKey.contains("void") && hp - dmg.getAmount() > 0) {
+                if (cause == DeathCause.BOW && killerId != null) ArrowDamage.tell(attacker, victim, sw.coloredName(victim.getUuid()));
+                return;
+            }
             event.setCancelled(true);
             UUID credit = killerId != null ? killerId : sw.recentAttacker(victim.getUuid());
             if (cause == DeathCause.DRAGON) credit = null;
@@ -203,7 +211,7 @@ public final class SkywarsModule implements LatticeModule {
             }
         });
 
-        // block rules: only player-placed blocks, cage blocks never break, pre-game/spectator denied
+        // block rules: the whole map can be dug, cage blocks never break, pre-game/spectator denied
         ctx.events().addListener(PlayerBlockBreakEvent.class, event -> {
             Object g = games.gameAt(event.getPlayer().getInstance());
             if (!(g instanceof SkywarsGame sw)) return;
@@ -219,7 +227,6 @@ public final class SkywarsModule implements LatticeModule {
             }
             if (!sw.canBreak(p, pos, event.getBlock())) {
                 BlockResync.deny(event);
-                p.sendMessage(Component.text("\u00a7cYou can only break blocks placed by players!"));
                 return;
             }
             sw.onBlockBroken(p, pos, event.getBlock());
@@ -241,6 +248,10 @@ public final class SkywarsModule implements LatticeModule {
             }
         });
 
+        ctx.events().addListener(net.minestom.server.event.inventory.InventoryOpenEvent.class, event -> {
+            if (games.gameAt(event.getPlayer().getInstance()) instanceof SkywarsGame sw) sw.chestOpened(event.getInventory());
+        });
+
         ctx.events().addListener(InventoryPreClickEvent.class, event -> {
             Player p = event.getPlayer();
             if (p == null) return;
@@ -260,6 +271,8 @@ public final class SkywarsModule implements LatticeModule {
             if (SkywarsTeleporterMenu.isMenu(inv)) SkywarsTeleporterMenu.click(p, inv, event.getSlot());
         });
 
+        Enchanting.install(ctx.events(), games);
+
         // cage items (Kit Selector bow, Leave bed) and spectator hotbar (compass, play again, return lobby)
         ctx.events().addListener(PlayerUseItemEvent.class, event -> {
             Player p = event.getPlayer();
@@ -269,7 +282,7 @@ public final class SkywarsModule implements LatticeModule {
             if (sw.preGame()) {
                 event.setCancelled(true);
                 if (isKit(event.getItemStack())) {
-                    p.openInventory(KitMenu.build(p.getUuid(), sw.insane()));
+                    MenuStyle.open(p, "skywars-kits", KitMenu.build(p.getUuid(), sw.insane()));
                 } else if (isLeave(event.getItemStack())) {
                     sw.leave(p.getUuid());
                     Lobby.send(p, Lobby.SKYWARS);
@@ -280,11 +293,10 @@ public final class SkywarsModule implements LatticeModule {
             if (sw.contains(p.getUuid()) && !sw.alive().contains(p.getUuid())) {
                 event.setCancelled(true);
                 if (m == Material.COMPASS) {
-                    p.openInventory(SkywarsTeleporterMenu.build(sw));
+                    MenuStyle.open(p, "spectator-teleporter", SkywarsTeleporterMenu.build(sw));
                     return;
                 }
                 if (m == Material.PAPER) {
-                    sw.leave(p.getUuid());
                     String reply = PlayAgainFlow.requeue(p, ctx.catalog(), games);
                     if (reply != null && !reply.isEmpty()) p.sendMessage(Component.text(reply));
                     return;
@@ -321,7 +333,7 @@ public final class SkywarsModule implements LatticeModule {
             if (!(sender instanceof Player p)) { sender.sendMessage("Run this in game."); return; }
             Object g = games.gameAt(p.getInstance());
             boolean insane = g instanceof SkywarsGame sw && sw.insane();
-            p.openInventory(KitMenu.build(p.getUuid(), insane));
+            MenuStyle.open(p, "skywars-kits", KitMenu.build(p.getUuid(), insane));
         });
         kit.addSyntax((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Run this in game."); return; }

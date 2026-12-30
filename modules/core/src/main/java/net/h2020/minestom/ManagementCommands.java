@@ -234,6 +234,22 @@ public final class ManagementCommands {
         return false;
     }
 
+    /**
+     * Somebody who joins again takes over from their older connection, which may hang without having ended. Runs on
+     * the thread of the login and waits until the older one is out, so its place in a game is free to rejoin.
+     */
+    static void dropOlder(Player player) {
+        if (Lobby.isBot(player)) return;
+        List<Player> older = new ArrayList<Player>();
+        for (Player o : MinecraftServer.getConnectionManager().getOnlinePlayers())
+            if (o != player && !Lobby.isBot(o) && o.getUuid().equals(player.getUuid())) older.add(o);
+        for (Player o : older) o.kick(Component.text("\u00a7cYou logged in from another location."));
+        long until = System.currentTimeMillis() + 3000;
+        while (System.currentTimeMillis() < until && older.stream().anyMatch(o -> !o.isRemoved() || o.isOnline())) {
+            try { Thread.sleep(20); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+        }
+    }
+
     /** Called on a real player's first spawn: enforce bans/whitelist and sync op permission level. */
     public static void onSpawn(Player player) {
         if (Lobby.isBot(player)) return;
@@ -247,7 +263,7 @@ public final class ManagementCommands {
     /** True for a connection from this machine (loopback), used by core.op-local-players. */
     public static boolean isLocalAddress(Player player) {
         if (player == null || player.getPlayerConnection() == null) return false;
-        return isLoopback(player.getPlayerConnection().getRemoteAddress());
+        return isLoopback(Origins.of(player.getPlayerConnection().getRemoteAddress()));
     }
 
     public static boolean isLoopback(java.net.SocketAddress address) {

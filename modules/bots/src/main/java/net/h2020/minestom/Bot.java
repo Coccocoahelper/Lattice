@@ -65,7 +65,12 @@ public final class Bot {
     }
 
     public static Bot random(java.util.Random rnd, BotSkill skill) {
-        return new Bot(new NameGenerator(rnd).next(), skill);
+        // the id comes from the name, so two bots of one name would be one player
+        NameGenerator names = new NameGenerator(rnd);
+        String name = names.next();
+        for (int i = 0; i < 50 && net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUsername(name) != null; i++)
+            name = names.next();
+        return new Bot(name, skill);
     }
 
     public UUID uuid() { return uuid; }
@@ -139,5 +144,6 @@ public final class Bot {
         }
         if (!entity.isRemoved()) entity.remove();
         MinecraftServerPlayers.untrackBot(entity);
+        net.h2020.minestom.ai.BotEvents.left(entity);
     }
 }

@@ -52,6 +52,12 @@ public class Player extends LivingEntity implements CommandSender {
         return p;
     }
 
+    /** Lets go of somebody who left: the view keeps their last world, game and brain alive otherwise. */
+    public static synchronized void forget(net.minestom.server.entity.Player mp) {
+        Player p = BY_RAW.remove(mp);
+        if (p != null) BY_ID.remove(mp.getUuid(), p);
+    }
+
     public net.minestom.server.entity.Player raw() { return mp; }
     public Player bindBot(Object bot) { this.botRef = bot; return this; }
     public Object bot() { return botRef; }

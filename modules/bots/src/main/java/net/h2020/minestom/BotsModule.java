@@ -59,6 +59,12 @@ public final class BotsModule implements LatticeModule {
             BotRegistry.tickAll();
         }).repeat(TaskSchedule.tick(1)).schedule();
         AiGames.install(ctx.games());
+        ctx.games().onClosed((world, game) -> {
+            AiGames.forget(game);
+            net.h2020.minestom.ai.compat.World w = net.h2020.minestom.ai.compat.World.of(world);
+            net.h2020.minestom.ai.api.game.PlacedRegistry.unregister(w);
+            net.h2020.minestom.ai.api.game.GeneratorRegistry.clear(w);
+        });
         LobbyBots.install();
         BotQueueFiller.install(ctx.games(), ctx.catalog());
         net.h2020.api.game.events.GameEvents.register(net.h2020.api.game.events.GameStateChangeEvent.class, event -> {
@@ -77,12 +83,13 @@ public final class BotsModule implements LatticeModule {
                 final Bot bot = findBot(raw);
                 if (bot == null) continue;
                 double roll = java.util.concurrent.ThreadLocalRandom.current().nextDouble();
-                if (roll < BotQueueFiller.requeueChance() && mode != null) {
-                    int delay = 40 + java.util.concurrent.ThreadLocalRandom.current().nextInt(200);
+                if (leaves(roll, mode)) {
+                    int delay = 60 + java.util.concurrent.ThreadLocalRandom.current().nextInt(200);
                     net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
-                        if (bot.isRemoved() || raw.isRemoved() || raw.getInstance() == null) return;
+                        if (bot.isRemoved()) return;
                         if (Games.current() != null && Games.current().gameAt(raw.getInstance()) != null) return;
-                        GameStart.byMode(ctx.games(), ctx.catalog(), raw, mode);
+                        if (mode == null || roll >= BotQueueFiller.requeueChance()
+                                || !BotQueueFiller.requeue(bot, mode.id())) BotRegistry.remove(bot);
                     }).delay(net.minestom.server.timer.TaskSchedule.tick(delay)).schedule();
                 } else if (roll < BotQueueFiller.requeueChance() + BotQueueFiller.lobbyChance()) {
                     // stays in the family lobby the game sends it to
@@ -115,6 +122,11 @@ public final class BotsModule implements LatticeModule {
                 Object running = Games.current() == null ? null : Games.current().gameAt(victim.getInstance());
                 if (running != null && event.game() != null && running != event.game()
                         && event.game().state() == net.h2020.api.game.GameState.ENDING) return;
+                if (leaves(roll, mode)) {
+                    if (mode == null || roll >= BotQueueFiller.requeueChance()
+                            || !BotQueueFiller.requeue(bot, mode.id())) BotRegistry.remove(bot);
+                    return;
+                }
                 churnExecute(bot, mode, roll, 0.0);
             }).delay(net.minestom.server.timer.TaskSchedule.tick(delay)).schedule();
         });
@@ -447,16 +459,10 @@ public final class BotsModule implements LatticeModule {
         ctx.command().addSyntax((sender, context) -> run(sender, () -> stats(sender, "deaths", context.get("arg"), null)),
                 ArgumentType.Literal("bot"), ArgumentType.Literal("deaths"), ArgumentType.Word("arg"));
 
-        // bridge switches: sprintjump / instantclick / bridgetech
-        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, null, null, null)),
-                ArgumentType.Literal("bot"), ArgumentType.Literal("sprintjump"));
-        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, null, null, context.get("state"))),
-                ArgumentType.Literal("bot"), ArgumentType.Literal("sprintjump"), ArgumentType.Word("state"));
-        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, "instant", null, null)),
-                ArgumentType.Literal("bot"), ArgumentType.Literal("instantclick"));
-        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, "tech", null, null)),
+        // one bridging technique for every bot, to look at it on its own
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, null)),
                 ArgumentType.Literal("bot"), ArgumentType.Literal("bridgetech"));
-        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, "tech", context.get("tech"), null)),
+        ctx.command().addSyntax((sender, context) -> run(sender, () -> bridgetech(sender, context.get("tech"))),
                 ArgumentType.Literal("bot"), ArgumentType.Literal("bridgetech"), ArgumentType.Word("tech"));
 
         // /lattice bot pvp [stats|v1|v2|ab|reset|debug]
@@ -615,13 +621,8 @@ public final class BotsModule implements LatticeModule {
         if (mode == null) { sender.sendMessage("\u00a7cUnknown type " + args[1] + "."); return; }
         MapInfo map = null;
         if (!mode.family().equalsIgnoreCase("PRACTICE")) {
-            List<MapInfo> fitting = new ArrayList<MapInfo>();
-            for (MapInfo m : ctx.catalog().arenas(mode.family())) {
-                if (m.isLobby()) continue;
-                if (m.teams().isEmpty() || m.teams().contains(mode.teams())) fitting.add(m);
-            }
-            if (fitting.isEmpty())
-                for (MapInfo m : ctx.catalog().arenas(mode.family())) if (!m.isLobby()) fitting.add(m);
+            List<MapInfo> fitting = ctx.catalog().arenas(mode);
+            if (fitting.isEmpty()) fitting = ctx.catalog().arenas(mode.family());
             if (fitting.isEmpty()) { sender.sendMessage("\u00a7cCould not create a " + mode.id() + " game."); return; }
             map = fitting.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(fitting.size()));
         }
@@ -793,7 +794,6 @@ public final class BotsModule implements LatticeModule {
             SETTINGS.diagonalStance = state.equalsIgnoreCase("on") || state.equalsIgnoreCase("true");
             SETTINGS.save();
             SETTINGS.apply();
-            if (SETTINGS.diagonalStance) net.h2020.minestom.ai.motor.BridgeTuning.resetParked();
         }
         sender.sendMessage(P + "diagonal stance: " + (net.h2020.minestom.ai.motor.BridgeTuning.diagonalStance ? "on" : "off"));
     }
@@ -890,33 +890,12 @@ public final class BotsModule implements LatticeModule {
         }
     }
 
-    private static void bridgetech(CommandSender sender, String what, String tech, String state) {
-        if ("instant".equals(what)) {
-            net.h2020.minestom.ai.motor.BridgeTuning.instantClick =
-                    !net.h2020.minestom.ai.motor.BridgeTuning.instantClick;
-            sender.sendMessage(P + "instant bridge click: " + net.h2020.minestom.ai.motor.BridgeTuning.instantClick);
-            return;
-        }
-        if (what == null) {
-            if (state != null)
-                net.h2020.minestom.ai.motor.BridgeTuning.sprintJump =
-                        state.equalsIgnoreCase("on") || state.equalsIgnoreCase("true");
-            sender.sendMessage("\u00a76[bridge] \u00a7esprint-jump on bridges: \u00a7f"
-                    + (net.h2020.minestom.ai.motor.BridgeTuning.sprintJump ? "on" : "off")
-                    + " \u00a77(/lattice bot sprintjump on|off)");
-            return;
-        }
+    private static void bridgetech(CommandSender sender, String tech) {
         if (tech != null) {
-            if (tech.equalsIgnoreCase("auto")) {
-                net.h2020.minestom.ai.motor.BridgeTuning.forceTech = null;
-            } else {
-                try {
-                    net.h2020.minestom.ai.motor.BridgeTuning.forceTech =
-                            net.h2020.minestom.ai.motor.Bridger.Tech.valueOf(tech.toUpperCase(Locale.ROOT));
-                } catch (IllegalArgumentException e) {
-                    throw new IllegalArgumentException("Unknown bridging technique " + tech);
-                }
-            }
+            net.h2020.minestom.ai.motor.Bridger.Tech t = net.h2020.minestom.ai.motor.Bridger.Tech.of(tech);
+            if (t == null && !tech.equalsIgnoreCase("auto"))
+                throw new IllegalArgumentException("Unknown bridging technique " + tech);
+            net.h2020.minestom.ai.motor.BridgeTuning.forceTech = t;
         }
         sender.sendMessage(P + "bridging technique: " + (net.h2020.minestom.ai.motor.BridgeTuning.forceTech == null
                 ? "auto" : net.h2020.minestom.ai.motor.BridgeTuning.forceTech.name()));
@@ -941,6 +920,14 @@ public final class BotsModule implements LatticeModule {
         String[] all = raw.split("\\s+");
         if (all.length > 0 && all[0].equalsIgnoreCase(root)) return Arrays.copyOfRange(all, 1, all.length);
         return all;
+    }
+
+    /**
+     * True when a bot whose game is over goes away unless a game with a player needs it: every bot that would queue
+     * again, and with {@code lobby-bots: 0} those that would stay in a lobby as well.
+     */
+    private static boolean leaves(double roll, GameModes.Mode mode) {
+        return roll < BotQueueFiller.requeueChance() && mode != null || LobbyBots.target() <= 0;
     }
 
     /** The configured churn action for a roll: requeue / lobby / leave / stay (leave gated by leaveRoll). */
@@ -1117,11 +1104,12 @@ public final class BotsModule implements LatticeModule {
             if (b.context() == null || b.context().player == null) continue;
             net.h2020.minestom.ai.compat.entity.Player cp = b.context().player;
             if (name != null && !cp.getName().equalsIgnoreCase(name)) continue;
+            if (cp.getWorld() == null) continue;      // not in a world yet, or gone from it already
             try {
                 net.h2020.minestom.ai.ml.ShopWatch.observed(cp);
                 sender.sendMessage("\u00a76[shop] \u00a7fwatched " + cp.getName());
             } catch (Throwable t) {
-                sender.sendMessage("\u00a7c[shop] failed: " + t);
+                sender.sendMessage("\u00a7c[shop] failed: " + cp.getName() + ": " + t);
             }
         }
     }
@@ -1165,7 +1153,7 @@ public final class BotsModule implements LatticeModule {
         s.sendMessage(P + "/lattice bot walk <name> <forward> <strafe> [sprint] | stop | jump | sneak");
         s.sendMessage(P + "/lattice bot aim|attack <name> <player> | aimpos <name> <x> <y> <z>");
         s.sendMessage(P + "/lattice bot left|right <name> [mode] | slot <name> <0-8> | click | open | close");
-        s.sendMessage(P + "/lattice bot navstats | swstats | deaths | sprintjump | instantclick | bridgetech");
+        s.sendMessage(P + "/lattice bot navstats | swstats | deaths | bridgetech <technique|auto>");
         s.sendMessage(P + "/lattice bot pvp | zest | neo | navtrace | navfix | navdebug | fps | menutest | pltest | shoptest");
         s.sendMessage(P + "/lattice bot ml checkpoint save|load|delete <name> | ml probe <player> | ml placeoutcome");
     }

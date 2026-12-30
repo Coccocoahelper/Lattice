@@ -22,6 +22,8 @@ public interface BotController {
     void clearAim();
     boolean aimSettled();
     float yaw();
+    /** Yaw the next movement tick uses: the hand turns before the feet move. */
+    default float nextYaw() { return yaw(); }
     float pitch();
     void setAimPolicy(double fracBias, double leadScale);
     int swings();

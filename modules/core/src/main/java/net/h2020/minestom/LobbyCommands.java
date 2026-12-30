@@ -41,7 +41,6 @@ public final class LobbyCommands {
         if (playAgainHandler != null) return playAgainHandler.apply(p);
         GameModes.Mode mode = LastMode.of(p);
         if (mode == null) return "\u00a7cYou have not finished a game yet.";
-        Lobby.enterGame(p);
         return GameStart.byMode(games, catalog, p, mode);
     }
 
@@ -209,7 +208,6 @@ public final class LobbyCommands {
                 sender.sendMessage("\u00a7cUnknown game. Available: " + ids());
                 return;
             }
-            Lobby.enterGame(p);
             p.sendMessage(GameStart.byMode(games, catalog, p, mode));
         }, ArgumentType.Word("id"));
         return cmd;
@@ -236,9 +234,10 @@ public final class LobbyCommands {
         Command cmd = new Command("spectate", "spec");
         cmd.setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Run this in game."); return; }
-            p.stopSpectating();
-            Object cur = games.gameAt(p.getInstance());
-            if (cur instanceof LatticeGame lg) lg.leave(p.getUuid());
+            if (p.getGameMode() != GameMode.SPECTATOR) {
+                p.sendMessage(Component.text("\u00a7cUsage: /spectate <player>"));
+                return;
+            }
             Lobby.send(p, Lobby.MAIN);
             p.sendMessage(Component.text("\u00a77You are no longer spectating."));
         });
@@ -263,12 +262,7 @@ public final class LobbyCommands {
                 sender.sendMessage("\u00a7c" + target.getUsername() + " is not in a game.");
                 return;
             }
-            Object cur = games.gameAt(p.getInstance());
-            if (cur instanceof LatticeGame game) game.leave(p.getUuid());
-            Lobby.hideSidebar(p);
-            p.getInventory().clear();
-            p.setGameMode(GameMode.SPECTATOR);
-            p.setInstance(target.getInstance(), target.getPosition());
+            Lobby.watch(p, target.getInstance(), target.getPosition());
             p.spectate(target);
             p.sendMessage(Component.text("\u00a77Spectating \u00a7a" + target.getUsername()
                     + "\u00a77. Use /spectate to stop."));
@@ -281,13 +275,8 @@ public final class LobbyCommands {
             p.sendMessage(Component.text("\u00a7cThat game is not in a world."));
             return;
         }
-        Object cur = games.gameAt(p.getInstance());
-        if (cur instanceof LatticeGame lg && lg != game) lg.leave(p.getUuid());
-        Lobby.hideSidebar(p);
-        p.getInventory().clear();
-        p.setGameMode(GameMode.SPECTATOR);
         Pos spawn = game.spectatorSpawn();
-        p.setInstance(game.instance(), spawn == null ? new Pos(0, 64, 0) : spawn);
+        Lobby.watch(p, game.instance(), spawn == null ? new Pos(0, 64, 0) : spawn);
         p.sendMessage(Component.text("\u00a77Spectating game \u00a7a" + game.gameId() + " \u00a77("
                 + game.gameMap() + "). Use /spectate to stop."));
     }

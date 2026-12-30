@@ -21,6 +21,10 @@ public interface LatticeGame {
     default int gamePlayerCount() { return 0; }
     /** Maximum players this game accepts (0 when it has no queueing limit). */
     default int maxPlayers() { return 0; }
+    /** Players this game needs before its countdown starts by itself. */
+    default int minPlayers() { return maxPlayers(); }
+    /** Ticks until the running countdown is over, or -1 when none runs. */
+    default int startsIn() { return -1; }
     /** Private game invite code, or null for a public game. */
     default String privateCode() { return null; }
     /** Effective player cap after a private cap override (0 = none). */
@@ -35,9 +39,14 @@ public interface LatticeGame {
     default void forceStart() { }
     /** End the game immediately and send its players to the lobby. */
     default void shutdown() { }
+    /** Somebody lost the connection and may still come back to this game. */
+    default boolean awaitsReturn() { return false; }
 
     /** Take a player out of the game. */
     void leave(UUID player);
+
+    /** True for two different players of one team in this game. */
+    default boolean sameTeam(net.minestom.server.entity.Player a, net.minestom.server.entity.Player b) { return false; }
 
     /** Null when a player may place this block in the game, else the denial line to show them. */
     default String placeDenial(net.minestom.server.entity.Player player,
@@ -45,6 +54,9 @@ public interface LatticeGame {
                                net.minestom.server.instance.block.Block block) {
         return null;
     }
+
+    /** An emptied bucket stays with the player and takes liquid up again, as everywhere but in Bed Wars. */
+    default boolean keepsBuckets() { return true; }
 
     /** Called after a block was placed in this game, so the game can track player-placed blocks. */
     default void onBlockPlaced(net.minestom.server.entity.Player player,

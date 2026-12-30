@@ -50,9 +50,8 @@ public final class DuelsModule implements LatticeModule {
                 DuelsModes.Mode dm = DuelsModes.byId(mode.id());
                 String joined = joinWaiting(g, player, mode);
                 if (joined != null) return joined;
-                List<MapInfo> maps = new ArrayList<MapInfo>();
-                for (MapInfo m : ctx.catalog().arenas("DUELS")) if (m.teams().contains(2) || m.teams().isEmpty()) maps.add(m);
-                if (maps.isEmpty()) maps.addAll(ctx.catalog().arenas("DUELS"));
+                List<MapInfo> maps = ctx.catalog().arenas(mode);
+                if (maps.isEmpty()) maps = ctx.catalog().arenas("DUELS");
                 if (maps.isEmpty()) return "No Duels maps available.";
                 MapInfo map = maps.get(ThreadLocalRandom.current().nextInt(maps.size()));
                 return startDuel(g, map, player, null, dm == null ? DuelsModes.CLASSIC : dm);
@@ -67,9 +66,9 @@ public final class DuelsModule implements LatticeModule {
                     if (dg.state() != DuelsGame.State.WAITING && dg.state() != DuelsGame.State.COUNTDOWN)
                         continue;
                     if (!dg.mode().id().equalsIgnoreCase(dm.id())) continue;
-                    if (dg.gamePlayerCount() >= dg.maxPlayers()) continue;
                     if (dg.slotOf(player.getUuid()) >= 0) return "You are already in that duel.";
-                    if (dg.gamePlayerCount() > bestCount) { best = dg; bestCount = dg.gamePlayerCount(); }
+                    if (!BotSeats.room(dg, player)) continue;
+                    if (BotSeats.rank(dg) > bestCount) { best = dg; bestCount = BotSeats.rank(dg); }
                 }
                 if (best == null) return null;
                 Lobby.enterGame(player);
@@ -89,7 +88,12 @@ public final class DuelsModule implements LatticeModule {
             Object game = games.gameAt(event.getPlayer().getInstance());
             if (game instanceof DuelsGame dg) {
                 event.setChatMessage(Component.empty());
-                dg.playerDied(event.getPlayer().getUuid());
+                Player dead = event.getPlayer();
+                dg.playerDied(dead.getUuid());
+                // a client asks for its own respawn; a bot has none and would take a dead body into its next duel
+                MinecraftServer.getSchedulerManager().buildTask(() -> {
+                    if (dead.isOnline()) dead.respawn();
+                }).delay(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
             }
         });
         ctx.events().addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
@@ -106,6 +110,11 @@ public final class DuelsModule implements LatticeModule {
             }
         });
 
+        ctx.events().addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
+            if (games.gameAt(event.getInstance()) instanceof DuelsGame dg && !dg.canBreak(event.getPlayer(), event.getBlockPosition(), event.getBlock()))
+                BlockResync.deny(event);
+        });
+
         // damage rules: no damage outside a live round, no melee in Bow, no fall damage in Sumo, and Boxing/Sumo
         // hits keep their knockback/hurt flash but restore health next tick (the Bukkit DuelsListener rules)
         final Map<UUID, Float> healthBefore = new ConcurrentHashMap<UUID, Float>();
@@ -115,7 +124,7 @@ public final class DuelsModule implements LatticeModule {
             if (!(game instanceof DuelsGame dg)) return;
             if (dg.state() != DuelsGame.State.PLAYING) { event.setCancelled(true); return; }
             var dmg = event.getDamage();
-            if (dg.mode().rangedOnly() && dmg.getAttacker() instanceof Player && dmg.getSource() instanceof Player) {
+            if (dg.mode().rangedOnly() && dmg.getType().name().contains("player_attack")) {
                 event.setCancelled(true);
                 return;
             }
@@ -123,6 +132,8 @@ public final class DuelsModule implements LatticeModule {
                 event.setCancelled(true);
                 return;
             }
+            if (dmg.getType().key().equals(ArrowDamage.KEY) && dmg.getAttacker() instanceof Player shooter && shooter != victim)
+                ArrowDamage.tell(shooter, victim, "\u00a7f" + victim.getUsername());
             if (dg.noHealthLoss() && dmg.getAttacker() instanceof Player) {
                 float hp = victim.getHealth();
                 if (dmg.getAmount() >= hp) dmg.setAmount(Math.max(0.5f, hp - 1f));
@@ -147,7 +158,7 @@ public final class DuelsModule implements LatticeModule {
                 attacker.sendMessage(Component.text("You won the duel on hits."));
         });
 
-        // /duel <player> [mode]  |  /duel <mode>  |  /duel (mode menu)
+        // /duel <player> [mode]  |  /duel accept|deny <player>  |  /duel <mode>  |  /duel (mode menu)
         Command duel = new Command("duel", "duels");
         ArgumentWord a1 = (ArgumentWord) ArgumentType.Word("a");
         a1.setSuggestionCallback((sender, context, suggestion) -> {
@@ -171,7 +182,7 @@ public final class DuelsModule implements LatticeModule {
         });
         duel.setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }
-            p.openInventory(ModeMenu.build("DUELS"));
+            ModeMenu.open(p, "DUELS");
         });
         duel.addSyntax((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }
@@ -189,6 +200,10 @@ public final class DuelsModule implements LatticeModule {
         duel.addSyntax((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }
             String first = context.get("a"), second = context.get("b");
+            if (first.equalsIgnoreCase("accept") || first.equalsIgnoreCase("deny")) {
+                answer(ctx, games, p, second, first.equalsIgnoreCase("accept"));
+                return;
+            }
             DuelsModes.Mode mode = DuelsModes.byId(first);
             Player target = findPlayer(first);
             if (mode != null) {
@@ -243,6 +258,15 @@ public final class DuelsModule implements LatticeModule {
                 p.sendMessage(Component.text("\u00a7c" + target.getUsername() + " is already in a duel."));
                 return;
             }
+            if (!Lobby.isBot(target)) {
+                if (DuelRequests.open(target.getUuid(), p.getUuid()) == mode) answer(ctx, games, p, target.getUsername(), true);
+                else DuelRequests.ask(p, target, mode);
+                return;
+            }
+            if (Lobby.gameOf(target) != null) {
+                p.sendMessage(Component.text("\u00a7c" + target.getUsername() + " is in a game."));
+                return;
+            }
         }
         if (target == null) {
             GameModes.Mode modeSpec = GameModes.byId(mode.id());
@@ -251,17 +275,40 @@ public final class DuelsModule implements LatticeModule {
                 if (joined != null) { p.sendMessage(Component.text(joined)); return; }
             }
         }
-        List<MapInfo> maps = new ArrayList<MapInfo>();
-        for (MapInfo m : ctx.catalog().arenas("DUELS")) if (m.teams().contains(2) || m.teams().isEmpty()) maps.add(m);
-        if (maps.isEmpty()) maps.addAll(ctx.catalog().arenas("DUELS"));
+        begin(ctx, games, p, target, mode);
+    }
+
+    /** The answer to a challenge: {@code /duel accept <player>} or {@code /duel deny <player>}. */
+    private static void answer(LatticeContext ctx, Games games, Player p, String name, boolean yes) {
+        Player from = findPlayer(name);
+        DuelsModes.Mode mode = from == null ? null : DuelRequests.open(from.getUuid(), p.getUuid());
+        if (mode == null) {
+            p.sendMessage(Component.text("\u00a7cThere is no open challenge from " + name + "."));
+            return;
+        }
+        LatticeGame now = Lobby.gameOf(from);
+        if (yes && now != null && now.gameState().equals("PLAYING")) {
+            p.sendMessage(Component.text("\u00a7c" + from.getUsername() + " is in a game right now."));
+            return;
+        }
+        DuelRequests.close(from.getUuid(), p.getUuid());
+        if (yes) {
+            begin(ctx, games, from, p, mode);
+            return;
+        }
+        p.sendMessage(Component.text("\u00a7eYou turned down the duel with \u00a7f" + from.getUsername() + "\u00a7e."));
+        from.sendMessage(Component.text("\u00a7f" + p.getUsername() + "\u00a7c turned down your duel."));
+    }
+
+    private static void begin(LatticeContext ctx, Games games, Player p, Player target, DuelsModes.Mode mode) {
+        GameModes.Mode of = GameModes.byId(mode.id());
+        List<MapInfo> maps = of == null ? List.of() : ctx.catalog().arenas(of);
+        if (maps.isEmpty()) maps = ctx.catalog().arenas("DUELS");
         if (maps.isEmpty()) { p.sendMessage(Component.text("\u00a7cNo Duels maps available.")); return; }
         MapInfo map = maps.get(ThreadLocalRandom.current().nextInt(maps.size()));
         Lobby.enterGame(p);
         if (target != null && target != p) Lobby.enterGame(target);
         p.sendMessage(Component.text(startDuel(games, map, p, target == p ? null : target, mode)));
-        if (target != null && target != p)
-            target.sendMessage(Component.text("\u00a7e" + p.getUsername() + " challenged you to a "
-                    + mode.display() + " duel!"));
     }
 
     static String joinWaitingGame(Games g, Player p, GameModes.Mode mode) {
@@ -273,9 +320,9 @@ public final class DuelsModule implements LatticeModule {
             if (!(o instanceof DuelsGame dg)) continue;
             if (dg.state() != DuelsGame.State.WAITING && dg.state() != DuelsGame.State.COUNTDOWN) continue;
             if (!dg.mode().id().equalsIgnoreCase(dm.id())) continue;
-            if (dg.gamePlayerCount() >= dg.maxPlayers()) continue;
             if (dg.slotOf(p.getUuid()) >= 0) return "You are already in that duel.";
-            if (dg.gamePlayerCount() > bestCount) { best = dg; bestCount = dg.gamePlayerCount(); }
+            if (!BotSeats.room(dg, p)) continue;
+            if (BotSeats.rank(dg) > bestCount) { best = dg; bestCount = BotSeats.rank(dg); }
         }
         if (best == null) return null;
         Lobby.enterGame(p);

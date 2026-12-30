@@ -1,6 +1,7 @@
 package net.h2020.minestom;
 
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.ServerFlag;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.EntityProjectile;
@@ -60,7 +61,7 @@ public final class FireballGadget {
         EntityProjectile f = new EntityProjectile(shooter, EntityType.FIREBALL);
         f.setTag(net.minestom.server.tag.Tag.UUID(OWNER_TAG), shooter.getUuid());
         f.setInstance(instance, eye);
-        f.setVelocity(v);
+        f.setVelocity(v.mul(ServerFlag.SERVER_TICKS_PER_SECOND));
         LIVE.put(f.getUuid(), f);
         Task[] hold = new Task[1];
         Pos[] last = { eye };
@@ -83,7 +84,7 @@ public final class FireballGadget {
                 }
             } else { still[0] = 0; last[0] = at; }
             Vec held = flightVelocity(f.getVelocity());
-            if (held != null) f.setVelocity(held);
+            if (held != null) f.setVelocity(held.mul(ServerFlag.SERVER_TICKS_PER_SECOND));
         }).repeat(TaskSchedule.tick(1)).schedule();
         return f;
     }
@@ -135,7 +136,7 @@ public final class FireballGadget {
         Vec v = flightVelocity(look);
         if (v == null) return false;
         double ll = Math.sqrt(look.x() * look.x() + look.y() * look.y() + look.z() * look.z());
-        best.setVelocity(v);
+        best.setVelocity(v.mul(ServerFlag.SERVER_TICKS_PER_SECOND));
         best.setTag(net.minestom.server.tag.Tag.UUID(OWNER_TAG), p.getUuid());
         best.teleport(best.getPosition().add(look.x() / ll * 0.6, look.y() / ll * 0.6, look.z() / ll * 0.6));
         DEFLECT_AT.put(best.getUuid(), now);

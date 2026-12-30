@@ -24,6 +24,13 @@ public final class BotEvents {
     private static final java.util.concurrent.atomic.AtomicInteger BRIDGED_STATES =
             new java.util.concurrent.atomic.AtomicInteger();
     private static volatile Object lastBridgedKillGame;
+    /** A player or bot is gone; a second later, when nothing asks about them any more, so is what was kept. */
+    public static void left(net.minestom.server.entity.Player who) {
+        LAST_INSTANCE.remove(who.getUuid());
+        net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> Player.forget(who))
+                .delay(net.minestom.server.timer.TaskSchedule.seconds(1)).schedule();
+    }
+
     private static final java.util.Map<java.util.UUID, net.minestom.server.instance.Instance> LAST_INSTANCE =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<String, java.util.concurrent.atomic.AtomicInteger> BRIDGE_COUNTS =
@@ -122,7 +129,7 @@ public final class BotEvents {
             try { l.onRespawn(new PlayerRespawnEvent(Player.of(e.getPlayer()), null)); } catch (Throwable ignored) { }
         });
         events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, e -> {
-            LAST_INSTANCE.remove(e.getPlayer().getUuid());
+            left(e.getPlayer());
             AIListener l = BotAI.listener();
             if (l == null) return;
             try { l.onQuit(new PlayerQuitEvent(Player.of(e.getPlayer()))); } catch (Throwable ignored) { }
@@ -168,12 +175,13 @@ public final class BotEvents {
         events.addListener(net.minestom.server.event.entity.EntitySpawnEvent.class, e -> {
             AIListener l = BotAI.listener();
             if (l == null) return;
-            if (!(e.getEntity() instanceof net.minestom.server.entity.EntityProjectile raw)) return;
+            net.minestom.server.entity.Entity raw = e.getEntity();
             if (raw.getEntityType() != net.minestom.server.entity.EntityType.ENDER_PEARL) return;
             try {
                 net.h2020.minestom.ai.compat.entity.EnderPearl pearl =
                         new net.h2020.minestom.ai.compat.entity.EnderPearl(raw);
-                Object sh = raw.getShooter();
+                Object sh = raw.getEntityMeta() instanceof net.minestom.server.entity.metadata.projectile.ProjectileMeta pm
+                        ? pm.getShooter() : null;
                 if (sh instanceof net.minestom.server.entity.Player sp) pearl.setShooter(Player.of(sp));
                 l.onLaunch(new net.h2020.minestom.ai.compat.event.entity.ProjectileLaunchEvent(pearl));
                 count("projectile");
@@ -200,24 +208,10 @@ public final class BotEvents {
                 count("explode");
             } catch (Throwable ignored) { }
         });
-        // item consume: finish-use covers real clients, use-item covers bot fast consumables
+        // item consume, by clients and bots alike
         events.addListener(net.minestom.server.event.item.PlayerFinishItemUseEvent.class, e -> {
             AIListener l = BotAI.listener();
             if (l == null) return;
-            try {
-                l.onEat(new net.h2020.minestom.ai.compat.event.player.PlayerItemConsumeEvent(
-                        Player.of(e.getPlayer()),
-                        net.h2020.minestom.ai.compat.inventory.ItemStack.fromMinestom(e.getItemStack())));
-                count("eat");
-            } catch (Throwable ignored) { }
-        });
-        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, e -> {
-            AIListener l = BotAI.listener();
-            if (l == null) return;
-            net.minestom.server.item.Material m = e.getItemStack().material();
-            if (m != net.minestom.server.item.Material.GOLDEN_APPLE
-                    && m != net.minestom.server.item.Material.POTION
-                    && m != net.minestom.server.item.Material.SPLASH_POTION) return;
             try {
                 l.onEat(new net.h2020.minestom.ai.compat.event.player.PlayerItemConsumeEvent(
                         Player.of(e.getPlayer()),
@@ -243,23 +237,17 @@ public final class BotEvents {
                 count("teleport");
             } catch (Throwable ignored) { }
         });
-        // fishing rod: cast/reel dispatches PlayerFishEvent; bobber hits bridge CAUGHT_ENTITY / IN_GROUND
-        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, e -> {
-            if (!FishingBridge.isRod(e.getItemStack())) return;
-            FishingBridge.onUse(e.getPlayer());
-        });
-        events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, e -> {
-            if (!FishingBridge.isRod(e.getItemStack())) return;
-            FishingBridge.onUse(e.getPlayer());
+        // fishing rod: Polyp casts and reels; its hook bridges FISHING / CAUGHT_ENTITY / IN_GROUND
+        events.addListener(net.minestom.server.event.entity.EntitySpawnEvent.class, e -> {
+            if (e.getEntity() instanceof io.github.term4.polyp.mechanics.projectile.entities.FishingBobberEntity hook
+                    && hook.getShooter() instanceof net.minestom.server.entity.Player owner) FishingBridge.cast(owner, hook);
         });
         events.addListener(net.minestom.server.event.entity.projectile.ProjectileCollideWithEntityEvent.class, e -> {
-            if (!(e.getEntity() instanceof net.minestom.server.entity.EntityProjectile bobber)) return;
-            if (!(e.getTarget() instanceof net.minestom.server.entity.LivingEntity target)) return;
-            if (FishingBridge.caughtEntity(bobber, target)) e.setCancelled(true);
+            if (e.getTarget() instanceof net.minestom.server.entity.LivingEntity target)
+                FishingBridge.caughtEntity(e.getEntity(), target);
         });
         events.addListener(net.minestom.server.event.entity.projectile.ProjectileCollideWithBlockEvent.class, e -> {
-            if (!(e.getEntity() instanceof net.minestom.server.entity.EntityProjectile bobber)) return;
-            FishingBridge.hitGround(bobber);
+            FishingBridge.hitGround(e.getEntity());
         });
         events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, e -> {
             FishingBridge.clearFor(e.getPlayer());

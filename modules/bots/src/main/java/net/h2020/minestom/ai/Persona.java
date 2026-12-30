@@ -83,19 +83,18 @@ public final class Persona {
         this.tryhard = o > 0.72 && r.nextDouble() < 0.7;
         this.weave = AIMath.clamp(0.12 + r.nextDouble() * 0.25 * (1.1 - o), 0.05, 0.4);
         this.bridgeClickMs = AIMath.clamp(250 - 150 * o + r.nextGaussian() * 25, 60, 400);
-        this.bridgeTech = techFor(bridgeStyle, r);
+        this.bridgeTech = techFor(bridgeStyle);
         double pr = r.nextDouble();
         this.pillarStyle = o < 0.3 ? (pr < 0.7 ? 1 : 2) : (pr < 0.65 ? 0 : (pr < 0.85 ? 2 : 1));
         this.rodder = r.nextDouble() < 0.12 + 0.4 * o;
     }
 
-    private static net.h2020.minestom.ai.motor.Bridger.Tech techFor(BotSkill.BridgeStyle s, Random r) {
+    private static net.h2020.minestom.ai.motor.Bridger.Tech techFor(BotSkill.BridgeStyle s) {
         switch (s) {
             case NOOB: return net.h2020.minestom.ai.motor.Bridger.Tech.NOOB;
             case SPEED: return net.h2020.minestom.ai.motor.Bridger.Tech.SPEED;
-            case NINJA: return r.nextDouble() < 0.6 ? net.h2020.minestom.ai.motor.Bridger.Tech.NINJA : net.h2020.minestom.ai.motor.Bridger.Tech.NINJA2;
-            case NINJA2: return net.h2020.minestom.ai.motor.Bridger.Tech.NINJA2;
-            case BREEZILY: return r.nextDouble() < 0.8 ? net.h2020.minestom.ai.motor.Bridger.Tech.BREEZILY : net.h2020.minestom.ai.motor.Bridger.Tech.MOONWALK;
+            case NINJA: case NINJA2: return net.h2020.minestom.ai.motor.Bridger.Tech.NINJA;
+            case BREEZILY: return net.h2020.minestom.ai.motor.Bridger.Tech.BREEZILY;
             case SHIFT:
             default: return net.h2020.minestom.ai.motor.Bridger.Tech.SHIFT;
         }

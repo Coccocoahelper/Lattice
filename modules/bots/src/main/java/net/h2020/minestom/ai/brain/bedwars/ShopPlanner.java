@@ -98,13 +98,21 @@ public final class ShopPlanner {
         return plan(p, role, tryhard, gameSeconds, finalLife, bedTools, mlCategory, true, false);
     }
 
-    /**
-     * @param bedMaterialUnknown the caller has not looked at the target bed, so a pickaxe is a reasonable default
-     * @param bedMaterialNeedsPickaxe the target bed is end stone, clay or obsidian, where a pickaxe is the only tool
-     */
+    /** The same for a player who is not about to bridge anywhere in particular. */
     public static List<BedwarsShopItem> plan(Player p, Role role, boolean tryhard, int gameSeconds, boolean finalLife,
                                              boolean bedTools, Integer mlCategory,
                                              boolean bedMaterialUnknown, boolean bedMaterialNeedsPickaxe) {
+        return plan(p, role, tryhard, gameSeconds, finalLife, bedTools, mlCategory, bedMaterialUnknown, bedMaterialNeedsPickaxe, 0);
+    }
+
+    /**
+     * @param bedMaterialUnknown the caller has not looked at the target bed, so a pickaxe is a reasonable default
+     * @param bedMaterialNeedsPickaxe the target bed is end stone, clay or obsidian, where a pickaxe is the only tool
+     * @param wool how many blocks the next bridge takes, 0 when nobody has looked
+     */
+    public static List<BedwarsShopItem> plan(Player p, Role role, boolean tryhard, int gameSeconds, boolean finalLife,
+                                             boolean bedTools, Integer mlCategory,
+                                             boolean bedMaterialUnknown, boolean bedMaterialNeedsPickaxe, int wool) {
         Wallet w = new Wallet(p);
         List<BedwarsShopItem> out = new ArrayList<>();
         int blocks = Inv.count(p, Inv.BLOCK);
@@ -114,13 +122,15 @@ public final class ShopPlanner {
 
         // 0) one ladder, early: 4 iron buys the movement guide's best defensive item - knockback cancellation,
         //    a climb that keeps your aim on the enemy, and an instant block in hand while you hold it.
-        if (!Inv.has(p, Inv.type(Material.LADDER)) && w.iron >= 4 && blocks >= 32) out.add(BedwarsShopItem.LADDER);
+        //    (after the wool of the bridge we are about to build: four iron are also its next sixteen blocks)
+        if (!Inv.has(p, Inv.type(Material.LADDER)) && w.iron >= 4 && blocks >= Math.max(32, wool)) out.add(BedwarsShopItem.LADDER);
 
         // 1) wool first: everybody needs blocks. Once a stack is in hand, chainmail (40 iron) comes before more wool.
         int woolWanted = role == Role.RUSHER ? 48 : role == Role.DEFENDER ? 32 : 32;
         if (finalLife) woolWanted += 16;
+        woolWanted = Math.max(woolWanted, wool);
         boolean saveForChain = armor < 2 && (role != Role.RUSHER || gameSeconds > 90);
-        while (blocks < woolWanted && (!saveForChain || blocks < 32 || w.iron >= 40 + 4) && w.take(BedwarsShopItem.WOOL)) {
+        while (blocks < woolWanted && (!saveForChain || blocks < Math.max(32, wool) || w.iron >= 40 + 4) && w.take(BedwarsShopItem.WOOL)) {
             out.add(BedwarsShopItem.WOOL); blocks += 16;
         }
         if (saveForChain && w.iron >= 40 && blocks >= 16 && w.take(BedwarsShopItem.CHAINMAIL_ARMOR)) {

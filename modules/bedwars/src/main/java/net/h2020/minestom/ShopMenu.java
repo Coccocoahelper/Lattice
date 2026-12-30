@@ -282,7 +282,7 @@ public final class ShopMenu {
     private static ItemStack buildIcon(BedwarsGame game, net.minestom.server.entity.Player online, ShopItem item,
                                        boolean quickBuyPage, boolean bigMode) {
         Material material = item.material;
-        String name = item.displayName;
+        String name = item.shownName();
         ShopItem.Currency currency = item.effectiveCurrency();
         int cost = item.price(bigMode);
         boolean tiered = item == ShopItem.PICKAXE || item == ShopItem.AXE;
@@ -332,8 +332,8 @@ public final class ShopMenu {
             lore.add(Component.text("\u00a77respawn with at least the"));
             lore.add(Component.text("\u00a77lowest tier."));
             lore.add(Component.text(""));
-        } else if (!item.description.isEmpty()) {
-            lore.add(Component.text("\u00a77" + item.description));
+        } else if (!item.shownDescription().isEmpty()) {
+            lore.add(Component.text("\u00a77" + item.shownDescription()));
             lore.add(Component.text(""));
         }
         lore.add(Component.text(quickBuyPage ? "\u00a7bSneak Click to remove from Quick Buy"
@@ -341,6 +341,7 @@ public final class ShopMenu {
         if (owned) lore.add(Component.text(tiered ? "\u00a7aMAXED!" : "\u00a7aUNLOCKED"));
         else if (afford) lore.add(Component.text("\u00a7eClick to purchase!"));
         else lore.add(Component.text("\u00a7cYou don't have enough " + Shop.currencyName(currency.material, 2) + "!"));
+        if (item.iconOverride() != null) material = item.iconOverride();
         return ItemStack.of(material, Math.max(1, item.amount))
                 .withCustomName(Component.text(((owned || afford) ? "\u00a7a" : "\u00a7c") + name))
                 .withLore(lore);
@@ -412,7 +413,7 @@ public final class ShopMenu {
         }
         String problem = Shop.purchase(bw, playerId, playerInventory, item);
         if (problem == null) {
-            reply.accept("\u00a7aYou purchased \u00a76" + item.displayName + "\u00a7a!");
+            reply.accept("\u00a7aYou purchased \u00a76" + item.shownName() + "\u00a7a!");
             if (online != null) BedwarsSounds.play(online, BedwarsSounds.NOTE_PLING);
         } else {
             reply.accept(problem);
@@ -447,7 +448,7 @@ public final class ShopMenu {
     /** Every item in a category, in catalogue order (for menus and checks). */
     public static List<ShopItem> itemsOf(ShopCategory cat) {
         List<ShopItem> out = new ArrayList<ShopItem>();
-        for (ShopItem i : ShopItem.values()) if (i.category == cat && i.isEnabled()) out.add(i);
+        for (ShopItem i : ShopItem.values()) if (i.shownCategory() == cat && i.isEnabled()) out.add(i);
         return out;
     }
 }

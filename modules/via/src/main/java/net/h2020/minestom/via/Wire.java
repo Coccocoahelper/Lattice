@@ -51,6 +51,23 @@ final class Wire {
             return (byte) readUnsignedByte();
         }
 
+        /** The next byte, left in place; 0 at the end. */
+        byte peek() {
+            return pos < end ? data[pos] : 0;
+        }
+
+        /** An uncompressed NBT compound, which carries no length of its own. */
+        net.kyori.adventure.nbt.CompoundBinaryTag readTag() {
+            var in = new java.io.ByteArrayInputStream(data, pos, end - pos);
+            try {
+                return net.kyori.adventure.nbt.BinaryTagIO.reader().read((java.io.DataInput) new java.io.DataInputStream(in));
+            } catch (IOException e) {
+                return null;
+            } finally {
+                pos = end - in.available();
+            }
+        }
+
         boolean readBoolean() {
             return readUnsignedByte() != 0;
         }
@@ -137,12 +154,7 @@ final class Wire {
         }
 
         long readPosition() {
-            long val = readLong();
-            int x = (int) (val >> 38);
-            int y = (int) ((val >> 12) & 0xFFF);
-            if (y >= 2048) y -= 4096;
-            int z = (int) ((val << 26) >> 38);
-            return packPosition(x, y, z);
+            return readLong();
         }
 
         java.util.UUID readUuid() {
@@ -249,6 +261,12 @@ final class Wire {
             return this;
         }
 
+        /** An uncompressed tag with an empty root name, as 1.8 has it everywhere. */
+        Writer writeTag(net.kyori.adventure.nbt.CompoundBinaryTag tag) throws IOException {
+            net.kyori.adventure.nbt.BinaryTagIO.writer().write(tag, (java.io.OutputStream) out);
+            return this;
+        }
+
         Writer writePosition(long packed) {
             writeLong(packed);
             return this;
@@ -260,17 +278,16 @@ final class Wire {
     }
 
     static int unpackY(long val) {
-        int y = (int) ((val >> 12) & 0xFFF);
-        if (y >= 2048) y -= 4096;
-        return y;
+        return (int) (val << 26 >> 52);
     }
 
     static int unpackZ(long val) {
-        return (int) ((val << 26) >> 38);
+        return (int) (val << 38 >> 38);
     }
 
+    /** A block position as 1.8 packs it: x, y, z from the top. Today's order is x, z, y. */
     static long packPosition(int x, int y, int z) {
-        return ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (long) (y & 0xFFF);
+        return ((long) (x & 0x3FFFFFF) << 38) | ((long) (y & 0xFFF) << 26) | (long) (z & 0x3FFFFFF);
     }
 
     static int readVarInt(InputStream in) throws IOException {
@@ -296,12 +313,15 @@ final class Wire {
     }
 
     static byte[] readFrame(InputStream in, int compressionThreshold) throws IOException {
-        return readFrame(in, () -> compressionThreshold);
+        return readFrame(in, () -> compressionThreshold, SERVER_MAX);
     }
 
-    static byte[] readFrame(InputStream in, java.util.function.IntSupplier threshold) throws IOException {
+    /** The most one packet may hold, packed or unpacked: what the server sends, a client in a game, one that logs in. */
+    static final int SERVER_MAX = 8 * 1024 * 1024, CLIENT_MAX = 2 * 1024 * 1024, LOGIN_MAX = 32 * 1024;
+
+    static byte[] readFrame(InputStream in, java.util.function.IntSupplier threshold, int max) throws IOException {
         int length = readVarInt(in);
-        if (length < 0 || length > 8 * 1024 * 1024) throw new IOException("bad frame length " + length);
+        if (length < 0 || length > max) throw new IOException("bad frame length " + length);
         byte[] frame = in.readNBytes(length);
         if (frame.length != length) throw new EOFException("eof in frame");
         int compressionThreshold = threshold.getAsInt();
@@ -311,6 +331,7 @@ final class Wire {
         if (dataLength == 0) {
             return r.readRemaining();
         }
+        if (dataLength < 0 || dataLength > max) throw new IOException("bad unpacked length " + dataLength);
         byte[] compressed = r.readRemaining();
         Inflater inflater = new Inflater();
         inflater.setInput(compressed);

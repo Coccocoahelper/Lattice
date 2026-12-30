@@ -64,9 +64,8 @@ public final class BowDrill {
         for (int i = 0; i < RANGES.length; i++) {
             java.util.UUID id = java.util.UUID.nameUUIDFromBytes(
                     ("lattice-target:" + RANGES[i]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            net.minestom.server.entity.Player t = new net.minestom.server.entity.Player(
-                    new FakeConnection(),
-                    new net.minestom.server.network.player.GameProfile(id, "Target" + RANGES[i]));
+            net.minestom.server.entity.Player t = new NpcPlayer(
+                    new net.minestom.server.network.player.GameProfile(id, "Target" + RANGES[i]), false);
             t.setInstance(instance, new Pos(RANGES[i] + 0.5, 65, 0.5, 180f, 0f)).join();
             targets[i] = t;
         }

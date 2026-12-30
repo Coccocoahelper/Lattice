@@ -6,6 +6,9 @@ import net.h2020.minestom.ai.api.bot.BotController;
 import net.h2020.minestom.ai.util.AIMath;
 import net.h2020.minestom.ai.compat.Location;
 import net.h2020.minestom.ai.compat.entity.Entity;
+import net.h2020.minestom.ai.world.WorldView;
+
+import java.util.function.Supplier;
 
 /**
  * Per-tick input arbitration between AI components. Components write desired keys and prioritised aim requests
@@ -48,7 +51,9 @@ public final class Motor {
 
     private int sector = 0;
 
-    public Motor(BotController c) { this.c = c; }
+    private final Supplier<WorldView> world;
+
+    public Motor(BotController c, Supplier<WorldView> world) { this.c = c; this.world = world; }
 
     public BotController controller() { return c; }
 
@@ -56,21 +61,27 @@ public final class Motor {
         forward = 0; strafe = 0; jump = false; sneak = false; sprint = false; left = false; right = false; cps = 0;
         prio = -1;
         plannedStep = false;
+        grounded = false;
         ticksSinceAim++;
     }
 
     // ---------------------------------------------------------------- keys
     public void move(float f, float s) { forward = f; strafe = s; }
 
-    /** This tick's step belongs to a bridge/pillar plan: the void ahead is where the next block goes. */
+    /** This tick's step belongs to a bridge or pillar: the void ahead is where the next block goes. */
     private boolean plannedStep;
     public void plannedStep(boolean v) { plannedStep = v; }
     public float forward() { return forward; }
     public float strafe() { return strafe; }
+    /** No jumps for the rest of this tick: the combo this bot is in needs both feet on the block. */
+    private boolean grounded;
+    public void stayGrounded(boolean v) { grounded = v; if (v) jump = false; }
+    public boolean staysGrounded() { return grounded; }
+
     public void jump(boolean j) {
         // zest tapping is a grounded combo: the W-tap and the burst only work with both feet on the block, so while
         // one is engaged the jump key is refused no matter which system asked for it
-        if (j && net.h2020.minestom.ai.combat.ZestTap.grounded) {
+        if (j && grounded) {
             net.h2020.minestom.ai.api.stats.CombatStats.inc("zest.nojump");
             return;
         }
@@ -79,6 +90,7 @@ public final class Motor {
     public void sneak(boolean s) { sneak = s; }
     public void sprint(boolean s) { sprint = s; }
     public boolean sneaking() { return sneak; }
+    public boolean jumping() { return jump; }
     public void holdLeft(double clicksPerSecond) { left = true; cps = clicksPerSecond; }
     public void holdRight() { right = true; }
 
@@ -145,55 +157,82 @@ public final class Motor {
     public int ticksSinceAim() { return ticksSinceAim; }
 
 
-    /**
-     * True when the ground a step ahead is air all the way down: the void, not a drop. A drop of a few blocks is
-     * left alone (the nav graph prices fall damage) and so is anything the bot is standing in the middle of.
-     */
-    private boolean voidAhead() {
-        net.h2020.minestom.ai.compat.Location p = c.position();
-        net.h2020.minestom.ai.compat.World w = p.getWorld();
-        if (w == null) return false;
-        if (forward == 0 && strafe == 0) return false;
-        double rad = Math.toRadians(c.yaw());
-        double fx = -Math.sin(rad), fz = Math.cos(rad);          // yaw 0 faces +z
-        double dx = fx * forward + fz * strafe;                  // right is the perpendicular, in this order
-        double dz = fz * forward - fx * strafe;
-        double len = Math.hypot(dx, dz);
-        if (len < 1e-6) return false;
-        int bx = (int) Math.floor(p.getX() + dx / len * 0.7);
-        int bz = (int) Math.floor(p.getZ() + dz / len * 0.7);
-        int by = (int) Math.floor(p.getY());
-        if (!supported(w, p, by - 1)) return false;               // already falling: the input is not the problem
-        for (int dy = 1; dy <= 8; dy++) {
-            if (w.getBlockAt(bx, by - dy, bz).getType().isSolid()) return false;
-        }
-        return true;
+    // ---------------------------------------------------------------- footing
+    private static final int HELD = 99;
+    private final Footing footing = new Footing();
+    private final Footing.Body body = new Footing.Body();
+    /** World direction of the keys that are down, length 1 or 0. */
+    private double dirX, dirZ;
+    /** Ticks held at a lip in a row, and ticks left of the way back from it. */
+    private int held, inward;
+
+    private void readBody() {
+        Location p = c.position();
+        net.h2020.minestom.ai.compat.util.Vector v = c.velocity();
+        body.set(p.getX(), p.getY(), p.getZ(), v.getX(), v.getY(), v.getZ(), c.onGround());
+        double rad = Math.toRadians(c.nextYaw()), sin = Math.sin(rad), cos = Math.cos(rad);
+        double dx = -sin * forward + cos * strafe, dz = cos * forward + sin * strafe, len = Math.hypot(dx, dz);
+        dirX = len < 1e-4 ? 0 : dx / len;
+        dirZ = len < 1e-4 ? 0 : dz / len;
     }
 
+    /** With the keys of this tick held and a jump now: is there a floor where the jump comes down? */
+    public boolean jumpLands() {
+        readBody();
+        return footing.lands(world.get(), body, dirX, dirZ, sprint && forward > 0, true, HELD);
+    }
+
+    /** Where the last {@link #jumpLands} came down. */
+    public Footing.Body landing() { return footing.end(); }
+
     /**
-     * Is any block of the body's footprint under it? The old test asked the block under the centre point, and a
-     * 0.6-wide body standing on the last centimetres of a block has its centre already over the next cell: the guard
-     * read "air below" and disarmed for exactly the half-step it exists to stop. The fall trails show the body
-     * leaving at x=56.75 on a block whose cell is 57 - supported by 0.05 of its width, centre over the void.
+     * The last look at the feet before the keys go out, for steps nobody planned over a gap: a jump that comes down
+     * nowhere is not jumped, the step that leaves the floor is taken crouched, which stops at the lip, and a body that
+     * is already in the air steers back to whatever floor it can still reach.
      */
-    private static boolean supported(net.h2020.minestom.ai.compat.World w, net.h2020.minestom.ai.compat.Location p, int by) {
-        int x0 = (int) Math.floor(p.getX() - 0.29), x1 = (int) Math.floor(p.getX() + 0.29);
-        int z0 = (int) Math.floor(p.getZ() - 0.29), z1 = (int) Math.floor(p.getZ() + 0.29);
-        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++)
-            if (w.getBlockAt(x, by, z).getType().isSolid()) return true;
-        return false;
+    private void keepFooting() {
+        WorldView wv = world.get();
+        readBody();
+        boolean run = sprint && forward > 0 && !sneak;
+        if (body.ground && Footing.supported(wv, body.x(), body.y(), body.z())) {
+            if (jump && !footing.lands(wv, body, dirX, dirZ, run, true, HELD) && !footing.lands(wv, body, dirX, dirZ, run, true, 5)
+                    && !footing.lands(wv, body, dirX, dirZ, run, true, 2)) {
+                jump = false;
+                CombatStats.inc("move.nojump");
+            }
+            if (!jump && !sneak && !footing.stays(wv, body, dirX, dirZ, run)
+                    && !footing.lands(wv, body, dirX, dirZ, run, false, HELD) && !footing.lands(wv, body, dirX, dirZ, run, false, 2)) {
+                sneak = true;
+                CombatStats.inc("move.edgeguard");
+                if (++held > 10) { held = 0; inward = 12; }
+            } else if (inward == 0) held = 0;
+            // pressed against the same lip for half a second: whatever wants to go that way gets there from the middle
+            // of the block, or not at all
+            double[] mid = inward > 0 ? Footing.middle(wv, body) : null;
+            if (inward > 0) inward--;
+            if (mid != null) {
+                double mx = mid[0] - body.x(), mz = mid[1] - body.z();
+                if (Math.abs(mx) + Math.abs(mz) < 0.15) inward = 0;
+                else { moveToward(mx, mz); jump = false; CombatStats.inc("move.inward"); }
+            }
+            return;
+        }
+        if (footing.lands(wv, body, dirX, dirZ, run, false, HELD)) return;
+        for (int turn = 0; turn <= 8; turn++) {
+            // the nearest direction to the one that was asked for, alternating sides; the last try is hands off
+            double a = Math.atan2(dirZ, dirX) + Math.toRadians(45) * ((turn + 1) / 2) * (turn % 2 == 0 ? 1 : -1);
+            double x = turn == 8 ? 0 : Math.cos(a), z = turn == 8 ? 0 : Math.sin(a);
+            if (!footing.lands(wv, body, x, z, false, false, HELD) && !footing.lands(wv, body, x, z, false, false, 3)) continue;
+            moveToward(x, z);
+            CombatStats.inc("move.airbrake");
+            return;
+        }
     }
 
     // ---------------------------------------------------------------- apply
     public void flush() {
-        // Walking into the void is the one mistake a player does not make twice. A bot with a target across a gap
-        // used to hold forward and let the ground run out; in one eight-bot game that was thirteen void deaths to
-        // two kills. Cancelling the input at the edge is a floor, not a fix - the bridge path still places blocks
-        // and it sneaks, and sneaking is what exempts a move here. Everything else stops and waits.
-        // (a bridge or pillar action walks to the lip on purpose: its own crouch timing decides where the block
-        // goes, and cancelling the step here is what kept every tap-crouch technique standing 0.4 blocks short of
-        // the edge until it gave up. The guard is for unplanned walks, not for a plan that ends in a block.)
-        if (!sneak && !plannedStep && voidAhead()) { forward = 0; strafe = 0; net.h2020.minestom.ai.api.stats.CombatStats.inc("move.edgeguard"); }
+        applyAim();
+        if (!plannedStep) keepFooting();
         if (aForward != forward || aStrafe != strafe) { c.setMovement(forward, strafe); aForward = forward; aStrafe = strafe; }
         if (aJump == null || aJump != jump) { c.setJumping(jump); aJump = jump; }
         if (aSneak == null || aSneak != sneak) { c.setSneaking(sneak); aSneak = sneak; }
@@ -203,7 +242,6 @@ public final class Motor {
             c.setLeftHeld(left, cps); aLeft = left; aCps = cps;
         }
         if (aRight == null || aRight != right) { c.setRightHeld(right); aRight = right; }
-        applyAim();
     }
 
     private void applyAim() {

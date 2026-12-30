@@ -227,13 +227,17 @@ public final class AdminCommand extends Command {
             case "build": s.sendMessage("\u00a7c/h2020 build is not ported on Minestom."); return;
             case "private":
             case "joincode":
-                s.sendMessage("\u00a7cPrivate games are not ported on Minestom (no queue filler / private codes).");
+                if (!(s instanceof net.minestom.server.entity.Player who)) { s.sendMessage("Run this in game."); return; }
+                net.minestom.server.MinecraftServer.getCommandManager().execute(who, String.join(" ", a));
                 return;
             case "mapimport":
+                MapImport.command(s, slice(a, 1), ctx.catalog(),
+                        java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+                return;
             case "mapimportdir":
             case "slimeimport":
             case "convert":
-                s.sendMessage("\u00a7c/h2020 " + sub + " is intentionally not ported on Minestom (Anvil/slime world conversion is out of scope).");
+                s.sendMessage("\u00a7c/h2020 " + sub + " is not ported on Minestom; /lattice import brings in one world.");
                 return;
             case "islandcolors":
             case "genspeedmap":
@@ -311,14 +315,8 @@ public final class AdminCommand extends Command {
                 return;
             }
         } else if (!mode.family().equalsIgnoreCase("PRACTICE")) {
-            List<MapInfo> fitting = new ArrayList<MapInfo>();
-            for (MapInfo m : ctx.catalog().arenas(mode.family())) {
-                if (m.isLobby()) continue;
-                if (m.teams().isEmpty() || m.teams().contains(mode.teams())) fitting.add(m);
-            }
-            if (fitting.isEmpty()) {
-                for (MapInfo m : ctx.catalog().arenas(mode.family())) if (!m.isLobby()) fitting.add(m);
-            }
+            List<MapInfo> fitting = ctx.catalog().arenas(mode);
+            if (fitting.isEmpty()) fitting = ctx.catalog().arenas(mode.family());
             if (fitting.isEmpty()) { s.sendMessage("\u00a7cNo " + mode.family().toLowerCase(Locale.ROOT) + " map for " + mode.id() + "."); return; }
             map = fitting.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(fitting.size()));
         }
@@ -377,13 +375,8 @@ public final class AdminCommand extends Command {
         if (a.length < 2) { s.sendMessage("\u00a7c/h2020 watch <gameId>"); return; }
         LatticeGame game = gameById(a[1]);
         if (game == null || game.instance() == null) { s.sendMessage("\u00a7cNo game " + a[1] + "."); return; }
-        Object cur = ctx.games().gameAt(p.getInstance());
-        if (cur instanceof LatticeGame lg && lg != game) lg.leave(p.getUuid());
-        Lobby.hideSidebar(p);
-        p.getInventory().clear();
-        p.setGameMode(GameMode.SPECTATOR);
         Pos spawn = game.spectatorSpawn();
-        p.setInstance(game.instance(), spawn == null ? new Pos(0, 64, 0) : spawn);
+        Lobby.watch(p, game.instance(), spawn == null ? new Pos(0, 64, 0) : spawn);
         s.sendMessage("\u00a7aYou are now spectating " + game.gameId() + " (" + game.gameMap() + ").");
     }
 
@@ -394,7 +387,6 @@ public final class AdminCommand extends Command {
         if (target == null || mode == null) {
             s.sendMessage("\u00a7cUnknown player or type."); return;
         }
-        Lobby.enterGame(target);
         s.sendMessage("\u00a7a" + GameStart.byMode(ctx.games(), ctx.catalog(), target, mode));
     }
 
@@ -575,14 +567,8 @@ public final class AdminCommand extends Command {
         GameModes.Mode gm = GameModes.byId(a[1]);
         if (gm == null) { s.sendMessage("\u00a7cUnknown mode " + a[1]); return; }
         List<String> names = new ArrayList<String>();
-        int lobbies = 0;
-        for (MapInfo t : ctx.catalog().arenas(gm.family())) {
-            if (t.isLobby()) { lobbies++; continue; }
-            if (!t.teams().isEmpty() && !t.teams().contains(gm.teams())) continue;
-            names.add(t.name());
-        }
+        for (MapInfo t : ctx.catalog().arenas(gm)) names.add(t.name());
         s.sendMessage("\u00a7amaplist " + gm.id() + ": " + names.size() + " maps (selector view)");
-        if (lobbies > 0) s.sendMessage("\u00a7a  lobbies excluded by the filter: " + lobbies);
     }
 
     private static void genspeed(CommandSender s, String[] a) {

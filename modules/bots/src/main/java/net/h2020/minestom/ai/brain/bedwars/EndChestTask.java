@@ -5,7 +5,6 @@ import net.h2020.minestom.ai.BotContext;
 import net.h2020.minestom.ai.brain.BedwarsBrain;
 import net.h2020.minestom.ai.inv.Inv;
 import net.h2020.minestom.ai.motor.Motor;
-import net.h2020.minestom.ai.nav.NavOptions;
 import net.h2020.minestom.ai.compat.Location;
 import net.h2020.minestom.ai.compat.Material;
 import net.h2020.minestom.ai.compat.block.Block;
@@ -68,7 +67,7 @@ public final class EndChestTask extends BwTask {
                     wait = ctx.tick + 12;
                     return true;
                 }
-                ctx.nav.goTo(chest, 2.0, NavOptions.walk());
+                ctx.nav.goTo(chest, 2.0, homeward(chest));
                 ctx.nav.tick();
                 if (ctx.nav.failed()) return false;
                 return true;

@@ -61,6 +61,9 @@ public final class AiGames {
     private static Games gamesRef;
     private static final Map<Object, Game> ADAPTERS = new java.util.WeakHashMap<Object, Game>();
 
+    /** The adapter holds its game, so a weak key alone never lets go of it. */
+    static void forget(Object game) { synchronized (ADAPTERS) { ADAPTERS.remove(game); } }
+
     public static void install(Games games) {
         gamesRef = games;
         H2020.register(GameManager.class, new Manager(games));
@@ -115,7 +118,7 @@ public final class AiGames {
     }
 
     private static Player online(UUID id) {
-        net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+        net.minestom.server.entity.Player p = MinecraftServerPlayers.byUuid(id);
         return p == null ? null : Player.of(p);
     }
 
@@ -167,7 +170,9 @@ public final class AiGames {
         @Override public String id() { return "bw-" + arena.map().name(); }
         @Override public GameMode type() {
             int n = Math.max(1, g.teams().size());
-            return new ModeImpl("bedwars", "Bed Wars", GameFamily.BEDWARS, n >= 8 ? 1 : 2, n);
+            GameModes.Mode mode = g.modeId() == null ? null : GameModes.byId(g.modeId());
+            int size = mode != null ? Math.max(1, mode.teamSize()) : n >= 8 ? 1 : 2;
+            return new ModeImpl("bedwars", "Bed Wars", GameFamily.BEDWARS, size, n);
         }
         @Override public GameState state() { return AiGames.state(g.state()); }
         @Override public World world() { return World.of(arena.instance()); }
@@ -262,8 +267,8 @@ public final class AiGames {
             BwTeam(String name) { this.name = name; }
             @Override public TeamColor color() { return AiGames.color(name); }
             @Override public List<Player> members() {
-                List<Player> out = new ArrayList<>();
                 List<UUID> ids = g.teams().get(name);
+                List<Player> out = new ArrayList<>(ids == null ? 0 : ids.size());
                 if (ids != null) for (UUID id : ids) { Player p = online(id); if (p != null) out.add(p); }
                 return out;
             }
@@ -369,7 +374,9 @@ public final class AiGames {
             if (seconds < 360) return 360 - seconds;
             return -1;
         }
-        @Override public boolean chestLooted(Chest chest) { return false; }
+        @Override public boolean chestLooted(Chest chest) {
+            return chest != null && g.chestLooted(chest.getX(), chest.getY(), chest.getZ());
+        }
     }
 
     // ------------------------------------------------------------------------------------------- Duels / Practice

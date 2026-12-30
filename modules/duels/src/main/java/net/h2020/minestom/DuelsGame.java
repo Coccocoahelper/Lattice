@@ -51,7 +51,9 @@ public final class DuelsGame implements LatticeGame {
     private int playingTicks;
     /** NoDebuff: when the border started closing (in playing ticks), and how wide it is now. */
     private int borderStart = -1;
-    private double borderRadius = 12.0;      // DuelsArena.RADIUS
+    private double borderRadius;
+    /** Where the border closes in on, and from how far: the middle between the starts and all the ground around them. */
+    private final double borderX, borderZ, borderFrom;
     private boolean borderWarned;
 
     public DuelsGame(Arena arena) { this(arena, DuelsModes.CLASSIC); }
@@ -61,6 +63,14 @@ public final class DuelsGame implements LatticeGame {
         this.mode = mode;
         this.spawnA = point("duel.spawn.a", new Pos(0, 64, 0));
         this.spawnB = point("duel.spawn.b", new Pos(0, 64, 0));
+        this.borderX = (spawnA.x() + spawnB.x()) / 2;
+        this.borderZ = (spawnA.z() + spawnB.z()) / 2;
+        this.borderFrom = Math.max(12, Math.max(Math.abs(spawnA.x() - spawnB.x()), Math.abs(spawnA.z() - spawnB.z())) / 2 + 12);
+        this.borderRadius = borderFrom;
+        // no health comes back by itself in a duel, a full food bar or not
+        io.github.term4.polyp.Polyp.getInstance().profiles().setInstance(arena.instance(),
+                io.github.term4.polyp.MechanicsKeys.HUNGER,
+                io.github.term4.polyp.presets.vanilla18.Vanilla18.hunger().toBuilder().naturalRegen(false).build());
         Games.register(arena.instance(), this);
         GameEvents.fire(new GameStateChangeEvent(eventView, null,
                 net.h2020.api.game.GameState.WAITING));
@@ -123,6 +133,7 @@ public final class DuelsGame implements LatticeGame {
     @Override public String gameModeId() { return mode.id(); }
     @Override public int gamePlayerCount() { return (slots[0] != null ? 1 : 0) + (slots[1] != null ? 1 : 0); }
     @Override public int maxPlayers() { return 2; }
+    @Override public int startsIn() { return state == State.COUNTDOWN ? countdown : -1; }
     @Override public net.minestom.server.instance.Instance instance() { return arena.instance(); }
     @Override public Pos spectatorSpawn() { return spawnA; }
     @Override public boolean addPlayer(Player p) {
@@ -140,11 +151,7 @@ public final class DuelsGame implements LatticeGame {
         stop();
         setState(State.ENDING);
         finished = true;
-        for (int i = 0; i < 2; i++) {
-            if (slots[i] == null) continue;
-            Player p = online(slots[i]);
-            if (p != null) Lobby.send(p);
-        }
+        for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) Lobby.send(p);
     }
     public State state() { return state; }
     public void onSecond(Runnable r) { this.secondHook = r; }
@@ -158,6 +165,7 @@ public final class DuelsGame implements LatticeGame {
         if (player == null) return -1;
         if (state == State.ENDING) return -1;
         if (slotOf(player) >= 0) return slotOf(player);   // already in: do not take the other side too
+        if (state == State.WAITING || state == State.COUNTDOWN) BotSeats.make(this, online(player));
         for (int i = 0; i < 2; i++) if (slots[i] == null) { slots[i] = player; break; }
         hits.putIfAbsent(player, 0);
         Player p = online(player);
@@ -258,6 +266,20 @@ public final class DuelsGame implements LatticeGame {
     public void leave(UUID player) {
         if (state == State.PLAYING) playerDied(player, opponentOf(player));
         for (int i = 0; i < 2; i++) if (player != null && player.equals(slots[i])) slots[i] = null;
+        if (state == State.COUNTDOWN && gamePlayerCount() < 2) setState(State.WAITING); // it starts anew with the next one
+    }
+
+    /** Only watching: neither of the two fighters, or the one who has just lost. */
+    /** Nothing is built, poured or broken before the round begins and after it is over. */
+    @Override public String placeDenial(Player p, net.minestom.server.coordinate.BlockVec pos, net.minestom.server.instance.block.Block block) {
+        return canBreak(p, pos, block) ? null : "\u00a7cYou can't place blocks right now!";
+    }
+    @Override public boolean canBreak(Player p, net.minestom.server.coordinate.BlockVec pos, net.minestom.server.instance.block.Block block) {
+        return state == State.PLAYING && p != null && !isGhost(p);
+    }
+
+    @Override public boolean isGhost(Player p) {
+        return p != null && (slotOf(p.getUuid()) < 0 || p.getGameMode() == net.minestom.server.entity.GameMode.SPECTATOR);
     }
 
     /** The opponent of the given player, or null. */
@@ -269,7 +291,7 @@ public final class DuelsGame implements LatticeGame {
     public UUID winner() { return winner; }
 
     /**
-     * The border closes in on a schedule for the modes that have one: from the arena radius (12) down to 7 over the
+     * The border closes in on a schedule for the modes that have one: from the whole arena down to 7 over the
      * time left after {@code borderAt} seconds.
      */
     private void tickBorder() {
@@ -284,24 +306,25 @@ public final class DuelsGame implements LatticeGame {
         }
         double left = Math.max(0, mode.roundSeconds() - mode.borderAt());
         double progress = Math.min(1.0, (double) (playingTicks - borderStart) / Math.max(1.0, left * 20));
-        borderRadius = 12.0 - (12.0 - 7.0) * progress;
-        arena.instance().setWorldBorder(arena.instance().getWorldBorder().withDiameter(borderRadius * 2));
+        borderRadius = borderFrom - (borderFrom - 7.0) * progress;
+        arena.instance().setWorldBorder(arena.instance().getWorldBorder().withCenter(borderX, borderZ).withDiameter(borderRadius * 2));
         for (Player p : onlinePlayers()) {
             Pos l = p.getPosition();
-            double d = Math.max(Math.abs(l.x()), Math.abs(l.z()));
-            if (d > borderRadius) {
+            double x = l.x() - borderX, z = l.z() - borderZ;
+            if (Math.max(Math.abs(x), Math.abs(z)) > borderRadius && playingTicks % 10 == 0) {
                 float hp = Math.max(0f, p.getHealth() - 1f);
                 p.setHealth(hp);
                 if (hp <= 0f) { playerDied(p.getUuid()); return; }
-                double len = Math.sqrt(l.x() * l.x() + l.z() * l.z());
+                double len = Math.sqrt(x * x + z * z);
                 if (len > 1e-4) {
-                    p.setVelocity(p.getVelocity().add(new Vec(-l.x() / len, 0.15, -l.z() / len).mul(0.35)));
+                    p.setVelocity(p.getVelocity().add(new Vec(-x / len, 0.15, -z / len).mul(0.35 * net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND)));
                 }
             }
         }
     }
 
     public double borderRadius() { return borderRadius; }
+    public boolean borderCloses() { return borderStart >= 0; }
     public boolean borderWarned() { return borderWarned; }
 
     public void forceStart() {
@@ -315,7 +338,7 @@ public final class DuelsGame implements LatticeGame {
         playingTicks = 0;
         borderStart = -1;
         borderWarned = false;
-        borderRadius = 12.0;
+        borderRadius = borderFrom;
         hits.clear();
         for (int i = 0; i < 2; i++) if (slots[i] != null) hits.put(slots[i], 0);
         for (int i = 0; i < 2; i++) {
@@ -365,14 +388,17 @@ public final class DuelsGame implements LatticeGame {
         }
         if (state != State.PLAYING) return;
         playingTicks++;
+        // a hit in Boxing and Sumo shows but costs nothing, and what slips through does not add up
+        if (noHealthLoss() && ticks % 10 == 0) for (Player p : onlinePlayers()) if (!p.isDead() && p.getHealth() < 20f) p.setHealth(20f);
         if (keepsHungerFull() && ticks % 20 == 0) {
             for (Player p : onlinePlayers()) { p.setFood(20); p.setFoodSaturation(5f); }
         }
-        if (mode.win() == DuelsModes.Win.BORDER) tickBorder();
-        // below y=0 is out of the world: in Sumo that is the whole game, and it loses the duel in every mode
+        tickBorder();
+        // out of the world loses the duel in every mode, and off the platform is the whole game in Sumo
+        double floor = mode.sumo() ? spawnA.y() - 2 : 0;
         for (int i = 0; i < 2; i++) {
             Player p = online(slots[i]);
-            if (p != null && p.getPosition().y() < 0 && fell(slots[i])) return;
+            if (p != null && p.getPosition().y() < floor && fell(slots[i])) return;
         }
         // a round that runs out is a draw - nobody wins, the duel simply ends
         if (playingTicks / 20 >= mode.roundSeconds()) {
@@ -432,13 +458,10 @@ public final class DuelsGame implements LatticeGame {
 
     private void finishOnce() {
         finished = true;
-        for (int i = 0; i < 2; i++) {
-            if (slots[i] == null) continue;
-            Player p = online(slots[i]);
-            if (p != null) {
-                Titles.clear(p.getUuid());
-                Lobby.send(p);
-            }
+        // everybody in the world, those who only watch too
+        for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) {
+            Titles.clear(p.getUuid());
+            Lobby.send(p);
         }
     }
 

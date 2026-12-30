@@ -571,6 +571,36 @@ public enum Material {
     private static final String[] COLOURS = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
             "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"};
 
+    private static final Material[] BY_STATE = new Material[net.minestom.server.instance.block.Block.statesCount()];
+
+    /**
+     * 1.8 material of a block state. A block the names below do not know is solid only if a body collides with it:
+     * a wall torch, a repeater or a flower the table misses is not a wall.
+     */
+    public static Material fromBlock(net.minestom.server.instance.block.Block b) {
+        if (b == null) return AIR;
+        int id = b.stateId();
+        Material m = BY_STATE[id];
+        if (m == null) {
+            m = fromKey(b.key().value(), null);
+            if (m == null) m = b.air() ? AIR : b.collisionShape().relativeEnd().y() < 1e-6 ? LONG_GRASS : STONE;
+            BY_STATE[id] = m;
+        }
+        return m;
+    }
+
+    /** The 1.8 data bits the walkability model reads: upper half (8), open trapdoor or gate (4), snow layers. */
+    public static int dataOf(net.minestom.server.instance.block.Block b) {
+        if (b == null) return 0;
+        java.util.Map<String, String> p = b.properties();
+        if (p.containsKey("layers")) return Integer.parseInt(p.get("layers")) - 1;
+        int data = "top".equals(p.get("type")) || "upper".equals(p.get("type"))
+                || "top".equals(p.get("half")) || "double".equals(p.get("type")) ? 8 : 0;
+        String key = b.key().value();
+        if ("true".equals(p.get("open")) && (key.endsWith("trapdoor") || key.endsWith("fence_gate"))) data |= 4;
+        return data;
+    }
+
     /** Best-effort conversion from a modern Minestom block key to a 1.8 material (unknown blocks read as stone). */
     public static Material fromBlockKey(String key) { return fromKey(key, STONE); }
 
@@ -578,7 +608,14 @@ public enum Material {
      * Modern Minestom item key -> compat material. Unknown items become AIR instead of stone: a stone fallback
      * makes tools and junk look like build blocks, and the bot then places stone with them.
      */
-    public static Material fromItemKey(String key) { return fromKey(key, AIR); }
+    public static Material fromItemKey(String key) {
+        if (key == null) return AIR;
+        Material m = ITEMS.get(key);
+        if (m == null) ITEMS.put(key, m = fromKey(key, AIR));
+        return m;
+    }
+    /** Every bot looks through its hotbar many times a tick. */
+    private static final java.util.Map<String, Material> ITEMS = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static Material fromKey(String key, Material unknown) {
         if (key == null) return AIR;
@@ -613,19 +650,21 @@ public enum Material {
             case "oak_slab": case "spruce_slab": case "birch_slab": case "jungle_slab":
             case "acacia_slab": case "dark_oak_slab": return WOOD_STEP;
             case "stone_slab": case "smooth_stone_slab": case "sandstone_slab": case "cobblestone_slab":
-            case "brick_slab": case "nether_brick_slab": case "quartz_slab": return STEP;
+            case "brick_slab": case "nether_brick_slab": case "quartz_slab":
+            case "stone_brick_slab": case "petrified_oak_slab": return STEP;
             case "red_sandstone_slab": return STONE_SLAB2;
             case "double_slab": return DOUBLE_STEP;
             case "oak_stairs": case "spruce_stairs": case "birch_stairs": case "jungle_stairs":
             case "acacia_stairs": case "dark_oak_stairs": return WOOD_STAIRS;
             case "cobblestone_stairs": return COBBLESTONE_STAIRS;
+            case "stone_brick_stairs": return SMOOTH_STAIRS;
             case "stone_bricks": return SMOOTH_BRICK;
             case "bricks": return BRICK;
             case "nether_bricks": return NETHER_BRICK;
             case "oen_fence": case "oak_fence": case "spruce_fence": case "birch_fence":
             case "jungle_fence": case "acacia_fence": case "dark_oak_fence": return FENCE;
             case "nether_brick_fence": return NETHER_FENCE;
-            case "cobblestone_wall": return COBBLE_WALL;
+            case "cobblestone_wall": case "mossy_cobblestone_wall": return COBBLE_WALL;
             case "oak_fence_gate": case "spruce_fence_gate": case "birch_fence_gate":
             case "jungle_fence_gate": case "acacia_fence_gate": case "dark_oak_fence_gate": return FENCE_GATE;
             case "oak_trapdoor": case "spruce_trapdoor": case "birch_trapdoor": case "jungle_trapdoor":
@@ -666,6 +705,8 @@ public enum Material {
             case "tripwire_hook": return TRIPWIRE_HOOK;
             case "redstone_torch": return REDSTONE_TORCH_ON;
             case "stone_button": return STONE_BUTTON;
+            case "repeater": return DIODE_BLOCK_OFF;
+            case "comparator": return REDSTONE_COMPARATOR_OFF;
             case "oak_button": case "spruce_button": case "birch_button": case "jungle_button":
             case "acacia_button": case "dark_oak_button": return WOOD_BUTTON;
             case "stone_pressure_plate": return STONE_PLATE;

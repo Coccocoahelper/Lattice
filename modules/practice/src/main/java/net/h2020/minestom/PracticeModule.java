@@ -194,7 +194,8 @@ public final class PracticeModule implements LatticeModule {
             if (pg.blockClutch() != null && typeKey.contains("arrow")) {
                 event.setCancelled(true);
                 if (!pg.isFollowing(victim)) {
-                    victim.setVelocity(new Vec(0.95, 0.42, (Math.random() - 0.5) * 0.15));
+                    victim.setVelocity(new Vec(0.95, 0.42, (Math.random() - 0.5) * 0.15)
+                            .mul(net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND));
                     pg.blockClutch().placed(victim.getUuid());
                 }
                 return;
@@ -262,7 +263,7 @@ public final class PracticeModule implements LatticeModule {
                     + spawned + " bot(s)" + (tech.equals("auto") ? "" : " [" + tech + "]"));
             return;
         }
-        if (args.length == 0) { p.openInventory(ModeMenu.build("PRACTICE")); return; }
+        if (args.length == 0) { ModeMenu.open(p, "PRACTICE"); return; }
         String sub = args[0].toLowerCase(java.util.Locale.ROOT);
         if (sub.equals("leave") || sub.equals("quit") || sub.equals("lobby")) {
             PracticeGame g = active(ctx, p);

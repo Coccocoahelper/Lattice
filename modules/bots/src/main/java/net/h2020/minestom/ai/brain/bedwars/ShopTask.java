@@ -7,7 +7,6 @@ import net.h2020.minestom.ai.api.game.TeamColor;
 import net.h2020.minestom.ai.brain.BedwarsBrain;
 import net.h2020.minestom.ai.inv.Inv;
 import net.h2020.minestom.ai.motor.Motor;
-import net.h2020.minestom.ai.nav.NavOptions;
 import net.h2020.minestom.ai.util.AIMath;
 import net.h2020.minestom.ai.compat.Location;
 import net.h2020.minestom.ai.compat.entity.Entity;
@@ -64,7 +63,7 @@ public final class ShopTask extends BwTask {
             case WALK: {
                 double d = ctx.pos().distance(at);
                 if (d < 3.1) { ctx.nav.stop(); npc = findNpc(at); phase(Phase.CLICK); return true; }
-                ctx.nav.goTo(at, 2.4, NavOptions.walk());
+                ctx.nav.goTo(at, 2.4, homeward(at));
                 ctx.nav.tick();
                 if (ctx.nav.failed() || age() > 20 * 40) return false;
                 return true;
@@ -120,7 +119,7 @@ public final class ShopTask extends BwTask {
         // the pickaxe is only worth 10 iron when the bed we are going for is wrapped in something shears cannot cut
         int shell = brain.bedShell();
         List<BedwarsShopItem> plan = ShopPlanner.plan(p, brain.role(), ctx.persona.tryhard, brain.gameSeconds(),
-                brain.finalLife(), brain.needsBedTools(), mlPick, shell == 0, shell == 2);
+                brain.finalLife(), brain.needsBedTools(), mlPick, shell == 0, shell == 2, brain.rushBlocks());
         for (BedwarsShopItem it : plan) {
             if (!view.canAfford(p, it)) continue;
             boolean boughtIt = view.purchase(p, it);

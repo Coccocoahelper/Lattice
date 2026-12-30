@@ -30,7 +30,7 @@ public final class Bows {
         Pos eye = new Pos(at.x(), at.y() + p.getEyeHeight(), at.z(), at.yaw(), at.pitch());
         EntityProjectile arrow = new EntityProjectile(p, EntityType.ARROW);
         arrow.setInstance(p.getInstance(), eye);
-        arrow.setVelocity(dir.mul(speed(useTicks)));
+        arrow.setVelocity(dir.mul(speed(useTicks) * net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND));
         Cosmetics.trailArrow(arrow, p.getUuid());
         return arrow;
     }

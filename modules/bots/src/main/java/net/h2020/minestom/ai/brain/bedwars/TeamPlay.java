@@ -67,7 +67,7 @@ public final class TeamPlay {
 
         String key = goal.getWorld().getName() + "|" + (goal.getBlockX() >> 2) + "," + (goal.getBlockY() >> 2) + ","
                 + (goal.getBlockZ() >> 2);
-        long now = System.currentTimeMillis();
+        long now = net.h2020.minestom.ai.BotAI.gameMillis();
         Player leader = null;
         Object[] sticky = BRIDGERS.get(key);
         if (sticky != null && (Long) sticky[1] > now) {
@@ -206,7 +206,7 @@ public final class TeamPlay {
 
     /** Claim the hand-off for this enemy so the other bot does not do the same thing. */
     private static boolean claim(Player enemy, Player peeler) {
-        long now = System.currentTimeMillis();
+        long now = net.h2020.minestom.ai.BotAI.gameMillis();
         Object[] c = CLAIMS.get(enemy.getUniqueId());
         if (c != null) {
             long until = (Long) c[1];

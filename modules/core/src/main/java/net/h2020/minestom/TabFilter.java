@@ -2,6 +2,8 @@ package net.h2020.minestom;
 
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.instance.AddEntityToInstanceEvent;
+import net.minestom.server.instance.Instance;
 import net.minestom.server.network.packet.server.play.PlayerInfoRemovePacket;
 import net.minestom.server.network.packet.server.play.PlayerInfoUpdatePacket;
 import net.minestom.server.timer.TaskSchedule;
@@ -28,6 +30,40 @@ public final class TabFilter {
         started = true;
         MinecraftServer.getSchedulerManager().buildTask(TabFilter::refreshAll)
                 .delay(TaskSchedule.tick(40)).repeat(TaskSchedule.tick(20)).schedule();
+        MinecraftServer.getGlobalEventHandler().addListener(AddEntityToInstanceEvent.class, e -> {
+            if (e.getEntity() instanceof Player p) entering(p, e.getInstance());
+        });
+    }
+
+    /**
+     * A client draws no player it has no profile of, and the ones from other worlds were taken away: give them back
+     * before the two sides come into view, not at the next refresh.
+     */
+    private static synchronized void entering(Player p, Instance to) {
+        List<PlayerInfoUpdatePacket.Entry> there = new ArrayList<PlayerInfoUpdatePacket.Entry>();
+        Set<UUID> mine = SHOWN.get(p.getUuid());
+        for (Player o : to.getPlayers()) {
+            if (o == p) continue;
+            Set<UUID> theirs = SHOWN.get(o.getUuid());
+            if (!Lobby.isBot(o) && (theirs == null || theirs.add(p.getUuid()))) add(o, List.of(entry(p)));
+            if (mine == null || mine.add(o.getUuid())) there.add(entry(o));
+        }
+        if (!there.isEmpty() && !Lobby.isBot(p)) add(p, there);
+    }
+
+    private static void add(Player viewer, List<PlayerInfoUpdatePacket.Entry> entries) {
+        try {
+            viewer.sendPacket(new PlayerInfoUpdatePacket(EnumSet.of(PlayerInfoUpdatePacket.Action.ADD_PLAYER), entries));
+        } catch (Throwable ignored) { }
+    }
+
+    private static PlayerInfoUpdatePacket.Entry entry(Player p) {
+        List<PlayerInfoUpdatePacket.Property> props = new ArrayList<PlayerInfoUpdatePacket.Property>();
+        if (p.getSkin() != null && p.getSkin().textures() != null && !p.getSkin().textures().isEmpty()) {
+            props.add(new PlayerInfoUpdatePacket.Property("textures", p.getSkin().textures(), p.getSkin().signature()));
+        }
+        return new PlayerInfoUpdatePacket.Entry(p.getUuid(), p.getUsername(), props, true,
+                p.getLatency(), p.getGameMode(), p.getDisplayName(), null, 0, true);
     }
 
     public static synchronized void refreshAll() {
@@ -66,18 +102,10 @@ public final class TabFilter {
             if (have.contains(id)) continue;
             Player p = find(online, id);
             if (p == null) continue;
-            List<PlayerInfoUpdatePacket.Property> props = new ArrayList<PlayerInfoUpdatePacket.Property>();
-            if (p.getSkin() != null && p.getSkin().textures() != null && !p.getSkin().textures().isEmpty()) {
-                props.add(new PlayerInfoUpdatePacket.Property("textures", p.getSkin().textures(),
-                        p.getSkin().signature()));
-            }
-            add.add(new PlayerInfoUpdatePacket.Entry(p.getUuid(), p.getUsername(), props, true,
-                    p.getLatency(), p.getGameMode(), p.getDisplayName(), null, 0, true));
+            add.add(entry(p));
         }
         if (!add.isEmpty()) {
-            try {
-                viewer.sendPacket(new PlayerInfoUpdatePacket(EnumSet.of(PlayerInfoUpdatePacket.Action.ADD_PLAYER), add));
-            } catch (Throwable ignored) { }
+            add(viewer, add);
         }
         SHOWN.put(viewer.getUuid(), want);
     }

@@ -22,8 +22,10 @@ final class LegacyChunks {
 
     private record Result(int mask, byte[] data) { }
 
-    static void writeChunkPacket(Wire.Writer w, ChunkDataPacket packet, Registries registries, boolean hasSkyLight) {
-        Result r = buildData(packet, registries, hasSkyLight);
+    /** {@code bottom} is the section the world starts with; a 1.8 world is the part from section 0 to 15. */
+    static void writeChunkPacket(Wire.Writer w, ChunkDataPacket packet, Registries registries, boolean hasSkyLight, int bottom,
+                                 List<LegacyTiles.At> tiles) {
+        Result r = buildData(packet, registries, hasSkyLight, bottom, tiles);
         w.writeInt(packet.chunkX());
         w.writeInt(packet.chunkZ());
         w.writeBoolean(true);
@@ -40,15 +42,15 @@ final class LegacyChunks {
         w.writeVarInt(0);
     }
 
-    private static Result buildData(ChunkDataPacket packet, Registries registries, boolean hasSkyLight) {
+    private static Result buildData(ChunkDataPacket packet, Registries registries, boolean hasSkyLight, int bottom,
+                                    List<LegacyTiles.At> tiles) {
         ChunkData chunk = packet.chunkData();
         LightData light = packet.lightData();
         List<ChunkData.Section> sections = decodeSections(chunk.data(), registries);
-        int sectionCount = Math.min(16, sections.size());
         boolean[] present = new boolean[16];
-        for (int i = 0; i < sectionCount; i++) {
-            ChunkData.Section s = sections.get(i);
-            if (s.blockCount() > 0) present[i] = true;
+        for (int i = 0; i < 16; i++) {
+            int at = i - bottom;
+            if (at >= 0 && at < sections.size() && sections.get(at).blockCount() > 0) present[i] = true;
         }
         int mask = 0;
         for (int i = 0; i < 16; i++) if (present[i]) mask |= 1 << i;
@@ -63,7 +65,8 @@ final class LegacyChunks {
         // 1. Block data: 4096 little-endian shorts per section, value = (id << 4) | meta.
         for (int sy = 0; sy < 16; sy++) {
             if (!present[sy]) continue;
-            ChunkData.Section section = sy < sections.size() ? sections.get(sy) : null;
+            int from = sy - bottom;
+            ChunkData.Section section = from >= 0 && from < sections.size() ? sections.get(from) : null;
             if (section == null) {
                 for (int idx = 0; idx < 4096; idx++) {
                     out.writeByte(0);
@@ -77,6 +80,9 @@ final class LegacyChunks {
                 int y = (idx >> 8) & 15;
                 int modern = section.blockStates().get(x, y, z);
                 int legacy = paletteCache.computeIfAbsent(modern, LegacyBlocks::legacyStateId);
+                if (LegacyTiles.has(legacy >> 4)) {
+                    tiles.add(new LegacyTiles.At(packet.chunkX() * 16 + x, sy * 16 + y, packet.chunkZ() * 16 + z, modern));
+                }
                 out.writeByte(legacy & 0xFF);
                 out.writeByte((legacy >> 8) & 0xFF);
             }
@@ -84,12 +90,12 @@ final class LegacyChunks {
         // 2. Block light.
         for (int sy = 0; sy < 16; sy++) {
             if (!present[sy]) continue;
-            out.writeBytes(sectionBlockLight(light, sy));
+            out.writeBytes(sectionBlockLight(light, sy - bottom));
         }
         // 3. Sky light (overworld).
-        for (int sy = 0; sy < 16; sy++) {
+        if (hasSkyLight) for (int sy = 0; sy < 16; sy++) {
             if (!present[sy]) continue;
-            out.writeBytes(sectionSkyLight(light, sy, hasSkyLight));
+            out.writeBytes(sectionSkyLight(light, sy - bottom));
         }
         // 4. Biomes (plains = 1).
         byte[] biomes = new byte[256];
@@ -112,8 +118,7 @@ final class LegacyChunks {
         return sections;
     }
 
-    private static byte[] sectionSkyLight(LightData light, int sy, boolean hasSkyLight) {
-        if (!hasSkyLight) return new byte[2048];
+    private static byte[] sectionSkyLight(LightData light, int sy) {
         byte[] found = lightArray(light.skyMask(), light.skyLight(), sy + 1);
         if (found != null && found.length == 2048) return found;
         byte[] full = new byte[2048];

@@ -69,15 +69,47 @@ public final class Games {
         return null;
     }
 
-    /** Remove a finished game from the running map. */
+    /** Remove a finished game from the running map; its world goes once nobody stands in it. */
     public void remove(Object game) {
         if (game == null) return;
         running.entrySet().removeIf(e -> {
             if (e.getValue() == game) {
                 synchronized (LIVE) { LIVE.remove(e.getKey()); }
+                closing.put(e.getKey(), game);
                 return true;
             }
             return false;
+        });
+    }
+
+    /** Worlds of removed games that somebody may still be leaving, with their game. */
+    private final Map<InstanceContainer, Object> closing = new java.util.IdentityHashMap<InstanceContainer, Object>();
+    /** Sweeps each ended game has been empty for. */
+    private final Map<Object, Integer> empty = new java.util.IdentityHashMap<Object, Integer>();
+    private final java.util.List<java.util.function.BiConsumer<Instance, Object>> closed = new ArrayList<>();
+
+    /** Called with the world and the game when both are gone for good, to drop what is kept about them. */
+    public void onClosed(java.util.function.BiConsumer<Instance, Object> hook) { closed.add(hook); }
+
+    /** Every few seconds: games that are over and empty are removed, and their worlds unloaded. */
+    void sweep() {
+        for (Map.Entry<InstanceContainer, Object> e : entries().entrySet()) {
+            Object game = e.getValue();
+            boolean over = game instanceof LatticeGame lg && "ENDING".equals(lg.gameState());
+            if (!over || !e.getKey().getPlayers().isEmpty()) { empty.remove(game); continue; }
+            if (empty.merge(game, 1, Integer::sum) < 3) continue;
+            empty.remove(game);
+            try { ((LatticeGame) game).shutdown(); } catch (Throwable t) { t.printStackTrace(); }
+            remove(game);
+        }
+        closing.entrySet().removeIf(e -> {
+            InstanceContainer world = e.getKey();
+            if (!world.getPlayers().isEmpty()) return false;
+            for (java.util.function.BiConsumer<Instance, Object> hook : closed) {
+                try { hook.accept(world, e.getValue()); } catch (Throwable t) { t.printStackTrace(); }
+            }
+            net.minestom.server.MinecraftServer.getInstanceManager().unregisterInstance(world);
+            return true;
         });
     }
 

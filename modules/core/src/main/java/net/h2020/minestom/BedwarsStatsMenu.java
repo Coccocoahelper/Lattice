@@ -108,19 +108,19 @@ public final class BedwarsStatsMenu {
             final String modeName = names[i];
             put(inv, slots[i], item(Material.PAPER, "\u00a7a" + modeName + " Statistics",
                     "\u00a77Click to view " + modeName + " statistics!"),
-                    () -> p.openInventory(modeMenu(p, pr, modeId, modeName)));
+                    () -> MenuStyle.open(p, "bedwars-stats", modeMenu(p, pr, modeId, modeName)));
         }
         put(inv, 45, item(Material.GOLDEN_APPLE, "\u00a7aBed Wars Leaderboards",
                 "\u00a77View the top players on the server.", "",
                 "\u00a7eClick to view!"),
-                () -> p.openInventory(leaderboardCategories(p)));
+                () -> MenuStyle.open(p, "bedwars-stats", leaderboardCategories(p)));
         put(inv, 53, item(Material.ENDER_EYE, "\u00a7aDream Calendar",
                 "\u00a77This week's Dream mode rotation.", "",
                 "\u00a7eClick to view!"),
-                () -> p.openInventory(DreamMenu.build()));
+                () -> MenuStyle.open(p, "dream-modes", DreamMenu.build()));
         put(inv, 49, item(Material.BARRIER, "\u00a7cClose"), p::closeInventory);
         fill(inv);
-        p.openInventory(inv);
+        MenuStyle.open(p, "bedwars-stats", inv);
     }
 
     private static Inventory modeMenu(Player p, Profiles.Profile pr, String modeId, String name) {
@@ -165,7 +165,7 @@ public final class BedwarsStatsMenu {
             final String stat = cats[i][0];
             put(inv, slots[i], item(Material.PAPER, cats[i][1], "\u00a77" + cats[i][2], "",
                     "\u00a7eClick to view top players!"),
-                    () -> p.openInventory(leaderboardTop(p, stat)));
+                    () -> MenuStyle.open(p, "bedwars-stats", leaderboardTop(p, stat)));
         }
         put(inv, 31, item(Material.ARROW, "\u00a77Back"), () -> open(p));
         put(inv, 35, item(Material.BARRIER, "\u00a7cClose"), p::closeInventory);
@@ -175,7 +175,7 @@ public final class BedwarsStatsMenu {
 
     public static void openLeaderboard(Player p, String stat) {
         if (p == null) return;
-        p.openInventory(leaderboardTop(p, stat == null ? "wins" : stat));
+        MenuStyle.open(p, "bedwars-stats", leaderboardTop(p, stat == null ? "wins" : stat));
     }
 
     private static Inventory leaderboardTop(Player p, String stat) {
@@ -196,7 +196,7 @@ public final class BedwarsStatsMenu {
                     "\u00a77Play Bed Wars to appear here!"), () -> { });
         }
         put(inv, 45, item(Material.ARROW, "\u00a77Back"),
-                () -> p.openInventory(leaderboardCategories(p)));
+                () -> MenuStyle.open(p, "bedwars-stats", leaderboardCategories(p)));
         put(inv, 49, item(Material.BARRIER, "\u00a7cClose"), p::closeInventory);
         fill(inv);
         return inv;

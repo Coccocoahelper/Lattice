@@ -30,8 +30,12 @@ final class ModernConnection implements AutoCloseable {
     private volatile int compressionThreshold = -1;
     private volatile int readCompressionThreshold = -1;
     private volatile boolean closed;
+    private int origin;
 
-    void connect(String host, int port, int timeoutMs) throws IOException {
+    void connect(String host, int port, int timeoutMs, java.net.SocketAddress client) throws IOException {
+        socket.bind(null);
+        origin = socket.getLocalPort();
+        net.h2020.minestom.Origins.put(origin, client);
         socket.connect(new InetSocketAddress(host, port), timeoutMs);
         socket.setTcpNoDelay(true);
         in = socket.getInputStream();
@@ -57,7 +61,7 @@ final class ModernConnection implements AutoCloseable {
     }
 
     byte[] readFrame() throws IOException {
-        return Wire.readFrame(in, () -> readCompressionThreshold);
+        return Wire.readFrame(in, () -> readCompressionThreshold, Wire.SERVER_MAX);
     }
 
     /** Parses a serverbound-facing packet payload (server -> proxy) into a Minestom server packet. */
@@ -103,6 +107,7 @@ final class ModernConnection implements AutoCloseable {
     public void close() {
         if (closed) return;
         closed = true;
+        net.h2020.minestom.Origins.remove(origin);
         try {
             socket.close();
         } catch (IOException ignored) {

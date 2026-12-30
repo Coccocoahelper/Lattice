@@ -159,7 +159,7 @@ final class BatchTwoSelfTest {
             for (int i = 0; i < 390 * 20; i++) border.tick();
             double half = Math.round(border.borderRadius() * 100) / 100.0;
             System.out.println("[selftest] duels nodebuff border: warned=" + warned + " radiusHalf=" + half
-                    + " (expect true, 9.5)");
+                    + " (expect true, half way to 7)");
 
             // shared waiting matchmaking: second queuer joins the existing waiting duel
             InstanceContainer duelInst = MinecraftServer.getInstanceManager().createInstanceContainer();

@@ -76,7 +76,7 @@ public final class BedwarsToolsImpl implements BedwarsTools {
     @Override public void tower(CommandSender sender, Pos at) {
         BedwarsGame g = BedwarsGame.liveFor(sender instanceof Player p ? p : null);
         if (g == null || at == null) { sender.sendMessage("\u00a7cNo bedwars game."); return; }
-        PopUpTowerGadget.build(g.arena().instance(), at.blockX(), at.blockY(), at.blockZ(), "blue", 0f);
+        PopUpTowerGadget.build(null, g, at.blockX(), at.blockY(), at.blockZ(), "blue", 0f);
         sender.sendMessage("\u00a7aTower built at " + at.blockX() + "," + at.blockY() + "," + at.blockZ());
     }
 

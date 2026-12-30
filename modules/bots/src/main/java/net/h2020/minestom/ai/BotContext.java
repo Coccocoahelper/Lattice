@@ -41,7 +41,7 @@ public final class BotContext {
         this.c = bot.controller();
         this.persona = BotAI.persona(bot);
         this.rng = new Random(persona.seed ^ System.nanoTime());
-        this.motor = new Motor(c);
+        this.motor = new Motor(c, this::world);
         this.perception = new Perception(this);
         this.nav = new Navigator(this);
         this.combat = new Combat(this);

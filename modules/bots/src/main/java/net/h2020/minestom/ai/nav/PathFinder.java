@@ -57,6 +57,19 @@ public final class PathFinder {
     public PathRequest request() { return req; }
     public Path result() { return result; }
     public int expanded() { return expanded; }
+
+    /** Every cell that can be reached was looked at and none is nearer to the goal than the start: there is no way. */
+    public boolean exhausted() { return status == Status.FAILED && heapSize == 0 && expanded < req.maxNodes; }
+    /** Whether the search has been in this cell. */
+    public boolean covers(int x, int y, int z) {
+        long k = AIMath.pack(x, y, z);
+        int mask = nodeKeys.length - 1;
+        for (int i = (int) (mix(k) & mask); nodeKeys[i] != Long.MIN_VALUE; i = (i + 1) & mask)
+            if (nodeKeys[i] == k) return nodeVals[i].closed;
+        return false;
+    }
+    /** How far (blocks) the nearest reachable cell is from the goal. */
+    public double gap() { return best == null ? 0 : best.h; }
     public net.h2020.minestom.ai.compat.World world() { return req.world; }
 
     /** One-line summary for debugging failed searches. */

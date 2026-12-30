@@ -67,7 +67,8 @@ public final class BlockClutchDrill {
                 knockedAt.put(p.getUuid(), nowTick);
                 placedSinceKnock.put(p.getUuid(), false);
                 row(p.getUuid())[0]++;
-                p.setVelocity(new Vec(1.1, 0.35, (Math.random() - 0.5) * 0.4));
+                p.setVelocity(new Vec(1.1, 0.35, (Math.random() - 0.5) * 0.4)
+                        .mul(net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND));
             }
         }
         for (Player p : alive) {

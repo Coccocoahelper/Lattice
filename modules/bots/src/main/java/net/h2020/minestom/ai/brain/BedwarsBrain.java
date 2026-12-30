@@ -11,7 +11,10 @@ import net.h2020.minestom.ai.brain.bedwars.BwTask;
 import net.h2020.minestom.ai.brain.bedwars.CollectTask;
 import net.h2020.minestom.ai.brain.bedwars.DefendTask;
 import net.h2020.minestom.ai.brain.bedwars.GuardTask;
+import net.h2020.minestom.ai.brain.bedwars.HoldOutTask;
+import net.h2020.minestom.ai.brain.bedwars.StepOutTask;
 import net.h2020.minestom.ai.brain.bedwars.Role;
+import net.h2020.minestom.ai.brain.bedwars.SalvageTask;
 import net.h2020.minestom.ai.brain.bedwars.RushTask;
 import net.h2020.minestom.ai.brain.bedwars.ShareTask;
 import net.h2020.minestom.ai.brain.bedwars.ShopPlanner;
@@ -49,6 +52,9 @@ import java.util.List;
  */
 public final class BedwarsBrain extends GameBrain {
     private final BedwarsView view;
+    /** Where the chests of our base stand, for {@link WithdrawTask}, and when that was looked up. */
+    public java.util.List<net.h2020.minestom.ai.compat.block.Block> baseChests;
+    public long baseChestsAt;
     private TeamColor color;
     private Role role = Role.FARMER;
     private BwTask task;
@@ -224,6 +230,33 @@ public final class BedwarsBrain extends GameBrain {
         Location bed = t == null ? null : view.bedLocation(t);
         return bed == null || bed.getWorld() != ctx.player.getWorld() ? 100 : ctx.pos().distance(bed);
     }
+    /** Blocks it takes to get to the bed this bot is after, as far as it has looked; 0 = no plan to go there. */
+    public int rushBlocks() {
+        if (raidTarget == null || role == Role.DEFENDER && gameSeconds() < 90 || !view.bedAlive(raidTarget)) return 0;
+        return blocksTo(raidTarget);
+    }
+
+    /** The open void on the straight way to a bed, in blocks of a bridge that turns corners. */
+    private int blocksTo(TeamColor t) {
+        Location bed = view.bedLocation(t), me = ctx.pos();
+        if (bed == null || bed.getWorld() != me.getWorld()) return MOST_BLOCKS;
+        if (t == gapTeam && ctx.tick - gapTick < 20 * 10) return gapBlocks;
+        net.h2020.minestom.ai.world.WorldView wv = ctx.world();
+        int x = me.getBlockX(), z = me.getBlockZ(), dx = bed.getBlockX() - x, dz = bed.getBlockZ() - z;
+        int y = Math.max(me.getBlockY(), bed.getBlockY()) + 4, steps = Math.abs(dx) + Math.abs(dz), gap = 0;
+        for (int i = 1; i < steps; i++) {
+            if (wv.voidBelow(x + Math.round(dx * i / (float) steps), y, z + Math.round(dz * i / (float) steps), 40)) gap++;
+        }
+        gapTeam = t;
+        gapTick = ctx.tick;
+        return gapBlocks = Math.max(8, Math.min(MOST_BLOCKS, gap + 6));
+    }
+    /** More than this nobody carries: the rest of a longer way is somebody else's bridge or an island in between. */
+    private static final int MOST_BLOCKS = 64;
+    private TeamColor gapTeam;
+    private long gapTick;
+    private int gapBlocks;
+
     public int gameSeconds() { return playStart < 0 ? 0 : (int) ((ctx.tick - playStart) / 20); }
 
     public BedDefense defense() {
@@ -445,13 +478,14 @@ public final class BedwarsBrain extends GameBrain {
         // his body is behind your aim (you were looking at the bed), and bots used to stand at 1.4 blocks doing nothing
         // while a player broke our bed. Being touched is information in itself.
         Player touching = nearestEnemyPlayer(4.2);
-        if (!locked && touching != null && ctx.combat.target() != touching) ctx.combat.engage(touching);
+        // (not through a wall: a fight that is dropped on the same tick it starts leaves no tick to do anything else)
+        if (!locked && touching != null && ctx.combat.target() != touching && !ctx.combat.pointless(touching)) ctx.combat.engage(touching);
         // pick the fight, do not wait to be hit: a player with better gear and health walks at you, and a player who
         // is behind on both keeps farming. This is the difference between aggro and feeding.
         if (!locked && ctx.combat.target() == null && !ctx.nav.bridging() && ctx.health() >= 16
                 && !(task instanceof RushTask)) {
             Player seen = nearestEnemyPlayer(engageRange());
-            if (seen != null && gearEdge(seen) >= 0) {
+            if (seen != null && gearEdge(seen) >= 0 && !ctx.combat.pointless(seen)) {
                 ctx.combat.engage(seen);
                 net.h2020.minestom.ai.api.stats.CombatStats.inc("fight.engage.advantage");
             }
@@ -503,7 +537,7 @@ public final class BedwarsBrain extends GameBrain {
         // keeps walking, sprinting and jumping while they scaffold, and a bot that freezes for every block reads as
         // a statue and loses the race to place it.
         boolean placing = false;
-        if (!locked && !ctx.combat.engaged() && !ctx.nav.bridging()) placing = planner.tick();
+        if (!locked && !ctx.combat.engaged() && !ctx.nav.doingAction()) placing = planner.tick();
         if (!locked && mustFight && combatPolicy(engageRange())) {
             // two of us on one of them and the fight is already won: the weaker one leaves and takes their bed, the
             // other keeps fighting (TeamPlay claims the hand-off so only one goes)
@@ -560,6 +594,21 @@ public final class BedwarsBrain extends GameBrain {
         if (travelBlocks != null && !placing && !ctx.combat.engaged() && !ctx.c.containerOpen()
                 && (task == null || task.interruptible())) travelBlocks.auto();
         idleWatchdog();
+        if (!locked && !(task instanceof VoidTask) && !(task instanceof SalvageTask)) {
+            int dig = salvage();
+            if (!shutIn()) shutInFailures = ctx.nav.failuresTotal;
+            if (dig > 0) switchTo(new SalvageTask(this, dig));
+            else if (shutIn && ctx.nav.failuresTotal - shutInFailures >= 2 && !(task instanceof StepOutTask) && ctx.tick >= stepOutAt) {
+                stepOutAt = ctx.tick + 20 * 10;
+                CombatStats.inc("brain.stepout");
+                switchTo(new StepOutTask(this));
+            }
+            else if (marooned()) switchTo(new VoidTask(this));
+            else if (task == null && !bedAliveNow() && ctx.nav.failuresTotal != heldFailures && ctx.nav.missingBlocks() > blocks()) {
+                heldFailures = ctx.nav.failuresTotal;
+                switchTo(new HoldOutTask(this, refusedAt == null ? ctx.pos() : refusedAt));
+            }
+        }
         if (task != null) {
             boolean running;
             try { running = task.tick(); } catch (RuntimeException ex) { running = false; }
@@ -578,6 +627,12 @@ public final class BedwarsBrain extends GameBrain {
                 // a trip that gave up straight away (no route yet, nav cooldown): don't pick it again every tick
                 if ((task instanceof RushTask || task instanceof CollectTask) && ctx.tick - task.startedTick() < 40) {
                     quickFailUntil.put(task.getClass(), ctx.tick + 20 * 8);
+                }
+                // waited for the generator and it did not deliver: there are better things to do for a while
+                if (task instanceof CollectTask c && c.waitedInVain()) minedOutUntil = ctx.tick + 20 * 60;
+                // nothing on sale for what is in the bag: do not turn around at the door and ask again
+                if (task instanceof ShopTask shop && shop.bought() == 0 && (shop.tried() || ctx.nav.failed())) {
+                    if (shop.name().equals("upgrades")) upgradeRetryAt = ctx.tick + 20 * 30; else shopRetryAt = ctx.tick + 20 * 10;
                 }
                 if (task instanceof DefendTask) {
                     // whatever is still open could not be placed from anywhere: don't stand there retrying it
@@ -623,6 +678,68 @@ public final class BedwarsBrain extends GameBrain {
         switchTo(next);
         nextDecision = ctx.tick + 10;
     }
+
+    /** Hardly a step to walk from here: the bot stands in a hole. */
+    public boolean shutIn() {
+        if (ctx.tick >= shutInAt) {
+            shutInAt = ctx.tick + 20;
+            shutIn = ctx.player.isOnGround() && net.h2020.minestom.ai.world.Ground.around(ctx.world(), ctx.pos(), 6).size() < 6;
+        }
+        return shutIn;
+    }
+    private long shutInAt;
+    private boolean shutIn;
+    /** Failed trips when the bot last stood free, and when it may dig itself out next. */
+    private int shutInFailures;
+    private long stepOutAt;
+
+    /**
+     * Cut off without the wool for a way out: the number of blocks to dig up from what is lying around, 0 for none. With
+     * the bed alive the void is the shorter way home, unless there is something in the bag that would be lost with it.
+     */
+    private int salvage() {
+        int missing = ctx.nav.missingBlocks(), have = blocks();
+        if (missing == 0 || have >= missing || ctx.tick < salvageAt || ctx.combat.engaged()) return 0;
+        salvageAt = ctx.tick + 20 * 5;
+        if (bedAliveNow() && Inv.count(ctx.player, Inv.type(net.h2020.minestom.ai.compat.Material.EMERALD)) < 1
+                && Inv.count(ctx.player, Inv.type(net.h2020.minestom.ai.compat.Material.DIAMOND)) < 2) return 0;
+        int there = SalvageTask.around(this);
+        if (there < 4) return 0;
+        CombatStats.inc("brain.salvage");
+        return Math.min(have + there - 1, Math.min(missing, 32));
+    }
+    private long salvageAt;
+    /** Failed trips when the bot last settled for waiting: every wait is followed by another try. */
+    private int heldFailures;
+
+    /**
+     * Every way off this spot is refused: the bridge is cut and there is not enough wool left to build another. With
+     * the bed alive the void is the way back. Without a bed it is the end, so then the bot holds out for a good while
+     * first instead of keeping the whole game waiting on a block over the void.
+     */
+    private boolean marooned() {
+        Location me = ctx.pos();
+        if (refusedAt != null && (refusedAt.getWorld() != me.getWorld() || refusedAt.distance(me) > 8)) refusedAt = null;
+        if (ctx.nav.failuresTotal == navFailures && !gaveUpWaiting) return false;
+        navFailures = ctx.nav.failuresTotal;
+        gaveUpWaiting = false;
+        Location spawn = color == null ? null : view.teamSpawn(color), to = ctx.nav.lastGoal();
+        if (spawn == null || to == null || to.distance(me) < 3) return false;
+        // at home only a refused way through the own base counts, not one to somewhere else
+        if (spawn.distance(me) < 30 && spawn.distance(to) > 20) return false;
+        if (refusedAt == null) { refusedAt = me.clone(); refusedSince = ctx.tick; refused = 0; }
+        refused++;
+        if (refused < 3 || ctx.tick - refusedSince < (bedAliveNow() ? 20 * 5 : 20 * 60)) return false;
+        refusedAt = null;
+        CombatStats.inc("brain.marooned");
+        return true;
+    }
+    private Location refusedAt;
+    /** The idle watchdog ended a task that was still waiting for a route. */
+    private boolean gaveUpWaiting;
+    private long refusedSince;
+    private int navFailures, refused;
+    private long shopRetryAt, upgradeRetryAt, minedOutUntil;
 
     private void switchTo(BwTask t) {
         if (task != null) task.abort();
@@ -937,7 +1054,8 @@ public final class BedwarsBrain extends GameBrain {
         BedDefense def = defense();
         double integrity = def == null ? 1 : def.integrity(ctx.world());
         if (integrity >= 0.99 && !defenceFullLogged) { defenceFullLogged = true; net.h2020.minestom.ai.api.stats.CombatStats.inc("defence.full"); net.h2020.minestom.ai.stats.DefenceStats.completed(ctx.tick); }
-        boolean canShop = !ShopPlanner.plan(ctx.player, role, ctx.persona.tryhard, gsec, finalLife, needsBedTools()).isEmpty();
+        boolean canShop = !ShopPlanner.plan(ctx.player, role, ctx.persona.tryhard, gsec, finalLife, needsBedTools(),
+                null, true, false, rushBlocks()).isEmpty();
 
         double sShop = canShop ? (blocks < 16 ? 1.2 : 0.75) * (nearBase ? 1 : 0.35) : 0;
         if (justRespawned && canShop) sShop += 0.7;
@@ -958,7 +1076,11 @@ public final class BedwarsBrain extends GameBrain {
         }
         double sIron = 0;
         // opening: grab just enough for the first wool (2020 players were at the shop within ~10 s), not a pile
-        int openingIron = role == Role.RUSHER ? 12 : 8;
+        // (and for the one who attacks, the wool of the whole bridge in one trip: four ingots a stack of 16)
+        int openingIron = role == Role.RUSHER ? Math.max(12, Math.min(16, (rushBlocks() + 15) / 16 * 4)) : 8;
+        // (already at the counter, three stacks now beat walking back for the fourth)
+        Location counter = color == null ? null : view.shopNpc(color);
+        if (iron >= 12 && counter != null && counter.getWorld() == ctx.pos().getWorld() && counter.distance(ctx.pos()) < 5) openingIron = 12;
         boolean opening = gsec < 40 && blocks < 16 && iron < openingIron;
         if (opening) sIron = 1.35;
         else if (!canShop && nearBase && (blocks < 16 || role == Role.DEFENDER)) sIron = 0.5;
@@ -1033,22 +1155,21 @@ public final class BedwarsBrain extends GameBrain {
         // lost; a bed that is already half dug out is a bed worth running at right now
         // how many blocks the trip actually needs: bridging the gap to that bed, not a fixed number. Rushing with eight
         // blocks at a base thirty blocks away just leaves the bot stranded on a half bridge in the void.
-        int need = target == null ? 64 : (int) Math.ceil(Math.max(4, distanceToBed(target) - 3));
-        int rushBlocks = Math.max(4, Math.min(64, need));
-        int staged = Math.min(rushBlocks, 24);          // one stack and a bit is enough to make progress
+        int rushBlocks = target == null ? 64 : !view.bedAlive(target) ? 24 : blocksTo(target);
+        int staged = Math.min(rushBlocks, 24);          // one stack and a bit is enough to go on from out there
         if (target != null && blocks >= staged) {
             switch (role) {
                 case RUSHER: sRush = 1.0 + (ShopPlanner.swordTier(ctx.player) >= 2 ? 0.25 : 0); break;
-                case FARMER: sRush = gsec > 240 ? 0.8 : 0.1; break;
-                default: sRush = gsec > 600 || !bedAlive ? 0.6 : 0.05;
+                case FARMER: sRush = gsec > 150 ? 0.9 : 0.1; break;
+                default: sRush = gsec > 300 || !bedAlive ? 0.6 : 0.05;
             }
             if (finalLife) sRush += 0.35;                 // our bed is gone: trading beds is the only way back in
-            if (gsec > 420) sRush += 0.2;
+            // farming has paid off or it has not: the longer the game, the more it is about beds
+            sRush += AIMath.clamp((gsec - 180) / 600.0, 0, 0.5);
             BedDefense td = defenseOf(target);
             if (td != null && view.bedLocation(target) != null && td.integrity(ctx.world()) < 0.75) sRush += 0.25;
             if (teamIsAway(target)) sRush += 0.15;        // nobody home: free bed
             if (view.emeraldGenerators().size() >= 4 && !teamMode()) sRush += 0.15;   // duel on a solo map: rush is the plan
-            if (ShopPlanner.armorTier(ctx.player) <= 1 && gsec > 300) sRush *= 0.7;
         }
         double sDia = 0;
         List<Location> dgens = view.diamondGenerators();
@@ -1061,6 +1182,9 @@ public final class BedwarsBrain extends GameBrain {
             // than the second rush, and on short games the old 400 s gate meant nobody ever went
             else if (gsec > 45 && dia < 4) sDia = 0.4;
             else if (gsec > 400) sDia = 0.3;
+            // enough for the next upgrade: carry them home instead of standing there for more
+            if (dia >= 4 && upgradeWanted) sDia *= 0.4;
+            if (gsec > 300) sDia *= 0.6;
         }
         double sEm = 0;
         if (!view.emeraldGenerators().isEmpty() && blocks >= 16 && ShopPlanner.emeralds(ctx.player) < 8) {
@@ -1149,9 +1273,7 @@ public final class BedwarsBrain extends GameBrain {
             sDia = Math.max(sDia, 0.7);
             if (++campReports % 100 == 1) net.h2020.minestom.ai.api.stats.CombatStats.inc("state.anticamp");
         }
-        if (role == Role.FARMER && gsec > 30) sRush *= 0.55;   // a farmer that rushes is a farmer not farming
-        if (cooling(RushTask.class)) sRush = 0;
-        if (cooling(CollectTask.class)) { sDia = 0; sEm = 0; if (!opening) sIron = 0; }
+        if (role == Role.FARMER && gsec > 30 && gsec < 180) sRush *= 0.55;   // a farmer that rushes is a farmer not farming
         double[] sc = {sShop, sUpg, sIron, sDefend, sRush, sDia, sEm, sGuard, sShare, sDeposit};
         String[] taskNames = {"shop", "upgrades", "iron", "defend", "rush", "diamond", "emerald", "guard", "share", "deposit"};
         // the team's board first: the job this bot was given gets a real bonus, so four bots do not all pick the same
@@ -1163,6 +1285,23 @@ public final class BedwarsBrain extends GameBrain {
         // measured jobs.upgrade 8 with brain.task.upgrades 0. A body assigned to a job is the team saying "this needs
         // doing", which is exactly the case where the individual score has not noticed.
         if (jobIdx >= 0) sc[jobIdx] = Math.max(sc[jobIdx], 0.2) + 0.55;
+        // a trip that was refused a moment ago is refused again, whoever asks for it
+        if (cooling(RushTask.class)) sc[4] = 0;
+        if (cooling(CollectTask.class)) { sc[5] = sc[6] = 0; if (!opening) sc[2] = 0; }
+        if (ctx.tick < minedOutUntil) sc[5] = sc[6] = 0;
+        // Whatever raised them, trips off the island start with the blocks for them: at home an empty bag means a walk
+        // to the edge and back.
+        if (ctx.tick < shopRetryAt) { sc[0] = 0; canShop = false; }
+        if (ctx.tick < upgradeRetryAt) sc[1] = 0;
+        if (nearBase && blocks < 12) {
+            sc[4] = sc[5] = sc[6] = 0;
+            if (!canShop) sc[2] = Math.max(sc[2], 1.0);
+        } else if (nearBase && blocks < (gsec < 120 ? Math.min(rushBlocks, 48) : rushBlocks)) {
+            // the bridge has to reach the other side: at home the missing wool is a few seconds away
+            // (three stacks in the opening: there the islands on the way are still free to land on)
+            if (sc[4] > 0 && target != null && !canShop) sc[2] = Math.max(sc[2], sc[4]);
+            sc[4] = 0;
+        }
         lastJob = TeamJobs.name(teamJob);
         lastScores = sc;
         lastCanShop = canShop;
@@ -1201,7 +1340,12 @@ public final class BedwarsBrain extends GameBrain {
                 if (teamMode() && blocks < 16) ctx.chat.callout("need iron", 0.06);
                 return new CollectTask(this, gen, CollectTask.Kind.IRON, opening ? openingIron : Math.max(iron + 8, 24), 20 * 25);
             case 3: return new DefendTask(this, secondLayer);
-            case 4: return new RushTask(this, target);
+            case 4: {
+                if (view.bedAlive(target)) return new RushTask(this, target);
+                // no bed left to break there: the players are the target
+                Player left = nextHuntTarget(null);
+                return left == null ? null : new HuntTask(this, left);
+            }
             case 5: return new CollectTask(this, diamondOnOurSide(dgens), CollectTask.Kind.DIAMOND, dia + AIMath.range(ctx.rng, 2, 4), 20 * 45);
             case 6: return new CollectTask(this, bestEmerald(), CollectTask.Kind.EMERALD,
                     ShopPlanner.emeralds(ctx.player) + 2, 20 * 50);
@@ -1231,7 +1375,8 @@ public final class BedwarsBrain extends GameBrain {
         }
         if (ctx.tick - lastMovedTick < 45) return;          // two and a bit seconds
         if (task == null) return;
-        if (ctx.combat.engaged() || ctx.nav.bridging() || ctx.c.containerOpen() || ctx.player.isSneaking()) {
+        boolean atCounter = task instanceof ShopTask && !task.interruptible();      // it has its own time limits
+        if (ctx.combat.engaged() || ctx.nav.bridging() || ctx.c.containerOpen() || ctx.player.isSneaking() || atCounter) {
             lastMovedTick = ctx.tick;                        // standing is the job right now
             return;
         }
@@ -1243,6 +1388,7 @@ public final class BedwarsBrain extends GameBrain {
         net.h2020.minestom.ai.api.stats.CombatStats.inc("idle.break." + name);
         net.h2020.minestom.ai.api.stats.CombatStats.inc("idle.break");
         if (teamMode()) ctx.chat.callout("moving", 0.02);
+        gaveUpWaiting = ctx.nav.active() && ctx.nav.path() == null;
         task.abort();
         task = null;
         nextDecision = ctx.tick;                             // decide again now
@@ -1311,6 +1457,8 @@ public final class BedwarsBrain extends GameBrain {
         if (e == null) return false;
         Location me = ctx.pos();
         Player threat = best.player;
+        // in the same hole, or right in front of the one this bot came for: there is no better place to wait for
+        if (e.getWorld() == me.getWorld() && e.distance(me) < 3 && (task instanceof HuntTask || shutIn())) return false;
         // Scareshow #18 / #31 and his own play-by-play ("I don't have time pressure but blue does"): do not attack a
         // team that is more stacked than you when there is nothing to gain. Getting stacked is worth more than a
         // fight you are likely to lose, and a bot that trades at a gear deficit is how a team feeds a diamond sword.
@@ -1727,7 +1875,14 @@ public final class BedwarsBrain extends GameBrain {
     @Override
     protected void onStop() {
         if (task != null) task.abort();
+        // shared by every bot of this game: only the last one to leave may take them down
+        for (Player p : game.world().getPlayers()) {
+            BaseBrain other = net.h2020.minestom.ai.BotAI.brainOf(p);
+            if (other != this && other instanceof BedwarsBrain) return;
+        }
         net.h2020.minestom.ai.api.game.PlacedRegistry.unregister(game.world());
         net.h2020.minestom.ai.api.game.GeneratorRegistry.clear(game.world());
+        net.h2020.minestom.ai.brain.bedwars.ScoutModel.clear(game.world());
+        TeamJobs.clear(game.world());
     }
 }

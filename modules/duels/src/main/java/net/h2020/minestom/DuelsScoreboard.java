@@ -34,7 +34,7 @@ public final class DuelsScoreboard {
             java.util.UUID a = game.slot(0), b = game.slot(1);
             out.add("Hits: " + (a == null ? 0 : game.hits(a)) + " - " + (b == null ? 0 : game.hits(b)));
         }
-        if (game.borderRadius() < 12.0) out.add("Border: " + Math.round(game.borderRadius() * 10) / 10.0);
+        if (game.borderCloses()) out.add("Border: " + Math.round(game.borderRadius() * 10) / 10.0);
         return out;
     }
 

@@ -1,43 +1,55 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Expar"
 family: SKYWARS
-teams: [2]
+teams: [4]
 build-limit: 96
 bounds:
-  min: {x: -48, y: 0, z: 2147483633}
-  max: {x: 48, y: 255, z: -2147483634}
+  min: {x: -55, y: 0, z: -55}
+  max: {x: 55, y: 255, z: 55}
 points:
   island.0.cage:
-    - {x: 4.5, y: 74, z: 1.71798691995E10, yaw: 180}
+    - {x: 29.5, y: 85, z: -6.5, yaw: 77.7}
   island.0.chests:
-    - {x: -2, y: 76, z: 33}
-    - {x: 4, y: 76, z: 27}
-    - {x: 6, y: 70, z: 29}
+    - {x: 29, y: 70, z: -6}
+    - {x: 27, y: 76, z: -4}
+    - {x: 33, y: 76, z: 2}
   island.0.bounds:
-    - {x: -4, y: 54, z: 15}
-    - {x: 14, y: 93, z: 40}
+    - {x: 11, y: 54, z: -14}
+    - {x: 40, y: 86, z: 7}
   island.1.cage:
-    - {x: -3.5, y: 74, z: -1.28849019025E10, yaw: 360}
+    - {x: 7.5, y: 85, z: 29.5, yaw: 165.3}
   island.1.chests:
+    - {x: 6, y: 70, z: 29}
+    - {x: 4, y: 76, z: 27}
+    - {x: -2, y: 76, z: 33}
+  island.1.bounds:
+    - {x: -4, y: 54, z: 15}
+    - {x: 14, y: 86, z: 40}
+  island.2.cage:
+    - {x: -28.5, y: 85, z: 7.5, yaw: 255.1}
+  island.2.chests:
+    - {x: -29, y: 70, z: 6}
+    - {x: -27, y: 76, z: 4}
+    - {x: -33, y: 76, z: -2}
+  island.2.bounds:
+    - {x: -40, y: 54, z: -8}
+    - {x: -11, y: 86, z: 14}
+  island.3.cage:
+    - {x: -6.5, y: 85, z: -28.5, yaw: 347.6}
+  island.3.chests:
     - {x: -6, y: 70, z: -29}
     - {x: -4, y: 76, z: -27}
     - {x: 2, y: 76, z: -33}
-  island.1.bounds:
+  island.3.bounds:
     - {x: -14, y: 54, z: -40}
-    - {x: 4, y: 93, z: -15}
+    - {x: 4, y: 86, z: -15}
   mid.chests:
-    - {x: -33, y: 76, z: -2}
-    - {x: -29, y: 70, z: 6}
-    - {x: -27, y: 76, z: 4}
     - {x: -1, y: 73, z: -1}
     - {x: -3, y: 66, z: 0}
     - {x: -1, y: 73, z: 1}
     - {x: 1, y: 66, z: 0}
-    - {x: 27, y: 76, z: -4}
-    - {x: 29, y: 70, z: -6}
-    - {x: 33, y: 76, z: 2}
   mid:
-    - {x: 0.25, y: 137, z: 0.5}
+    - {x: 0.5, y: 73, z: 0.5}
   spectator:
     - {x: 0.25, y: 158, z: 0.5}
   waiting.lobby:

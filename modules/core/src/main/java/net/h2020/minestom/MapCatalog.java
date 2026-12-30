@@ -33,6 +33,8 @@ public final class MapCatalog {
     private final Map<String, MapInfo> byKey = new LinkedHashMap<>();
     /** family/name key -> map folder, so editing commands can write the same map.yml the catalogue read. */
     private final Map<String, Path> byKeyDir = new LinkedHashMap<>();
+    /** Keys of maps without a world file; empty when the server runs without any world files. */
+    private final java.util.Set<String> withoutWorld = new java.util.HashSet<>();
     private final Path mapsDir;
 
     public MapCatalog(Path mapsDir) {
@@ -40,10 +42,13 @@ public final class MapCatalog {
         load(mapsDir);
     }
 
+    public Path dir() { return mapsDir; }
+
     /** Re-read every map.yml (after a map editor or tag command wrote one). */
     public void reload() {
         byKey.clear();
         byKeyDir.clear();
+        withoutWorld.clear();
         load(mapsDir);
     }
 
@@ -56,6 +61,10 @@ public final class MapCatalog {
                 } catch (IOException ignored) { }
             });
         } catch (IOException ignored) { }
+        Path slime = Path.of(System.getProperty("lattice.slime", "slime_worlds"));
+        if (!Files.isDirectory(slime)) return;
+        for (Map.Entry<String, MapInfo> e : byKey.entrySet())
+            if (SlimeWorldBuilder.slimeFile(slime, e.getValue().family(), e.getValue().name()) == null) withoutWorld.add(e.getKey());
     }
 
     @SuppressWarnings("unchecked")
@@ -98,11 +107,44 @@ public final class MapCatalog {
                 bmax = corner(bm.get("max"));
             }
             String k = key(family, name);
+            // where nothing was measured the file has the ends of the number range, the wrong way round: that side is open
+            if (bmin != null && bmax != null) for (int i = 0; i < 3; i++) {
+                if (bmin[i] > 1e9) bmin[i] = -1e9;
+                if (bmax[i] < -1e9) bmax[i] = 1e9;
+            }
+            int[] build = heights(family, limit, floor, allPoints);
+            limit = build[0];
+            floor = build[1];
             byKey.put(k, new MapInfo(name, family, teams, speed, limit, floor, bmin, bmax, points, allPoints, tags));
             byKeyDir.put(k, mapDir);
         } catch (Exception ignored) {
             // a malformed file is skipped rather than taking the server down
         }
+    }
+
+    /**
+     * The heights players may build between. The published ones belong to a world that sometimes stands higher or lower
+     * than ours, and where none is known the file says 96: both can lie under or over the place people start at. Then
+     * they are taken from the starts, with the room other maps have (the middle one of all: 22 blocks over a Bed Wars
+     * spawn and 8 under it, 15 over the highest SkyWars cage or chest).
+     */
+    static int[] heights(String family, int limit, int floor, Map<String, List<double[]>> points) {
+        boolean beds = "BEDWARS".equals(family);
+        if (!beds && !"SKYWARS".equals(family)) return new int[]{limit, floor};
+        double top = Double.NEGATIVE_INFINITY, low = Double.POSITIVE_INFINITY;
+        for (Map.Entry<String, List<double[]>> e : points.entrySet()) {
+            if (beds ? !(e.getKey().startsWith("team.") && e.getKey().endsWith(".spawn")) : !e.getKey().startsWith("island.")) continue;
+            for (double[] p : e.getValue()) { top = Math.max(top, p[1]); low = Math.min(low, p[1]); }
+        }
+        if (low > top) return new int[]{limit, floor};
+        if (beds && floor > low - 3) {
+            int right = (int) low - 8;
+            // under the ground even: the whole world is moved, and the upper end with it
+            if (floor > low && limit > 0) limit += right - floor;
+            floor = right;
+        }
+        if (limit > 0 && limit < top + 8) limit = (int) top + (beds ? 22 : 15);
+        return new int[]{limit, floor};
     }
 
     private static void addTag(List<String> out, String raw) {
@@ -278,11 +320,43 @@ public final class MapCatalog {
 
     public int size() { return all().size(); }
 
-    /** Maps of one family, excluding lobbies - the same rule the Bukkit selector applies. */
+    /**
+     * Maps of one family that can be offered or picked: no lobbies, the same rule the Bukkit selector applies, and none
+     * without a world file, which would put the players on bare platforms. Asking for such a map by name still works.
+     */
+    /**
+     * The maps a mode can be played on: of its family, for its number of teams and, for Duels, out of its pool. All Duels
+     * maps have two teams, and without the pool a Sumo duel lands on a Bridge or Spleef map. A map without a pool tag
+     * fits everywhere, so that a new one is not left out.
+     */
+    public List<MapInfo> arenas(GameModes.Mode mode) {
+        String pool = mode.family().equalsIgnoreCase("DUELS") ? duelsPool(mode.id()) : null;
+        List<MapInfo> out = new ArrayList<MapInfo>();
+        for (MapInfo m : arenas(mode.family())) {
+            if (!m.teams().isEmpty() && !m.teams().contains(mode.teams())) continue;
+            if (pool != null && !m.tags().contains(pool) && m.tags().stream().anyMatch(DUELS_POOLS::contains)) continue;
+            out.add(m);
+        }
+        return out;
+    }
+
+    private static final java.util.Set<String> DUELS_POOLS = java.util.Set.of("sumo", "bridge", "spleef", "bowspleef", "bedwars",
+            "bedrush", "skywars", "quake", "parkour", "uhc", "classic");
+
+    /** Boxing, NoDebuff, Combo, OP and Bow are all fought on the plain arenas. */
+    private static String duelsPool(String mode) {
+        return switch (mode.toLowerCase(java.util.Locale.ROOT)) {
+            case "duels_sumo" -> "sumo";
+            case "duels_uhc" -> "uhc";
+            default -> "classic";
+        };
+    }
+
     public List<MapInfo> arenas(String family) {
         List<MapInfo> out = new ArrayList<MapInfo>();
         for (MapInfo m : byKey.values())
-            if (!disabled(m) && m.family().equalsIgnoreCase(family) && !m.isLobby()) out.add(m);
+            if (!disabled(m) && m.family().equalsIgnoreCase(family) && !m.isLobby()
+                    && !withoutWorld.contains(key(m.family(), m.name()))) out.add(m);
         return out;
     }
 

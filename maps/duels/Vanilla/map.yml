@@ -5,10 +5,10 @@ tags: [uhc]
 teams: [2]
 build-limit: 96
 bounds:
-  min: {x: -73, y: 0, z: -15}
-  max: {x: 43, y: 255, z: 15}
+  min: {x: -62, y: 0, z: -15}
+  max: {x: 33, y: 255, z: 16}
 points:
   duel.spawn.a:
-    - {x: -57.4, y: 71, z: 0}
+    - {x: -46.5, y: 71, z: 0.5, yaw: 270}
   duel.spawn.b:
-    - {x: 27.4, y: 71, z: 0}
+    - {x: 17.5, y: 70, z: 0.5, yaw: 90}

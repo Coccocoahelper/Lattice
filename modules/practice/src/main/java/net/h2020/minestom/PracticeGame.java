@@ -16,9 +16,8 @@ import java.util.UUID;
 /**
  * A practice session: one drill, one generated arena.
  *
- * <p>What is ported so far is the shell - the empty world with a stone platform (the Bukkit PracticeArena builds a
- * void world and lets the drill place everything), the player on it, and the timer. The drills themselves (what
- * counts, how it is scored, the HUD) are not ported yet, so nothing here ends the session.
+ * <p>This is the shell: the empty world with a stone platform, the player on it and the timer. What counts, how it is
+ * scored and the HUD belong to the drills.
  */
 public final class PracticeGame implements LatticeGame {
 
@@ -63,7 +62,7 @@ public final class PracticeGame implements LatticeGame {
         // practice fireballs use the Lattice gadget (FireballGadget); don't arm Polyp's BedWars fireball here
         io.github.term4.polyp.Polyp.getInstance().profiles().setInstance(instance,
                 io.github.term4.polyp.MechanicsKeys.PROJECTILES,
-                io.github.term4.polyp.presets.vanilla18.Vanilla18.projectiles());
+                ArrowDamage.in(io.github.term4.polyp.presets.vanilla18.Vanilla18.projectiles()));
         if (mode.id().equals("practice_bridge") || mode.id().equals("practice_bridge_diagonal")) {
             bridging = new BridgingDrill(mode.id().endsWith("diagonal"));
             bridging.build(instance);

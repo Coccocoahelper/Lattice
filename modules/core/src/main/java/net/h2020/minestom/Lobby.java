@@ -389,10 +389,9 @@ public final class Lobby {
             choice = null;
         }
         if (at == null) return;
-        Object g = games != null && p.getInstance() != null ? games.gameAt(p.getInstance()) : null;
-        if (g instanceof LatticeGame game) game.leave(p.getUuid());
+        leaveGame(p);
+        fresh(p);
         p.setGameMode(GameMode.ADVENTURE);
-        p.getInventory().clear();
         if (p.getInstance() == target) p.teleport(at);
         else p.setInstance(target, at);
         if (choice == null) ACTIVE_CHOICE.remove(p.getUuid());
@@ -543,11 +542,62 @@ public final class Lobby {
         } catch (Throwable ignored) { }
     }
 
-    /** Called when a player starts a game: the lobby board and hotbar give way to the game's own. */
+    /**
+     * Called when a player starts a game: the game they are in loses them, and the lobby board and hotbar give way to
+     * the new game's own.
+     */
     public static void enterGame(Player p) {
+        leaveGame(p);
         LobbySidebar.hide(p);
         Cosmetics.leaveLobby(p);
+        fresh(p);
+    }
+
+    /** The game a player stands in, playing or watching; null in a lobby. */
+    public static LatticeGame gameOf(Player p) {
+        Object g = games != null && p != null && p.getInstance() != null ? games.gameAt(p.getInstance()) : null;
+        return g instanceof LatticeGame game ? game : null;
+    }
+
+    private static void leaveGame(Player p) {
+        LatticeGame game = gameOf(p);
+        if (game != null) game.leave(p.getUuid());
+    }
+
+    /** Nothing of the last game stays on a player: health, fire, effects, flight, looks, who may see them, items. */
+    public static void fresh(Player p) {
+        p.stopSpectating();
+        p.closeInventory();
+        p.getInventory().setCursorItem(net.minestom.server.item.ItemStack.AIR);
         p.getInventory().clear();
+        p.clearEffects();
+        p.setFireTicks(0);
+        p.setAdditionalHearts(0f);
+        if (!p.isDead()) p.setHealth(20f);
+        p.setFood(20);
+        p.setFoodSaturation(5f);
+        p.setInvisible(false);
+        p.setInvulnerable(false);
+        p.setFlying(false);
+        p.setAllowFlying(false);
+        p.setVelocity(net.minestom.server.coordinate.Vec.ZERO);
+        io.github.term4.polyp.mechanics.damage.types.fall.FallDamage.resetFallDistance(p);
+        p.updateViewableRule(viewer -> true);
+        p.updateViewerRule();
+    }
+
+    /** Puts a player into a game's world to watch it. Only others who watch see them. */
+    public static void watch(Player p, Instance world, Pos at) {
+        LatticeGame from = gameOf(p);
+        if (from != null && (from.instance() != world || !from.isGhost(p))) from.leave(p.getUuid());
+        LobbySidebar.hide(p);
+        Cosmetics.leaveLobby(p);
+        fresh(p);
+        p.setGameMode(GameMode.SPECTATOR);
+        p.setInvisible(true);
+        p.updateViewableRule(viewer -> viewer.getGameMode() == GameMode.SPECTATOR);
+        if (p.getInstance() == world) p.teleport(at);
+        else p.setInstance(world, at);
     }
 
     public static void hideSidebar(Player p) { LobbySidebar.hide(p); }
@@ -561,7 +611,7 @@ public final class Lobby {
             if (in) {
                 if (!isBot(p)) {
                     online++;
-                    if (p.getInventory().getItemStack(0).isAir()) LobbyItems.give(p, fam);
+                    if (LobbyItems.missing(p)) LobbyItems.give(p, fam);
                     if (LobbyVisibility.isHidden(p.getUuid())) LobbyVisibility.apply(p);
                     if (p.getFood() != 20) p.setFood(20);
                     LobbySidebar.show(p, fam);

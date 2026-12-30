@@ -332,10 +332,11 @@ public final class Cosmetics {
     }
 
     private static void applyHotbarExtras(Player p, PlayerInventory inv) {
-        inv.setItemStack(5, ItemStack.AIR);
-        inv.setItemStack(6, ItemStack.AIR);
+        // menus.yml may have put a lobby item in either slot
+        if (!LobbyItems.isLobbyItem(inv.getItemStack(5))) inv.setItemStack(5, ItemStack.AIR);
+        if (!LobbyItems.isLobbyItem(inv.getItemStack(6))) inv.setItemStack(6, ItemStack.AIR);
         String gadget = selected(p.getUuid(), "gadget");
-        if (gadget != null) {
+        if (gadget != null && inv.getItemStack(5).isAir()) {
             Material m = "gadget_snowball".equals(gadget) ? Material.SNOWBALL : Material.FIREWORK_ROCKET;
             inv.setItemStack(5, ItemStack.of(m).withCustomName(
                     net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
@@ -343,6 +344,7 @@ public final class Cosmetics {
         }
         String emote = selected(p.getUuid(), "emote");
         String spray = selected(p.getUuid(), "shop.spray");
+        if (!inv.getItemStack(6).isAir()) return;
         if (emote != null) {
             inv.setItemStack(6, ItemStack.of(Material.PAPER).withCustomName(
                     net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()

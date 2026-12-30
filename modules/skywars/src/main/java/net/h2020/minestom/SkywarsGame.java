@@ -50,6 +50,8 @@ public final class SkywarsGame implements LatticeGame {
     private String modeId;
     private int teamSize = 1;
     private ChestHandler chests;
+    /** Chests somebody opened since the last refill. */
+    private final Set<net.minestom.server.inventory.AbstractInventory> looted = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final List<List<net.minestom.server.inventory.Inventory>> islandInvs =
             new ArrayList<List<net.minestom.server.inventory.Inventory>>();
     private final List<net.minestom.server.inventory.Inventory> midInvs =
@@ -59,6 +61,8 @@ public final class SkywarsGame implements LatticeGame {
     private final List<List<UUID>> teams = new ArrayList<List<UUID>>();
     private final List<Cage> cages = new ArrayList<Cage>();
     private final Set<Integer> cageBuilt = new LinkedHashSet<Integer>();
+    /** Where an island's cage stands, decided before its glass is there. */
+    private final Map<Integer, Pos> cageOf = new LinkedHashMap<Integer, Pos>();
     private final Map<UUID, Integer> teamOf = new LinkedHashMap<UUID, Integer>();
     private final Map<UUID, Integer> cageSlot = new LinkedHashMap<UUID, Integer>();
     private final Set<UUID> alive = new LinkedHashSet<UUID>();
@@ -89,6 +93,8 @@ public final class SkywarsGame implements LatticeGame {
     /** Refills performed so far - also the diagnostic that they happened. */
     private int refills;
     private int countdown;
+    /** A bot is leaving for a player who takes its seat at once: the countdown goes on. */
+    private boolean changingSeats;
     private int ticks;
     private Task task;
     /** Islands whose cage data was unusable and whose spawn came from bounds instead. */
@@ -104,6 +110,7 @@ public final class SkywarsGame implements LatticeGame {
         this.modeId = modeId;
         this.teamSize = modeId != null && modeId.contains("teams") ? 2 : 1;
         buildSpawns();
+        for (Pos spawn : spawns) Cage.removeOwn(arena.instance(), spawn);
         for (int i = 0; i < spawns.size(); i++) teams.add(new ArrayList<UUID>());
         Games.register(arena.instance(), this);
         GameEvents.fire(new GameStateChangeEvent(eventView, null, GameState.WAITING));
@@ -125,9 +132,12 @@ public final class SkywarsGame implements LatticeGame {
     public String modeId() { return modeId; }
     public int teamSize() { return teamSize; }
 
+    @Override public int minPlayers() { return minPlayersNeeded(); }
+
     /** Players needed before the countdown starts: skywars.min-players or the 2020 default of 2. */
     public int minPlayersNeeded() {
-        return LatticeConfig.get().skywarsMinPlayers(modeId, MIN_PLAYERS);
+        // teammates share an island, so a team game needs one player more than a team has: else it ends as it starts
+        return Math.max(teamSize > 1 ? teamSize + 1 : 1, LatticeConfig.get().skywarsMinPlayers(modeId, MIN_PLAYERS));
     }
 
     private void buildSpawns() {
@@ -173,6 +183,7 @@ public final class SkywarsGame implements LatticeGame {
     @Override public String gameState() { return state.name(); }
     @Override public String gameModeId() { return modeId == null ? (insane ? "solo_insane" : "solo_normal") : modeId; }
     @Override public int gamePlayerCount() { return players.size(); }
+    @Override public int startsIn() { return state == State.COUNTDOWN ? countdown : -1; }
     @Override public int maxPlayers() {
         int cap = spawns.size() * teamSize;
         GameModes.Mode m = modeId == null ? null : GameModes.byId(modeId);
@@ -205,6 +216,7 @@ public final class SkywarsGame implements LatticeGame {
     public int ticks() { return ticks; }
     public int countdown() { return countdown; }
     public int spawnCount() { return spawns.size(); }
+    public List<Pos> spawns() { return List.copyOf(spawns); }
     public int islandCount() { return spawns.size(); }
     public int spawnsFromBounds() { return spawnsFromBounds; }
     public Set<UUID> alive() { return alive; }
@@ -222,7 +234,7 @@ public final class SkywarsGame implements LatticeGame {
         return island >= 0 && island < teams.size() ? new ArrayList<UUID>(teams.get(island))
                 : Collections.<UUID>emptyList();
     }
-    public boolean sameTeam(Player a, Player b) {
+    @Override public boolean sameTeam(Player a, Player b) {
         if (teamSize <= 1 || a == null || b == null || a.equals(b)) return false;
         Integer ta = teamOf.get(a.getUuid());
         return ta != null && ta.equals(teamOf.get(b.getUuid()));
@@ -271,12 +283,17 @@ public final class SkywarsGame implements LatticeGame {
     @Override
     public boolean canBreak(Player player, net.minestom.server.coordinate.BlockVec pos, Block block) {
         return state == State.PLAYING && player != null && alive.contains(player.getUuid())
-                && placedBlocks.contains(pos.blockX() + "," + pos.blockY() + "," + pos.blockZ());
+                && !isCageBlock(pos.blockX(), pos.blockY(), pos.blockZ());
     }
 
     @Override
     public void onBlockBroken(Player player, net.minestom.server.coordinate.BlockVec pos, Block block) {
         placedBlocks.remove(pos.blockX() + "," + pos.blockY() + "," + pos.blockZ());
+        BlockDrops.drop(player, arena.instance(), pos, block);
+        net.minestom.server.inventory.Inventory inv = chests == null ? null : chests.remove(pos.blockX(), pos.blockY(), pos.blockZ());
+        if (inv == null) return;
+        for (ItemStack st : inv.getItemStacks()) if (!st.isAir()) BlockDrops.drop(arena.instance(), pos, st);
+        inv.clear();
     }
 
     @Override
@@ -295,6 +312,10 @@ public final class SkywarsGame implements LatticeGame {
     public boolean isSpectator(Player p) {
         return p != null && contains(p.getUuid()) && !alive.contains(p.getUuid())
                 && state != State.WAITING && state != State.COUNTDOWN;
+    }
+    /** Out of the game, or only watching it: not a body in the fight (replays leave these out). */
+    @Override public boolean isGhost(Player p) {
+        return p != null && !alive.contains(p.getUuid()) && !(preGame() && contains(p.getUuid()));
     }
     public boolean preGame() { return state == State.WAITING || state == State.COUNTDOWN; }
 
@@ -327,11 +348,12 @@ public final class SkywarsGame implements LatticeGame {
         return false;
     }
 
-    private int pickTeam() {
+    private int pickTeam(int not) {
         List<Integer> partial = new ArrayList<Integer>();
         List<Integer> empty = new ArrayList<Integer>();
         for (int i = 0; i < spawns.size(); i++) {
             int n = teams.get(i).size();
+            if (i == not) continue;
             if (n == 0) empty.add(i);
             else if (n < teamSize) partial.add(i);
         }
@@ -348,8 +370,30 @@ public final class SkywarsGame implements LatticeGame {
         return slot;
     }
 
+    /**
+     * The corner of an island's cage. The map gives the middle of it; a team's cage is two blocks wide, so it goes to
+     * the side where both players fall onto the island.
+     */
+    Pos cageAt(int island) {
+        Pos middle = spawns.get(island);
+        if (teamSize == 1) return middle;
+        for (int side = 0; side < 4; side++) {
+            Pos at = middle.sub(side & 1, 0, side >> 1);
+            if (groundUnder(at) && groundUnder(at.add(1, 0, 1))) return at;
+        }
+        return middle;
+    }
+
+    private boolean groundUnder(Pos feet) {
+        for (int down = 0; down <= 20 && feet.blockY() - down > 0; down++) {
+            if (!arena.instance().isChunkLoaded(feet.blockX() >> 4, feet.blockZ() >> 4)) return false;
+            if (arena.instance().getBlock(feet.blockX(), feet.blockY() - down, feet.blockZ()).registry().isSolid()) return down > 3;
+        }
+        return false;
+    }
+
     private Pos memberSpawn(int island, int slot) {
-        Pos base = spawns.get(island);
+        Pos base = cageOf.computeIfAbsent(island, this::cageAt);
         if (slot == 1) return new Pos(base.x() + 1, base.y(), base.z() + 1, base.yaw(), 0f);
         if (slot == 2) return new Pos(base.x() + 1, base.y(), base.z(), base.yaw(), 0f);
         if (slot == 3) return new Pos(base.x(), base.y(), base.z() + 1, base.yaw(), 0f);
@@ -360,19 +404,62 @@ public final class SkywarsGame implements LatticeGame {
     public int join(UUID player) {
         if (spawns.isEmpty() || state == State.ENDING) return -1;
         if (players.contains(player)) return teamIndex(player);
-        if (players.size() >= maxPlayers()) return -1;
-        int index = pickTeam();
+        if (players.size() >= maxPlayers()) {
+            changingSeats = true;
+            try { if (!preGame() || !BotSeats.make(this, online(player))) return -1; } finally { changingSeats = false; }
+        }
+        int index = besideSomebody(player);
+        if (index < 0) index = pickTeam(-1);
         if (index < 0) return -1;
-        int slot = memberSlot(index, 0);
         players.add(player);
         alive.add(player);
+        kills.put(player, 0);
+        seat(player, index);
+        broadcast(rankName(player) + "\u00a7e has joined (\u00a7b" + players.size() + "\u00a7e/\u00a7b"
+                + maxPlayers() + "\u00a7e)!");
+        if (state == State.WAITING && players.size() >= minPlayersNeeded()) {
+            setState(State.COUNTDOWN);
+            countdown = players.size() >= maxPlayers() ? FULL_COUNTDOWN_TICKS : COUNTDOWN_TICKS;
+        }
+        return index;
+    }
+
+    /**
+     * Those who come together play together: a real player gets the place beside another one, and a bot that sits there
+     * already moves to a different team. -1 when nobody waits for a team mate.
+     */
+    private int besideSomebody(UUID player) {
+        if (teamSize < 2 || !preGame() || !real(player)) return -1;
+        for (int i = 0; i < spawns.size(); i++) {
+            var team = teams.get(i);
+            if (team.stream().noneMatch(this::real)) continue;
+            if (team.size() < teamSize) return i;
+            for (UUID bot : new ArrayList<UUID>(team)) {
+                if (real(bot)) continue;
+                int other = pickTeam(i);
+                if (other < 0) break;
+                team.remove(bot);
+                seat(bot, other);
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private boolean real(UUID id) {
+        Player p = online(id);
+        return p != null && !Lobby.isBot(p);
+    }
+
+    /** Give a player a place on a team: its island, its cage. */
+    private void seat(UUID player, int index) {
+        int slot = memberSlot(index, 0);
         teamOf.put(player, index);
         teams.get(index).add(player);
         cageSlot.put(player, slot);
-        kills.put(player, 0);
         if (!cageBuilt.contains(index)) {
             cageBuilt.add(index);
-            Pos base = spawns.get(index);
+            Pos base = memberSpawn(index, 0);
             Cage cage = new Cage(base, teamSize > 1 ? 2 : 1);
             Player online = online(player);
             cage.build(arena.instance(), online == null ? Block.GLASS : Cosmetics.cageBlock(player));
@@ -385,13 +472,6 @@ public final class SkywarsGame implements LatticeGame {
             else p.setInstance(arena.instance(), spawn);
             prepareWaiting(p);
         }
-        broadcast(rankName(player) + "\u00a7e has joined (\u00a7b" + players.size() + "\u00a7e/\u00a7b"
-                + maxPlayers() + "\u00a7e)!");
-        if (state == State.WAITING && players.size() >= minPlayersNeeded()) {
-            setState(State.COUNTDOWN);
-            countdown = players.size() >= maxPlayers() ? FULL_COUNTDOWN_TICKS : COUNTDOWN_TICKS;
-        }
-        return index;
     }
 
     private Player online(UUID id) {
@@ -407,7 +487,7 @@ public final class SkywarsGame implements LatticeGame {
         } catch (Throwable t) { return "\u00a77" + p.getUsername(); }
     }
 
-    private String coloredName(UUID id) {
+    String coloredName(UUID id) {
         Player p = online(id);
         String name = p == null ? "?" : p.getUsername();
         if (teamSize > 1) return teamColor(id) + name;
@@ -433,6 +513,8 @@ public final class SkywarsGame implements LatticeGame {
         p.setFlying(false);
         p.setHealth(20f);
         p.setFood(20);
+        p.setLevel(0);
+        p.setExp(0f);
         p.setFoodSaturation(5f);
         p.setFireTicks(0);
         p.setInvisible(false);
@@ -597,7 +679,7 @@ public final class SkywarsGame implements LatticeGame {
             broadcast(rankName(player) + "\u00a7e has quit!");
             Player p = online(player);
             if (p != null) cleanupPlayer(p);
-            if (state == State.COUNTDOWN && players.size() < minPlayersNeeded()) {
+            if (state == State.COUNTDOWN && players.size() < minPlayersNeeded() && !changingSeats) {
                 setState(State.WAITING);
                 countdown = 0;
                 broadcast("\u00a7cWe don't have enough players! Start cancelled.");
@@ -747,6 +829,8 @@ public final class SkywarsGame implements LatticeGame {
             p.setGameMode(GameMode.SURVIVAL);
             p.setHealth(20f);
             p.setFood(20);
+            p.setLevel(0);
+            p.setExp(0f);
             p.setFoodSaturation(5f);
             p.setFireTicks(0);
             p.setInvisible(false);
@@ -808,6 +892,7 @@ public final class SkywarsGame implements LatticeGame {
                     }
                 }
             }
+            if (countdown == 1 && BotSeats.coming(this)) return;
             if (--countdown <= 0) startPlaying();
         }
         if (state == State.PLAYING) {
@@ -989,7 +1074,7 @@ public final class SkywarsGame implements LatticeGame {
         Entity fw = new Entity(EntityType.FIREWORK_ROCKET);
         fw.setNoGravity(true);
         fw.setInstance(arena.instance(), at);
-        fw.setVelocity(new Vec(0, 0.6, 0));
+        fw.setVelocity(new Vec(0, 0.6 * net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND, 0));
         MinecraftServer.getSchedulerManager().buildTask(() -> { if (!fw.isRemoved()) fw.remove(); })
                 .delay(TaskSchedule.tick(30)).schedule();
         Sounds.play(p, Sounds.FIREWORK_LAUNCH, at.x(), at.y(), at.z());
@@ -999,12 +1084,10 @@ public final class SkywarsGame implements LatticeGame {
     private void finishOnce() {
         finished = true;
         if (doomDragon != null) { doomDragon.remove(); doomDragon = null; }
-        for (UUID id : new ArrayList<UUID>(players)) {
-            Player p = online(id);
-            if (p != null) {
-                cleanupPlayer(p);
-                Lobby.send(p);
-            }
+        // everybody in the world, those who only watch too
+        for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) {
+            cleanupPlayer(p);
+            Lobby.send(p);
         }
         if (secondHook != null) { }
         stop();
@@ -1016,6 +1099,7 @@ public final class SkywarsGame implements LatticeGame {
     /** Refill every chest from the tables - the SkyWars refill event. */
     public void refillAll() {
         refills++;
+        looted.clear();
         java.util.Random r = new java.util.Random();
         for (List<net.minestom.server.inventory.Inventory> invs : islandInvs)
             ChestFiller.fillIsland(invs, SkywarsLoot.island(insane), r);
@@ -1060,6 +1144,15 @@ public final class SkywarsGame implements LatticeGame {
         int x = (int) Math.floor(p[0]), y = (int) Math.floor(p[1]), z = (int) Math.floor(p[2]);
         arena.instance().setBlock(x, y, z, Block.CHEST.withHandler(chests));
         chests.put(x, y, z, inv);
+    }
+
+    public void chestOpened(net.minestom.server.inventory.AbstractInventory inv) {
+        if (state == State.PLAYING && inv != null) looted.add(inv);
+    }
+
+    public boolean chestLooted(int x, int y, int z) {
+        net.minestom.server.inventory.Inventory inv = chestAt(x, y, z);
+        return inv != null && looted.contains(inv);
     }
 
     /** How many chests this game filled, for a diagnostic. */

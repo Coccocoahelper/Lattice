@@ -99,8 +99,8 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     persisted 21-slot layout (namespace `bedwars.quickbuy` in the profile), shift-click on a category item opens
     the "Adding to Quick Buy..." picker and shift-click on a Quick Buy slot clears it.
   - `ItemEffects` — consumables: potions map their type to an effect/amplifier/duration (Swiftness -> Speed 3:00,
-    Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption; wired to
-    `PlayerUseItemEvent`.
+    Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption. In a
+    game Polyp's ConsumableSystem applies them when the item is eaten up; `-Dlattice.eattest=true` checks it.
   - `MobGadgets` — Bedbug (silverfish, 15 s) and Dream Defender (iron golem, 240 s), with their labels and a
     lifetime task. Using a snowball in a game throws a SNOWBALL projectile that hatches into a Bedbug where it
     stops; using the golem spawn egg spawns a Dream Defender at the player. Both chase: every 10 ticks they step
@@ -153,7 +153,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     classical checks, reset), and the `BotCommand` surface on `/lattice bot`: `spawn [name|#count|random] [cheat]`,
     `remove`, `clear`, `list`, `skill`, `look`/`preview`, `self`, `why`, `counters`, `ml`, `diag`, `resist`,
     `defspeed`, `cheat`, `tp`, `goto`, `say`, `walk`, `stop`, `jump`, `sneak`, `aim`, `attack`, `aimpos`, `left`,
-    `right`, `slot`, `click`, `open`, `close`, `navstats`, `swstats`, `deaths`, `sprintjump`, `instantclick`,
+    `right`, `slot`, `click`, `open`, `close`, `navstats`, `swstats`, `deaths`,
     `bridgetech`, `help`. `BotRegistry` rolls new bots around the chosen average skill (`BotSkill.roll`); the
     profile menu opens the settings GUI through `LobbyMenus.setBotSettingsOpener`.
   - **Settings / ping simulator** (`SettingsMenu`, `PingSimulator`): `/settings` and the My Profile "Settings &
@@ -192,9 +192,14 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
       `/lattice train ...`. Model scoring uses the ported `net.h2020.minestom.ai.ml` classes.
     - Selftest — `ReplaySelfTest` checks legacy block/item id round-trips, recording JSONL parse/verify, menu
       description, chat timeline and a real playback tick on a fake viewer (block applied then reverted).
-    - Limits (Minestom): puppets are real entity-backed fake players rather than raw 1.8 packet NPCs (no skin
-      signature on replay puppets); block crack overlays, crit particles and block-break animation packets are not
-      replayed; entity interaction cancel is not available for replay shop scenery; training model restore files are
+    - Players in a replay, bots included, are `PacketNpc`s: the profile goes out before the spawn (a client draws no
+      player it has no profile for), with the recorded skin, team-coloured name and health, held item, armour,
+      crouching, swings, damage, death and respawn. Skins are one `{"s":[name,texture,signature]}` line per player.
+      Block cracks, projectiles, explosions and particles are replayed too. `ReplayWatchTest`
+      (`-Dlattice.replaytest=<map>`, `.mode`, `.seconds`, with the via module on) records a bot game of any family (the mode
+      decides) and checks what a 1.8 client is sent when it is played back. At normal speed every recorded frame is shown: a
+      server that ticks unevenly shows the frame it missed on the next tick, and one that stalls holds the playback clock.
+    - Limits (Minestom): entity interaction cancel is not available for replay shop scenery; training model restore files are
       written to the league folder while the bots runtime keeps its live models under `build/bot-ai`.
 - **Build**: `./gradlew :core:runServer -PlatticePort=25580`. Compiles and boots; loads 648 maps. The main
   lobby is the real hub world from `slime_worlds/swofty_lobby_main.swofty`, loaded around the spawn only (3-chunk
@@ -360,7 +365,9 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Leave**: `/lattice leave` exists; a duels leave gives the opponent the duel and frees the slot
   (winnerIsOpponent=true, slot0=null).
 - **Buckets**: a water/lava bucket use in a game fills the face's neighbour block (Block.fromKey) and leaves an
-  empty bucket in hand; Minestom simulates no flow, so the source block stays put.
+  empty bucket in hand, except in Bed Wars, which uses it up. `Liquids` lets what was poured flow with the 1.8 rules
+  (levels, nearest drop, drying up, two sources make a third, stone where water and lava meet); liquids of the map stay
+  as they are. An empty bucket takes a source up again, found by the server along the player's view.
 - **Block placing**: listener added (needs a live client to exercise; compile + full selftest pass).
 - **Profile YAML + ranks**: a profile with rank MVP_PLUS / plus BLUE, level 42, all Bed Wars/SkyWars stats, lobby
   choice `Summer Bedwars Lobby 2025`, pick timestamp 1700000000000 and plugin data `bedwars.quickbuy` round-trips
@@ -457,7 +464,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   - TNT/fireball explosions deal no direct explosion damage through Bukkit's damage pipeline; they apply the Hypixel knockback and break placed blocks, but only players hit later by knockback/fall/other causes take damage.
   - Bedbug/Dream Defender use a 10-tick step toward the nearest enemy instead of pathfinding/target AI.
   - Team chests are real position-bound containers (`BedwarsChestHandler` attached to each map/placed chest block): right-click opens the inventory bound to that chest block position, punch deposits/opens on empty hand, ownership is the registered island chest then the team base, a broken placed chest clears its inventory/drops its contents, and selftest covers the block handler, per-position separation, persistence and both interaction events. Live client inventory behaviour is not exercised headless.
-  - `/h2020` is ported with the feasible surface: help, games, create/addmode/start/end/watch/join, bots/fill (via bots-module hooks), replay/train hooks, teamchest/gens/testdeposit/placecheck/tower, reload, date, messages, sidebar, modes, maplist, genspeed/forgespeed, statsprobe, quickbuy, lobbychoose/lobbyprobe, rank/level, setspawn (persisted in core.lobby-spawns.<hubKey> and loaded at boot), ping/pingselftest, cheaters/fillspeed/background, reload. Not ported because the Minestom server has no Bukkit map/editor/NMS layer: `edit`, `islandcolors`, `setpoi`, `teamshift`, `mapimport`/`mapimportdir`, `maptag`/`tags`, `slimeimport`, `convert`, `waitingbox`, `blockat`, `slimeprobe`, `npcprobe`, `arena`, `spar`, `menuprobe`, `settingsprobe`, `fastboard`, `playagainprobe`; `npc` placement (no hub NPC manager), `build` (no lobby build mode) and `private`/`joincode` (no queue filler or private codes) also report not ported. `setspawn` persists the main lobby spawn under `core.lobby-spawns.<maps.main-lobby-world>` and updates the live spawn.
+  - `/h2020` is ported with the feasible surface: help, games, create/addmode/start/end/watch/join, bots/fill (via bots-module hooks), replay/train hooks, teamchest/gens/testdeposit/placecheck/tower, reload, date, messages, sidebar, modes, maplist, genspeed/forgespeed, statsprobe, quickbuy, lobbychoose/lobbyprobe, rank/level, setspawn (persisted in core.lobby-spawns.<hubKey> and loaded at boot), ping/pingselftest, cheaters/fillspeed/background, reload. Not ported because the Minestom server has no Bukkit map/editor/NMS layer: `edit`, `islandcolors`, `setpoi`, `teamshift`, `mapimportdir`, `maptag`/`tags`, `slimeimport`, `convert`, `waitingbox`, `blockat`, `slimeprobe`, `npcprobe`, `arena`, `spar`, `menuprobe`, `settingsprobe`, `fastboard`, `playagainprobe`; `npc` placement (no hub NPC manager), `build` (no lobby build mode) and `private`/`joincode` (no queue filler or private codes) also report not ported. `setspawn` persists the main lobby spawn under `core.lobby-spawns.<maps.main-lobby-world>` and updates the live spawn.
   - BelowNameHealth raw scoreboard packets compile and pass headless the same way as sidebars, but live client rendering was not exercised (no client in selftest).
 - **Bed Wars parity pass 2 (minestom branch)**:
   - API game events: `GameEvents` dispatches the shared `GameKillEvent`/`GameBedBreakEvent`/`GameStateChangeEvent` from `BedwarsGame`; `StatsListener` (api module `CoreApiModule`) applies kills/final kills/bed breaks/wins/coins/XP and diamond/emerald pickup XP to `Profiles` instead of direct writes in the game. `GameStateChangeEvent` fires null->WAITING, WAITING->STARTING, STARTING->PLAYING, PLAYING->ENDING and countdown cancel STARTING->WAITING.
@@ -486,8 +493,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   - End screen uses `PlayAgain.giveItem`/`PlayAgain.sendPrompt` (clickable `/playagain`) and records the actual
     `modeId` (falling back to 4-team 4v4v4v4 / 8-team solo) for `/playagain`; upgrade icons show the Bukkit glint
     when owned; dragon names use the team colour.
-  - Remaining Minestom limits found in the final diff (not closable in this stack): bucket filling has no Minestom
-    `PlayerBucketFillEvent` (water/lava sources cannot be collected); dragons and Bedbug/Dream Defender mobs have
+  - Remaining Minestom limits found in the final diff (not closable in this stack): dragons and Bedbug/Dream Defender mobs have
     steering/chase only, no vanilla attack/breath damage; fire/lava block spread/burn/ignite/decay events are not
     simulated; team chests use position-bound block-handler inventories (no Spigot chest tile-entity NBT); live client menu/chest and
     BelowNameHealth rendering remain unexercised headless.
@@ -516,8 +522,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   - Remaining waiting-lobby differences that cannot match 1:1 on Minestom: the in-game `BedwarsScoreboard` writes
     the waiting lines directly, so a custom `bedwars-waiting` override in `sidebar.yml` is not read (the shipped
     default is identical); waiting-state chat/sideboard broadcasts still skip fake-connection bots (Bukkit sent
-    to every player object); `privateCode`/private-game caps are not implemented on this branch, so the waiting cap
-    is always the mode cap; waiting players can still click map chests/items because Minestom has no Bukkit
+    to every player object); waiting players can still click map chests/items because Minestom has no Bukkit
     `PlayerInteractEvent` blanket cancel (block place/break and team chest deposits are already denied); sounds use
     the modern key equivalents (`block.note_block.hat` for `NOTE_STICKS`).
   - Separate lobby instances were added for Bed Wars, SkyWars, Duels and Practice (real `swofty_lobby_bedwars`,
@@ -526,7 +531,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     Bed Wars / SkyWars / Duels / Practice items teleport to the matching lobby instead of opening a submenu; hub
     NPCs do the same, family-lobby NPCs launch their mode, and the family Game Menu opens that family's mode list
     (with a Main Lobby return item).
-  - Denied block breaks (Bed Wars waiting/out/own-bed/unplaced, SkyWars waiting/unplaced, and every lobby or
+  - Denied block breaks (Bed Wars waiting/out/own-bed/unplaced, SkyWars waiting/cage, and every lobby or
     non-game instance via the core listener) now cancel and send a `BlockChangePacket` with the server's block
     state at the broken position so the client's break prediction is reverted.
   - Selftest covers it: `[selftest] per-game lobbies: ...`, `[selftest] waiting lobby: ...`,
@@ -534,16 +539,13 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 
 ### Not yet (the next steps, in order)
 
-1. **The 7 maps with no capture** — the cross-family duplicate names (Lighthouse, Mirage, Rooftop, Grave, Horizon,
-   Frost, Agni Temple) have a slime file only in one family's folder, so the other family's copy falls back to
-   synthetic platforms. 641 of 648 maps load their real world. This is NOT fixed by a cross-family file lookup:
-   the two maps only share a name. Bed Wars Lighthouse is an 8-team map (bounds ±100, y 65) while Duels
-   Lighthouse is a 106x30 bridge arena (bounds ±53, y 0..255) - loading one for the other puts players in a
-   different world. Those 7 need captures of their own.
-2. **Players** — scoreboard, chat formatting, the lobby, NPCs.
-3. **Remaining families** — SkyWars and Duels both have loop skeletons, but no loot, cages, chest refill or the
-   per-mode Duels rules yet. 144 of 240 skywars maps have out-of-range `island.N.cage` data (z ≈ 7.7e10, y = 260) from the earlier
-   import, so `SkywarsGame` falls back to the centre of each island's bounds (sane on all 238 maps that have them).
+1. **The 7 maps with no capture** — seven names exist in two families (Lighthouse, Mirage, Rooftop, Grave, Horizon,
+   Frost, Agni Temple), but there is one world for each. Six of those worlds were filed under the wrong family: the
+   Bed Wars points stand on their ground, so they are in `slime_worlds/bedwars` now. The Duels copies of Lighthouse,
+   Mirage, Rooftop and Grave and the SkyWars copies of Frost, Horizon and Agni Temple have no world and are left out
+   of the rotation; they need captures of their own.
+2. **Signs on maps**: the loader keeps no block entities, so every sign is empty and skulls have no owner.
+3. **Admin commands**: `npc`, `build` and the Bukkit map probes answer that they are not ported. Private games: `/private [players] [mode] [map]` and `/joincode <code>`.
 4. **Delete the Bukkit modules** as each is replaced.
 
 ## How the port is being approached
@@ -626,13 +628,13 @@ raw 1.8 clients onto it. Only protocol 47 is accepted.
 - **Serverbound (1.8 -> 779) coverage.** Keep-alive (echoing the original backend long id), chat and `/command`
   (including `/offhand` swap when enabled), interact/attack/interact-at, movement status/position/look/position+look
   (tracking yaw/pitch for Use Item), digging statuses, use item on block / use item (air or face 255), held item
-  change, swing arm, entity actions (sneak ignored, leave bed, sprint start/stop, horse actions), close window,
+  change, swing arm, entity actions (sneak through the input packet, leave bed, sprint start/stop, horse actions), close window,
   click window (modes 0..6 mapped to modern pickup/quick-move/swap/clone/throw/quick-craft/pickup-all; 1.8
   slot numbering matches modern raw window slots for window 0 and chest menus), creative inventory action,
   enchant/button click, player abilities, tab complete, client settings (locale/view distance/chat mode/skin
   parts), client status/respawn, plugin messages (`MC|Brand` -> `minecraft:brand`, generic `MC|...` namespaced),
-  spectate/teleport-to-entity, resource pack status. Teleport confirmations are generated automatically for the
-  backend after each modern Player Position And Look.
+  spectate/teleport-to-entity, resource pack status. A teleport is confirmed to the backend once the client answers
+  it with that very place, so moves sent before it from the old place do not count.
 - **Config and flags.** The `via:` config surface is unchanged: `enabled`, `bind-address`, `backend-address`,
   `auth-method`, `online-mode`, `compression-threshold`, `enable-via-*`, `via.rewind` options, and
   `via.viaversion`/`via.viabackwards` overrides. Since there is no Via* runtime, `enable-via-*`, `viaversion`
@@ -664,15 +666,14 @@ raw 1.8 clients onto it. Only protocol 47 is accepted.
   - World border particles / 1.7 border emulation, book page limits, levitation velocity emulation, combat
     packet translation, cooldown-indicator TITLE/BOSS_BAR rendering (SetCooldown only logs/handles ACTION_BAR
     trivially; Lattice/Polyp does not currently emit modern cooldown packets).
-  - Explosion knockback fields are sent as zero (block changes/sounds still arrive separately); no entity
-    attributes packet translation (1.8 max health etc. defaults apply); no block-entity NBT (signs, banners,
-    skulls, command blocks; chests use plain block textures), no map data, no advancements/recipes/book UI,
-    no server transfer/resource-pack prompts beyond push URL/hash, no 1.8 offhand rendering (hand swap only),
-    no particles with extra data (block/icon/dust colors fall back), no spectator/vehicle passenger packets
-    (`SetPassengers` ignored; Attach Entity supported), and 1.8 chunk sections above y=255 are dropped.
-  - No `SetPlayerInventorySlotPacket` translation (window items/set slot cover inventory refreshes), and no
-    `UpdateViewDistance/ViewPosition` (1.8 has no equivalent; client view distance controls chunks).
-
+  - Explosion knockback fields are sent as zero (block changes/sounds still arrive separately), sign and command
+    block texts are not translated (skulls and banners are), no map data, no advancements/recipes/book UI, no server
+    transfer/resource-pack prompts beyond push URL/hash, no 1.8 offhand rendering (hand swap only), and blocks above
+    y=255 or below y=0 are dropped.
+  - A block display is an invisible armor stand with the block on its head; other displays except text are not shown.
+- **Checking against 1.8.** A test client written next to the server shares its mistakes. `-Dlattice.play=<parts>` plays
+  whole games through this layer, and with `-Dlattice.play.dump=<directory>` it writes down every packet each client
+  got (four bytes length, then the packet), so that a decoder that was not written here can read them.
 
 ### Reference
 
@@ -773,15 +774,16 @@ the reload listeners; modules register listeners to re-apply settings live.
 - `config.yml`: `maps.disabled-tags` filters the map catalogue live; `maps.*-lobby-world` drives the hub loads.
   `core.date`, `default-rank`, `default-plus-color`, `default-level` (first real profile), `tab.header/footer`
   (lobby tab list and Bed Wars tab footer), `lobby-number`/`lobby-count` (profile default and lobby selector),
-  `lobby-bots` (LobbyBots target), `fake-player-counts` (drifting Hypixel-sized counts), `background-games` /
-  `background-types`, `bot-fill.*` (enabled, seconds, speed, cheater percent/types), `bot-churn.*` (parsed and
-  exposed; the port has no end-of-game bot churn path yet), `npc-skins`, `npc-positions`, `op-local-players`
+  `lobby-bots` (LobbyBots target, 0 = none, the default), `fake-player-counts` (drifting Hypixel-sized counts), `background-games` /
+  `background-types`, `bot-fill.*` (enabled, seconds, speed, cheater percent/types; bots fill
+  every waiting game a real player is in, see `BotSeats`; an `amount` line of an earlier version is ignored), `bot-churn.*` (what a bot does when its
+  game is over), `npc-skins`, `npc-positions`, `op-local-players`
   (loopback joins are op'd), `simulated-ping`.
   `bots.*` (average skill, perceived latency, combat/fireball/bed-raid/diagonal switches) drives `BotSettings`.
   `bedwars.*` drives `BedwarsSettings` (min players, countdown, full countdown, respawn, end, timeline, island
   radius). `skywars.min-players` (scalar or per-mode map) drives `SkywarsGame` start threshold. `watchdog:` is
-  parsed as a raw map; the port has no watchdog module. `via.*` drives the via module (in-process ViaProxy 3.5.1
-  on 25566 with ViaRewind/ViaBackwards/ViaVersion 1.8 translation; see the Via 1.8 module section).
+  parsed as a raw map; the port has no watchdog module. `via.*` drives the via module (its own 1.8 translation, no Via* jars,
+  on 25566; see the Via 1.8 module section).
 - `network.yml`: `brand.name`, `tab-header`, `tab-footer`, `motd` (server-list ping description),
   `fake-player-counts`, `lobby-number` override the core values; `families.*` feeds the shared API `Families`
   loader, and `families.*.rules` feeds `GameRules`.
@@ -791,7 +793,10 @@ the reload listeners; modules register listeners to re-apply settings live.
   SkyWars waiting/playing (line `when` flags, `%teams%`, placeholder substitution, title). The bundled defaults
   leave the existing hard-coded layouts untouched until an operator edits a board.
 - `menus.yml`: custom per-mode `name`, `subtitle`, `description`/`lore` and `order` apply to the hub mode menu
-  and the API mode presentation; default entries leave code presentation intact.
+  and the API mode presentation; default entries leave code presentation intact. `menus:` changes any menu by id
+  (title, filler, and per item icon, name, lore, amount, slot, hidden or added with a command) and `hotbar:` the
+  lobby items. `MenuStyle` applies both where a menu opens and hands clicks on moved items to the code that owns
+  them. `shops/bedwars.yml` takes `name`, `description`, `icon` and `category` per item. `MenuStyleTest` checks it.
 - Selftest: the `config overrides` / `config restore` checks write a temporary data folder, reload, assert every
   section and its applied subsystem (profiles, sidebar, messages, menus, families, maps, bots, bedwars, ping,
   lobby selector, tab packet, reload commands) and restore the operator files.
@@ -838,8 +843,26 @@ setlobby spawn/npc against a temp config, arena/spar/gens/teamchest/fill/maplist
 forwarding). The map.yml backup is restored and the catalogue reloaded after tests.
 
 Gaps/limits:
-- Anvil-to-Swofty/slime world conversion is intentionally not ported: `mapimport`, `mapimportdir`, `slimeimport`
-  and `convert` are rejected with an explicit message and documented here rather than implemented.
+- `/lattice import` (`/h2020 mapimport`) brings in one world. `AnvilWorld` reads the region files (ids up to 1.12,
+  palettes after), `ModernBlocks` turns newer states into 1.8 ids, `MapImporter` is the Bukkit importer's derivation,
+  `SlimeWriter` writes the `.swofty` file; signs' text, chest contents and entities are not taken over, and chunks
+  compressed with LZ4 are refused. `MapImportTest` writes a shipped map as a 1.8, a 1.13 and a 1.18 world and imports
+  each. `-Dlattice.mapaudit=<regex>` compares map.yml files with their worlds.
+  Reference for the derivation are the generator, team and spawn points of Arcade, Gelato, Nebuc and Slumber, which the
+  importer is measured against: the spawn is halfway between the chests and the forge (which `map.yml` follows on 137 more maps
+  whose bases are laid out the same way), and the shopkeepers stand in the booths the
+  blocks mark (three slabs under three barriers), the item shop on the right looking at the forge. The keepers of 39 more
+  maps were moved into their booths. Spawns of the other maps still are the old importer's, next to the chests.
+  A forge is a square of nine to sixteen bottom slabs in the floor that every team has at the same distance from its bed
+  (`MapImporter.forges`); 58 maps had theirs 2 to 15 blocks beside it and have their bases from it now. The shared
+  generators are the ore pads that lie evenly around the middle with ground around them; 73 maps had none, too many or
+  some inside blocks. `-Dlattice.mapcheck="BEDWARS/.*"` checks ground under everybody, whole beds, open ways from the
+  spawn to bed, forge and shops, shared generators and equal distances for all teams: 215 of 226 maps pass. The rest:
+  no diamond generator on Crypt, Fort Doon, Ironclad, Lucky Rush, Scorched Sands and Varyth, no emerald generator on
+  Crogorm, Fruitbrawl, Mirage and Silver Birch (none of their ore blocks looks like a pad), One Block has neither and
+  spawns over the void. Tuzi and Solace pass, but their forges are not in a square of slabs.
+  A map whose team spawns all lack a direction has its players look at the middle (`BedwarsGame.facing`). `mapimportdir`, `slimeimport` and
+  `convert` stay unported and say so.
 - Editor floating point labels (marker holograms) are not spawned; the menu's Holograms toggle and flag exist but
   the world has no marker stands. Blocks placed in the editor copy are not saved (same as `main`), and the copy is
   loaded with the port's existing slime/arena loader rather than Bukkit world folders.
@@ -870,7 +893,7 @@ Gaps/limits:
   wither sound, shrinking world border and explicit damage/knockback outside the radius.
 - **Practice** (`PracticeModule` / `PracticeGame` / `RunLog` / `PracticeEventGame`): `/practice <drill>
   bots <n> [technique]` spawns bots with per-drill brains through the shared `BotService` (BridgeBrain with
-  straight-auto shift default and bridge limited to 1 bot, DefenceBrain with current template cells,
+  shift default and bridge limited to 1 bot, DefenceBrain with current template cells,
   BlockInBrain with default hole, ClutchBrain, ranged ArenaBrain for bow, null/standing for fireball/gamesense/
   fireballjump), spectator follow-bot mode for bridging, practice sidebar board (already rendered), Bed Defence
   template editor (`edit|save|cancel|list|use|delete`), RunLog JSONL records for BedDefence and Block-In runs
@@ -887,12 +910,39 @@ Gaps/limits:
 - **Selftest**: `BatchTwoSelfTest` covers every area above (skywars teams/friendly-fire/cage/end/events,
   duels flow/boxing/border/matchmaking, practice menu meta/bots/follow/damage reset/runlog, bedwars shop
   override/presets/private cap/PlayAgain). All batch-1 lines remain green.
-- **Remaining gaps (documented platform/scope limits)**: world import/convert (`mapimport*`, `slimeimport`,
-  `convert`) intentionally excluded on Minestom; no `PlayerBucketFillEvent` (bucket filling stays a gap);
+- **Bot bridging** (`Bridger`, one class for all five techniques): the view is set before the first step and stays until
+  the last block; speed comes from when the bot crouches and clicks, not from moving the aim. A technique that needs a
+  moving view would override it there. Diagonals go corner to corner: only back held, 45 degrees off, two blocks per
+  step. `-Dlattice.bridges=<runs>` measures all techniques, `.log=true` prints every tick.
+- **Bot footing** (`Footing`): checked before each step, jump and landing, so a bot no longer walks off its own drop or
+  jump; `-Dlattice.botgame=<map>` with `.falls=true` groups the falls of a bot game by what the bot was doing. A bot left on an island without blocks buys or collects
+  some, or drops to its respawn, instead of asking for a route that needs them.
+- **Bots that are cut off**: a search that looked at every cell in reach and found no way is remembered (`Navigator`), so goals
+  beyond that floor are refused without another search for ten seconds. On the last life, or with diamonds or emeralds in the
+  bag, the bot digs up loose ends of placed wool and planks and builds on with them (`SalvageTask`); with nothing to dig it keeps
+  moving where it is (`HoldOutTask`).
+- **Broken blocks drop** in Bed Wars, as with `doTileDrops` before the port: a placed block broken by hand drops itself, stone
+  kinds only to a pickaxe, obsidian to a diamond one, glass never.
+- **Player profiles**: `TabFilter` shows only players of the own world, and gives the profiles back at the moment somebody
+  enters one, because a client draws no player it has no profile of.
+- **SkyWars cages**: the captured worlds still hold the cages of the round they were taken from. `MapImporter.cages` finds
+  them, and the islands, their chests and the middle follow from them; every map has 4, 12 or 20, nearly all 9 blocks over
+  the ground. `Cage.removeOwn` takes that glass out of the world when a game is made. A world without cages falls back
+  to the pieces of land with chests. `-Dlattice.mapcheck="SKYWARS/.*"` drops two players out of every cage of every
+  map and walks them to a chest.
+- **Everything that flies is thrown once, by Polyp**: snowballs, eggs, pearls, arrows, fireballs, splash potions and the rod's hook.
+  Lattice only throws the Bed Wars bridge egg and bedbug itself (that game's profile leaves out Polyp's egg and snowball) and the
+  practice fireballs. Before, both threw: a pearl, a fireball or a hook came out twice, and a bridge egg with a plain egg.
+  Minestom's `setVelocity` counts blocks per second, so Lattice's own throws (written in blocks per tick) are multiplied by 20.
+  `ProjectileEntity` and `FishingBobberEntity` are compatibility shadows: a landed snowball asked for the missing
+  `Particle.ITEM_SNOWBALL`, threw on every tick and never vanished. `ProjectileLimits` takes away what falls out of the world, stops at
+  the edge of the loaded chunks or flies for more than 15 seconds; arrows lie for a minute.
+  Check: `-Dlattice.projectiletest=true -Dlattice.manualticks=true`.
+- **Remaining gaps (documented platform/scope limits)**: `mapimportdir`, `slimeimport` and `convert`; no `PlayerBucketFillEvent` (bucket filling stays a gap);
   mob AI/pathfinding for Bedbug/Dream Defender remains chase-step only; no direct TNT/fireball explosion damage
   beyond Polyp knockback/block breaking; no fire/lava spread/burn/decay simulation; team chests use
   position-bound block-handler inventories (no chest tile-entity NBT); no live-client render verification; SkyWars potion amplifiers, 7 cross-family duplicate maps
-  without slime capture and 144/240 corrupt cage fallbacks remain as previously documented; `bots-ai.*`
+  without slime capture remain as previously documented; `bots-ai.*`
   config keys remain ignored by the compat plugin config; bot cheat profiles are cosmetic.
 
 ## Batch 3 bot parity and remaining gameplay gaps
@@ -924,8 +974,8 @@ Gaps/limits:
   (`batch3 bot settings`). Bot churn: end-state roll (requeue/lobby/leave) and the final-kill elimination
   listener (gated by `leave-after-elimination`) share `churnAction`/`churnExecute`; selftest verifies the
   configured thresholds, a lobby send into the BedWars family lobby and a roster removal
-  (`batch3 bots config/churn: true`). Ender pearl (projectile launch, stack consume, landing teleport + 5 fall
-  damage), flint & steel (fire block), lava/water bucket placement and the empty-bucket fill workaround are
+  (`batch3 bots config/churn: true`). Ender pearl (Polyp launches it and teleports the thrower),
+  flint & steel (fire block), lava/water bucket placement and the empty-bucket fill workaround are
   handled in core/controller; selftest `batch3 item use: true` covers fill, flint, lava bucket and pearl.
 - **Bed Wars gameplay**: explosion direct damage is verified through Polyp's DamageSystem and the Bedwars
   damage listener caps (`batch3 explosion damage: hp=20.0->18.0`). Bedbug/Dream Defender now have own tick AI:
@@ -946,13 +996,13 @@ Gaps/limits:
   broadcast test's raw viewer was routed to the lobby, and is now tracked/kept in the arena.
 - **Remaining limits**: bot cheat profiles remain cosmetic (no CheatEngine semantics; `cheat-types`/
   `cheater-percent` only label/select bots) - explicitly out of scope for this batch; bots still use the
-  teleport-step controller rather than a packet-level 1.8 client (now reported via move events); fishing rod
-  behaviour is the `FishingBridge` bobber/event/pull emulation (not full vanilla loot/water physics) and some
+  teleport-step controller rather than a packet-level 1.8 client (now reported via move events); fishing rods
+  are Polyp's, without loot, and some
   WorldView 1.8 section/collision cache shortcuts remain (collision boxes now used for realism); fire/lava
   simulation is a lightweight per-second model (no full vanilla block-update ticks, lava capped at 3 cells/80
-  blocks, water does not flow beyond dousing); team chests are real position-bound block-handler inventories
+  blocks; poured water flows through `Liquids`); team chests are real position-bound block-handler inventories
   (open/deposit tested headless, no Spigot chest tile-entity NBT); live-client rendering and the 7 duplicate
-  maps / 144 corrupt cage fallbacks / remaining Via 1.8 layer gaps remain as documented above.
+  maps / remaining Via 1.8 layer gaps remain as documented above.
 
 ## Batch 4: 1.8 auth, real team chests and fishing bridge
 
@@ -972,9 +1022,8 @@ Gaps/limits:
   and breaking a placed chest removes/drops its contents. `teamChest(team)` resolves to the island chest block's
   inventory (fallback shared inventory only when a map has no chest block); bot `ContainerLookup` uses the same
   position-bound inventories and per-player ender chests. No chest tile-entity NBT is sent (documented via gap).
-- **Bot AI fishing bridge**: `FishingBridge` gives Minestom fishing rods their missing behaviour: cast spawns a
-  `FISHING_BOBBER` projectile from the player's eyes, a living-entity collision dispatches the compat
-  `PlayerFishEvent.State.CAUGHT_ENTITY` (the event `AIListener.onFish` listens for) and applies the 1.8 rod pull,
+- **Bot AI fishing bridge**: `FishingBridge` follows the hook Polyp casts: a living-entity collision dispatches the compat
+  `PlayerFishEvent.State.CAUGHT_ENTITY` (the event `AIListener.onFish` listens for),
   a block collision reports `IN_GROUND`, a second use reels in, and abandoned hooks expire. Selftest:
   `[selftest] batch3 fishing bridge: true (bobber=true caught=1 bobberGone=true hookCleared=true ground=1
   reeled=true)`.
@@ -989,6 +1038,10 @@ Player-skin NPCs (packet-level; Minestom NPCs are player-skin entities on fake c
 fidelity bits (bed-defence level-start clear, fireball-drill hit-taking, block-clutch arrow knockback) are now
 closed in the Minestom practice module. Replay and telemetry are ported in the Minestom module (the shared
 `modules/api` library is ported too); bot AI is ported in the Minestom module with the adapter gaps listed above.
-The 1.8 client path is the in-process via module (ViaVersion + ViaBackwards + ViaRewind) on 25566. The remaining
-"still on main" items are the documented platform/scope gaps: world import/convert, full virtual-client bot
+The 1.8 client path is the in-process via module on 25566. The remaining
+"still on main" items are the documented platform/scope gaps: `mapimportdir`/`slimeimport`/`convert`, full virtual-client bot
 physics/cheats, and the Bed Wars/Practice limits listed above. The Bukkit modules go once each has a replacement.
+- `-Dlattice.botgame=<map>` plays SkyWars modes too (`-Dlattice.botgame.mode=solo_normal`) and counts what a body cannot
+  do: hanging in the air, faster than a sprint jump, turned over 90 degrees in a tick. `-Dlattice.loadtest=<games>` runs
+  that many full games in one server and prints the tick times. Both need `-Dlattice.manualticks=true`.
+- SkyWars: every block but the cages can be broken, as on `main`; `BlockDrops` has the 1.8 drops for both games.

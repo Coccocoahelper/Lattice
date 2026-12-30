@@ -126,9 +126,7 @@ public final class ApiBotService {
     }
 
     private static Bridger.Tech tech(String s) {
-        if (s == null || s.isBlank() || s.equalsIgnoreCase("auto")) return null;
-        try { return Bridger.Tech.valueOf(s.trim().toUpperCase(Locale.ROOT)); }
-        catch (IllegalArgumentException e) { return null; }
+        return Bridger.Tech.of(s);
     }
 
     private static final class Impl implements BotService {
@@ -137,7 +135,10 @@ public final class ApiBotService {
         @Override public BotProfile randomProfile(CheatProfile cheat) {
             net.h2020.minestom.ai.api.bot.BotSkill rolled =
                     net.h2020.minestom.ai.api.bot.BotSkill.roll(-1, RND);
-            String name = new NameGenerator(RND).next();
+            NameGenerator names = new NameGenerator(RND);
+            String name = names.next();
+            for (int i = 0; i < 50 && net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUsername(name) != null; i++)
+                name = names.next();
             UUID uuid = UUID.nameUUIDFromBytes(("lattice-bot:" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             BotSkill.BridgeStyle style;
             try { style = BotSkill.BridgeStyle.valueOf(rolled.bridgeStyle.name()); }

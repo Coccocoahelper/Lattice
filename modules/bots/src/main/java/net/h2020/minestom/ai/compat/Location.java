@@ -63,5 +63,11 @@ public class Location implements Cloneable {
     public Pos toPos() { return new Pos(x, y, z, yaw, pitch); }
 
     @Override public Location clone() { return new Location(world, x, y, z, yaw, pitch); }
+    /** By value, as Bukkit's: chests and beds are remembered in sets of these. */
+    @Override public boolean equals(Object other) {
+        return other instanceof Location o && world == o.world && Double.compare(x, o.x) == 0 && Double.compare(y, o.y) == 0
+                && Double.compare(z, o.z) == 0 && Float.compare(yaw, o.yaw) == 0 && Float.compare(pitch, o.pitch) == 0;
+    }
+    @Override public int hashCode() { return java.util.Objects.hash(world, x, y, z, yaw, pitch); }
     @Override public String toString() { return "Location(" + x + "," + y + "," + z + "," + yaw + "," + pitch + ")"; }
 }

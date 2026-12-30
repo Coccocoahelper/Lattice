@@ -2345,7 +2345,7 @@ public final class SelfTest {
             Arena pba = new Arena(map, MinecraftServer.getInstanceManager().createInstanceContainer(),
                     java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
             BedwarsGame pbg = new BedwarsGame(pba);
-            java.util.List<Bot> filled = BotQueueFiller.fillNow(pbg, 2);
+            java.util.List<Bot> filled = SelfTestModule.fill(pbg, 2);
             Bot pbot1 = filled.size() > 0 ? filled.get(0) : null;
             Bot pbot2 = filled.size() > 1 ? filled.get(1) : null;
             int pQueued = pbg.gamePlayerCount();
@@ -2675,6 +2675,7 @@ public final class SelfTest {
                     + " ok=" + kbOk + " (expect polypHit=true knockback=true, x=0.400 b/t, x="
                     + String.format(java.util.Locale.ROOT, "%.3f", 0.4 * tps) + " b/s, ok=true)");
 
+            Runnable ticksAgain = SelfTestModule.holdTicks();
             // Horizontal knockback against the real 1.8 client law: a grounded victim's first tick still uses
             // ground friction (0.6*0.91), then air drag; an airborne victim uses 0.91 from the first tick. The
             // user-visible symptom was bots sliding too far (2.714 vs 1.788 blocks over the first 10 ticks, and
@@ -2933,6 +2934,7 @@ public final class SelfTest {
                     + " sprint=" + vSPeak + " jumpApex=" + vJpPeak
                     + " ok=" + verticalKbOk + " (expect ok=true)");
 
+            ticksAgain.run();
             // Large knockback physics on a clean 51x51 stone platform: the entity tick must not decay the
             // controller's velocity (BotPlayer owns movement), open-air travel matches vanilla 0.91 drag, the
             // bot's own airborne input cannot cancel the knockback arc, and an embedded body can still escape.
@@ -3185,7 +3187,11 @@ public final class SelfTest {
             useBot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
                     net.minestom.server.item.Material.GOLDEN_APPLE, 2));
             useBot.controller().selectHotbar(0);
-            useBot.controller().rightClick();
+            for (int i = 0; i < 60 && useBot.entity().getInventory().getItemStack(0).amount() == 2; i++) {
+                useBot.controller().setRightHeld(true);
+                useBot.controller().tickBody();
+                useBot.entity().tick(System.currentTimeMillis());
+            }
             boolean useConsumed = useBot.entity().getInventory().getItemStack(0).amount() == 1;
             boolean useRegen = useBot.player().hasPotionEffect(
                     net.h2020.minestom.ai.compat.potion.PotionEffectType.REGENERATION);
@@ -3431,7 +3437,7 @@ public final class SelfTest {
             }
             System.out.println("[selftest] duels kits applied: " + kitCounts);
 
-            // nodebuff border: starts closing at 120 s, 12 -> 7 across the rest of the round
+            // nodebuff border: starts closing at 120 s, down to 7 across the rest of the round
             java.util.UUID bd1 = java.util.UUID.randomUUID(), bd2 = java.util.UUID.randomUUID();
             DuelsGame gBorder = new DuelsGame(a4, DuelsModes.NODEBUFF);
             gBorder.join(bd1); gBorder.join(bd2); gBorder.forceStart();
@@ -3440,7 +3446,7 @@ public final class SelfTest {
             for (int i = 0; i < 390 * 20; i++) gBorder.tick();
             double borderHalf = Math.round(gBorder.borderRadius() * 100) / 100.0;
             System.out.println("[selftest] duels border: atStart=" + borderAt + " half=" + borderHalf
-                    + " (expect 12.0, 9.5)");
+                    + " (expect the whole arena, then half way to 7)");
 
             // sumo: falling out is the loss
             java.util.UUID sm1 = java.util.UUID.randomUUID(), sm2 = java.util.UUID.randomUUID();
@@ -3828,7 +3834,7 @@ public final class SelfTest {
             boolean configOk = false;
             boolean configRestored = false;
             net.h2020.minestom.LatticeConfig.Config defaults = net.h2020.minestom.LatticeConfig.get();
-            boolean bundledDefaults = defaults.date.equals("07/14/20") && defaults.lobbyBots == 15
+            boolean bundledDefaults = defaults.date.equals("07/14/20") && defaults.lobbyBots == 0
                     && defaults.defaultRank == net.h2020.minestom.Rank.MVP_PLUS && defaults.lobbyCount == 12;
             try {
                 java.nio.file.Files.createDirectories(cfgDir);
@@ -4046,7 +4052,7 @@ public final class SelfTest {
                     }
                 } catch (Throwable ignored) { }
                 net.h2020.minestom.LatticeConfig.Config r = net.h2020.minestom.LatticeConfig.get();
-                configRestored = !r.fakePlayerCounts && r.lobbyBots == 15
+                configRestored = !r.fakePlayerCounts && r.lobbyBots == 0
                         && !net.h2020.minestom.PingSimulator.enabled()
                         && net.h2020.minestom.BotQueueFiller.enabled()
                         && net.h2020.minestom.BedwarsSettings.get().countdown == 20;
