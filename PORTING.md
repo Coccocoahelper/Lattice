@@ -925,8 +925,14 @@ Gaps/limits:
   the ground. `Cage.removeOwn` takes that glass out of the world when a game is made. A world without cages falls back
   to the pieces of land with chests. `-Dlattice.mapcheck="SKYWARS/.*"` drops two players out of every cage of every
   map and walks them to a chest.
-- **Snowballs do not vanish on landing**: Polyp 0.3.0 asks for `Particle.ITEM_SNOWBALL`, which this Minestom version no longer has,
-  so `ProjectileEntity.tick` throws before it removes the snowball, on every tick. Needs a matching Polyp version.
+- **Everything that flies is thrown once, by Polyp**: snowballs, eggs, pearls, arrows, fireballs, splash potions and the rod's hook.
+  Lattice only throws the Bed Wars bridge egg and bedbug itself (that game's profile leaves out Polyp's egg and snowball) and the
+  practice fireballs. Before, both threw: a pearl, a fireball or a hook came out twice, and a bridge egg with a plain egg.
+  Minestom's `setVelocity` counts blocks per second, so Lattice's own throws (written in blocks per tick) are multiplied by 20.
+  `ProjectileEntity` and `FishingBobberEntity` are compatibility shadows: a landed snowball asked for the missing
+  `Particle.ITEM_SNOWBALL`, threw on every tick and never vanished. `ProjectileLimits` takes away what falls out of the world, stops at
+  the edge of the loaded chunks or flies for more than 15 seconds; arrows lie for a minute.
+  Check: `-Dlattice.projectiletest=true -Dlattice.manualticks=true`.
 - **Remaining gaps (documented platform/scope limits)**: `mapimportdir`, `slimeimport` and `convert`; no `PlayerBucketFillEvent` (bucket filling stays a gap);
   mob AI/pathfinding for Bedbug/Dream Defender remains chase-step only; no direct TNT/fireball explosion damage
   beyond Polyp knockback/block breaking; no fire/lava spread/burn/decay simulation; team chests use
@@ -963,8 +969,8 @@ Gaps/limits:
   (`batch3 bot settings`). Bot churn: end-state roll (requeue/lobby/leave) and the final-kill elimination
   listener (gated by `leave-after-elimination`) share `churnAction`/`churnExecute`; selftest verifies the
   configured thresholds, a lobby send into the BedWars family lobby and a roster removal
-  (`batch3 bots config/churn: true`). Ender pearl (projectile launch, stack consume, landing teleport + 5 fall
-  damage), flint & steel (fire block), lava/water bucket placement and the empty-bucket fill workaround are
+  (`batch3 bots config/churn: true`). Ender pearl (Polyp launches it and teleports the thrower),
+  flint & steel (fire block), lava/water bucket placement and the empty-bucket fill workaround are
   handled in core/controller; selftest `batch3 item use: true` covers fill, flint, lava bucket and pearl.
 - **Bed Wars gameplay**: explosion direct damage is verified through Polyp's DamageSystem and the Bedwars
   damage listener caps (`batch3 explosion damage: hp=20.0->18.0`). Bedbug/Dream Defender now have own tick AI:
@@ -985,8 +991,8 @@ Gaps/limits:
   broadcast test's raw viewer was routed to the lobby, and is now tracked/kept in the arena.
 - **Remaining limits**: bot cheat profiles remain cosmetic (no CheatEngine semantics; `cheat-types`/
   `cheater-percent` only label/select bots) - explicitly out of scope for this batch; bots still use the
-  teleport-step controller rather than a packet-level 1.8 client (now reported via move events); fishing rod
-  behaviour is the `FishingBridge` bobber/event/pull emulation (not full vanilla loot/water physics) and some
+  teleport-step controller rather than a packet-level 1.8 client (now reported via move events); fishing rods
+  are Polyp's, without loot, and some
   WorldView 1.8 section/collision cache shortcuts remain (collision boxes now used for realism); fire/lava
   simulation is a lightweight per-second model (no full vanilla block-update ticks, lava capped at 3 cells/80
   blocks, water does not flow beyond dousing); team chests are real position-bound block-handler inventories
@@ -1011,9 +1017,8 @@ Gaps/limits:
   and breaking a placed chest removes/drops its contents. `teamChest(team)` resolves to the island chest block's
   inventory (fallback shared inventory only when a map has no chest block); bot `ContainerLookup` uses the same
   position-bound inventories and per-player ender chests. No chest tile-entity NBT is sent (documented via gap).
-- **Bot AI fishing bridge**: `FishingBridge` gives Minestom fishing rods their missing behaviour: cast spawns a
-  `FISHING_BOBBER` projectile from the player's eyes, a living-entity collision dispatches the compat
-  `PlayerFishEvent.State.CAUGHT_ENTITY` (the event `AIListener.onFish` listens for) and applies the 1.8 rod pull,
+- **Bot AI fishing bridge**: `FishingBridge` follows the hook Polyp casts: a living-entity collision dispatches the compat
+  `PlayerFishEvent.State.CAUGHT_ENTITY` (the event `AIListener.onFish` listens for),
   a block collision reports `IN_GROUND`, a second use reels in, and abandoned hooks expire. Selftest:
   `[selftest] batch3 fishing bridge: true (bobber=true caught=1 bobberGone=true hookCleared=true ground=1
   reeled=true)`.

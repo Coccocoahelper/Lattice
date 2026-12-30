@@ -189,15 +189,19 @@ public final class MobGadgets {
                                                BedwarsGame game, String team) {
         EntityProjectile ball = new EntityProjectile(thrower, EntityType.SNOWBALL);
         ball.setInstance(instance, from);
-        ball.setVelocity(direction.mul(1.4));
+        ball.setVelocity(direction.mul(1.4 * net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND));
         Task[] task = new Task[1];
         Pos[] last = {from};
         int[] still = {0};
         task[0] = MinecraftServer.getSchedulerManager().buildTask(() -> {
             if (ball.isRemoved()) { task[0].cancel(); return; }
             Pos at = ball.getPosition();
-            if (at.distance(last[0]) < 0.05) {
-                if (++still[0] >= 2) {
+            boolean hit = instance.getNearbyEntities(at, 1.5).stream().anyMatch(e -> e != thrower
+                    && e instanceof net.minestom.server.entity.Player p && !game.isGhost(p)
+                    && p.getBoundingBox().grow(0.6, 0.6, 0.6).boundingBoxRayIntersectionCheck(
+                            last[0].asVec(), at.sub(last[0]).asVec(), p.getPosition().sub(0, 0.3, 0)));
+            if (hit || at.distance(last[0]) < 0.05) {
+                if (hit || ++still[0] >= 2) {
                     spawnBedbug(instance, at, game, team, thrower.getUuid());
                     ball.remove();
                     task[0].cancel();

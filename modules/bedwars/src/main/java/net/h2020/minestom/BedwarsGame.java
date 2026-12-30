@@ -182,6 +182,18 @@ public final class BedwarsGame implements LatticeGame {
                 io.github.term4.polyp.MechanicsKeys.HUNGER,
                 io.github.term4.polyp.presets.vanilla18.Vanilla18.hunger().toBuilder()
                         .exhaustionScale(0f).build());
+        // an egg builds a bridge here and a snowball hatches a bedbug (BedwarsModule): not Polyp's plain throws too
+        io.github.term4.polyp.mechanics.projectile.ProjectileConfig throwing = io.github.term4.polyp.Polyp.getInstance()
+                .profiles().resolve(null, io.github.term4.polyp.MechanicsKeys.PROJECTILES);
+        io.github.term4.polyp.mechanics.projectile.ProjectileConfig.Builder own =
+                io.github.term4.polyp.mechanics.projectile.ProjectileConfig.builder().defaults(throwing.defaults())
+                        .shootables(throwing.shootables().toArray(new io.github.term4.polyp.mechanics.projectile.shootables.Shootable[0]));
+        throwing.typeConfigs.forEach((key, config) -> {
+            if (!key.equals(io.github.term4.polyp.mechanics.projectile.types.Egg.KEY)
+                    && !key.equals(io.github.term4.polyp.mechanics.projectile.types.Snowball.KEY)) own.typeConfigs(config);
+        });
+        io.github.term4.polyp.Polyp.getInstance().profiles().setInstance(arena.instance(),
+                io.github.term4.polyp.MechanicsKeys.PROJECTILES, own.build());
         GameEvents.fire(new GameStateChangeEvent(eventView, null, GameState.WAITING));
     }
 

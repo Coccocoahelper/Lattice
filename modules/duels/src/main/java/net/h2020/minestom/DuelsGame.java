@@ -300,7 +300,7 @@ public final class DuelsGame implements LatticeGame {
                 if (hp <= 0f) { playerDied(p.getUuid()); return; }
                 double len = Math.sqrt(l.x() * l.x() + l.z() * l.z());
                 if (len > 1e-4) {
-                    p.setVelocity(p.getVelocity().add(new Vec(-l.x() / len, 0.15, -l.z() / len).mul(0.35)));
+                    p.setVelocity(p.getVelocity().add(new Vec(-l.x() / len, 0.15, -l.z() / len).mul(0.35 * net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND)));
                 }
             }
         }

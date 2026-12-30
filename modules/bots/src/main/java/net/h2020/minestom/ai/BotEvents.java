@@ -168,12 +168,13 @@ public final class BotEvents {
         events.addListener(net.minestom.server.event.entity.EntitySpawnEvent.class, e -> {
             AIListener l = BotAI.listener();
             if (l == null) return;
-            if (!(e.getEntity() instanceof net.minestom.server.entity.EntityProjectile raw)) return;
+            net.minestom.server.entity.Entity raw = e.getEntity();
             if (raw.getEntityType() != net.minestom.server.entity.EntityType.ENDER_PEARL) return;
             try {
                 net.h2020.minestom.ai.compat.entity.EnderPearl pearl =
                         new net.h2020.minestom.ai.compat.entity.EnderPearl(raw);
-                Object sh = raw.getShooter();
+                Object sh = raw.getEntityMeta() instanceof net.minestom.server.entity.metadata.projectile.ProjectileMeta pm
+                        ? pm.getShooter() : null;
                 if (sh instanceof net.minestom.server.entity.Player sp) pearl.setShooter(Player.of(sp));
                 l.onLaunch(new net.h2020.minestom.ai.compat.event.entity.ProjectileLaunchEvent(pearl));
                 count("projectile");
@@ -243,23 +244,17 @@ public final class BotEvents {
                 count("teleport");
             } catch (Throwable ignored) { }
         });
-        // fishing rod: cast/reel dispatches PlayerFishEvent; bobber hits bridge CAUGHT_ENTITY / IN_GROUND
-        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, e -> {
-            if (!FishingBridge.isRod(e.getItemStack())) return;
-            FishingBridge.onUse(e.getPlayer());
-        });
-        events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, e -> {
-            if (!FishingBridge.isRod(e.getItemStack())) return;
-            FishingBridge.onUse(e.getPlayer());
+        // fishing rod: Polyp casts and reels; its hook bridges FISHING / CAUGHT_ENTITY / IN_GROUND
+        events.addListener(net.minestom.server.event.entity.EntitySpawnEvent.class, e -> {
+            if (e.getEntity() instanceof io.github.term4.polyp.mechanics.projectile.entities.FishingBobberEntity hook
+                    && hook.getShooter() instanceof net.minestom.server.entity.Player owner) FishingBridge.cast(owner, hook);
         });
         events.addListener(net.minestom.server.event.entity.projectile.ProjectileCollideWithEntityEvent.class, e -> {
-            if (!(e.getEntity() instanceof net.minestom.server.entity.EntityProjectile bobber)) return;
-            if (!(e.getTarget() instanceof net.minestom.server.entity.LivingEntity target)) return;
-            if (FishingBridge.caughtEntity(bobber, target)) e.setCancelled(true);
+            if (e.getTarget() instanceof net.minestom.server.entity.LivingEntity target)
+                FishingBridge.caughtEntity(e.getEntity(), target);
         });
         events.addListener(net.minestom.server.event.entity.projectile.ProjectileCollideWithBlockEvent.class, e -> {
-            if (!(e.getEntity() instanceof net.minestom.server.entity.EntityProjectile bobber)) return;
-            FishingBridge.hitGround(bobber);
+            FishingBridge.hitGround(e.getEntity());
         });
         events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, e -> {
             FishingBridge.clearFor(e.getPlayer());

@@ -109,7 +109,7 @@ public final class FireballDrill {
         dir = new Vec(dir.x() / len, dir.y() / len, dir.z() / len);
         EntityProjectile f = new EntityProjectile(target, EntityType.FIREBALL);
         f.setInstance(instance, m);
-        f.setVelocity(dir.mul(FIREBALL_SPEED));
+        f.setVelocity(dir.mul(FIREBALL_SPEED * net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND));
         inFlight.add(f);
         launched++;
         next = MIN_GAP + rnd.nextInt(MAX_GAP - MIN_GAP);
@@ -132,7 +132,7 @@ public final class FireballDrill {
         double len = Math.sqrt(back.x() * back.x() + back.y() * back.y() + back.z() * back.z());
         if (len < 1.0E-4) return true;   // at the eye: treat as a deflect without a direction
         Vec v = new Vec(back.x() / len * 1.4, back.y() / len * 1.4, back.z() / len * 1.4);
-        f.setVelocity(v);
+        f.setVelocity(v.mul(net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND));
         int[] s = score(p.getUuid());
         s[0]++;
         s[2]++;

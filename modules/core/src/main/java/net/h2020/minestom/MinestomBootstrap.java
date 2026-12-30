@@ -119,6 +119,7 @@ public final class MinestomBootstrap {
         LobbyProtection.install(events, games);
         // item pickup: Minestom fires PickupItemEvent but never puts the stack into the inventory
         ItemPickup.install(events, games);
+        ProjectileLimits.install(events);
         // item drops: Minestom fires ItemDropEvent and clears the hand but never spawns an ItemEntity
         ItemDrop.install(events, games);
 
@@ -529,18 +530,6 @@ public final class MinestomBootstrap {
         // consumables: potions and the golden apple apply their effect when used
         events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event ->
                 ItemEffects.use(event.getPlayer(), event.getItemStack()));
-        // ender pearl: launch the projectile and consume the stack (the landing handler teleports the thrower)
-        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
-            if (event.getItemStack().material() != net.minestom.server.item.Material.ENDER_PEARL) return;
-            if (games.gameAt(event.getPlayer().getInstance()) == null) return;
-            if (EnderPearlGadget.launch(event.getPlayer()) == null) return;
-            int held = event.getPlayer().getHeldSlot() & 0xFF;
-            net.minestom.server.item.ItemStack raw = event.getPlayer().getInventory().getItemStack(held);
-            if (raw == null || raw.isAir()) return;
-            event.getPlayer().getInventory().setItemStack(held, raw.amount() > 1
-                    ? raw.withAmount(raw.amount() - 1) : net.minestom.server.item.ItemStack.AIR);
-        });
-
         // block breaking outside a game (all lobby instances) is denied, and the client gets the block back
         events.addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
             if (games.gameAt(event.getInstance()) == null) BlockResync.deny(event);

@@ -1022,7 +1022,7 @@ public final class SkywarsGame implements LatticeGame {
         Entity fw = new Entity(EntityType.FIREWORK_ROCKET);
         fw.setNoGravity(true);
         fw.setInstance(arena.instance(), at);
-        fw.setVelocity(new Vec(0, 0.6, 0));
+        fw.setVelocity(new Vec(0, 0.6 * net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND, 0));
         MinecraftServer.getSchedulerManager().buildTask(() -> { if (!fw.isRemoved()) fw.remove(); })
                 .delay(TaskSchedule.tick(30)).schedule();
         Sounds.play(p, Sounds.FIREWORK_LAUNCH, at.x(), at.y(), at.z());

@@ -1,6 +1,7 @@
 package net.h2020.minestom;
 
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.ServerFlag;
 import net.minestom.server.coordinate.BlockVec;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -52,13 +53,13 @@ public final class BridgeEggGadget {
         EntityProjectile egg = new EntityProjectile(thrower, EntityType.EGG);
         egg.setInstance(instance, eye);
         Vec dir = p.direction();
-        egg.setVelocity(dir.mul(THROW_SPEED));
+        egg.setVelocity(dir.mul(THROW_SPEED * ServerFlag.SERVER_TICKS_PER_SECOND));
         Pos start = p;
         Task[] task = new Task[1];
         int[] ticks = {0};
         task[0] = MinecraftServer.getSchedulerManager().buildTask(() -> {
             ticks[0]++;
-            if (egg.isRemoved() || ticks[0] > MAX_TICKS) { task[0].cancel(); return; }
+            if (egg.isRemoved() || ticks[0] > MAX_TICKS) { egg.remove(); task[0].cancel(); return; }
             Pos l = egg.getPosition();
             double dx = l.x() - start.x(), dy = l.y() - start.y(), dz = l.z() - start.z();
             double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
