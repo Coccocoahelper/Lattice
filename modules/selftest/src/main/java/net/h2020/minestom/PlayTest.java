@@ -868,6 +868,19 @@ final class PlayTest {
         try (LegacyTestClient c = new LegacyTestClient("PlayOne")) {
             Player p = player("PlayOne");
             LatticeGame g = join(c, p, "duels_uhc");
+            await(() -> g.gameState().equals("COUNTDOWN"), 20);
+            Pos start = p.getPosition();
+            onTick(() -> { p.getInventory().setItemStack(3, ItemStack.of(Material.LAVA_BUCKET)); return null; });
+            c.hold(3);
+            Thread.sleep(200);
+            int bx = start.blockX() + 1, by = start.blockY() - 1, bz = start.blockZ();
+            c.useOn(bx, by, bz, 1);
+            c.use();
+            c.dig(0, bx, by, bz, 1);
+            c.dig(2, bx, by, bz, 1);
+            Thread.sleep(400);
+            check(!g.gameState().equals("COUNTDOWN") || p.getInventory().getItemStack(3).material() == Material.LAVA_BUCKET && !p.getInstance().getBlock(bx, by, bz).air() && around(p.getInstance(), start, 4, "lava") == 0,
+                    "liquids: nothing is poured or broken in the countdown, " + g.gameState());
             await(() -> g.gameState().equals("PLAYING"), 50);
             Thread.sleep(500);
             var world = p.getInstance();
@@ -932,6 +945,16 @@ final class PlayTest {
             Thread.sleep(1500);
             check(p.getHealth() < 20f && p.getFireTicks() > 0, "liquids: lava burns: health " + p.getHealth() + ", on fire for " + p.getFireTicks());
             onTick(() -> { p.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.FIRE_RESISTANCE, 1, 1200)); p.setHealth(20f); return null; });
+            // a fire goes out
+            onTick(() -> { p.getInventory().setItemStack(7, ItemStack.of(Material.FLINT_AND_STEEL)); return null; });
+            c.hold(7);
+            c.moveTo(x + 0.5, y + 1, z - 6.5, 180, 45, true);
+            Thread.sleep(150);
+            c.useOn(x, y, z - 9, 1);
+            await(() -> !world.getBlock(x, y + 1, z - 9).air(), 2);
+            boolean lit = world.getBlock(x, y + 1, z - 9).compare(net.minestom.server.instance.block.Block.FIRE);
+            await(() -> world.getBlock(x, y + 1, z - 9).air(), 17);
+            check(lit && world.getBlock(x, y + 1, z - 9).air(), "liquids: a fire burns and goes out: " + lit);
             // water over it
             for (int i = 0; i < 9; i++) if (p.getInventory().getItemStack(i).material() == Material.WATER_BUCKET) slot = i;
             c.hold(slot);

@@ -434,6 +434,12 @@ public final class MinestomBootstrap {
                     if (deny != null) { event.getPlayer().sendMessage(Component.text(deny)); return; }
                 }
                 inst.setBlock(bpos, fire);
+                // Bed Wars counts down its own fires; elsewhere one goes out after 5 to 15 seconds, on netherrack never
+                if (!(runningBucket instanceof LatticeGame own && !own.keepsBuckets())
+                        && !inst.getBlock(bpos.add(0, -1, 0)).compare(Block.NETHERRACK))
+                    inst.scheduler().buildTask(() -> {
+                        if (inst.isChunkLoaded(bpos) && inst.getBlock(bpos).compare(Block.FIRE)) inst.setBlock(bpos, Block.AIR);
+                    }).delay(net.minestom.server.timer.TaskSchedule.tick(100 + java.util.concurrent.ThreadLocalRandom.current().nextInt(200))).schedule();
                 if (runningBucket instanceof LatticeGame rule) rule.onBlockPlaced(event.getPlayer(), bpos, fire);
                 return;
             }

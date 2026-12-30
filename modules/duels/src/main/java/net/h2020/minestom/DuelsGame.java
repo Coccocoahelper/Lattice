@@ -267,6 +267,14 @@ public final class DuelsGame implements LatticeGame {
     }
 
     /** Only watching: neither of the two fighters, or the one who has just lost. */
+    /** Nothing is built, poured or broken before the round begins and after it is over. */
+    @Override public String placeDenial(Player p, net.minestom.server.coordinate.BlockVec pos, net.minestom.server.instance.block.Block block) {
+        return canBreak(p, pos, block) ? null : "\u00a7cYou can't place blocks right now!";
+    }
+    @Override public boolean canBreak(Player p, net.minestom.server.coordinate.BlockVec pos, net.minestom.server.instance.block.Block block) {
+        return state == State.PLAYING && p != null && !isGhost(p);
+    }
+
     @Override public boolean isGhost(Player p) {
         return p != null && (slotOf(p.getUuid()) < 0 || p.getGameMode() == net.minestom.server.entity.GameMode.SPECTATOR);
     }

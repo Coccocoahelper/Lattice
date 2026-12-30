@@ -110,6 +110,11 @@ public final class DuelsModule implements LatticeModule {
             }
         });
 
+        ctx.events().addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
+            if (games.gameAt(event.getInstance()) instanceof DuelsGame dg && !dg.canBreak(event.getPlayer(), event.getBlockPosition(), event.getBlock()))
+                BlockResync.deny(event);
+        });
+
         // damage rules: no damage outside a live round, no melee in Bow, no fall damage in Sumo, and Boxing/Sumo
         // hits keep their knockback/hurt flash but restore health next tick (the Bukkit DuelsListener rules)
         final Map<UUID, Float> healthBefore = new ConcurrentHashMap<UUID, Float>();
