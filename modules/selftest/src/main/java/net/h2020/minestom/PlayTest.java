@@ -52,6 +52,7 @@ final class PlayTest {
                         case "replay" -> replay();
                         case "menus" -> menus();
                         case "rough" -> rough();
+                        case "crowd" -> crowd();
                         case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
@@ -666,6 +667,53 @@ final class PlayTest {
         check(player("PlayTwo") != null, "rough: afterwards the name can join again");
         d.close();
         Thread.sleep(300);
+    }
+
+    /** Many 1.8 clients at once, all of them walking: first in the lobby, then in games. The clients share the machine. */
+    private static void crowd() throws Exception {
+        int many = Integer.getInteger("lattice.play.crowd", 60);
+        java.util.List<LegacyTestClient> all = new java.util.ArrayList<>();
+        java.util.List<Player> players = new java.util.ArrayList<>();
+        long t0 = System.nanoTime();
+        for (int i = 0; i < many; i++) {
+            all.add(new LegacyTestClient("Crowd" + i));
+            players.add(player("Crowd" + i));
+        }
+        System.out.printf(java.util.Locale.ROOT, "[play] %d clients joined in %.1f s%n", many, (System.nanoTime() - t0) / 1e9);
+        java.util.List<Double> ticks = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.server.ServerTickMonitorEvent.class,
+                e -> ticks.add(e.getTickMonitor().getTickTime()));
+        boolean[] over = new boolean[1];
+        Thread walk = Thread.ofPlatform().daemon().start(() -> {
+            for (int n = 0; !over[0]; n++) {
+                for (int i = 0; i < many; i++) {
+                    LegacyTestClient c = all.get(i);
+                    double a = n * 0.1 + i;
+                    try { c.moveTo(c.x + Math.cos(a) * 0.2, c.y, c.z + Math.sin(a) * 0.2, (float) (n * 7 % 360), 0, true); } catch (java.io.IOException gone) { }
+                }
+                sleep(50);
+            }
+        });
+        for (String where : new String[]{"lobby", "waiting", "games"}) {
+            if (where.equals("waiting")) for (int i = 0; i < many; i++) all.get(i).say("/play " + (i % 2 == 0 ? "bedwars_eight_one" : "solo_normal"));
+            if (where.equals("games")) onTick(() -> { for (Object g : Games.current().all()) ((LatticeGame) g).forceStart(); return null; });
+            Thread.sleep(6000);
+            ticks.clear();
+            Thread.sleep(15000);
+            java.util.List<Double> ms = new java.util.ArrayList<>(ticks);
+            java.util.Collections.sort(ms);
+            long on = players.stream().filter(Player::isOnline).count(), in = players.stream().filter(p -> game(p) != null).count();
+            System.out.printf(java.util.Locale.ROOT, "[play] crowd, %s: %d online, %d in %d games, %d ticks, mean %.1f ms, 99%% < %.1f, longest %.1f%n",
+                    where, on, in, Games.current().all().size(), ms.size(), ms.stream().mapToDouble(d -> d).average().orElse(0),
+                    ms.get(ms.size() * 99 / 100), ms.getLast());
+            check(on == many, "crowd: nobody lost in " + where);
+            check(ms.size() > 280, "crowd: twenty ticks a second in " + where);
+        }
+        over[0] = true;
+        walk.join();
+        for (LegacyTestClient c : all) c.close();
+        Thread.sleep(1500);
+        check(players.stream().noneMatch(Player::isOnline), "crowd: all gone");
     }
 
     /** Who is an operator: players from this machine, but not everybody whose client comes in through the 1.8 layer. */
