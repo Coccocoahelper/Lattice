@@ -201,13 +201,9 @@ public final class BedwarsModule implements LatticeModule {
                 }
             }
             bw.recordDamageEvent(victim, dmg);
-            if (type.equals("arrow") && attacker instanceof Player shooter && shooter != victim) {
-                net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
-                    if (!victim.isOnline() || bw.isOut(victim.getUuid())) return;
-                    String hp = String.format(java.util.Locale.ROOT, "%.1f", victim.getHealth());
-                    shooter.sendMessage(Component.text(bw.feedName(victim.getUuid()) + "\u00a77 is on \u00a7c"
-                            + hp + "\u00a77 HP!"));
-                }).delay(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
+            if (type.equals("arrow") && attacker instanceof Player shooter && shooter != victim
+                    && victim.getHealth() > dmg.getAmount()) {
+                ArrowDamage.tell(shooter, victim, bw.feedName(victim.getUuid()));
             }
         });
 

@@ -119,7 +119,6 @@ public final class DuelsModule implements LatticeModule {
             if (!(game instanceof DuelsGame dg)) return;
             if (dg.state() != DuelsGame.State.PLAYING) { event.setCancelled(true); return; }
             var dmg = event.getDamage();
-            // (an arrow names its shooter as the source as well: only the kind of damage tells the two apart)
             if (dg.mode().rangedOnly() && dmg.getType().name().contains("player_attack")) {
                 event.setCancelled(true);
                 return;
@@ -128,6 +127,8 @@ public final class DuelsModule implements LatticeModule {
                 event.setCancelled(true);
                 return;
             }
+            if (dmg.getType().key().equals(ArrowDamage.KEY) && dmg.getAttacker() instanceof Player shooter && shooter != victim)
+                ArrowDamage.tell(shooter, victim, "\u00a7f" + victim.getUsername());
             if (dg.noHealthLoss() && dmg.getAttacker() instanceof Player) {
                 float hp = victim.getHealth();
                 if (dmg.getAmount() >= hp) dmg.setAmount(Math.max(0.5f, hp - 1f));

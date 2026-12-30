@@ -148,6 +148,8 @@ public final class MinestomBootstrap {
                         .set(io.github.term4.polyp.MechanicsKeys.TNT,
                                 io.github.term4.polyp.presets.hypixel.Tnt.config().toBuilder()
                                         .igniteOnPlace(false).build())
+                        .set(io.github.term4.polyp.MechanicsKeys.PROJECTILES, ArrowDamage.in(
+                                io.github.term4.polyp.presets.Preset.HYPIXEL_BEDWARS.profile().get(io.github.term4.polyp.MechanicsKeys.PROJECTILES)))
                         .build();
         polyp.profiles().setGlobal(pvpProfile);
         // lobby falls are free (the hub's void guard owns them); game falls use Polyp's fall damage

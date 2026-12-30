@@ -183,7 +183,10 @@ public final class SkywarsModule implements LatticeModule {
             lastCause.put(victim.getUuid(), cause);
             if (killerId != null) lastDamager.put(victim.getUuid(), killerId);
             float hp = victim.getHealth();
-            if (!typeKey.contains("void") && hp - dmg.getAmount() > 0) return;
+            if (!typeKey.contains("void") && hp - dmg.getAmount() > 0) {
+                if (cause == DeathCause.BOW && killerId != null) ArrowDamage.tell(attacker, victim, sw.coloredName(victim.getUuid()));
+                return;
+            }
             event.setCancelled(true);
             UUID credit = killerId != null ? killerId : sw.recentAttacker(victim.getUuid());
             if (cause == DeathCause.DRAGON) credit = null;

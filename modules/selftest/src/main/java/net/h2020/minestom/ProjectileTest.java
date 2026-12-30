@@ -151,7 +151,8 @@ final class ProjectileTest {
             net.minestom.server.listener.PlayerActionListener.playerActionListener(new ClientPlayerActionPacket(ClientPlayerActionPacket.Status.UPDATE_ITEM_STATE, BlockVec.ZERO, BlockFace.BOTTOM, 1), one);
             for (int i = 0; i < 20; i++) BotGameTrace.step();
             float arrow = before - two.getHealth();
-            boolean good = arrow > 0 && (blow > 0) == mode.equals("duels_classic");
+            boolean good = arrow > 0 && (blow > 0) == mode.equals("duels_classic")
+                    && two.getLastDamageSource().getType().equals(net.minestom.server.entity.damage.DamageType.ARROW);
             ok &= good;
             System.out.println("[projectile] " + (good ? "ok     " : "NOT OK ") + mode + ": a blow costs " + blow + " health, an arrow " + arrow);
             game.stop();

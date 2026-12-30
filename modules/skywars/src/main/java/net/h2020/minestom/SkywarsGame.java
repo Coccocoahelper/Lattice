@@ -447,7 +447,7 @@ public final class SkywarsGame implements LatticeGame {
         } catch (Throwable t) { return "\u00a77" + p.getUsername(); }
     }
 
-    private String coloredName(UUID id) {
+    String coloredName(UUID id) {
         Player p = online(id);
         String name = p == null ? "?" : p.getUsername();
         if (teamSize > 1) return teamColor(id) + name;
