@@ -58,6 +58,7 @@ final class PlayTest {
                         case "enchant" -> enchant();
                         case "liquids" -> liquids();
                         case "private" -> closed();
+                        case "abandoned" -> abandoned();
                         case "teams" -> { friends(); teams("teams_normal"); teams("bedwars_eight_two"); }
                         case "hands" -> hands();
                         case "memory" -> memory();
@@ -935,6 +936,35 @@ final class PlayTest {
     }
 
     /** A game with a code: friends come in with it, others and bots do not. */
+    /** A waiting game that its only player left is kept for the next one and closed after five minutes, not before. */
+    private static void abandoned() throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne"); LegacyTestClient d = new LegacyTestClient("PlayTwo")) {
+            Player one = player("PlayOne"), two = player("PlayTwo");
+            for (String mode : new String[]{"bedwars_eight_one", "solo_normal"}) {
+                c.say("/play " + mode);
+                await(() -> game(one) != null, 10);
+                LatticeGame g = game(one);
+                check(g != null && !g.gameState().equals("PLAYING"), "abandoned: in a waiting game of " + mode);
+                if (g == null) return;
+                Thread.sleep(1500);
+                c.say("/lobby");
+                await(() -> game(one) == null, 10);
+                long left = System.currentTimeMillis();
+                if (mode.equals("solo_normal")) {
+                    d.say("/play " + mode);
+                    await(() -> game(two) != null, 10);
+                    check(game(two) == g, "abandoned: the next player gets into the same game");
+                    d.say("/lobby");
+                    await(() -> game(two) == null, 10);
+                    left = System.currentTimeMillis();
+                }
+                await(() -> !Games.current().all().contains(g), 330);
+                long s = (System.currentTimeMillis() - left) / 1000;
+                check(!Games.current().all().contains(g) && s >= 290, "abandoned: " + mode + " " + (Games.current().all().contains(g) ? "still there" : "closed") + " after " + s + " s, " + g.gameState());
+            }
+        }
+    }
+
     private static void closed() throws Exception {
         try (LegacyTestClient c = new LegacyTestClient("PlayOne"); LegacyTestClient d = new LegacyTestClient("PlayTwo"); LegacyTestClient e = new LegacyTestClient("PlayThree")) {
             Player one = player("PlayOne"), two = player("PlayTwo"), three = player("PlayThree");
