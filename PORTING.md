@@ -365,7 +365,9 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 - **Leave**: `/lattice leave` exists; a duels leave gives the opponent the duel and frees the slot
   (winnerIsOpponent=true, slot0=null).
 - **Buckets**: a water/lava bucket use in a game fills the face's neighbour block (Block.fromKey) and leaves an
-  empty bucket in hand; Minestom simulates no flow, so the source block stays put.
+  empty bucket in hand, except in Bed Wars, which uses it up. `Liquids` lets what was poured flow with the 1.8 rules
+  (levels, nearest drop, drying up, two sources make a third, stone where water and lava meet); liquids of the map stay
+  as they are. An empty bucket takes a source up again, found by the server along the player's view.
 - **Block placing**: listener added (needs a live client to exercise; compile + full selftest pass).
 - **Profile YAML + ranks**: a profile with rank MVP_PLUS / plus BLUE, level 42, all Bed Wars/SkyWars stats, lobby
   choice `Summer Bedwars Lobby 2025`, pick timestamp 1700000000000 and plugin data `bedwars.quickbuy` round-trips
@@ -491,8 +493,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   - End screen uses `PlayAgain.giveItem`/`PlayAgain.sendPrompt` (clickable `/playagain`) and records the actual
     `modeId` (falling back to 4-team 4v4v4v4 / 8-team solo) for `/playagain`; upgrade icons show the Bukkit glint
     when owned; dragon names use the team colour.
-  - Remaining Minestom limits found in the final diff (not closable in this stack): bucket filling has no Minestom
-    `PlayerBucketFillEvent` (water/lava sources cannot be collected); dragons and Bedbug/Dream Defender mobs have
+  - Remaining Minestom limits found in the final diff (not closable in this stack): dragons and Bedbug/Dream Defender mobs have
     steering/chase only, no vanilla attack/breath damage; fire/lava block spread/burn/ignite/decay events are not
     simulated; team chests use position-bound block-handler inventories (no Spigot chest tile-entity NBT); live client menu/chest and
     BelowNameHealth rendering remain unexercised headless.
@@ -521,8 +522,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
   - Remaining waiting-lobby differences that cannot match 1:1 on Minestom: the in-game `BedwarsScoreboard` writes
     the waiting lines directly, so a custom `bedwars-waiting` override in `sidebar.yml` is not read (the shipped
     default is identical); waiting-state chat/sideboard broadcasts still skip fake-connection bots (Bukkit sent
-    to every player object); `privateCode`/private-game caps are not implemented on this branch, so the waiting cap
-    is always the mode cap; waiting players can still click map chests/items because Minestom has no Bukkit
+    to every player object); waiting players can still click map chests/items because Minestom has no Bukkit
     `PlayerInteractEvent` blanket cancel (block place/break and team chest deposits are already denied); sounds use
     the modern key equivalents (`block.note_block.hat` for `NOTE_STICKS`).
   - Separate lobby instances were added for Bed Wars, SkyWars, Duels and Practice (real `swofty_lobby_bedwars`,
@@ -545,7 +545,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
    Mirage, Rooftop and Grave and the SkyWars copies of Frost, Horizon and Agni Temple have no world and are left out
    of the rotation; they need captures of their own.
 2. **Signs on maps**: the loader keeps no block entities, so every sign is empty and skulls have no owner.
-3. **Admin commands**: `npc`, `build`, private games and the Bukkit map probes answer that they are not ported.
+3. **Admin commands**: `npc`, `build` and the Bukkit map probes answer that they are not ported. Private games: `/private [players] [mode] [map]` and `/joincode <code>`.
 4. **Delete the Bukkit modules** as each is replaced.
 
 ## How the port is being approached
@@ -1000,7 +1000,7 @@ Gaps/limits:
   are Polyp's, without loot, and some
   WorldView 1.8 section/collision cache shortcuts remain (collision boxes now used for realism); fire/lava
   simulation is a lightweight per-second model (no full vanilla block-update ticks, lava capped at 3 cells/80
-  blocks, water does not flow beyond dousing); team chests are real position-bound block-handler inventories
+  blocks; poured water flows through `Liquids`); team chests are real position-bound block-handler inventories
   (open/deposit tested headless, no Spigot chest tile-entity NBT); live-client rendering and the 7 duplicate
   maps / remaining Via 1.8 layer gaps remain as documented above.
 

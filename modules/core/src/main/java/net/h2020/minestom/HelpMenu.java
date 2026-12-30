@@ -14,9 +14,17 @@ public final class HelpMenu {
     private static final String[][] PLAY = {
             {"/play bedwars_eight_one", "Bed Wars Solo (also _eight_two, _four_three, _four_four)"},
             {"/play solo_normal", "SkyWars Solo Normal (also solo_insane, teams_normal, teams_insane)"},
+            {"/duel ", "Challenge a player: /duel <player>, they answer with accept or deny"},
+            {"/practice", "Bridging, clutching, fireball and bow drills"},
+            {"/private 2", "Bed Wars with friends: /private [players] [mode] [map] gives a code"},
+            {"/joincode ", "Into a private game: /joincode <code>"},
+            {"/spectate ", "Watch a player's game: /spectate <player>"},
+            {"/playagain", "Another game of the last mode"},
+            {"/rejoin", "Back into a running game after a lost connection"},
+            {"/lattice replay list", "Your recorded games"},
+            {"/settings", "Your settings"},
             {"/lobby", "Back to the lobby (aliases /l, /hub)"},
             {"/shout ", "Bed Wars: talk to every team in team modes"},
-            {"/report ", "Report a player to Watchdog (alias /wdr)"},
     };
 
     private static final String[][] ADMIN = {
