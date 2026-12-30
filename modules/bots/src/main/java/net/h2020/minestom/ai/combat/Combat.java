@@ -65,6 +65,8 @@ public final class Combat {
     public boolean allowRod = true;
     /** Set by a range drill: every fight is a bow fight, whatever the persona likes. */
     public boolean forceBow;
+    /** There is nobody else to fight here: never leave a target alone for a while because a fight got nowhere. */
+    public boolean onlyEnemy;
     public boolean allowBow = true, allowThrowables = true, allowFireball = false, allowPearl = false, allowGapple = true;
     public boolean allowChase = true;
     /** Our bed is gone (set by the Bed Wars brain): trade kills and beds, and use the clutch kit. */
@@ -215,7 +217,7 @@ public final class Combat {
     // progress toward the target: a fight that never gets into reach (target across the void, behind a wall, no path)
     // is given up instead of standing there forever
     private double bestDist;
-    private long bestDistTick;
+    private long bestDistTick, triedAgain;
     private final java.util.Map<java.util.UUID, Long> ignoreUntil = new java.util.HashMap<>();
     private int losCache = Raycast.CLEAR;
     private long losTick = -100;
@@ -311,6 +313,12 @@ public final class Combat {
     private boolean outOfSight(Sighting s) { return s != null && !s.visible && s.unseenSeconds(ctx.tick) > 6; }
 
     private void giveUp() {
+        if (onlyEnemy) {
+            bestDist = Double.MAX_VALUE;
+            bestDistTick = triedAgain = ctx.tick;
+            if (ctx.nav.failed()) ctx.nav.stop();
+            return;
+        }
         if (target != null) ignoreUntil.put(target.getUniqueId(), ctx.tick + 400);
         disengage();
         if (ctx.nav.active() || ctx.nav.failed()) ctx.nav.stop();
@@ -742,7 +750,7 @@ public final class Combat {
         if (rodCooldown > 0) rodCooldown--;
         if (ctx.tick % 30 == 0) cpsNow = sampleCps();
         if (d < bestDist - 0.5) { bestDist = d; bestDistTick = ctx.tick; }
-        long noHitsFor = ctx.tick - Math.max(Math.max(lastHitLanded, lastHurt), engagedAt);
+        long noHitsFor = ctx.tick - Math.max(Math.max(lastHitLanded, lastHurt), Math.max(engagedAt, triedAgain));
         // closing in, or trading hits, is progress; standing in "reach" swinging at a wall/pane is not
         long stalledFor = Math.min(ctx.tick - bestDistTick, noHitsFor);
         if (CombatStats.v2) { v2Tick(me, tl, d, stalledFor, noHitsFor); return; }
@@ -1004,11 +1012,18 @@ public final class Combat {
             doing = "chase";
             if (allowChase) {
                 ctx.motor.stayGrounded(false);         // the way there may need a step up
-                ctx.nav.follow(tl, 1.8, chaseOptions);
+                // near and still no hit: something is between the two, so right up to them
+                ctx.nav.follow(tl, d < 3.5 && noHitsFor > 60 ? 0.9 : 1.8, chaseOptions);
                 ctx.nav.tick();
                 if (ctx.nav.failed()) {
                     if (tryEngagePearl(tl, d)) return;
                     giveUp();
+                    return;
+                }
+                if (ctx.nav.arrived() && d < 3.5) {      // there: fight instead of waiting on the spot
+                    ctx.nav.stop();
+                    doing = "melee";
+                    meleeV2(tl, d);
                     return;
                 }
             }
@@ -1325,6 +1340,11 @@ public final class Combat {
             case net.h2020.minestom.ai.ml.DuelPolicy.JUMP_CRIT: { fwd = 1; if (ground) ctx.motor.jump(true); break; }
             default: break;
         }
+        // on top of each other: step round them instead of through them, or both look the wrong way half of the time
+        if (d < 1.5 && !edgeBehind && !onBridge && !jumpedNow && duelStance != net.h2020.minestom.ai.ml.DuelPolicy.SPACE) {
+            fwd = -0.4;
+            strafe = true;
+        }
         // Classic 1.8 reach control: the swing reaches about three blocks, so a good player lives at the edge of it -
         // in for the hit, out of theirs. Only when the stance is not dictating footwork, and only for hands that can
         // hold a distance at all.
@@ -1332,10 +1352,10 @@ public final class Combat {
             // Reach is 3 blocks of ray but the swing starts at 4.0-4.2, so the correct behaviour is to keep closing
             // until the click lands, then hold that distance by strafing. Backing off inside 3.3 blocks - which is
             // well inside our own reach - was why bots hovered at the edge of the fight and looked stationary.
-            if (comboing) { fwd = 1; CombatStats.inc("pvp.reach.combo"); }
+            if (comboing && d > 1.5) { fwd = 1; CombatStats.inc("pvp.reach.combo"); }
             else if (d > 3.9) { fwd = 1; CombatStats.inc("pvp.reach.close"); }
             else if (d > 2.9) { fwd = 0.35f; CombatStats.inc("pvp.reach.hold"); }
-            else { fwd = 1; CombatStats.inc("pvp.reach.press"); }
+            else if (d > 1.5) { fwd = 1; CombatStats.inc("pvp.reach.press"); }
         }
         // turning into their swing: a hit that lands while we face it pushes us less far off line than one we never
         // saw. The strafe flips the tick we take damage, which also breaks their aim pattern.
@@ -1727,12 +1747,12 @@ public final class Combat {
             if (style.kiter && gearDiff > 4) wantBow = true;
         }
         double minBow = v2 && (punch || (style.kiter && gearDiff > 4)) ? 7 : 9;
-        boolean bowRange = d > minBow && d < 45;
+        boolean bowRange = (d > minBow || forceBow) && d < 45;
         if (allowBow && wantBow && (bowRange || drawTicks > 0) && hasBow) {
-            if (d < 6) { drawTicks = 0; return false; } // they closed in: switch to sword
+            if (d < 6 && !forceBow) { drawTicks = 0; return false; } // they closed in: switch to sword
             if (!Inv.equip(ctx.player, ctx.c, Inv.BOW, 2)) return true;
             if (drawTicks == 0) {
-                if (rangedCooldown > 0) { standOrStrafe(); return true; }
+                if (rangedCooldown > 0) { bowSteps(tl, d); return true; }
                 drawTarget = AIMath.range(ctx.rng, 15, 24);
                 if (v2 && d > 25) drawTarget = AIMath.range(ctx.rng, 20, 26); // full draw for long shots
             }
@@ -1750,10 +1770,31 @@ public final class Combat {
                 rangedCooldown = AIMath.range(ctx.rng, 6, 14);
                 CombatStats.inc(punch ? "bow.punch" : "bow");
             }
-            standOrStrafe();
+            bowSteps(tl, d);
             return true;
         }
         return false;
+    }
+
+    /** Footwork between two bows: from side to side, away from somebody close and towards somebody far off. */
+    private void bowSteps(Location tl, double d) {
+        if (!forceBow) { standOrStrafe(); return; }
+        if (ctx.tick >= nextStrafeSwitch) {
+            strafeDir = -strafeDir;
+            nextStrafeSwitch = ctx.tick + AIMath.range(ctx.rng, 10, 32);
+        }
+        if (drawTicks == 0) ctx.motor.aimPoint(Motor.P_COMBAT, tl.clone().add(0, 1.4, 0), AimIntent.COMBAT, 0.6);
+        Location me = ctx.pos();
+        double dx = tl.getX() - me.getX(), dz = tl.getZ() - me.getZ(), len = Math.max(1e-3, Math.sqrt(dx * dx + dz * dz));
+        double on = d < 11 ? -1 : d > 20 ? 1 : 0;
+        for (int side : new int[]{strafeDir, -strafeDir, 0}) {
+            double x = (dx * on - dz * side) / len, z = (dz * on + dx * side) / len;
+            if (Math.abs(x) + Math.abs(z) < 1e-3 || !safe(me, x, z)) continue;
+            if (side == -strafeDir) strafeDir = side;
+            ctx.motor.moveToward(x, z);
+            break;
+        }
+        if (drawTicks == 0 && ctx.c.onGround() && ctx.rng.nextDouble() < 0.04) ctx.motor.jump(true);
     }
 
     private void standOrStrafe() {

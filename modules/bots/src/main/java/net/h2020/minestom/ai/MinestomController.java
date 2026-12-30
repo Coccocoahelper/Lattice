@@ -88,7 +88,7 @@ public final class MinestomController implements BotController {
     private double targetBlockDist = Double.MAX_VALUE;
     private int breakX = Integer.MIN_VALUE, breakY, breakZ;
     private int breakProgress, breakNeed;
-    /** The hotbar slot being eaten or drunk from, or -1. */
+    /** The hotbar slot whose item is in use (eating, drinking, drawing, blocking), or -1. */
     private int eating = -1;
 
     public MinestomController(Bot bot) {
@@ -306,15 +306,16 @@ public final class MinestomController implements BotController {
         net.minestom.server.item.Material mat = raw.material();
         net.minestom.server.instance.block.Block itemBlock = mat.block();
         if (itemBlock != null && !itemBlock.air()) return;        // a block that could not be placed: nothing to use
-        // food and drinks take their time, like for a client: the server finishes them while the button stays down
+        // food, drinks, bows and blocking last as long as the button stays down, like for a client
+        boolean bow = mat == net.minestom.server.item.Material.BOW, sword = mat.key().value().endsWith("_sword");
         net.minestom.server.item.component.Consumable eaten = raw.get(net.minestom.server.component.DataComponents.CONSUMABLE);
         if (eaten != null && eaten.animation() != net.minestom.server.item.ItemAnimation.EAT
                 && eaten.animation() != net.minestom.server.item.ItemAnimation.DRINK) eaten = null;
         net.minestom.server.event.player.PlayerUseItemEvent ev =
-                new net.minestom.server.event.player.PlayerUseItemEvent(mp, PlayerHand.MAIN, raw, eaten == null ? 32L : eaten.consumeTicks());
+                new net.minestom.server.event.player.PlayerUseItemEvent(mp, PlayerHand.MAIN, raw, bow ? 72000L : sword ? 0L : eaten == null ? 32L : eaten.consumeTicks());
         MinecraftServer.getGlobalEventHandler().call(ev);
         if (ev.isCancelled()) return;
-        if (eaten != null) {
+        if (eaten != null || bow || sword) {
             if (ev.getItemUseTime() <= 0) return;
             mp.refreshItemUse(PlayerHand.MAIN, ev.getItemUseTime());
             mp.refreshActiveHand(true, false, false);
@@ -716,6 +717,10 @@ public final class MinestomController implements BotController {
             // 1.8 sneak scales movement input by 0.3: the walking attribute (0.1) with ground friction
             // settles at ~0.065 b/t, not the 0.13 of later versions.
             moveSpeed = sneak ? 0.065 : (sprint ? 0.28 : 0.215);
+            // eating, drawing a bow and blocking slow a player down to a fifth, and nobody sprints meanwhile
+            if (eating >= 0) moveSpeed = sneak ? 0.013 : 0.043;
+            moveSpeed *= Math.max(0, 1 + 0.2 * (mp.getEffectLevel(net.minestom.server.potion.PotionEffect.SPEED) + 1)
+                    - 0.15 * (mp.getEffectLevel(net.minestom.server.potion.PotionEffect.SLOWNESS) + 1));
         } else {
             mx = 0; mz = 0;
         }
@@ -810,7 +815,7 @@ public final class MinestomController implements BotController {
                 moveVx = moveVx * dragInput + mx * accel;
                 moveVz = moveVz * dragInput + mz * accel;
             } else {
-                double airAccel = (sprint ? 0.026 : 0.02) * 0.98;
+                double airAccel = (eating >= 0 ? 0.004 : sprint ? 0.026 : 0.02) * 0.98;
                 moveVx = moveVx * 0.91 + mx * airAccel;
                 moveVz = moveVz * 0.91 + mz * airAccel;
             }
@@ -942,6 +947,11 @@ public final class MinestomController implements BotController {
         if (leftHeld) leftHeldTick();
         // let go or another slot in hand: the bite was for nothing; done and still held: the next one
         if (eating >= 0 && (!rightHeld || (mp.getHeldSlot() & 0xFF) != eating || !mp.isUsingItem())) {
+            // a bow shoots and a block with the sword ends when the button comes up; changing slots does neither
+            net.minestom.server.item.ItemStack used = mp.getItemInMainHand();
+            if (mp.isUsingItem() && !rightHeld && (mp.getHeldSlot() & 0xFF) == eating && !used.isAir())
+                MinecraftServer.getGlobalEventHandler().call(new net.minestom.server.event.item.PlayerCancelItemUseEvent(mp,
+                        PlayerHand.MAIN, used, mp.getCurrentItemUseTime()));
             if (mp.isUsingItem()) mp.clearItemUse();
             mp.refreshActiveHand(false, false, false);
             eating = -1;

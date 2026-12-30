@@ -319,7 +319,8 @@ public final class BotAI {
             // (kept once it has one: a new brain every pass forgets the path and the fight)
             else if (g.type().family() == GameFamily.DUELS) {
                 if (cur instanceof net.h2020.minestom.ai.brain.ArenaBrain) return;
-                nb = new net.h2020.minestom.ai.brain.ArenaBrain();
+                net.h2020.minestom.ai.brain.ArenaBrain arena = new net.h2020.minestom.ai.brain.ArenaBrain();
+                nb = "duels_bow".equals(g.type().id()) ? arena.rangedOnly() : arena;
             }
             if (nb != null) { b.setBrain(nb); return; }
             if (cur instanceof LobbyBrain) return;

@@ -1177,12 +1177,15 @@ public final class SkywarsBrain extends GameBrain {
     private Player thirdA, thirdB;
     private long thirdUntil;
     private boolean thirdGo;
+    /** Ticks left to watch the two from close by before joining in anyway. */
+    private int thirdWatch;
 
     private void startThird(Perception.Fight f) {
         thirdA = f.attacker;
         thirdB = f.victim;
         thirdUntil = ctx.tick + 20 * 45;
         thirdGo = false;
+        thirdWatch = AIMath.range(ctx.rng, 20 * 6, 20 * 14);
         seg = null;
         segDirect = false;
         set(St.THIRD);
@@ -1221,7 +1224,7 @@ public final class SkywarsBrain extends GameBrain {
         Player strong = weak == thirdA ? thirdB : thirdA;
         ctx.motor.aimEntity(Motor.P_TASK, weak, AimIntent.GLANCE);
         // one is nearly dead, or they stopped fighting: clean up (the weak one if in reach, else the winner)
-        if (low < 7 || f == null) {
+        if (low < 7 || f == null || --thirdWatch <= 0) {
             thirdGo = true;
             Player go = weak.getLocation().distance(me) < 8 ? weak : strong;
             goFor(go);

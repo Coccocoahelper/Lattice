@@ -79,6 +79,8 @@ public final class Navigator {
     public Location goal() { return goal; }
     /** The last place a route was asked for, also after {@link #stop}. */
     public Location lastGoal() { return stuckGoal; }
+    /** A path is being searched and is not there yet. */
+    public boolean planning() { return state == State.PLANNING && ticket != null && !ticket.done(); }
     public boolean active() { return state == State.PLANNING || state == State.MOVING; }
     public boolean arrived() { return state == State.ARRIVED; }
     public boolean failed() { return state == State.FAILED; }
