@@ -293,7 +293,6 @@ public final class SkywarsModule implements LatticeModule {
                     return;
                 }
                 if (m == Material.PAPER) {
-                    sw.leave(p.getUuid());
                     String reply = PlayAgainFlow.requeue(p, ctx.catalog(), games);
                     if (reply != null && !reply.isEmpty()) p.sendMessage(Component.text(reply));
                     return;

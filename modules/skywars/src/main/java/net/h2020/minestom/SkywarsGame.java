@@ -1039,12 +1039,10 @@ public final class SkywarsGame implements LatticeGame {
     private void finishOnce() {
         finished = true;
         if (doomDragon != null) { doomDragon.remove(); doomDragon = null; }
-        for (UUID id : new ArrayList<UUID>(players)) {
-            Player p = online(id);
-            if (p != null) {
-                cleanupPlayer(p);
-                Lobby.send(p);
-            }
+        // everybody in the world, those who only watch too
+        for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) {
+            cleanupPlayer(p);
+            Lobby.send(p);
         }
         if (secondHook != null) { }
         stop();

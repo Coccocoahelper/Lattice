@@ -113,7 +113,6 @@ public final class DreamMenu {
             p.sendMessage(Component.text("\u00a7cDream mode is not registered: " + e.mode().modeId()));
             return;
         }
-        Lobby.enterGame(p);
         p.sendMessage(Component.text(GameStart.byMode(games, catalog, p, mode)));
     }
 

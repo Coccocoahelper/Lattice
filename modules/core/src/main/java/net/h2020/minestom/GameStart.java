@@ -44,6 +44,20 @@ public final class GameStart {
 
     /** Start the game for a mode on a random arena of its family that seats that team count. */
     public static String byMode(Games games, MapCatalog catalog, Player player, GameModes.Mode mode) {
+        LatticeGame from = Lobby.gameOf(player);
+        if (from != null && !from.isGhost(player) && mode.id().equalsIgnoreCase(from.gameModeId())
+                && (from.gameState().equals("WAITING") || from.gameState().equals("COUNTDOWN")))
+            return "\u00a7cYou are already waiting for this game.";
+        String said = queue(games, catalog, player, mode);
+        // no game came of it: not left behind in the world of the last one (a new world takes a moment to load)
+        if (from != null) net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (player.isOnline() && Lobby.gameOf(player) == from && player.getGameMode() != net.minestom.server.entity.GameMode.SPECTATOR)
+                Lobby.send(player);
+        }).delay(net.minestom.server.timer.TaskSchedule.seconds(3)).schedule();
+        return said;
+    }
+
+    private static String queue(Games games, MapCatalog catalog, Player player, GameModes.Mode mode) {
         Lobby.enterGame(player);
         String family = mode.family().toUpperCase(Locale.ROOT);
         if (family.startsWith("BEDWARS")) family = "BEDWARS";

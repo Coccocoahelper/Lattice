@@ -175,7 +175,6 @@ public final class MapSelectorMenu {
         if (slot == 52) { p.closeInventory(); return true; }
         if (slot == 50) {
             p.closeInventory();
-            Lobby.enterGame(p);
             MapInfo chosen = s.selected() == null ? null : catalog.byName(mode.family(), s.selected());
             if (chosen != null) {
                 boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");

@@ -37,6 +37,13 @@ public final class LobbyProtection {
             }
             p.setFireTicks(0);
         });
+        // who is out of a game, or only watches it, hits nobody
+        events.addListener(io.github.term4.polyp.api.event.attack.PreAttackEvent.class, event -> {
+            if (!(event.attacker() instanceof Player p)) return;
+            LatticeGame game = Lobby.gameOf(p);
+            if (game != null && (p.getGameMode() == net.minestom.server.entity.GameMode.SPECTATOR || game.isGhost(p)))
+                event.cancel();
+        });
         events.addListener(ItemDropEvent.class, event -> {
             if (inLobby(event.getPlayer(), games)) event.setCancelled(true);
         });

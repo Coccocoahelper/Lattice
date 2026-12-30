@@ -43,13 +43,14 @@ public final class PlayAgainFlow {
         if (cd > 0) {
             return "\u00a7cYou must wait \u00a7e" + cd + "\u00a7c seconds before using /playagain again!";
         }
-        Object cur = p.getInstance() == null ? null : games.gameAt(p.getInstance());
-        if (cur instanceof LatticeGame lg && !"PRACTICE".equalsIgnoreCase(lg.family())
-                && !"ENDING".equalsIgnoreCase(lg.gameState())) {
-            return "\u00a7cYou are already in a game!";
+        LatticeGame cur = Lobby.gameOf(p);
+        if (cur != null && !"PRACTICE".equalsIgnoreCase(cur.family()) && !"ENDING".equalsIgnoreCase(cur.gameState())) {
+            if (!cur.isGhost(p)) return "\u00a7cYou are already in a game!";
+            // out of a game that still runs: the same mode again
+            GameModes.Mode same = GameModes.byId(cur.gameModeId());
+            if (same != null) mode = same;
         }
         LastGame.stamp(p);
-        Lobby.enterGame(p);
         String reply = GameStart.byMode(games, catalog, p, mode);
         return reply == null ? "" : reply;
     }

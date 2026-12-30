@@ -380,13 +380,8 @@ public final class AdminCommand extends Command {
         if (a.length < 2) { s.sendMessage("\u00a7c/h2020 watch <gameId>"); return; }
         LatticeGame game = gameById(a[1]);
         if (game == null || game.instance() == null) { s.sendMessage("\u00a7cNo game " + a[1] + "."); return; }
-        Object cur = ctx.games().gameAt(p.getInstance());
-        if (cur instanceof LatticeGame lg && lg != game) lg.leave(p.getUuid());
-        Lobby.hideSidebar(p);
-        p.getInventory().clear();
-        p.setGameMode(GameMode.SPECTATOR);
         Pos spawn = game.spectatorSpawn();
-        p.setInstance(game.instance(), spawn == null ? new Pos(0, 64, 0) : spawn);
+        Lobby.watch(p, game.instance(), spawn == null ? new Pos(0, 64, 0) : spawn);
         s.sendMessage("\u00a7aYou are now spectating " + game.gameId() + " (" + game.gameMap() + ").");
     }
 
@@ -397,7 +392,6 @@ public final class AdminCommand extends Command {
         if (target == null || mode == null) {
             s.sendMessage("\u00a7cUnknown player or type."); return;
         }
-        Lobby.enterGame(target);
         s.sendMessage("\u00a7a" + GameStart.byMode(ctx.games(), ctx.catalog(), target, mode));
     }
 

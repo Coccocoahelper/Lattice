@@ -140,11 +140,7 @@ public final class DuelsGame implements LatticeGame {
         stop();
         setState(State.ENDING);
         finished = true;
-        for (int i = 0; i < 2; i++) {
-            if (slots[i] == null) continue;
-            Player p = online(slots[i]);
-            if (p != null) Lobby.send(p);
-        }
+        for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) Lobby.send(p);
     }
     public State state() { return state; }
     public void onSecond(Runnable r) { this.secondHook = r; }
@@ -437,13 +433,10 @@ public final class DuelsGame implements LatticeGame {
 
     private void finishOnce() {
         finished = true;
-        for (int i = 0; i < 2; i++) {
-            if (slots[i] == null) continue;
-            Player p = online(slots[i]);
-            if (p != null) {
-                Titles.clear(p.getUuid());
-                Lobby.send(p);
-            }
+        // everybody in the world, those who only watch too
+        for (Player p : new ArrayList<Player>(arena.instance().getPlayers())) {
+            Titles.clear(p.getUuid());
+            Lobby.send(p);
         }
     }
 
