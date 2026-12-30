@@ -453,6 +453,16 @@ final class LegacyPlayS2C {
             w.writeShort(slot.slot());
             LegacyItems.writeSlot(w, slot.itemStack());
             s.sendLegacy(0x2F, w.toByteArray());
+        } else if (p instanceof net.minestom.server.network.packet.server.play.SetPlayerInventorySlotPacket slot) {
+            int at = slot.slot();
+            if (at < 0 || at > 39) return; // 40 is the off hand
+            // 1.8 takes window 0 only for the hotbar while another window is open; the rest goes by that window
+            boolean open = s.openWindowId != 0 && at >= 9 && at < 36;
+            Wire.Writer w = new Wire.Writer();
+            w.writeByte(open ? s.openWindowId : 0);
+            w.writeShort(at < 9 ? 36 + at : at >= 36 ? 44 - at : open ? s.openWindowSlots + at - 9 : at);
+            LegacyItems.writeSlot(w, slot.itemStack());
+            s.sendLegacy(0x2F, w.toByteArray());
         } else if (p instanceof SetCursorItemPacket cursor) {
             Wire.Writer w = new Wire.Writer();
             w.writeByte(-1);
@@ -507,6 +517,12 @@ final class LegacyPlayS2C {
                 w.writeByte(effectId);
                 s.sendLegacy(0x1E, w.toByteArray());
             }
+        } else if (p instanceof net.minestom.server.network.packet.server.play.EntityAttributesPacket attributes) {
+            handleAttributes(s, attributes);
+        } else if (p instanceof net.minestom.server.network.packet.server.play.CameraPacket camera) {
+            Wire.Writer w = new Wire.Writer();
+            w.writeVarInt(camera.cameraId());
+            s.sendLegacy(0x43, w.toByteArray());
         } else if (p instanceof SetCooldownPacket cooldown) {
             maybeCooldownIndicator(s, cooldown);
         } else if (p instanceof ExplosionPacket explosion) {
@@ -523,6 +539,45 @@ final class LegacyPlayS2C {
             w.writeFloat(0f);
             s.sendLegacy(0x27, w.toByteArray());
         }
+    }
+
+    /** The id 1.8 gives its own sprint modifier; under any other id the client would add a second one. */
+    private static final java.util.UUID SPRINT = java.util.UUID.fromString("662A6B8D-DA3E-4C1C-8813-96EA6097278D");
+
+    /** Speed, slowness, sprinting and extra hearts: a 1.8 client takes them from here, not from the effect. */
+    private static void handleAttributes(LegacySession s,
+            net.minestom.server.network.packet.server.play.EntityAttributesPacket packet) throws IOException {
+        Wire.Writer w = new Wire.Writer();
+        int count = 0;
+        for (var property : packet.properties()) {
+            String key = switch (property.attribute().key().value()) {
+                case "movement_speed" -> "generic.movementSpeed";
+                case "max_health" -> "generic.maxHealth";
+                case "attack_damage" -> "generic.attackDamage";
+                case "knockback_resistance" -> "generic.knockbackResistance";
+                case "follow_range" -> "generic.followRange";
+                default -> null;
+            };
+            if (key == null) continue;
+            count++;
+            w.writeString(key);
+            w.writeDouble(property.value());
+            w.writeVarInt(property.modifiers().size());
+            for (var m : property.modifiers()) {
+                java.util.UUID id = m.id().value().equals("sprinting") ? SPRINT
+                        : java.util.UUID.nameUUIDFromBytes(m.id().asString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                w.writeLong(id.getMostSignificantBits());
+                w.writeLong(id.getLeastSignificantBits());
+                w.writeDouble(m.amount());
+                w.writeByte(m.operation().ordinal());
+            }
+        }
+        if (count == 0) return;
+        Wire.Writer head = new Wire.Writer();
+        head.writeVarInt(packet.entityId());
+        head.writeInt(count);
+        head.writeBytes(w.toByteArray());
+        s.sendLegacy(0x20, head.toByteArray());
     }
 
     private static void handleJoin(LegacySession s, JoinGamePacket join) throws IOException {
