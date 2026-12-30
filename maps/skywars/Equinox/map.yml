@@ -1,35 +1,55 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Equinox"
 family: SKYWARS
-teams: [0]
+teams: [4]
 build-limit: 96
 bounds:
-  min: {x: -41, y: 0, z: -41}
-  max: {x: 41, y: 255, z: 41}
+  min: {x: -56, y: 0, z: -56}
+  max: {x: 56, y: 255, z: 56}
 points:
-  mid.chests:
-    - {x: -26, y: 66, z: -25}
+  island.0.cage:
+    - {x: 20.5, y: 74, z: -22.5, yaw: 42.3}
+  island.0.chests:
+    - {x: 18, y: 61, z: -22}
+    - {x: 21, y: 65, z: -20}
+    - {x: 25, y: 66, z: -26}
+  island.0.bounds:
+    - {x: 2, y: 43, z: -41}
+    - {x: 38, y: 79, z: -5}
+  island.1.cage:
+    - {x: 23.5, y: 74, z: 20.5, yaw: 131.1}
+  island.1.chests:
+    - {x: 22, y: 61, z: 18}
+    - {x: 20, y: 65, z: 21}
+    - {x: 26, y: 66, z: 25}
+  island.1.bounds:
+    - {x: 5, y: 43, z: 2}
+    - {x: 41, y: 79, z: 38}
+  island.2.cage:
+    - {x: -19.5, y: 74, z: 23.5, yaw: 219.7}
+  island.2.chests:
+    - {x: -18, y: 61, z: 22}
+    - {x: -21, y: 65, z: 20}
+    - {x: -25, y: 66, z: 26}
+  island.2.bounds:
+    - {x: -38, y: 39, z: 5}
+    - {x: -2, y: 77, z: 41}
+  island.3.cage:
+    - {x: -22.5, y: 74, z: -19.5, yaw: 310.9}
+  island.3.chests:
     - {x: -22, y: 61, z: -18}
     - {x: -20, y: 65, z: -21}
-    - {x: -14, y: 65, z: 0}
-    - {x: 0, y: 65, z: -14}
-    - {x: -25, y: 66, z: 26}
-    - {x: -21, y: 65, z: 20}
-    - {x: -18, y: 61, z: 22}
-    - {x: -14, y: 65, z: 0}
-    - {x: 0, y: 65, z: 14}
+    - {x: -26, y: 66, z: -25}
+  island.3.bounds:
+    - {x: -41, y: 42, z: -38}
+    - {x: -5, y: 79, z: -2}
+  mid.chests:
     - {x: -14, y: 65, z: 0}
     - {x: 0, y: 65, z: -14}
     - {x: 0, y: 65, z: 14}
     - {x: 14, y: 65, z: 0}
-    - {x: 18, y: 61, z: -22}
-    - {x: 21, y: 65, z: -20}
-    - {x: 25, y: 66, z: -26}
-    - {x: 20, y: 65, z: 21}
-    - {x: 22, y: 61, z: 18}
-    - {x: 26, y: 66, z: 25}
   mid:
-    - {x: 0.5, y: 110, z: 0.5}
+    - {x: -0.5, y: 66, z: 1.5}
   spectator:
     - {x: 0.5, y: 131, z: 0.5}
   waiting.lobby:

@@ -1,31 +1,55 @@
 # Annotated by the built-in importer (net.h2020.maps.MapImporter). Check points in-game.
 name: "Birdhouse"
 family: SKYWARS
-teams: [0]
+teams: [4]
 build-limit: 96
 bounds:
-  min: {x: -44, y: 0, z: -44}
-  max: {x: 44, y: 255, z: 44}
+  min: {x: -58, y: 0, z: -58}
+  max: {x: 58, y: 255, z: 58}
 points:
-  mid.chests:
-    - {x: -29, y: 45, z: -10}
-    - {x: -27, y: 43, z: -1}
-    - {x: -29, y: 45, z: 10}
-    - {x: -10, y: 45, z: -29}
+  island.0.cage:
+    - {x: 0.5, y: 56, z: -28.5, yaw: 1}
+  island.0.chests:
     - {x: 1, y: 43, z: -27}
+    - {x: -10, y: 45, z: -29}
     - {x: 10, y: 45, z: -29}
+  island.0.bounds:
+    - {x: -18, y: 27, z: -43}
+    - {x: 18, y: 51, z: -21}
+  island.1.cage:
+    - {x: 29.5, y: 56, z: 0.5, yaw: 91}
+  island.1.chests:
+    - {x: 27, y: 43, z: 1}
+    - {x: 29, y: 45, z: -10}
+    - {x: 29, y: 45, z: 10}
+  island.1.bounds:
+    - {x: 21, y: 27, z: -18}
+    - {x: 43, y: 51, z: 18}
+  island.2.cage:
+    - {x: 0.5, y: 56, z: 29.5, yaw: 179}
+  island.2.chests:
+    - {x: -1, y: 43, z: 27}
+    - {x: -10, y: 45, z: 29}
+    - {x: 10, y: 45, z: 29}
+  island.2.bounds:
+    - {x: -18, y: 27, z: 21}
+    - {x: 18, y: 51, z: 43}
+  island.3.cage:
+    - {x: -28.5, y: 56, z: 0.5, yaw: 269}
+  island.3.chests:
+    - {x: -27, y: 43, z: -1}
+    - {x: -29, y: 45, z: -10}
+    - {x: -29, y: 45, z: 10}
+  island.3.bounds:
+    - {x: -43, y: 27, z: -18}
+    - {x: -21, y: 51, z: 18}
+  mid.chests:
     - {x: -5, y: 34, z: 5}
     - {x: 5, y: 34, z: -5}
     - {x: 0, y: 48, z: 0}
     - {x: 0, y: 39, z: 0}
-    - {x: -10, y: 45, z: 29}
-    - {x: -1, y: 43, z: 27}
-    - {x: 10, y: 45, z: 29}
-    - {x: 29, y: 45, z: -10}
-    - {x: 27, y: 43, z: 1}
-    - {x: 29, y: 45, z: 10}
   mid:
-    - {x: 0.5, y: 84, z: 0.5}
+    - {x: -0.5, y: 48, z: 0.5}
   spectator:
     - {x: 0.5, y: 105, z: 0.5}
   waiting.lobby:

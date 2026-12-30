@@ -9,7 +9,7 @@ public final class SelfTestModule implements LatticeModule {
     @Override
     public void selfTest(MapCatalog catalog) {
         if (BridgeTrace.run() || BotFillTest.run(catalog) || BotGameTrace.run(catalog) || ReplayWatchTest.run(catalog)
-                || MapImportTest.audit(catalog)) {
+                || MapImportTest.audit(catalog) || MapCheck.run(catalog)) {
             System.exit(0);
         }
         MenuStyleTest.run();

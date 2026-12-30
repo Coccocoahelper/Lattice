@@ -539,16 +539,15 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
 
 ### Not yet (the next steps, in order)
 
-1. **The 7 maps with no capture** — the cross-family duplicate names (Lighthouse, Mirage, Rooftop, Grave, Horizon,
-   Frost, Agni Temple) have a slime file only in one family's folder, so the other family's copy falls back to
-   synthetic platforms. 641 of 648 maps load their real world. This is NOT fixed by a cross-family file lookup:
-   the two maps only share a name. Bed Wars Lighthouse is an 8-team map (bounds ±100, y 65) while Duels
-   Lighthouse is a 106x30 bridge arena (bounds ±53, y 0..255) - loading one for the other puts players in a
-   different world. Those 7 need captures of their own.
+1. **The 7 maps with no capture** — seven names exist in two families (Lighthouse, Mirage, Rooftop, Grave, Horizon,
+   Frost, Agni Temple), but there is one world for each. Six of those worlds were filed under the wrong family: the
+   Bed Wars points stand on their ground, so they are in `slime_worlds/bedwars` now. The Duels copies of Lighthouse,
+   Mirage, Rooftop and Grave and the SkyWars copies of Frost, Horizon and Agni Temple have no world and are left out
+   of the rotation; they need captures of their own.
 2. **Players** — scoreboard, chat formatting, the lobby, NPCs.
 3. **Remaining families** — SkyWars and Duels both have loop skeletons, but no loot, cages, chest refill or the
-   per-mode Duels rules yet. 144 of 240 skywars maps have out-of-range `island.N.cage` data (z ≈ 7.7e10, y = 260) from the earlier
-   import, so `SkywarsGame` falls back to the centre of each island's bounds (sane on all 238 maps that have them).
+   per-mode Duels rules yet. The cage points come from the glass cages in the worlds, see
+   "SkyWars cages" below.
 4. **Delete the Bukkit modules** as each is replaced.
 
 ## How the port is being approached
@@ -921,13 +920,18 @@ Gaps/limits:
   kinds only to a pickaxe, obsidian to a diamond one, glass never.
 - **Player profiles**: `TabFilter` shows only players of the own world, and gives the profiles back at the moment somebody
   enters one, because a client draws no player it has no profile of.
+- **SkyWars cages**: the captured worlds still hold the cages of the round they were taken from. `MapImporter.cages` finds
+  them, and the islands, their chests and the middle follow from them; every map has 4, 12 or 20, nearly all 9 blocks over
+  the ground. `Cage.removeOwn` takes that glass out of the world when a game is made. A world without cages falls back
+  to the pieces of land with chests. `-Dlattice.mapcheck="SKYWARS/.*"` drops two players out of every cage of every
+  map and walks them to a chest.
 - **Snowballs do not vanish on landing**: Polyp 0.3.0 asks for `Particle.ITEM_SNOWBALL`, which this Minestom version no longer has,
   so `ProjectileEntity.tick` throws before it removes the snowball, on every tick. Needs a matching Polyp version.
 - **Remaining gaps (documented platform/scope limits)**: `mapimportdir`, `slimeimport` and `convert`; no `PlayerBucketFillEvent` (bucket filling stays a gap);
   mob AI/pathfinding for Bedbug/Dream Defender remains chase-step only; no direct TNT/fireball explosion damage
   beyond Polyp knockback/block breaking; no fire/lava spread/burn/decay simulation; team chests use
   position-bound block-handler inventories (no chest tile-entity NBT); no live-client render verification; SkyWars potion amplifiers, 7 cross-family duplicate maps
-  without slime capture and 144/240 corrupt cage fallbacks remain as previously documented; `bots-ai.*`
+  without slime capture remain as previously documented; `bots-ai.*`
   config keys remain ignored by the compat plugin config; bot cheat profiles are cosmetic.
 
 ## Batch 3 bot parity and remaining gameplay gaps
@@ -987,7 +991,7 @@ Gaps/limits:
   simulation is a lightweight per-second model (no full vanilla block-update ticks, lava capped at 3 cells/80
   blocks, water does not flow beyond dousing); team chests are real position-bound block-handler inventories
   (open/deposit tested headless, no Spigot chest tile-entity NBT); live-client rendering and the 7 duplicate
-  maps / 144 corrupt cage fallbacks / remaining Via 1.8 layer gaps remain as documented above.
+  maps / remaining Via 1.8 layer gaps remain as documented above.
 
 ## Batch 4: 1.8 auth, real team chests and fishing bridge
 

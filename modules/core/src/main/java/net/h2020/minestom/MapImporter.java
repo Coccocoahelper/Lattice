@@ -29,7 +29,7 @@ public final class MapImporter {
 
     // block ids we look for in the snapshot pass
     private static final int AIR = 0, BED = 26, CHEST = 54, TRAPPED = 146, ENDER = 130, DIAMOND = 57, EMERALD = 133,
-            BARRIER = 166, LADDER = 65;
+            BARRIER = 166, LADDER = 65, GLASS = 20, STAINED_GLASS = 95;
 
     private static final String DUEL_A = "duel.spawn.a", DUEL_B = "duel.spawn.b";
 
@@ -64,6 +64,7 @@ public final class MapImporter {
         final List<int[]> emeralds = new ArrayList<>();
         final List<int[]> barriers = new ArrayList<>();
         final List<int[]> ladders = new ArrayList<>();
+        final List<int[]> glass = new ArrayList<>();
         /** Dye by "x,y,z" for beds that have a colour. */
         final Map<String, Integer> bedDyes;
         private final Map<Long, SlimeReader.Section[]> chunks = new HashMap<>();
@@ -101,6 +102,7 @@ public final class MapImporter {
                             case EMERALD: emeralds.add(new int[]{wx, y, wz}); break;
                             case BARRIER: barriers.add(new int[]{wx, y, wz}); break;
                             case LADDER: ladders.add(new int[]{wx, y, wz}); break;
+                            case GLASS: case STAINED_GLASS: glass.add(new int[]{wx, y, wz}); break;
                             default: break;
                         }
                     }
@@ -163,6 +165,18 @@ public final class MapImporter {
         int topAt(int x, int z) {
             Integer v = top.get(key(x, z));
             return v == null ? -1 : v;
+        }
+
+        /** Take a starting cage out of the column tops, so the island under it is what the column shows. */
+        private void withoutCage(int[] cage) {
+            for (int x = cage[0] - cage[3]; x <= cage[0] + cage[3]; x++)
+                for (int z = cage[2] - cage[3]; z <= cage[2] + cage[3]; z++) {
+                    if (topAt(x, z) > cage[1] + 3) continue;
+                    int y = cage[1] - 2;
+                    while (y >= 0 && id(x, y, z) == AIR) y--;
+                    if (y >= 0) top.put(key(x, z), y);
+                    else top.remove(key(x, z));
+                }
         }
     }
 
@@ -495,8 +509,210 @@ public final class MapImporter {
 
     // ======================================================================================= skywars
 
+    /** How far over the ground a cage hangs where the world has none of its own: what the maps with cages have. */
+    private static final int CAGE_DROP = 9;
+    /** Floor, three blocks of room, roof. */
+    private static final int CAGE_ROOM = 3;
+
+    /**
+     * The starting cages that are still in the world, as {feet x, feet y, feet z, distance of the walls}. All of a map
+     * hang at one height. Some are not plain glass (a player had another cage) or have lost blocks: those are looked for
+     * where the map, being the same on every side, should have one.
+     */
+    static List<int[]> cages(Scan s) {
+        List<int[]> big = new ArrayList<>(), small = new ArrayList<>();
+        for (int[] g : s.glass) {
+            if (cageShell(s, g[0], g[1] + 1, g[2], 2, true) == 100) big.add(new int[]{g[0], g[1] + 1, g[2], 2});
+            else if (cageShell(s, g[0], g[1] + 1, g[2], 1, true) == 100) small.add(new int[]{g[0], g[1] + 1, g[2], 1});
+        }
+        List<int[]> out = big.size() >= small.size() ? big : small;
+        if (out.size() < 2) return List.of();
+        Map<Integer, Integer> heights = new HashMap<>();
+        for (int[] c : out) heights.merge(c[1], 1, Integer::sum);
+        int y = Collections.max(heights.entrySet(), Map.Entry.comparingByValue()).getKey();
+        out.removeIf(c -> Math.abs(c[1] - y) > 1);
+        int sumX = 0, sumZ = 0;
+        for (int[] c : s.chests) { sumX += c[0]; sumZ += c[2]; }
+        int cx = Math.round((float) sumX / s.chests.size()), cz = Math.round((float) sumZ / s.chests.size());
+        for (long k : new java.util.TreeSet<>(s.top.keySet()))
+            for (int wall = 2; wall >= 1; wall--)
+                if (cageShell(s, xOf(k), y, (int) k, wall, false) == 100 && free(s, out, xOf(k), y, (int) k))
+                    out.add(new int[]{xOf(k), y, (int) k, wall});
+        // the list grows while it is read: a cage found this way points at others
+        for (int i = 0; i < out.size(); i++) {
+            int dx = out.get(i)[0] - cx, dz = out.get(i)[2] - cz;
+            for (int[] to : new int[][]{{-dx, -dz}, {-dz, dx}, {dz, -dx}, {-dx, dz}, {dx, -dz}, {dz, dx}, {-dz, -dx}})
+                if (free(s, out, cx + to[0], y, cz + to[1])) out.add(new int[]{cx + to[0], y, cz + to[1], 2});
+        }
+        return out;
+    }
+
+    /** Could a cage hang here: room to stand, and three chests of its own as far away as the chests of another cage are? */
+    private static boolean free(Scan s, List<int[]> cages, int x, int y, int z) {
+        if (s.id(x, y + 1, z) != AIR) return false;
+        for (int[] c : cages) if (Math.abs(c[0] - x) < 7 && Math.abs(c[2] - z) < 7) return false;
+        int[] at = {x, y, z};
+        List<int[]> here = nearestChests(s, at);
+        for (int[] chest : here)
+            for (int[] c : cages) if (flat(c, chest) <= flat(at, chest)) return false;
+        for (int[] c : cages) {
+            List<int[]> there = nearestChests(s, c);
+            boolean same = true;
+            for (int i = 0; i < here.size(); i++) same &= Math.abs(flat(at, here.get(i)) - flat(c, there.get(i))) <= 2.5;
+            if (same) return true;
+        }
+        return false;
+    }
+
+    private static List<int[]> nearestChests(Scan s, int[] at) {
+        return s.chests.stream().sorted(Comparator.comparingDouble(c -> flat(c, at))).limit(3).toList();
+    }
+
+    /** Percent of a cage's shell that is there around these feet, 0 when somebody could not stand in it. */
+    private static int cageShell(Scan s, int x, int y, int z, int wall, boolean glass) {
+        int have = 0, all = 0, inside = 0;
+        for (int dy = -1; dy <= CAGE_ROOM; dy++)
+            for (int dx = -wall; dx <= wall; dx++)
+                for (int dz = -wall; dz <= wall; dz++) {
+                    int id = s.id(x + dx, y + dy, z + dz);
+                    boolean side = Math.abs(dx) == wall || Math.abs(dz) == wall;
+                    if (!side && dy >= 0 && dy < CAGE_ROOM) {
+                        if (id == AIR) continue;
+                        // a tree grew into some of them, and some have a piece of glass standing in a corner
+                        if (dx == 0 && dz == 0 || ++inside > 8) return 0;
+                    } else if (wall > 1 || Math.abs(dx) + Math.abs(dz) < 2) {
+                        all++;
+                        if (glass ? id == GLASS || id == STAINED_GLASS : id != AIR) have++;
+                    }
+                }
+        return have * 100 / all;
+    }
+
+    /** Each cage's own chests: the nearest ones, as many as the other islands have too. */
+    private static List<List<int[]>> chestsOfCages(Scan s, List<int[]> cages) {
+        List<List<int[]>> near = new ArrayList<>();
+        for (int i = 0; i < cages.size(); i++) near.add(new ArrayList<>());
+        for (int[] c : s.chests) {
+            int best = 0;
+            for (int i = 1; i < cages.size(); i++) if (flat(cages.get(i), c) < flat(cages.get(best), c)) best = i;
+            if (flat(cages.get(best), c) <= 20) near.get(best).add(c);
+        }
+        int most = 0;
+        for (int i = 0; i < near.size(); i++) {
+            int[] cage = cages.get(i);
+            near.get(i).sort(Comparator.comparingDouble(c -> flat(cage, c)));
+            most = Math.max(most, near.get(i).size());
+        }
+        int each = 3;
+        double gap = 0;
+        for (int n = 1; n <= most; n++) {
+            double last = 0, next = 24;
+            int full = 0;
+            for (int i = 0; i < near.size(); i++) {
+                List<int[]> of = near.get(i);
+                if (of.size() >= n) { full++; last = Math.max(last, flat(cages.get(i), of.get(n - 1))); }
+                if (of.size() > n) next = Math.min(next, flat(cages.get(i), of.get(n)));
+            }
+            if (full * 4 < near.size() * 3) break;
+            // three is what nearly every map has, so another number needs a clearly wider gap
+            double g = (next - last) * (n == 3 ? 3 : 1);
+            if (g > gap) { gap = g; each = n; }
+        }
+        for (List<int[]> of : near) while (of.size() > each) of.removeLast();
+        return near;
+    }
+
+    private static double flat(int[] a, int[] b) { return Math.hypot(a[0] - b[0], a[2] - b[2]); }
+
+    /** The columns of one island: connected land under the cage that is nearer to it than to any other cage. */
+    private static Set<Long> landUnder(Scan s, int[] cage, List<int[]> cages, List<int[]> chests) {
+        int[] from = cage;
+        if (s.topAt(cage[0], cage[2]) < 0 && !chests.isEmpty()) from = chests.getFirst();
+        Set<Long> cols = component(s, from[0], from[2], 18, 40);
+        cols.removeIf(k -> {
+            int[] at = {xOf(k), 0, (int) (long) k};
+            for (int[] other : cages) if (other != cage && flat(other, at) < flat(cage, at)) return true;
+            return false;
+        });
+        for (int[] c : chests) cols.add(key(c[0], c[2]));
+        return cols;
+    }
+
     private static Result skywars(Scan s, String name) {
         if (s.chests.isEmpty()) throw new IllegalStateException("no chests found: a skywars map needs chests on its islands");
+        double cx = 0, cz = 0;
+        for (int[] c : s.chests) { cx += c[0]; cz += c[2]; }
+        cx /= s.chests.size(); cz /= s.chests.size();
+        List<int[]> cages = cages(s);
+        int ceiling = guessCeiling(s, Math.min(255, Collections.max(s.top.values()) + 20));
+        for (int[] c : cages) s.withoutCage(c);
+        Result r;
+        if (cages.isEmpty()) r = islandsFromChests(s, name, cx, cz);
+        else {
+            final double fcx = cx, fcz = cz;
+            cages.sort(Comparator.comparingDouble(c -> angleCwFromNorth(c[0] - fcx, c[2] - fcz)));
+            r = new Result(name, "SKYWARS", cages.size());
+            List<List<int[]>> chests = chestsOfCages(s, cages);
+            Set<int[]> mid = new java.util.LinkedHashSet<>(s.chests);
+            for (int i = 0; i < cages.size(); i++) {
+                int[] c = cages.get(i);
+                mid.removeAll(chests.get(i));
+                island(s, r, i, c[0], c[1], c[2], chests.get(i), landUnder(s, c, cages, chests.get(i)), cx, cz);
+            }
+            r.points.put("mid.chests", blocks(mid));
+            r.lines.add("islands " + cages.size() + " from the cages in the world, mid chests " + mid.size());
+        }
+        int maxTop = Collections.max(s.top.values());
+        r.points.put("mid", list(middle(s, r.points.get("mid.chests"), cx, cz)));
+        r.points.put("spectator", list(pt(cx + 0.5, maxTop + 15, cz + 0.5)));
+        r.points.put("waiting.lobby", list(pt(cx + 0.5, maxTop + 31, cz + 0.5)));
+        r.buildCeiling = ceiling;
+        r.lines.add("guessed ceiling " + r.buildCeiling);
+        writeHeader(r, r.buildCeiling);
+        return r;
+    }
+
+    private static List<double[]> blocks(java.util.Collection<int[]> at) {
+        List<double[]> out = new ArrayList<>();
+        for (int[] c : at) out.add(pt(c[0], c[1], c[2]));
+        return out;
+    }
+
+    /** Where to stand in the middle: the floor nearest to the centre, at the height of the chest nearest to it. */
+    private static double[] middle(Scan s, List<double[]> chests, double cx, double cz) {
+        int x0 = (int) Math.round(cx), z0 = (int) Math.round(cz);
+        double[] chest = null;
+        for (double[] c : chests)
+            if (chest == null || Math.hypot(c[0] - cx, c[2] - cz) < Math.hypot(chest[0] - cx, chest[2] - cz)) chest = c;
+        double[] best = null;
+        double bd = Double.MAX_VALUE;
+        for (int x = x0 - 12; chest != null && x <= x0 + 12; x++)
+            for (int z = z0 - 12; z <= z0 + 12; z++)
+                for (int y = (int) chest[1] - 4; y <= chest[1] + 4; y++) {
+                    if (!s.solid(x, y - 1, z) || !s.passable(x, y, z) || !s.passable(x, y + 1, z)) continue;
+                    double d = Math.hypot(x - cx, z - cz) + Math.abs(y - chest[1]);
+                    if (d < bd) { bd = d; best = pt(x + 0.5, y, z + 0.5); }
+                }
+        if (best != null) return best;
+        int top = s.topAt(x0, z0);
+        return pt(cx + 0.5, (top < 0 ? Collections.max(s.top.values()) : top) + 1, cz + 0.5);
+    }
+
+    private static void island(Scan s, Result r, int idx, int x, int feet, int z, List<int[]> chests, Set<Long> cols, double cx, double cz) {
+        r.points.put("island." + idx + ".cage", list(pt(x + 0.5, feet, z + 0.5, yawTowards(x + 0.5, z + 0.5, cx, cz))));
+        r.points.put("island." + idx + ".chests", blocks(chests));
+        int minIx = Integer.MAX_VALUE, maxIx = Integer.MIN_VALUE, minIz = Integer.MAX_VALUE, maxIz = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+        for (long k : cols) {
+            int kx = xOf(k), kz = (int) k, y = s.topAt(kx, kz);
+            minIx = Math.min(minIx, kx); maxIx = Math.max(maxIx, kx);
+            minIz = Math.min(minIz, kz); maxIz = Math.max(maxIz, kz);
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        }
+        r.points.put("island." + idx + ".bounds", list(pt(minIx, minY - 15, minIz), pt(maxIx, maxY + 5, maxIz)));
+    }
+
+    /** For a world without cages: every piece of land with chests that is not the middle is an island. */
+    private static Result islandsFromChests(Scan s, String name, double cx, double cz) {
         List<List<int[]>> islands = new ArrayList<>();
         List<Set<Long>> islandCols = new ArrayList<>();
         Set<Long> used = new HashSet<>();
@@ -510,10 +726,6 @@ public final class MapImporter {
             islands.add(members);
             islandCols.add(comp);
         }
-        double cx = 0, cz = 0;
-        for (int[] c : s.chests) { cx += c[0]; cz += c[2]; }
-        cx /= s.chests.size(); cz /= s.chests.size();
-
         List<Integer> nearMid = new ArrayList<>();
         for (int i = 0; i < islands.size(); i++) {
             double[] cen = centroid(islandCols.get(i));
@@ -540,59 +752,30 @@ public final class MapImporter {
         }));
 
         Result r = new Result(name, "SKYWARS", others.size());
-        int maxTop = 0;
-        for (int v : s.top.values()) maxTop = Math.max(maxTop, v);
         int idx = 0;
         for (int i : others) {
-            List<int[]> chests = islands.get(i);
-            Set<Long> cols = islandCols.get(i);
-            double[] cen = centroid(cols);
-            int lowest = Integer.MAX_VALUE;
-            for (long k : cols) lowest = Math.min(lowest, s.topAt((int) (k >> 32), (int) k));
-            List<long[]> ground = new ArrayList<>();
-            for (long k : cols) if (s.topAt((int) (k >> 32), (int) k) <= lowest + 2) ground.add(new long[]{k >> 32, (int) k});
-            if (ground.isEmpty()) for (long k : cols) ground.add(new long[]{k >> 32, (int) k});
-            long[] hx = ground.get(0);
-            double bestD = Double.MAX_VALUE;
-            for (long[] g : ground) {
-                double d = Math.hypot(g[0] - cx, g[1] - cz);
-                if (d < bestD) { bestD = d; hx = g; }
-            }
-            int cageY = s.topAt((int) hx[0], (int) hx[1]) + 5;
-            // a ladder means an enclosed island: cage above the ladder top
-            int[] bestLadder = null;
-            for (int[] l : s.ladders) if (cols.contains(key(l[0], l[2]))) if (bestLadder == null || l[1] > bestLadder[1]) bestLadder = l;
-            if (bestLadder != null) { hx = new long[]{bestLadder[0], bestLadder[2]}; cageY = s.topAt((int) hx[0], (int) hx[1]) + 5; }
-            float yaw = yawTowards(hx[0] + 0.5, hx[1] + 0.5, cx, cz);
-            r.points.put("island." + idx + ".cage", list(pt(hx[0] + 0.5, cageY, hx[1] + 0.5, yaw)));
-            List<double[]> cs = new ArrayList<>();
-            for (int[] c : chests) cs.add(pt(c[0], c[1], c[2]));
-            r.points.put("island." + idx + ".chests", cs);
-            int minIx = Integer.MAX_VALUE, maxIx = Integer.MIN_VALUE, minIz = Integer.MAX_VALUE, maxIz = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
-            for (long k : cols) {
-                int x = (int) (k >> 32), z = (int) k, y = s.topAt(x, z);
-                minIx = Math.min(minIx, x); maxIx = Math.max(maxIx, x);
-                minIz = Math.min(minIz, z); maxIz = Math.max(maxIz, z);
-                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-            }
-            r.points.put("island." + idx + ".bounds",
-                    list(pt(minIx, minY - 15, minIz), pt(maxIx, maxY + 5, maxIz)));
-            idx++;
+            int[] at = dropSpot(s, islands.get(i), islandCols.get(i));
+            island(s, r, idx++, at[0], at[1] + CAGE_DROP, at[2], islands.get(i), islandCols.get(i), cx, cz);
         }
-        List<double[]> mid = new ArrayList<>();
-        for (int[] c : midChests) mid.add(pt(c[0], c[1], c[2]));
-        r.points.put("mid.chests", mid);
-        int my = s.topAt((int) Math.round(cx), (int) Math.round(cz));
-        if (my < 0) my = maxTop;
-        r.points.put("mid", list(pt(cx + 0.5, my + 1, cz + 0.5)));
-        r.points.put("spectator", list(pt(cx + 0.5, maxTop + 15, cz + 0.5)));
-        int lobbyY = maxTop + 30;
-        r.points.put("waiting.lobby", list(pt(cx + 0.5, lobbyY + 1, cz + 0.5)));
+        r.points.put("mid.chests", blocks(midChests));
         r.lines.add("islands " + others.size() + ", mid chests " + midChests.size());
-        r.buildCeiling = guessCeiling(s, Math.min(255, maxTop + 20));
-        r.lines.add("guessed ceiling " + r.buildCeiling);
-        writeHeader(r, r.buildCeiling);
         return r;
+    }
+
+    /** The feet of whoever lands on an island: ground under open sky with a block of room around it, amid its chests. */
+    private static int[] dropSpot(Scan s, List<int[]> chests, Set<Long> cols) {
+        int[] best = null;
+        double bd = Double.MAX_VALUE;
+        for (long k : cols) {
+            int x = xOf(k), z = (int) k, y = s.topAt(x, z), around = 0;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++) if (Math.abs(s.topAt(x + dx, z + dz) - y) <= 1) around++;
+            double d = 0;
+            for (int[] c : chests) d += Math.hypot(c[0] - x, c[2] - z) / chests.size();
+            d += (9 - around) * 2;
+            if (d < bd) { bd = d; best = new int[]{x, y + 1, z}; }
+        }
+        return best;
     }
 
     private static int othersIdx(List<List<int[]>> islands, int i) { return i; }
@@ -1236,7 +1419,8 @@ public final class MapImporter {
         sb.append("# Derived from the blocks by /lattice import. Check the points with /lattice edit ").append(r.name).append(".\n");
         sb.append("name: \"").append(r.name).append("\"\n");
         sb.append("family: ").append(r.family).append('\n');
-        sb.append("teams: [").append(r.teams).append("]\n");
+        // eight teams of two fit on twelve islands: the team modes use the same maps
+        sb.append("teams: [").append(r.teams).append(r.family.equals("SKYWARS") && r.teams == 12 ? ", 8" : "").append("]\n");
         sb.append("build-limit: ").append(r.buildCeiling).append('\n');
         // left out when there was no spawn to measure from: the map then builds down to 0
         if (r.buildFloor >= 0) sb.append("build-floor: ").append(r.buildFloor).append('\n');
@@ -1260,6 +1444,6 @@ public final class MapImporter {
 
     private static String fmt(double v) {
         if (v == Math.rint(v)) return String.valueOf((long) v);
-        return String.valueOf(v);
+        return String.valueOf((float) v);
     }
 }

@@ -4,38 +4,38 @@ family: SKYWARS
 teams: [4]
 build-limit: 96
 bounds:
-  min: {x: -68, y: 0, z: 2147483633}
-  max: {x: 68, y: 255, z: -2147483634}
+  min: {x: -68, y: 0, z: -68}
+  max: {x: 68, y: 255, z: 68}
 points:
   island.0.cage:
-    - {x: -0.5, y: 74, z: -35.5, yaw: 359.20001220703125}
+    - {x: 0.5, y: 83, z: -47.5, yaw: 0.6}
   island.0.chests:
-    - {x: -2, y: 70, z: -37}
     - {x: 4, y: 70, z: -49}
     - {x: 4, y: 74, z: -45}
+    - {x: -2, y: 70, z: -37}
   island.0.bounds:
     - {x: -7, y: 54, z: -53}
     - {x: 9, y: 96, z: -36}
   island.1.cage:
-    - {x: 36.5, y: 74, z: 1.546188226565E11, yaw: 180}
+    - {x: 48.5, y: 83, z: 0.5, yaw: 90.6}
   island.1.chests:
-    - {x: 37, y: 70, z: -2}
-    - {x: 45, y: 74, z: 4}
     - {x: 49, y: 70, z: 4}
+    - {x: 45, y: 74, z: 4}
+    - {x: 37, y: 70, z: -2}
   island.1.bounds:
     - {x: 36, y: 54, z: -7}
     - {x: 53, y: 96, z: 9}
   island.2.cage:
-    - {x: 0.5, y: 74, z: 36.5, yaw: 179.1999969482422}
+    - {x: 0.5, y: 83, z: 48.5, yaw: 179.4}
   island.2.chests:
-    - {x: -4, y: 74, z: 45}
     - {x: -4, y: 70, z: 49}
+    - {x: -4, y: 74, z: 45}
     - {x: 2, y: 70, z: 37}
   island.2.bounds:
     - {x: -9, y: 54, z: 36}
     - {x: 7, y: 96, z: 53}
   island.3.cage:
-    - {x: -35.5, y: 74, z: -1.503238553605E11, yaw: 360}
+    - {x: -47.5, y: 83, z: 0.5, yaw: 269.4}
   island.3.chests:
     - {x: -49, y: 70, z: -4}
     - {x: -45, y: 74, z: -4}
@@ -49,7 +49,7 @@ points:
     - {x: 0, y: 73, z: 15}
     - {x: 15, y: 73, z: 0}
   mid:
-    - {x: 0.5, y: 89, z: 0.5}
+    - {x: -0.5, y: 73, z: -0.5}
   spectator:
     - {x: 0.5, y: 106, z: 0.5}
   waiting.lobby:

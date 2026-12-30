@@ -59,6 +59,8 @@ public final class SkywarsGame implements LatticeGame {
     private final List<List<UUID>> teams = new ArrayList<List<UUID>>();
     private final List<Cage> cages = new ArrayList<Cage>();
     private final Set<Integer> cageBuilt = new LinkedHashSet<Integer>();
+    /** Where an island's cage stands, decided before its glass is there. */
+    private final Map<Integer, Pos> cageOf = new LinkedHashMap<Integer, Pos>();
     private final Map<UUID, Integer> teamOf = new LinkedHashMap<UUID, Integer>();
     private final Map<UUID, Integer> cageSlot = new LinkedHashMap<UUID, Integer>();
     private final Set<UUID> alive = new LinkedHashSet<UUID>();
@@ -104,6 +106,7 @@ public final class SkywarsGame implements LatticeGame {
         this.modeId = modeId;
         this.teamSize = modeId != null && modeId.contains("teams") ? 2 : 1;
         buildSpawns();
+        for (Pos spawn : spawns) Cage.removeOwn(arena.instance(), spawn);
         for (int i = 0; i < spawns.size(); i++) teams.add(new ArrayList<UUID>());
         Games.register(arena.instance(), this);
         GameEvents.fire(new GameStateChangeEvent(eventView, null, GameState.WAITING));
@@ -208,6 +211,7 @@ public final class SkywarsGame implements LatticeGame {
     public int ticks() { return ticks; }
     public int countdown() { return countdown; }
     public int spawnCount() { return spawns.size(); }
+    public List<Pos> spawns() { return List.copyOf(spawns); }
     public int islandCount() { return spawns.size(); }
     public int spawnsFromBounds() { return spawnsFromBounds; }
     public Set<UUID> alive() { return alive; }
@@ -355,8 +359,30 @@ public final class SkywarsGame implements LatticeGame {
         return slot;
     }
 
+    /**
+     * The corner of an island's cage. The map gives the middle of it; a team's cage is two blocks wide, so it goes to
+     * the side where both players fall onto the island.
+     */
+    Pos cageAt(int island) {
+        Pos middle = spawns.get(island);
+        if (teamSize == 1) return middle;
+        for (int side = 0; side < 4; side++) {
+            Pos at = middle.sub(side & 1, 0, side >> 1);
+            if (groundUnder(at) && groundUnder(at.add(1, 0, 1))) return at;
+        }
+        return middle;
+    }
+
+    private boolean groundUnder(Pos feet) {
+        for (int down = 0; down <= 20 && feet.blockY() - down > 0; down++) {
+            if (!arena.instance().isChunkLoaded(feet.blockX() >> 4, feet.blockZ() >> 4)) return false;
+            if (arena.instance().getBlock(feet.blockX(), feet.blockY() - down, feet.blockZ()).registry().isSolid()) return down > 3;
+        }
+        return false;
+    }
+
     private Pos memberSpawn(int island, int slot) {
-        Pos base = spawns.get(island);
+        Pos base = cageOf.computeIfAbsent(island, this::cageAt);
         if (slot == 1) return new Pos(base.x() + 1, base.y(), base.z() + 1, base.yaw(), 0f);
         if (slot == 2) return new Pos(base.x() + 1, base.y(), base.z(), base.yaw(), 0f);
         if (slot == 3) return new Pos(base.x(), base.y(), base.z() + 1, base.yaw(), 0f);
@@ -379,7 +405,7 @@ public final class SkywarsGame implements LatticeGame {
         kills.put(player, 0);
         if (!cageBuilt.contains(index)) {
             cageBuilt.add(index);
-            Pos base = spawns.get(index);
+            Pos base = memberSpawn(index, 0);
             Cage cage = new Cage(base, teamSize > 1 ? 2 : 1);
             Player online = online(player);
             cage.build(arena.instance(), online == null ? Block.GLASS : Cosmetics.cageBlock(player));
