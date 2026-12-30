@@ -268,7 +268,7 @@ final class TeamMatesTest {
             if (!bedwars) way("egg", by, 4, 5, ItemStack.of(Material.EGG), 900, false, c::use);
             way("splash of harming", by, 2.5, 50, SkywarsPotions.potion(PotionType.HARMING, 1, true), 1200, false, c::use);
             way("splash of poison", by, 2.5, 50, SkywarsPotions.potion(PotionType.POISON, 1, true), 2500, false, c::use);
-            if (bedwars) way("fireball", by, 4, 15, ItemStack.of(Material.STICK), 1200, true, () -> onTick(() -> FireballGadget.launch(by)));
+            way("fireball", by, 4, 15, ItemStack.of(Material.FIRE_CHARGE), 1200, true, c::use);
             way("tnt", by, 5, 0, ItemStack.of(Material.STICK), 4500, true, () -> onTick(() -> Polyp.getInstance().module(ExplosionSystem.class)
                     .primeTnt(MechanicsWorld.of(game.instance()), spot.add(0, 0, 3), by, TntPrimeEvent.Cause.API)));
         }
