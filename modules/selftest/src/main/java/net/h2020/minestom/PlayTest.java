@@ -48,6 +48,8 @@ final class PlayTest {
                         case "duels" -> { for (GameModes.Mode m : GameModes.all()) if (m.family().equals("DUELS")) lastOne(m.id(), "DUELS"); }
                         case "practice" -> practice();
                         case "challenge" -> challenge();
+                        case "rights" -> rights();
+                        case "replay" -> replay();
                         case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
@@ -480,6 +482,101 @@ final class PlayTest {
             c.moveTo(x, y, z, 0, 0, false);
             Thread.sleep(50);
         }
+    }
+
+    /** A finished duel watched again: from the lobby, out of a running game, and left in every way there is. */
+    private static void replay() throws Exception {
+        LegacyTestClient a = new LegacyTestClient("PlayOne"), b = new LegacyTestClient("PlayTwo");
+        Player one = player("PlayOne"), two = player("PlayTwo");
+        Thread.sleep(800);
+        a.say("/duel PlayTwo sumo");
+        Thread.sleep(400);
+        b.say("/duel accept PlayOne");
+        await(() -> game(one) instanceof DuelsGame d && d.state() == DuelsGame.State.PLAYING, 15);
+        // only games with a bot in them are recorded
+        onTick(() -> BotRegistry.spawn(one.getInstance(), one.getPosition().add(1, 0, 0)));
+        Thread.sleep(3000);
+        b.say("/lobby");
+        await(() -> Lobby.isInLobby(two), 6);
+        Thread.sleep(1500);
+        a.say("/lobby");
+        await(() -> Lobby.isInLobby(one), 6);
+        Thread.sleep(1500);
+        java.io.File[] files = net.h2020.replay.Recorder.dir().listFiles((dir, n) -> n.startsWith("duel-") && n.endsWith(".jsonl"));
+        check(files != null && files.length > 0, "replay: the duel was recorded");
+        if (files == null || files.length == 0) return;
+        String id = files[0].getName().replace(".jsonl", "");
+        int worlds = net.minestom.server.MinecraftServer.getInstanceManager().getInstances().size();
+
+        a.say("/lattice replay start ../replays/" + id);
+        Thread.sleep(500);
+        check(!net.h2020.replay.ReplayViewer.isWatching(one), "replay: a path is not a name");
+        for (String way : new String[]{"/lattice replay stop", "/lobby", "/play solo_normal"}) {
+            a.say("/lattice replay start " + id);
+            await(() -> net.h2020.replay.ReplayViewer.isWatching(one), 10);
+            Thread.sleep(1500);
+            check(net.h2020.replay.ReplayViewer.isWatching(one) && !Lobby.isInLobby(one) && one.isAllowFlying(), "replay: watching " + id);
+            a.say(way);
+            await(() -> !net.h2020.replay.ReplayViewer.isWatching(one), 6);
+            Thread.sleep(1200);
+            check(!net.h2020.replay.ReplayViewer.isWatching(one), "replay: " + way + " ends it");
+            if (way.startsWith("/play")) {
+                check(game(one) != null, "replay: " + way + " leads into the game");
+                clean(one, "in the game after a replay", false);
+            } else inLobby(a, one, "after a replay, " + way);
+        }
+
+        LatticeGame running = game(one);
+        a.say("/lattice replay start " + id);
+        await(() -> net.h2020.replay.ReplayViewer.isWatching(one), 10);
+        Thread.sleep(1000);
+        check(running != null && running.gamePlayerCount() == 0, "replay: started in a game, the game is left, " + (running == null ? "-" : running.gamePlayerCount()) + " in it");
+        a.close();
+        await(() -> !one.isOnline(), 5);
+        Thread.sleep(1500);
+        check(!net.h2020.replay.ReplayViewer.isWatching(one), "replay: a lost connection ends it");
+        int left = net.minestom.server.MinecraftServer.getInstanceManager().getInstances().size();
+        check(left <= worlds + 1, "replay: worlds before " + worlds + ", after " + left);
+        b.close();
+        Thread.sleep(300);
+    }
+
+    /** Who is an operator: players from this machine, but not everybody whose client comes in through the 1.8 layer. */
+    private static void rights() throws Exception {
+        LegacyTestClient c = new LegacyTestClient("PlayOne");
+        Player p = player("PlayOne");
+        Thread.sleep(800);
+        java.net.InetSocketAddress seen = (java.net.InetSocketAddress) p.getPlayerConnection().getRemoteAddress();
+        check(!Origins.of(seen).equals(seen), "rights: the address behind the 1.8 layer is known, " + Origins.of(seen) + " behind " + seen);
+        check(ManagementCommands.isOperator(p), "rights: from this machine, an operator");
+
+        ManagementState.deop(p.getUuid(), p.getUsername());
+        p.setPermissionLevel(0);
+        Origins.put(seen.getPort(), new java.net.InetSocketAddress("203.0.113.7", 50000));
+        ManagementCommands.onSpawn(p);
+        check(!ManagementCommands.isLocalAddress(p) && !ManagementCommands.isOperator(p), "rights: from elsewhere, not an operator");
+
+        int bots = BotRegistry.all().size();
+        for (String line : new String[]{"/bot spawn", "/lattice bot spawn", "/lattice bot remove all", "/lattice shop", "/lattice upgrades",
+                "/lattice traps", "/lattice train start", "/lattice replay verify x", "/lattice replay start x 1 PlayOne", "/lattice reload", "/h2020 help",
+                "/lattice rank PlayOne ADMIN", "/gamemode creative", "/op PlayOne"}) {
+            int before = c.chat.size();
+            c.say(line);
+            await(() -> c.chat.size() > before, 3);
+            Thread.sleep(100);
+            String answer = c.chat.size() > before ? String.join(" ", c.chat.subList(before, c.chat.size())) : "-";
+            check(answer.toLowerCase().contains("permission"), "rights: " + line + " is refused: " + answer.substring(0, Math.min(90, answer.length())));
+        }
+        check(BotRegistry.all().size() == bots && !ManagementCommands.isOperator(p), "rights: nothing happened");
+        int before = c.chat.size();
+        c.say("/lattice modes");
+        c.say("/lattice replay list");
+        await(() -> p.getOpenInventory() != null, 4);
+        check(p.getOpenInventory() != null && c.chat.size() > before
+                && c.chat.subList(before, c.chat.size()).stream().noneMatch(l -> l.contains("permission")), "rights: modes and the replay browser stay open to all");
+        c.close();
+        Thread.sleep(500);
+        check(Origins.of(seen).equals(seen), "rights: the address is forgotten when the client leaves");
     }
 
     /** One player asks another for a duel: nobody is moved before the answer, not even out of a running game. */

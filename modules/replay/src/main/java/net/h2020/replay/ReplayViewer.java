@@ -231,8 +231,16 @@ public final class ReplayViewer {
 
     // ------------------------------------------------------------------------------------------------ commands
 
+    /** What everybody may do for themselves; the rest, and starting a replay for somebody else, is for operators. */
+    private static final java.util.Set<String> OPEN = java.util.Set.of(
+            "list", "menu", "gui", "browse", "find", "start", "pause", "resume", "seek", "stop");
+
     public static void command(CommandSender s, String[] a) {
         String sub = a.length > 1 ? a[1].toLowerCase(Locale.ROOT) : "list";
+        if (!net.h2020.minestom.ManagementCommands.isOperator(s) && (!OPEN.contains(sub) || a.length > 4)) {
+            send(s, "\u00a7cYou do not have permission to use this command.");
+            return;
+        }
         if (sub.equals("chatdump")) {
             if (a.length < 3) { send(s, "\u00a7cchatdump <gameId>"); return; }
             chatDump(s, a[2]);
@@ -516,7 +524,8 @@ public final class ReplayViewer {
 
     private static void start(Player p, String gameId, double speed) {
         File f = new File(Recorder.dir(), gameId + ".jsonl");
-        if (!f.isFile()) { send(p, Messages.get("replay.replayviewer.no-recording-called", "p1", gameId)); return; }
+        // the id is typed by players: a name in that folder, never a path
+        if (!new File(gameId).getName().equals(gameId) || !f.isFile()) { send(p, Messages.get("replay.replayviewer.no-recording-called", "p1", gameId)); return; }
         stop(p);
         String mapName = null;
         String modeId = null;
@@ -683,6 +692,8 @@ public final class ReplayViewer {
         double[] first = null;
         for (Map<String, double[]> fr : frames) { if (!fr.isEmpty()) { first = fr.values().iterator().next(); break; } }
         double sx = first == null ? 0.5 : first[0], sz = first == null ? 0.5 : first[2], sy = first == null ? 90 : first[1];
+        // out of a running game properly, not with its items into the lobby afterwards
+        if (net.h2020.minestom.Lobby.gameOf(p) != null) net.h2020.minestom.Lobby.enterGame(p);
         ses.cameFromInstance = p.getInstance();
         ses.cameFrom = p.getPosition();
         ses.savedInv = copyInventory(p);
@@ -771,14 +782,17 @@ public final class ReplayViewer {
         Session ses = SESSIONS.remove(p.getUuid());
         ReplayState.watching(p.getUuid(), false);
         if (ses == null) return;
+        boolean here = p.getInstance() == ses.world;
         clearScene(ses);
-        try { giveInventoryBack(p, ses); } catch (Throwable ignored) { }
+        try { if (here) giveInventoryBack(p, ses); } catch (Throwable ignored) { }
         try {
             ScoreboardService sb = H2020.find(ScoreboardService.class);
             if (sb != null) sb.clearSidebar(p);
         } catch (Throwable ignored) { }
         try {
-            if (LOBBY != null && LOBBY_SPAWN != null) p.setInstance(LOBBY, LOBBY_SPAWN).join();
+            // whoever has gone somewhere else already stays there
+            if (!here) LOG.fine("[replay] " + ses.gameId + ": the viewer has left");
+            else if (LOBBY != null && LOBBY_SPAWN != null) net.h2020.minestom.Lobby.send(p);
             else if (ses.cameFromInstance != null && ses.cameFrom != null) p.setInstance(ses.cameFromInstance, ses.cameFrom).join();
         } catch (Throwable ignored) { }
         dropWorld(ses);
@@ -799,6 +813,13 @@ public final class ReplayViewer {
         if (ses.world != null) {
             REPLAY_WORLDS.remove(ses.world);
             if (ses.ownsWorld) {
+                if (!ses.world.getPlayers().isEmpty()) {
+                    // still on the way out: a world with somebody in it cannot be removed
+                    REPLAY_WORLDS.add(ses.world);
+                    MinecraftServer.getSchedulerManager().buildTask(() -> dropWorld(ses))
+                            .delay(net.minestom.server.timer.TaskSchedule.tick(10)).schedule();
+                    return;
+                }
                 ses.ownsWorld = false;
                 OWNED_WORLDS.remove(ses.world);
                 try { MinecraftServer.getInstanceManager().unregisterInstance(ses.world); } catch (Throwable ignored) { }
@@ -1180,6 +1201,7 @@ public final class ReplayViewer {
                 continue;
             }
             ses.viewer = p;
+            if (p.getInstance() != ses.world) { stop(p); continue; }
             holdWhileLate(ses);
             if (ses.paused && !ses.forceTick) continue;
             long t = position(ses);
