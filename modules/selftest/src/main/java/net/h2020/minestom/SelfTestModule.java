@@ -10,7 +10,8 @@ public final class SelfTestModule implements LatticeModule {
     public void selfTest(MapCatalog catalog) {
         if (BridgeTrace.run() || BotFillTest.run(catalog) || BotGameTrace.run(catalog) || ReplayWatchTest.run(catalog)
                 || MapImportTest.audit(catalog) || MapCheck.run(catalog)
-                || ProjectileTest.run(catalog)) {
+                || ProjectileTest.run(catalog)
+                || EatTest.run(catalog)) {
             System.exit(0);
         }
         MenuStyleTest.run();

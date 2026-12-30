@@ -201,24 +201,10 @@ public final class BotEvents {
                 count("explode");
             } catch (Throwable ignored) { }
         });
-        // item consume: finish-use covers real clients, use-item covers bot fast consumables
+        // item consume, by clients and bots alike
         events.addListener(net.minestom.server.event.item.PlayerFinishItemUseEvent.class, e -> {
             AIListener l = BotAI.listener();
             if (l == null) return;
-            try {
-                l.onEat(new net.h2020.minestom.ai.compat.event.player.PlayerItemConsumeEvent(
-                        Player.of(e.getPlayer()),
-                        net.h2020.minestom.ai.compat.inventory.ItemStack.fromMinestom(e.getItemStack())));
-                count("eat");
-            } catch (Throwable ignored) { }
-        });
-        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, e -> {
-            AIListener l = BotAI.listener();
-            if (l == null) return;
-            net.minestom.server.item.Material m = e.getItemStack().material();
-            if (m != net.minestom.server.item.Material.GOLDEN_APPLE
-                    && m != net.minestom.server.item.Material.POTION
-                    && m != net.minestom.server.item.Material.SPLASH_POTION) return;
             try {
                 l.onEat(new net.h2020.minestom.ai.compat.event.player.PlayerItemConsumeEvent(
                         Player.of(e.getPlayer()),

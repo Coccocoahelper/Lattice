@@ -88,6 +88,8 @@ public final class MinestomController implements BotController {
     private double targetBlockDist = Double.MAX_VALUE;
     private int breakX = Integer.MIN_VALUE, breakY, breakZ;
     private int breakProgress, breakNeed;
+    /** The hotbar slot being eaten or drunk from, or -1. */
+    private int eating = -1;
 
     public MinestomController(Bot bot) {
         this.bot = bot;
@@ -304,16 +306,20 @@ public final class MinestomController implements BotController {
         net.minestom.server.item.Material mat = raw.material();
         net.minestom.server.instance.block.Block itemBlock = mat.block();
         if (itemBlock != null && !itemBlock.air()) return;        // a block that could not be placed: nothing to use
+        // food and drinks take their time, like for a client: the server finishes them while the button stays down
+        net.minestom.server.item.component.Consumable eaten = raw.get(net.minestom.server.component.DataComponents.CONSUMABLE);
+        if (eaten != null && eaten.animation() != net.minestom.server.item.ItemAnimation.EAT
+                && eaten.animation() != net.minestom.server.item.ItemAnimation.DRINK) eaten = null;
         net.minestom.server.event.player.PlayerUseItemEvent ev =
-                new net.minestom.server.event.player.PlayerUseItemEvent(mp, PlayerHand.MAIN, raw, 32L);
+                new net.minestom.server.event.player.PlayerUseItemEvent(mp, PlayerHand.MAIN, raw, eaten == null ? 32L : eaten.consumeTicks());
         MinecraftServer.getGlobalEventHandler().call(ev);
         if (ev.isCancelled()) return;
-        // consumables the server applies through ItemEffects do not remove the stack themselves
-        if (mat == net.minestom.server.item.Material.GOLDEN_APPLE
-                || mat == net.minestom.server.item.Material.POTION
-                || mat == net.minestom.server.item.Material.SPLASH_POTION) {
-            if (raw.amount() > 1) mp.getInventory().setItemStack(held, raw.withAmount(raw.amount() - 1));
-            else mp.getInventory().setItemStack(held, net.minestom.server.item.ItemStack.AIR);
+        if (eaten != null) {
+            if (ev.getItemUseTime() <= 0) return;
+            mp.refreshItemUse(PlayerHand.MAIN, ev.getItemUseTime());
+            mp.refreshActiveHand(true, false, false);
+            eating = held;
+            return;
         }
         broadcastSwing(PlayerHand.MAIN);
     }
@@ -933,6 +939,13 @@ public final class MinestomController implements BotController {
         } catch (Throwable ignored) { }
 
         if (leftHeld) leftHeldTick();
+        // let go or another slot in hand: the bite was for nothing; done and still held: the next one
+        if (eating >= 0 && (!rightHeld || (mp.getHeldSlot() & 0xFF) != eating || !mp.isUsingItem())) {
+            if (mp.isUsingItem()) mp.clearItemUse();
+            mp.refreshActiveHand(false, false, false);
+            eating = -1;
+            rightUseFired = false;
+        }
         if (rightHeld && !rightUseFired) { rightUseFired = true; rightClick(); }
         findTargetBlock(x, y, z, yaw, pitch);
         targetedEntity = findTargetEntity(x, y, z, yaw, pitch);

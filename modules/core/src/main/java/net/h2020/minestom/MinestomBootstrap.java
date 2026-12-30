@@ -527,9 +527,7 @@ public final class MinestomBootstrap {
                 ruleGame.onBlockPlaced(event.getPlayer(), event.getBlockPosition(), placed);
         });
 
-        // consumables: potions and the golden apple apply their effect when used
-        events.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event ->
-                ItemEffects.use(event.getPlayer(), event.getItemStack()));
+        // potions and the golden apple work when they are drunk and eaten up: Polyp's ConsumableSystem does that
         // block breaking outside a game (all lobby instances) is denied, and the client gets the block back
         events.addListener(net.minestom.server.event.player.PlayerBlockBreakEvent.class, event -> {
             if (games.gameAt(event.getInstance()) == null) BlockResync.deny(event);

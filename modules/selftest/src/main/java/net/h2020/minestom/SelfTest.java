@@ -3185,7 +3185,11 @@ public final class SelfTest {
             useBot.entity().getInventory().setItemStack(0, net.minestom.server.item.ItemStack.of(
                     net.minestom.server.item.Material.GOLDEN_APPLE, 2));
             useBot.controller().selectHotbar(0);
-            useBot.controller().rightClick();
+            for (int i = 0; i < 60 && useBot.entity().getInventory().getItemStack(0).amount() == 2; i++) {
+                useBot.controller().setRightHeld(true);
+                useBot.controller().tickBody();
+                useBot.entity().tick(System.currentTimeMillis());
+            }
             boolean useConsumed = useBot.entity().getInventory().getItemStack(0).amount() == 1;
             boolean useRegen = useBot.player().hasPotionEffect(
                     net.h2020.minestom.ai.compat.potion.PotionEffectType.REGENERATION);

@@ -388,6 +388,16 @@ public final class BedwarsModule implements LatticeModule {
             }
         });
 
+        // no empty bottle is left of a potion
+        ctx.events().addListener(net.minestom.server.event.item.PlayerFinishItemUseEvent.class, event -> {
+            Player p = event.getPlayer();
+            if (event.getItemStack().material() == Material.POTION && games.gameAt(p.getInstance()) instanceof BedwarsGame)
+                p.scheduleNextTick(e -> {
+                    for (int i = 0; i < p.getInventory().getSize(); i++)
+                        if (p.getInventory().getItemStack(i).material() == Material.GLASS_BOTTLE) p.getInventory().setItemStack(i, net.minestom.server.item.ItemStack.AIR);
+                });
+        });
+
         // consumables and Bed Wars gadgets
         ctx.events().addListener(PlayerUseItemEvent.class, event -> {
             Player p = event.getPlayer();
