@@ -79,8 +79,8 @@ public final class DuelsKits {
                 ench(item(Material.DIAMOND_HELMET), Enchantment.PROTECTION, 2));
         inv.setItemStack(0, ench(ench(item(Material.DIAMOND_SWORD), Enchantment.SHARPNESS, 1),
                 Enchantment.FIRE_ASPECT, 1));
-        inv.setItemStack(1, potion(PotionType.HEALING, true, 28));
-        inv.setItemStack(2, potion(PotionType.SWIFTNESS, false, 4));
+        inv.setItemStack(1, potion(PotionType.STRONG_HEALING, true, 28));
+        inv.setItemStack(2, potion(PotionType.STRONG_SWIFTNESS, false, 4));
         inv.setItemStack(3, potion(PotionType.FIRE_RESISTANCE, false, 1));
         inv.setItemStack(8, ItemStack.of(Material.COOKED_BEEF, 64));
         inv.setItemStack(7, ItemStack.of(Material.ENDER_PEARL, 12));
@@ -93,9 +93,9 @@ public final class DuelsKits {
                 ench(item(Material.DIAMOND_CHESTPLATE), Enchantment.PROTECTION, 5),
                 ench(item(Material.DIAMOND_HELMET), Enchantment.PROTECTION, 5));
         inv.setItemStack(0, ench(item(Material.DIAMOND_SWORD), Enchantment.SHARPNESS, 2));
-        inv.setItemStack(1, ItemStack.of(Material.GOLDEN_APPLE, 32));
-        inv.setItemStack(2, potion(PotionType.STRENGTH, false, 1));
-        inv.setItemStack(3, potion(PotionType.SWIFTNESS, false, 1));
+        inv.setItemStack(1, ItemStack.of(Material.ENCHANTED_GOLDEN_APPLE, 32));
+        inv.setItemStack(2, potion(PotionType.STRONG_STRENGTH, false, 1));
+        inv.setItemStack(3, potion(PotionType.STRONG_SWIFTNESS, false, 1));
         inv.setItemStack(7, ItemStack.of(Material.ENDER_PEARL, 5));
     }
 
@@ -109,7 +109,7 @@ public final class DuelsKits {
         inv.setItemStack(1, item(Material.FISHING_ROD));
         inv.setItemStack(2, ench(item(Material.BOW), Enchantment.POWER, 2));
         inv.setItemStack(3, ItemStack.of(Material.GOLDEN_APPLE, 6));
-        inv.setItemStack(4, ItemStack.of(Material.GOLDEN_APPLE, 3));
+        inv.setItemStack(4, ItemStack.of(Material.ENCHANTED_GOLDEN_APPLE, 3));
         inv.setItemStack(5, ItemStack.of(Material.LAVA_BUCKET, 2));
         inv.setItemStack(6, ItemStack.of(Material.WATER_BUCKET, 2));
         inv.setItemStack(7, item(Material.DIAMOND_AXE));
@@ -129,7 +129,7 @@ public final class DuelsKits {
         inv.setItemStack(2, ench(item(Material.BOW), Enchantment.POWER, 4));
         inv.setItemStack(3, ench(item(Material.FLINT_AND_STEEL), Enchantment.UNBREAKING, 3));
         inv.setItemStack(4, ItemStack.of(Material.GOLDEN_APPLE, 6));
-        inv.setItemStack(5, potion(PotionType.SWIFTNESS, true, 2));
+        inv.setItemStack(5, potion(PotionType.STRONG_SWIFTNESS, true, 2));
         inv.setItemStack(6, potion(PotionType.REGENERATION, true, 2));
         inv.setItemStack(8, ItemStack.of(Material.ARROW, 20));
     }

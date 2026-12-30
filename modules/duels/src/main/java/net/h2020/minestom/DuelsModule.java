@@ -119,7 +119,8 @@ public final class DuelsModule implements LatticeModule {
             if (!(game instanceof DuelsGame dg)) return;
             if (dg.state() != DuelsGame.State.PLAYING) { event.setCancelled(true); return; }
             var dmg = event.getDamage();
-            if (dg.mode().rangedOnly() && dmg.getAttacker() instanceof Player && dmg.getSource() instanceof Player) {
+            // (an arrow names its shooter as the source as well: only the kind of damage tells the two apart)
+            if (dg.mode().rangedOnly() && dmg.getType().name().contains("player_attack")) {
                 event.setCancelled(true);
                 return;
             }

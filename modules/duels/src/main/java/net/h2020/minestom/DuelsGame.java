@@ -67,6 +67,10 @@ public final class DuelsGame implements LatticeGame {
         this.borderZ = (spawnA.z() + spawnB.z()) / 2;
         this.borderFrom = Math.max(12, Math.max(Math.abs(spawnA.x() - spawnB.x()), Math.abs(spawnA.z() - spawnB.z())) / 2 + 12);
         this.borderRadius = borderFrom;
+        // no health comes back by itself in a duel, a full food bar or not
+        io.github.term4.polyp.Polyp.getInstance().profiles().setInstance(arena.instance(),
+                io.github.term4.polyp.MechanicsKeys.HUNGER,
+                io.github.term4.polyp.presets.vanilla18.Vanilla18.hunger().toBuilder().naturalRegen(false).build());
         Games.register(arena.instance(), this);
         GameEvents.fire(new GameStateChangeEvent(eventView, null,
                 net.h2020.api.game.GameState.WAITING));
@@ -373,14 +377,17 @@ public final class DuelsGame implements LatticeGame {
         }
         if (state != State.PLAYING) return;
         playingTicks++;
+        // a hit in Boxing and Sumo shows but costs nothing, and what slips through does not add up
+        if (noHealthLoss() && ticks % 10 == 0) for (Player p : onlinePlayers()) if (!p.isDead() && p.getHealth() < 20f) p.setHealth(20f);
         if (keepsHungerFull() && ticks % 20 == 0) {
             for (Player p : onlinePlayers()) { p.setFood(20); p.setFoodSaturation(5f); }
         }
-        if (mode.win() == DuelsModes.Win.BORDER) tickBorder();
-        // below y=0 is out of the world: in Sumo that is the whole game, and it loses the duel in every mode
+        tickBorder();
+        // out of the world loses the duel in every mode, and off the platform is the whole game in Sumo
+        double floor = mode.sumo() ? spawnA.y() - 2 : 0;
         for (int i = 0; i < 2; i++) {
             Player p = online(slots[i]);
-            if (p != null && p.getPosition().y() < 0 && fell(slots[i])) return;
+            if (p != null && p.getPosition().y() < floor && fell(slots[i])) return;
         }
         // a round that runs out is a draw - nobody wins, the duel simply ends
         if (playingTicks / 20 >= mode.roundSeconds()) {
