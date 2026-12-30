@@ -209,18 +209,28 @@ public final class BedwarsModule implements LatticeModule {
 
         // in-game chat: spectator channel, team chat, "!" shout with a 60 s cooldown (Bukkit BedwarsGame.chat)
         final java.util.Map<UUID, Long> shoutCooldown = new java.util.concurrent.ConcurrentHashMap<UUID, Long>();
-        final java.util.Map<UUID, Long> towerUseAt = new java.util.concurrent.ConcurrentHashMap<UUID, Long>();
-        // Pop-up Tower: the Bukkit item builds on the clicked block's face, not at the player's feet
+        // the Pop-up Tower stands where the chest would go; items that are blocks only ever come as a block being placed
+        ctx.events().addListener(PlayerBlockPlaceEvent.class, event -> {
+            Player p = event.getPlayer();
+            if (!event.getBlock().compare(Block.CHEST) || !(games.gameAt(p.getInstance()) instanceof BedwarsGame tbw)) return;
+            event.setCancelled(true);
+            if (tbw.state() != BedwarsGame.State.PLAYING || tbw.teamOf(p.getUuid()) == null || tbw.isOut(p.getUuid())) return;
+            net.minestom.server.coordinate.BlockVec at = event.getBlockPosition();
+            String deny = tbw.placeDenial(p, at, Block.LADDER);
+            if (deny != null) { p.sendMessage(Component.text(deny)); return; }
+            PopUpTowerGadget.build(p, tbw, at.blockX(), at.blockY(), at.blockZ(), tbw.teamOf(p.getUuid()), p.getPosition().yaw());
+            consume(p);
+        });
+        // the Dream Defender is set down on a block
         ctx.events().addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {
             Player p = event.getPlayer();
-            if (event.getItemStack().material() != Material.CHEST) return;
-            Object g = games.gameAt(p.getInstance());
-            if (!(g instanceof BedwarsGame tbw) || tbw.teamOf(p.getUuid()) == null) return;
+            if (event.getItemStack().material() != Material.IRON_GOLEM_SPAWN_EGG) return;
+            if (!(games.gameAt(p.getInstance()) instanceof BedwarsGame gbw) || gbw.state() != BedwarsGame.State.PLAYING
+                    || gbw.teamOf(p.getUuid()) == null || gbw.isOut(p.getUuid())) return;
             net.minestom.server.utils.Direction d = event.getBlockFace().toDirection();
-            net.minestom.server.coordinate.Point pos = event.getPosition().add(d.normalX(), d.normalY(), d.normalZ());
-            int bx = (int) Math.floor(pos.x()), by = (int) Math.floor(pos.y()), bz = (int) Math.floor(pos.z());
-            PopUpTowerGadget.build(p.getInstance(), bx, by, bz, tbw.teamOf(p.getUuid()), p.getPosition().yaw());
-            towerUseAt.put(p.getUuid(), System.currentTimeMillis());
+            net.minestom.server.coordinate.Point at = event.getPosition().add(d.normalX(), d.normalY(), d.normalZ());
+            MobGadgets.spawnDreamDefender(p.getInstance(), new Pos(at.blockX() + 0.5, at.blockY(), at.blockZ() + 0.5, p.getPosition().yaw(), 0),
+                    gbw, gbw.teamOf(p.getUuid()), p.getUuid());
             consume(p);
         });
         ctx.events().addListener(net.minestom.server.event.player.PlayerChatEvent.class, event -> {
@@ -461,21 +471,6 @@ public final class BedwarsModule implements LatticeModule {
                 MobGadgets.throwBedbug(p.getInstance(), seye, spp.direction(), p, sbw, sbw.teamOf(p.getUuid()));
                 consume(p);
                 return;
-            }
-            if (material == Material.IRON_GOLEM_SPAWN_EGG && g instanceof BedwarsGame gbw
-                    && gbw.teamOf(p.getUuid()) != null) {
-                MobGadgets.spawnDreamDefender(p.getInstance(), p.getPosition(), gbw, gbw.teamOf(p.getUuid()),
-                        p.getUuid());
-                consume(p);
-                return;
-            }
-            if (material == Material.CHEST && g instanceof BedwarsGame tbw && tbw.teamOf(p.getUuid()) != null) {
-                Long towerAt = towerUseAt.get(p.getUuid());
-                if (towerAt != null && System.currentTimeMillis() - towerAt < 150) return;
-                Pos tp = p.getPosition();
-                PopUpTowerGadget.build(p.getInstance(), tp.blockX(), tp.blockY(), tp.blockZ(),
-                        tbw.teamOf(p.getUuid()), tp.yaw());
-                consume(p);
             }
         });
 
