@@ -69,6 +69,7 @@ final class MapCheck {
         InstanceContainer w = arena.instance();
         if (game.spawnsFromBounds() > 0) out.add(game.spawnsFromBounds() + " cage points are missing or out of the world");
         if (spawns.size() < 2) out.add(spawns.size() + " islands");
+        for (int i = 0; i < spawns.size(); i++) limits(m, "island " + i, new double[]{spawns.get(i).x(), spawns.get(i).y(), spawns.get(i).z()}, out);
         for (int i = 0; i < spawns.size(); i++) {
             Pos p = game.cageAt(i), own = spawns.get(i);
             int x = p.blockX(), y = p.blockY(), z = p.blockZ();
@@ -151,6 +152,7 @@ final class MapCheck {
         for (String team : teams) {
             double[] s = first(m, "team." + team + ".spawn");
             if (s == null) { out.add(team + " has no spawn"); continue; }
+            limits(m, team, s, out);
             String at = place(w, s, 1, true);
             if (at != null) { out.add(team + " spawn " + at); continue; }
             int x = (int) Math.floor(s[0]), y = (int) Math.floor(s[1]), z = (int) Math.floor(s[2]);
@@ -182,6 +184,29 @@ final class MapCheck {
             }
         }
         return out;
+    }
+
+    /** Where the limits of the map would keep players from building: over their base, and on the way to the middle. */
+    private static void limits(MapInfo m, String team, double[] s, List<String> out) {
+        int over = m.buildLimit() > 0 ? m.buildLimit() - (int) s[1] : 99;
+        if (over < 8) out.add(team + " can build " + over + " blocks over the spawn");
+        if (m.buildFloor() > s[1] - 3) out.add(team + " cannot build under y " + m.buildFloor() + ", the spawn is at " + (int) s[1]);
+        double[] min = m.boundsMin(), max = m.boundsMax();
+        if (min == null || max == null) return;
+        // the middle is the middle of everybody, not always zero
+        double mx = 0, mz = 0;
+        int all = 0;
+        for (Map.Entry<String, List<double[]>> e : m.allPoints().entrySet()) {
+            if (!(e.getKey().endsWith(".spawn") || e.getKey().endsWith(".cage"))) continue;
+            for (double[] p : e.getValue()) { mx += p[0]; mz += p[2]; all++; }
+        }
+        if (all > 0) { mx /= all; mz /= all; }
+        int shut = 0, n = (int) Math.hypot(s[0] - mx, s[2] - mz);
+        for (int i = 0; i < n; i++) {
+            double x = mx + (s[0] - mx) * i / n, z = mz + (s[2] - mz) * i / n;
+            if (min[0] > max[0] || min[2] > max[2] || x < min[0] || x > max[0] || z < min[2] || z > max[2] || s[1] - 1 < min[1]) shut++;
+        }
+        if (shut > 0) out.add(team + " cannot build on " + shut + " of " + n + " blocks between spawn and middle");
     }
 
     private static double[] first(MapInfo m, String key) {

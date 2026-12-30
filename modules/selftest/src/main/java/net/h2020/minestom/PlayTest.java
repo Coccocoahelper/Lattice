@@ -53,6 +53,8 @@ final class PlayTest {
                         case "menus" -> menus();
                         case "rough" -> rough();
                         case "crowd" -> crowd();
+                        case "items" -> items();
+                        case "build" -> build();
                         case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
@@ -260,6 +262,149 @@ final class PlayTest {
     }
 
     /** What a player does with their hands in Bed Wars, and what their own client is told about it. */
+    /** The nearest place in the base, away from generators and shops, with {@code free} open blocks to the east of it. */
+    private static Pos openFloor(Player p, BedwarsGame g, String team, int free) {
+        var world = g.instance();
+        Pos home = g.teamSpawn(team);
+        for (int r = free > 1 ? 3 : 7; r < 22; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+            y:
+            for (int y = home.blockY() + 2; y > home.blockY() - 5; y--) {
+                int x = home.blockX() + dx, z = home.blockZ() + dz;
+                for (int i = 0; i <= free; i++) for (int h = 0; h < (free > 1 ? 4 : 2); h++)
+                    if (!world.getBlock(x + i, y - 1, z).solid() || !world.getBlock(x + i, y + h, z).air()) continue y;
+                // with room round the last block when there has to be more than one
+                int side = free > 1 ? 1 : 0;
+                for (int i = 1; i <= free + side; i++) for (int s = -side; s <= side; s++) for (int h = 0; h <= 3 * side; h++) {
+                    var b = new net.minestom.server.coordinate.BlockVec(x + i, y + h, z + s);
+                    if (!world.getBlock(b).air() || g.placeDenial(p, b, net.minestom.server.instance.block.Block.WHITE_WOOL) != null) continue y;
+                }
+                return new Pos(x + 0.5, y, z + 0.5);
+            }
+        }
+        throw new IllegalStateException("no open floor");
+    }
+
+    private static int around(net.minestom.server.instance.Instance world, Pos at, int r, String part) {
+        int n = 0;
+        for (int x = -r; x <= r; x++) for (int y = -3; y <= 10; y++) for (int z = -r; z <= r; z++)
+            if (world.getBlock(at.blockX() + x, at.blockY() + y, at.blockZ() + z).name().contains(part)) n++;
+        return n;
+    }
+
+    /** The special items of the shop, each used with the packets of a 1.8 client. */
+    private static void items() throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne")) {
+            Player p = player("PlayOne");
+            BedwarsGame g = (BedwarsGame) join(c, p, "bedwars_eight_one");
+            await(() -> g.state() == BedwarsGame.State.PLAYING, 40);
+            Thread.sleep(1500);
+            String team = g.teamOf(p.getUuid());
+            var world = g.instance();
+            Pos at = openFloor(p, g, team, 3);
+            int x = at.blockX(), y = at.blockY(), z = at.blockZ();
+            c.hold(1);
+
+            give(p, at, Material.WATER_BUCKET, 1);
+            c.useOn(x + 2, y - 1, z, 1);
+            c.use();
+            await(() -> world.getBlock(x + 2, y, z).name().contains("water"), 2);
+            Thread.sleep(300);
+            int told = c.block(x + 2, y, z) >> 4;
+            check(world.getBlock(x + 2, y, z).name().contains("water") && (told == 8 || told == 9), "water: " + world.getBlock(x + 2, y, z).name() + ", client " + told);
+            check(count(p, "WATER_BUCKET") == 0 && count(p, "BUCKET") == 0, "water: the bucket is used up, " + p.getInventory().getItemStack(1).material().name());
+
+            give(p, at, Material.SPONGE, 4);
+            c.useOn(x + 1, y - 1, z, 1);
+            await(() -> !world.getBlock(x + 2, y, z).name().contains("water"), 5);
+            check(!world.getBlock(x + 2, y, z).name().contains("water") && count(p, "SPONGE") == 3, "sponge: takes the water, " + count(p, "SPONGE") + " left");
+            await(() -> !world.getBlock(x + 1, y, z).name().contains("sponge"), 12);
+            Thread.sleep(300);
+            check(world.getBlock(x + 1, y, z).air() && c.block(x + 1, y, z) == 0, "sponge: goes away, " + world.getBlock(x + 1, y, z).name() + ", client " + c.block(x + 1, y, z));
+
+            give(p, at, Material.CHEST, 2);
+            int wool = around(world, at, 5, "wool"), ladder = around(world, at, 5, "ladder");
+            c.useOn(x + 3, y - 1, z, 1);
+            await(() -> around(world, at, 5, "ladder") >= ladder + 4, 8);
+            Thread.sleep(1500);
+            check(around(world, at, 5, "wool") > wool + 20 && around(world, at, 5, "ladder") >= ladder + 4 && p.getInventory().getItemStack(1).amount() == 1,
+                    "tower: " + (around(world, at, 5, "wool") - wool) + " wool, " + (around(world, at, 5, "ladder") - ladder) + " ladders, " + p.getInventory().getItemStack(1).amount() + " left");
+
+            // its blocks are blocks of a player: they can be broken again
+            net.minestom.server.coordinate.BlockVec wall = new net.minestom.server.coordinate.BlockVec(x + 2, y, z);
+            check(world.getBlock(wall).name().contains("wool") && g.canBreak(p, wall, world.getBlock(wall)), "tower: can be broken, " + world.getBlock(wall).name());
+
+            Pos high = g.teamSpawn(team);
+            var polyp = io.github.term4.polyp.Polyp.getInstance();
+            System.out.println("[play]   known as an old client: " + (polyp.clientInfo() != null && polyp.clientInfo().isLegacy(p)));
+            java.util.concurrent.atomic.AtomicInteger flown = new java.util.concurrent.atomic.AtomicInteger();
+            MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.entity.EntitySpawnEvent.class, e -> {
+                String type = e.getEntity().getEntityType().name();
+                if (e.getInstance() == world && (type.contains("fireball") || type.contains("pearl"))) flown.incrementAndGet();
+            });
+            for (Material m : new Material[]{Material.FIRE_CHARGE, Material.ENDER_PEARL}) {
+                flown.set(0);
+                give(p, at.withPitch(80), m, 3);
+                c.moveTo(at.x(), at.y(), at.z(), at.yaw(), 80, true);
+                Thread.sleep(700);
+                c.useOn(x, y - 1, z, 1);
+                // a fireball counts as used on the block for the client, a pearl does not
+                if (m == Material.ENDER_PEARL) c.use();
+                Thread.sleep(900);
+                check(flown.get() == 1 && p.getInventory().getItemStack(1).amount() == 2, "thrown at the ground: " + m.name() + ", " + flown.get()
+                        + " in the air, " + p.getInventory().getItemStack(1).amount() + " left");
+            }
+            give(p, high, Material.IRON_GOLEM_SPAWN_EGG, 1);
+            c.useOn(high.blockX(), high.blockY() - 1, high.blockZ(), 1);
+            await(() -> world.getEntities().stream().anyMatch(e -> e.getEntityType() == net.minestom.server.entity.EntityType.IRON_GOLEM), 3);
+            Thread.sleep(500);
+            check(world.getEntities().stream().filter(e -> e.getEntityType() == net.minestom.server.entity.EntityType.IRON_GOLEM).count() == 1
+                    && count(p, "SPAWN_EGG") == 0, "golem: stands there, client sees " + c.mobLabels.values());
+
+            give(p, high.withPitch(60), Material.SNOWBALL, 1);
+            c.moveTo(high.x(), high.y(), high.z(), high.yaw(), 60, true);
+            c.use();
+            await(() -> world.getEntities().stream().anyMatch(e -> e.getEntityType() == net.minestom.server.entity.EntityType.SILVERFISH), 3);
+            check(world.getEntities().stream().anyMatch(e -> e.getEntityType() == net.minestom.server.entity.EntityType.SILVERFISH), "bedbug: crawls where the snowball lands");
+
+            give(p, high, Material.EGG, 1);
+            int laid = 0;
+            float mid = (float) Math.toDegrees(Math.atan2(high.x(), -high.z()));
+            StringBuilder each = new StringBuilder();
+            for (int i = 0; i < 6 && laid < 9; i++) {
+                float yaw = mid + i * 60;
+                // from above the houses of the base
+                give(p, high.add(0, 7, 0), Material.EGG, 1);
+                int before = around(world, high, 24, "wool");
+                c.moveTo(high.x(), high.y() + 7, high.z(), yaw, 0, true);
+                c.use();
+                Thread.sleep(2400);
+                laid = around(world, high, 24, "wool") - before;
+                each.append(' ').append(laid);
+                check(p.getInventory().getItemStack(1).isAir(), "bridge egg: used up");
+            }
+            check(laid > 8, "bridge egg: blocks behind it, from the middle round:" + each);
+
+            give(p, high, Material.MILK_BUCKET, 1);
+            c.use();
+            Thread.sleep(2200);
+            check(count(p, "BUCKET") == 0, "milk: drunk, " + p.getInventory().getItemStack(1).material().name() + " left in the hand");
+
+            give(p, high, Material.COMPASS, 1);
+            c.use();
+            await(() -> c.windowId != 0, 2);
+            check(c.windowId != 0, "compass: opens " + c.windowTitle);
+            c.closeWindow();
+            c.say("/lobby");
+            Thread.sleep(500);
+        }
+    }
+
+    private static void give(Player p, Pos at, Material m, int n) throws Exception {
+        onTick(() -> { p.teleport(at); p.setHealth(20); p.getInventory().setItemStack(1, ItemStack.of(m, n)); return null; });
+        Thread.sleep(500);
+    }
+
     private static void hands() throws Exception {
         try (LegacyTestClient c = new LegacyTestClient("PlayOne")) {
             Player p = player("PlayOne");
@@ -268,22 +413,7 @@ final class PlayTest {
             Thread.sleep(1500);
             String team = g.teamOf(p.getUuid());
             var world = g.instance();
-            // over the nearest open floor away from generators and shops
-            Pos home = g.teamSpawn(team), spot = null;
-            search:
-            for (int r = 7; r < 22; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
-                if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
-                for (int y = home.blockY() + 2; y > home.blockY() - 5; y--) {
-                    int x = home.blockX() + dx, z = home.blockZ() + dz;
-                    if (!world.getBlock(x, y - 1, z).solid() || !world.getBlock(x, y, z).air() || !world.getBlock(x, y + 1, z).air()
-                            || !world.getBlock(x + 1, y, z).air() || !world.getBlock(x + 1, y - 1, z).solid()) continue;
-                    if (g.placeDenial(p, new net.minestom.server.coordinate.BlockVec(x + 1, y, z), net.minestom.server.instance.block.Block.WHITE_WOOL) != null) continue;
-                    spot = new Pos(x + 0.5, y, z + 0.5);
-                    break search;
-                }
-            }
-            if (spot == null) throw new IllegalStateException("no open floor");
-            Pos at = spot;
+            Pos at = openFloor(p, g, team, 1);
             int x = at.blockX(), y = at.blockY(), z = at.blockZ();
             onTick(() -> { p.teleport(at.withYaw(-90).withPitch(60)); p.getInventory().setItemStack(1, ItemStack.of(Material.WHITE_WOOL, 16)); return null; });
             Thread.sleep(500);
@@ -714,6 +844,64 @@ final class PlayTest {
         for (LegacyTestClient c : all) c.close();
         Thread.sleep(1500);
         check(players.stream().noneMatch(Player::isOnline), "crowd: all gone");
+    }
+
+    /** A block put beside the start of maps whose files have limits that do not fit their world. */
+    private static void build() throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne")) {
+            Player p = player("PlayOne");
+            for (String map : System.getProperty("lattice.play.maps", "skywars/Honeycomb,skywars/Frost,skywars/Aqueduct,bedwars/Stonekeep,bedwars/Boletum,bedwars/Dreamgrove V2").split(",")) {
+                LatticeGame old = game(p);
+                if (map.startsWith("skywars")) { // a game takes two, so its rule is asked without a client
+                    MapInfo info = catalog.resolve(map);
+                    String no = onTick(() -> {
+                        var world = MinecraftServer.getInstanceManager().createInstanceContainer();
+                        SkywarsGame g = new SkywarsGame(new Arena(info, world, Games.current().slimeRoot()), false);
+                        g.start();
+                        g.join(p.getUuid());
+                        g.join(java.util.UUID.randomUUID());
+                        g.forceStart();
+                        double[] cage = info.pointsOf("island.0.cage").getFirst();
+                        String denial = g.placeDenial(p, new net.minestom.server.coordinate.BlockVec((int) cage[0], (int) cage[1] + 3, (int) cage[2]), net.minestom.server.instance.block.Block.WHITE_WOOL);
+                        g.shutdown();
+                        return denial;
+                    });
+                    check(no == null, "build: " + map + ": over the start of an island, " + (no == null ? "allowed" : no));
+                    Thread.sleep(500);
+                    continue;
+                }
+                onTick(() -> { p.sendMessage(net.kyori.adventure.text.Component.text(GameStart.byMap(Games.current(), p, catalog.resolve(map)))); return null; });
+                await(() -> game(p) != null && game(p) != old, 10);
+                LatticeGame g = game(p);
+                Thread.sleep(800);
+                onTick(() -> { g.forceStart(); return null; });
+                await(() -> g.gameState().equals("PLAYING"), 25);
+                Thread.sleep(2500);
+                var world = p.getInstance();
+                Pos here = p.getPosition();
+                int[] at = null;
+                for (int r = 1; r < 9 && at == null; r++) for (int dx = -r; dx <= r && at == null; dx++) for (int dz = -r; dz <= r && at == null; dz++)
+                    for (int y = here.blockY() + 2; y > here.blockY() - 20 && at == null; y--) {
+                        int x = here.blockX() + dx, z = here.blockZ() + dz;
+                        var free = new net.minestom.server.coordinate.BlockVec(x, y, z);
+                        if (world.getBlock(free).air() && world.getBlock(x, y - 1, z).solid() && (dx != 0 || dz != 0)
+                                && g.placeDenial(p, free, net.minestom.server.instance.block.Block.WHITE_WOOL) == null) at = new int[]{x, y, z};
+                    }
+                if (at == null) {
+                    check(false, "build: " + map + ": nowhere, " + g.gameState() + ", " + g.placeDenial(p, new net.minestom.server.coordinate.BlockVec(here.blockX() + 3, here.blockY(), here.blockZ()), net.minestom.server.instance.block.Block.WHITE_WOOL));
+                    continue;
+                }
+                int[] b = at;
+                give(p, new Pos(b[0] + 0.5, b[1] + 1.2, b[2] + 2.5), Material.WHITE_WOOL, 5);
+                c.hold(1);
+                Thread.sleep(200);
+                c.useOn(b[0], b[1] - 1, b[2], 1);
+                await(() -> !world.getBlock(b[0], b[1], b[2]).air(), 2);
+                check(world.getBlock(b[0], b[1], b[2]).name().endsWith("wool"), "build: " + map + ": a block at " + b[0] + " " + b[1] + " " + b[2]);
+            }
+            c.say("/lobby");
+            Thread.sleep(400);
+        }
     }
 
     /** Who is an operator: players from this machine, but not everybody whose client comes in through the 1.8 layer. */
