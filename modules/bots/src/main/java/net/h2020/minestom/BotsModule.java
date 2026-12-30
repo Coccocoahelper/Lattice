@@ -91,13 +91,6 @@ public final class BotsModule implements LatticeModule {
                         if (mode == null || roll >= BotQueueFiller.requeueChance()
                                 || !BotQueueFiller.requeue(bot, mode.id())) BotRegistry.remove(bot);
                     }).delay(net.minestom.server.timer.TaskSchedule.tick(delay)).schedule();
-                } else if (roll < BotQueueFiller.requeueChance() && mode != null) {
-                    int delay = 40 + java.util.concurrent.ThreadLocalRandom.current().nextInt(200);
-                    net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
-                        if (bot.isRemoved() || raw.isRemoved() || raw.getInstance() == null) return;
-                        if (Games.current() != null && Games.current().gameAt(raw.getInstance()) != null) return;
-                        GameStart.byMode(ctx.games(), ctx.catalog(), raw, mode);
-                    }).delay(net.minestom.server.timer.TaskSchedule.tick(delay)).schedule();
                 } else if (roll < BotQueueFiller.requeueChance() + BotQueueFiller.lobbyChance()) {
                     // stays in the family lobby the game sends it to
                 } else if (java.util.concurrent.ThreadLocalRandom.current().nextDouble()
@@ -930,12 +923,11 @@ public final class BotsModule implements LatticeModule {
     }
 
     /**
-     * True when a bot whose game is over goes away unless another game needs it: requeueing with
-     * {@code bot-fill.amount: minimum}, or staying in a lobby with {@code lobby-bots: 0}.
+     * True when a bot whose game is over goes away unless a game with a player needs it: every bot that would queue
+     * again, and with {@code lobby-bots: 0} those that would stay in a lobby as well.
      */
     private static boolean leaves(double roll, GameModes.Mode mode) {
-        if (roll < BotQueueFiller.requeueChance() && mode != null) return !BotQueueFiller.full();
-        return LobbyBots.target() <= 0;
+        return roll < BotQueueFiller.requeueChance() && mode != null || LobbyBots.target() <= 0;
     }
 
     /** The configured churn action for a roll: requeue / lobby / leave / stay (leave gated by leaveRoll). */

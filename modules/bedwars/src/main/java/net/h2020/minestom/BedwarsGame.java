@@ -1816,7 +1816,7 @@ public final class BedwarsGame implements LatticeGame {
         // Bukkit addPlayer only accepts a waiting/starting game; a started game refuses new joins
         if (state != State.WAITING && state != State.COUNTDOWN) return null;
         if (privateCode != null && !allowPrivate) return null;
-        if (totalPlayers() >= maxPlayers()) return null;
+        if (!BotSeats.make(this, player)) return null;
         for (BedwarsGame other : new ArrayList<BedwarsGame>(LIVE)) {
             if (other == this) continue;
             if (other.waiting.contains(id) || other.teamOf(id) != null) other.leave(id);
@@ -1976,6 +1976,8 @@ public final class BedwarsGame implements LatticeGame {
     /** True for 3v3v3v3 / 4v4v4v4 pricing (the maps with four teams or fewer). */
     public boolean bigMode() { return teams.size() <= 4; }
 
+    @Override public int startsIn() { return state == State.COUNTDOWN ? Math.max(0, countdown) : -1; }
+
     /** Players needed before the countdown starts: the configured minimum or Hypixel's half-lobby rule. */
     @Override public int minPlayers() {
         BedwarsSettings s = BedwarsSettings.get();
@@ -2041,6 +2043,7 @@ public final class BedwarsGame implements LatticeGame {
                 } else {
                     countdown -= 20;
                 }
+                if (countdown <= 0 && BotSeats.coming(this)) countdown = 1;
                 if (countdown <= 0) {
                     countdown = 0;
                     forceStart();

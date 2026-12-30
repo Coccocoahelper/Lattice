@@ -91,6 +91,16 @@ public final class GameStart {
 
     public static String byMap(Games games, Player player, MapInfo map) { return byMap(games, player, map, false); }
 
+    /** The same for a map picked for a mode, which decides team size and seats. */
+    public static String byMap(Games games, Player player, MapInfo map, GameModes.Mode mode) {
+        boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");
+        Launcher l = LAUNCHERS.get(map.family().toUpperCase(Locale.ROOT));
+        if (l == null) return "No game for family " + map.family() + ".";
+        Lobby.enterGame(player);
+        LastMode.record(player, mode);
+        return l.startWithMode(games, player, map, insane, mode);
+    }
+
     /** Start the game a map belongs to and put the player on it. Returns the message to show them. */
     public static String byMap(Games games, Player player, MapInfo map, boolean insane) {
         Lobby.enterGame(player);

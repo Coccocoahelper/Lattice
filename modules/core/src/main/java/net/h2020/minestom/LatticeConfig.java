@@ -127,8 +127,6 @@ public final class LatticeConfig {
         public List<String> backgroundTypes = new ArrayList<String>(List.of(
                 "bedwars_eight_one", "bedwars_eight_two", "solo_normal", "solo_insane"));
         public boolean botFillEnabled = true;
-        /** True: bots fill every seat. False: only as many as a game needs to start. */
-        public boolean fillFull = false;
         public boolean fetchSkins = true;
         public List<String> skinSources = new ArrayList<String>(List.of(
                 "Notch", "jeb_", "Dinnerbone", "Grumm", "NathanSword", "Searge"));
@@ -397,7 +395,8 @@ public final class LatticeConfig {
             Map<String, Object> fill = map(core.get("bot-fill"));
             if (fill != null) {
                 c.botFillEnabled = bool(fill.get("enabled"), c.botFillEnabled);
-                c.fillFull = "full".equalsIgnoreCase(String.valueOf(fill.get("amount")).trim());
+                if (fill.containsKey("amount")) // written by an earlier version, minimum or full
+                    System.out.println("[lattice] config: core.bot-fill.amount is no longer used, the line can go. Bots fill every game a player is in.");
                 c.fillMinSeconds = Math.max(1, dbl(fill.get("min-seconds"), c.fillMinSeconds));
                 c.fillMaxSeconds = Math.max(c.fillMinSeconds, dbl(fill.get("max-seconds"), c.fillMaxSeconds));
                 c.fillSpeed = Math.max(0.05, dbl(fill.get("speed"), c.fillSpeed));

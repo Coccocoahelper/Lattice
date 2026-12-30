@@ -66,9 +66,9 @@ public final class DuelsModule implements LatticeModule {
                     if (dg.state() != DuelsGame.State.WAITING && dg.state() != DuelsGame.State.COUNTDOWN)
                         continue;
                     if (!dg.mode().id().equalsIgnoreCase(dm.id())) continue;
-                    if (dg.gamePlayerCount() >= dg.maxPlayers()) continue;
                     if (dg.slotOf(player.getUuid()) >= 0) return "You are already in that duel.";
-                    if (dg.gamePlayerCount() > bestCount) { best = dg; bestCount = dg.gamePlayerCount(); }
+                    if (!BotSeats.room(dg, player)) continue;
+                    if (BotSeats.rank(dg) > bestCount) { best = dg; bestCount = BotSeats.rank(dg); }
                 }
                 if (best == null) return null;
                 Lobby.enterGame(player);
@@ -320,9 +320,9 @@ public final class DuelsModule implements LatticeModule {
             if (!(o instanceof DuelsGame dg)) continue;
             if (dg.state() != DuelsGame.State.WAITING && dg.state() != DuelsGame.State.COUNTDOWN) continue;
             if (!dg.mode().id().equalsIgnoreCase(dm.id())) continue;
-            if (dg.gamePlayerCount() >= dg.maxPlayers()) continue;
             if (dg.slotOf(p.getUuid()) >= 0) return "You are already in that duel.";
-            if (dg.gamePlayerCount() > bestCount) { best = dg; bestCount = dg.gamePlayerCount(); }
+            if (!BotSeats.room(dg, p)) continue;
+            if (BotSeats.rank(dg) > bestCount) { best = dg; bestCount = BotSeats.rank(dg); }
         }
         if (best == null) return null;
         Lobby.enterGame(p);

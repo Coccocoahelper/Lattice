@@ -69,7 +69,6 @@ public final class SkywarsModule implements LatticeModule {
                 int i = game.join(player.getUuid());
                 if (i < 0) return map.name() + " has no free island spawn.";
                 enter(player, game);
-                game.forceStart();
                 SkywarsScoreboard board = new SkywarsScoreboard(game);
                 board.show(player);
                 game.onSecond(board::update);
@@ -99,8 +98,8 @@ public final class SkywarsModule implements LatticeModule {
                     if (sw.state() != SkywarsGame.State.WAITING && sw.state() != SkywarsGame.State.COUNTDOWN)
                         continue;
                     if (sw.modeId() == null || mode == null || !sw.modeId().equalsIgnoreCase(mode.id())) continue;
-                    if (sw.playerCount() >= sw.maxPlayers()) continue;
-                    if (sw.playerCount() > bestCount) { best = sw; bestCount = sw.playerCount(); }
+                    if (!BotSeats.room(sw, player)) continue;
+                    if (BotSeats.rank(sw) > bestCount) { best = sw; bestCount = BotSeats.rank(sw); }
                 }
                 if (best == null) return null;
                 int island = best.join(player.getUuid());

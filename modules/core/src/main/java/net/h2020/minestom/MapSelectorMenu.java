@@ -173,8 +173,7 @@ public final class MapSelectorMenu {
             p.closeInventory();
             MapInfo chosen = s.selected() == null ? null : catalog.byName(mode.family(), s.selected());
             if (chosen != null) {
-                boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");
-                p.sendMessage(Component.text(GameStart.byMap(games, p, chosen, insane)));
+                p.sendMessage(Component.text(GameStart.byMap(games, p, chosen, mode)));
             } else {
                 p.sendMessage(Component.text(GameStart.byMode(games, catalog, p, mode)));
             }

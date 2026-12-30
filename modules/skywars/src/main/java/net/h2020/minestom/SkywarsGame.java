@@ -93,6 +93,8 @@ public final class SkywarsGame implements LatticeGame {
     /** Refills performed so far - also the diagnostic that they happened. */
     private int refills;
     private int countdown;
+    /** A bot is leaving for a player who takes its seat at once: the countdown goes on. */
+    private boolean changingSeats;
     private int ticks;
     private Task task;
     /** Islands whose cage data was unusable and whose spawn came from bounds instead. */
@@ -181,6 +183,7 @@ public final class SkywarsGame implements LatticeGame {
     @Override public String gameState() { return state.name(); }
     @Override public String gameModeId() { return modeId == null ? (insane ? "solo_insane" : "solo_normal") : modeId; }
     @Override public int gamePlayerCount() { return players.size(); }
+    @Override public int startsIn() { return state == State.COUNTDOWN ? countdown : -1; }
     @Override public int maxPlayers() {
         int cap = spawns.size() * teamSize;
         GameModes.Mode m = modeId == null ? null : GameModes.byId(modeId);
@@ -401,7 +404,10 @@ public final class SkywarsGame implements LatticeGame {
     public int join(UUID player) {
         if (spawns.isEmpty() || state == State.ENDING) return -1;
         if (players.contains(player)) return teamIndex(player);
-        if (players.size() >= maxPlayers()) return -1;
+        if (players.size() >= maxPlayers()) {
+            changingSeats = true;
+            try { if (!preGame() || !BotSeats.make(this, online(player))) return -1; } finally { changingSeats = false; }
+        }
         int index = besideSomebody(player);
         if (index < 0) index = pickTeam(-1);
         if (index < 0) return -1;
@@ -673,7 +679,7 @@ public final class SkywarsGame implements LatticeGame {
             broadcast(rankName(player) + "\u00a7e has quit!");
             Player p = online(player);
             if (p != null) cleanupPlayer(p);
-            if (state == State.COUNTDOWN && players.size() < minPlayersNeeded()) {
+            if (state == State.COUNTDOWN && players.size() < minPlayersNeeded() && !changingSeats) {
                 setState(State.WAITING);
                 countdown = 0;
                 broadcast("\u00a7cWe don't have enough players! Start cancelled.");
@@ -886,6 +892,7 @@ public final class SkywarsGame implements LatticeGame {
                     }
                 }
             }
+            if (countdown == 1 && BotSeats.coming(this)) return;
             if (--countdown <= 0) startPlaying();
         }
         if (state == State.PLAYING) {

@@ -64,8 +64,8 @@ public final class BedwarsModule implements LatticeModule {
                     if (bg.state() != BedwarsGame.State.WAITING && bg.state() != BedwarsGame.State.COUNTDOWN)
                         continue;
                     if (bg.modeId() == null || !bg.modeId().equalsIgnoreCase(mode.id())) continue;
-                    if (bg.privateCode() != null || bg.totalPlayers() >= bg.maxPlayers()) continue;
-                    if (bg.totalPlayers() > bestCount) { best = bg; bestCount = bg.totalPlayers(); }
+                    if (bg.privateCode() != null || !BotSeats.room(bg, player)) continue;
+                    if (BotSeats.rank(bg) > bestCount) { best = bg; bestCount = BotSeats.rank(bg); }
                 }
                 if (best == null) return null;
                 String team = best.join(player);
@@ -92,7 +92,7 @@ public final class BedwarsModule implements LatticeModule {
                     String wantMode = mode == null ? null : mode.id();
                     if (wantMode == null ? bg.modeId() != null : !wantMode.equalsIgnoreCase(bg.modeId()))
                         continue;
-                    if (bg.privateCode() != null || bg.totalPlayers() >= bg.maxPlayers()) continue;
+                    if (bg.privateCode() != null || !BotSeats.room(bg, player)) continue;
                     game = bg;
                     break;
                 }
@@ -614,7 +614,7 @@ public final class BedwarsModule implements LatticeModule {
                     player.sendMessage(Component.text("\u00a7cThat game has already begun."));
                     return;
                 }
-                if (bg.totalPlayers() >= bg.maxPlayers()) { player.sendMessage(Component.text("\u00a7cThat game is full.")); return; }
+                if (!BotSeats.room(bg, player)) { player.sendMessage(Component.text("\u00a7cThat game is full.")); return; }
                 player.sendMessage(Component.text(enterPrivate(bg, player)
                         ? "\u00a7aJoined the private game on \u00a7f" + bg.arena().map().name() + "\u00a7a."
                         : "\u00a7cCould not join that private game."));

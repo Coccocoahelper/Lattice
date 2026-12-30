@@ -775,8 +775,8 @@ the reload listeners; modules register listeners to re-apply settings live.
   `core.date`, `default-rank`, `default-plus-color`, `default-level` (first real profile), `tab.header/footer`
   (lobby tab list and Bed Wars tab footer), `lobby-number`/`lobby-count` (profile default and lobby selector),
   `lobby-bots` (LobbyBots target, 0 = none, the default), `fake-player-counts` (drifting Hypixel-sized counts), `background-games` /
-  `background-types`, `bot-fill.*` (enabled, amount: only the bots a game needs to start
-  (`minimum`, the default) or every seat (`full`), seconds, speed, cheater percent/types), `bot-churn.*` (what a bot does when its
+  `background-types`, `bot-fill.*` (enabled, seconds, speed, cheater percent/types; bots fill
+  every waiting game a real player is in, see `BotSeats`; an `amount` line of an earlier version is ignored), `bot-churn.*` (what a bot does when its
   game is over), `npc-skins`, `npc-positions`, `op-local-players`
   (loopback joins are op'd), `simulated-ping`.
   `bots.*` (average skill, perceived latency, combat/fireball/bed-raid/diagonal switches) drives `BotSettings`.

@@ -133,6 +133,7 @@ public final class DuelsGame implements LatticeGame {
     @Override public String gameModeId() { return mode.id(); }
     @Override public int gamePlayerCount() { return (slots[0] != null ? 1 : 0) + (slots[1] != null ? 1 : 0); }
     @Override public int maxPlayers() { return 2; }
+    @Override public int startsIn() { return state == State.COUNTDOWN ? countdown : -1; }
     @Override public net.minestom.server.instance.Instance instance() { return arena.instance(); }
     @Override public Pos spectatorSpawn() { return spawnA; }
     @Override public boolean addPlayer(Player p) {
@@ -164,6 +165,7 @@ public final class DuelsGame implements LatticeGame {
         if (player == null) return -1;
         if (state == State.ENDING) return -1;
         if (slotOf(player) >= 0) return slotOf(player);   // already in: do not take the other side too
+        if (state == State.WAITING || state == State.COUNTDOWN) BotSeats.make(this, online(player));
         for (int i = 0; i < 2; i++) if (slots[i] == null) { slots[i] = player; break; }
         hits.putIfAbsent(player, 0);
         Player p = online(player);
@@ -264,6 +266,7 @@ public final class DuelsGame implements LatticeGame {
     public void leave(UUID player) {
         if (state == State.PLAYING) playerDied(player, opponentOf(player));
         for (int i = 0; i < 2; i++) if (player != null && player.equals(slots[i])) slots[i] = null;
+        if (state == State.COUNTDOWN && gamePlayerCount() < 2) setState(State.WAITING); // it starts anew with the next one
     }
 
     /** Only watching: neither of the two fighters, or the one who has just lost. */

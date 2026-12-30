@@ -3834,7 +3834,7 @@ public final class SelfTest {
             boolean configOk = false;
             boolean configRestored = false;
             net.h2020.minestom.LatticeConfig.Config defaults = net.h2020.minestom.LatticeConfig.get();
-            boolean bundledDefaults = defaults.date.equals("07/14/20") && defaults.lobbyBots == 0 && !defaults.fillFull
+            boolean bundledDefaults = defaults.date.equals("07/14/20") && defaults.lobbyBots == 0
                     && defaults.defaultRank == net.h2020.minestom.Rank.MVP_PLUS && defaults.lobbyCount == 12;
             try {
                 java.nio.file.Files.createDirectories(cfgDir);
