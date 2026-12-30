@@ -410,10 +410,14 @@ final class LegacyPlayS2C {
         } else if (p instanceof PlayerInfoRemovePacket remove) {
             s.removeFromTab(remove.uuids());
         } else if (p instanceof ScoreboardObjectivePacket obj) {
+            String name = cut(obj.objectiveName(), 16);
+            int mode = obj.mode() == 1 ? 1 : s.objectives.contains(name) ? 2 : 0;
+            if (mode == 1 ? !s.objectives.remove(name) : obj.mode() == 2 && mode == 0) return;
+            if (mode == 0) s.objectives.add(name);
             Wire.Writer w = new Wire.Writer();
-            w.writeString(cut(obj.objectiveName(), 16));
-            w.writeByte(obj.mode());
-            if (obj.mode() == 0 || obj.mode() == 2) {
+            w.writeString(name);
+            w.writeByte(mode);
+            if (mode != 1) {
                 w.writeString(LegacyComponents.legacy(obj.objectiveValue(), 32));
                 w.writeString("integer");
             }
@@ -621,6 +625,8 @@ final class LegacyPlayS2C {
         w.writeString("default");
         w.writeBoolean(join.reducedDebugInfo());
         s.sendLegacy(0x01, w.toByteArray());
+        s.objectives.clear();      // joining makes a new scoreboard
+        s.teams.clear();
     }
 
     private static void handleMultiBlockChange(LegacySession s, MultiBlockChangePacket mbc) throws IOException {

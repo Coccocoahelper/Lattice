@@ -79,6 +79,8 @@ final class LegacySession {
     private String world;
     /** Teams the client has, with their members. */
     final java.util.Map<String, java.util.Set<String>> teams = new java.util.HashMap<>();
+    /** The scoreboard objectives the client has; it throws when one is made twice or one it lacks is removed. */
+    final java.util.Set<String> objectives = new java.util.HashSet<>();
     private final java.util.Map<Integer, List<Integer>> riders = new java.util.HashMap<>();
     /** The text a completion was asked for. */
     volatile String completing = "";
