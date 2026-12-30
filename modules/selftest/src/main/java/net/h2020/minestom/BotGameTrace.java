@@ -101,9 +101,11 @@ public final class BotGameTrace {
     }
 
     /** One real server tick. */
-    static void step() {
-        MinecraftServer.process().ticker().tick(System.nanoTime());
-        // paths are searched on another thread: it gets the 50 ms it would have had before the next tick, if it needs them
+    static void step() { MinecraftServer.process().ticker().tick(System.nanoTime()); }
+
+    /** A tick in which the paths are found as well: they are searched on another thread, which gets the 50 ms it has in a real tick. */
+    private static void stepWithPaths() {
+        step();
         long until = System.nanoTime() + 50_000_000L;
         while (System.nanoTime() < until && planning()) java.util.concurrent.locks.LockSupport.parkNanos(200_000L);
     }
@@ -211,7 +213,7 @@ public final class BotGameTrace {
         double apart = 0, health = 0, lowest = 999;
         int limit = minutes * 60 * 20, t = 0, first = -1;
         for (; t < limit && game.state() == DuelsGame.State.PLAYING; t++) {
-            step();
+            stepWithPaths();
             fights.tick(bots, t, Bot::name, b -> true);
             for (Bot b : bots) { body(b, rows.get(b.uuid()), t / 20, true); lowest = Math.min(lowest, b.entity().getPosition().y()); }
             double d = bots.get(0).entity().getPosition().distance(bots.get(1).entity().getPosition());
