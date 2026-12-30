@@ -40,6 +40,8 @@ public final class BotGameTrace {
         int seconds, atForge, still, away, frozen;
         double farthest;
         Pos last;
+        Pos before;
+        int hanging, hung, jumps, turns, ticks;
         final Map<String, Integer> tasks = new TreeMap<String, Integer>();
     }
 
@@ -136,10 +138,15 @@ public final class BotGameTrace {
         for (; t < limit && game.state() == BedwarsGame.State.PLAYING; t++) {
             step();
             falls.tick(bots, t);
+            for (Bot b : bots) body(game, b, rows.get(b.uuid()), t / 20);
             if (t % 20 != 19) continue;
             int second = (t + 1) / 20;
             for (Bot b : bots) sample(game, b, rows.get(b.uuid()), second, csv, index);
         }
+        int ticks = 0, hung = 0, jumps = 0, turns = 0;
+        for (Row r : rows.values()) { ticks += r.ticks; hung += r.hung; jumps += r.jumps; turns += r.turns; }
+        System.out.println("[botgame] bodies: " + ticks + " bot ticks | hanging in the air " + hung + " | faster than a sprint jump "
+                + jumps + " | turned over 90 degrees in a tick " + turns);
         s.tickMs = (System.nanoTime() - started) / 1e6 / Math.max(1, t);
         s.length = t / 20;
         s.ended = game.state() == BedwarsGame.State.PLAYING ? "time limit" : "winner " + game.winner();
@@ -172,6 +179,32 @@ public final class BotGameTrace {
         game.stop();
         for (int i = 0; i < 5; i++) step();
         return s;
+    }
+
+    /** What a body cannot do: stay at one height with nothing under it, or go farther in a tick than legs and knockback carry. */
+    private static void body(BedwarsGame game, Bot b, Row r, int second) {
+        if (b.isRemoved() || game.isOut(b.uuid()) || game.respawning(b.uuid()) || b.entity().getInstance() != game.arena().instance()) {
+            r.before = null;
+            return;
+        }
+        Pos at = b.entity().getPosition(), was = r.before;
+        r.before = at;
+        if (was == null) return;
+        r.ticks++;
+        boolean held = false;
+        for (double dx = -0.3; dx <= 0.3; dx += 0.3) for (double dz = -0.3; dz <= 0.3; dz += 0.3) for (double dy = 0; dy <= 0.6; dy += 0.55) {
+            net.minestom.server.instance.block.Block in = b.entity().getInstance().getBlock(at.add(dx, -dy, dz));
+            if (!in.air()) held = true;
+        }
+        r.hanging = !held && Math.abs(at.y() - was.y()) < 0.001 ? r.hanging + 1 : 0;
+        if (r.hanging >= 4) r.hung++;
+        if (r.hanging == 20) System.out.println("[botgame] " + second + "s " + r.name + " hangs in the air at " + at);
+        if (Math.hypot(at.x() - was.x(), at.z() - was.z()) > 1.5) {
+            r.jumps++;
+            System.out.println("[botgame] " + second + "s " + r.name + " went from " + was + " to " + at + " in a tick");
+        }
+        double turn = Math.abs(at.yaw() - was.yaw()) % 360;
+        if (Math.min(turn, 360 - turn) > 90) r.turns++;
     }
 
     private static void sample(BedwarsGame game, Bot b, Row r, int second, PrintWriter csv, int index) {

@@ -12,6 +12,7 @@ import net.h2020.minestom.ai.brain.bedwars.CollectTask;
 import net.h2020.minestom.ai.brain.bedwars.DefendTask;
 import net.h2020.minestom.ai.brain.bedwars.GuardTask;
 import net.h2020.minestom.ai.brain.bedwars.HoldOutTask;
+import net.h2020.minestom.ai.brain.bedwars.StepOutTask;
 import net.h2020.minestom.ai.brain.bedwars.Role;
 import net.h2020.minestom.ai.brain.bedwars.SalvageTask;
 import net.h2020.minestom.ai.brain.bedwars.RushTask;
@@ -592,7 +593,13 @@ public final class BedwarsBrain extends GameBrain {
         idleWatchdog();
         if (!locked && !(task instanceof VoidTask) && !(task instanceof SalvageTask)) {
             int dig = salvage();
+            if (!shutIn()) shutInFailures = ctx.nav.failuresTotal;
             if (dig > 0) switchTo(new SalvageTask(this, dig));
+            else if (shutIn && ctx.nav.failuresTotal - shutInFailures >= 2 && !(task instanceof StepOutTask) && ctx.tick >= stepOutAt) {
+                stepOutAt = ctx.tick + 20 * 10;
+                CombatStats.inc("brain.stepout");
+                switchTo(new StepOutTask(this));
+            }
             else if (marooned()) switchTo(new VoidTask(this));
             else if (task == null && !bedAliveNow() && ctx.nav.failuresTotal != heldFailures && ctx.nav.missingBlocks() > blocks()) {
                 heldFailures = ctx.nav.failuresTotal;
@@ -621,7 +628,7 @@ public final class BedwarsBrain extends GameBrain {
                 // waited for the generator and it did not deliver: there are better things to do for a while
                 if (task instanceof CollectTask c && c.waitedInVain()) minedOutUntil = ctx.tick + 20 * 60;
                 // nothing on sale for what is in the bag: do not turn around at the door and ask again
-                if (task instanceof ShopTask shop && shop.tried() && shop.bought() == 0) {
+                if (task instanceof ShopTask shop && shop.bought() == 0 && (shop.tried() || ctx.nav.failed())) {
                     if (shop.name().equals("upgrades")) upgradeRetryAt = ctx.tick + 20 * 30; else shopRetryAt = ctx.tick + 20 * 10;
                 }
                 if (task instanceof DefendTask) {
@@ -668,6 +675,20 @@ public final class BedwarsBrain extends GameBrain {
         switchTo(next);
         nextDecision = ctx.tick + 10;
     }
+
+    /** Hardly a step to walk from here: the bot stands in a hole. */
+    public boolean shutIn() {
+        if (ctx.tick >= shutInAt) {
+            shutInAt = ctx.tick + 20;
+            shutIn = ctx.player.isOnGround() && net.h2020.minestom.ai.world.Ground.around(ctx.world(), ctx.pos(), 6).size() < 6;
+        }
+        return shutIn;
+    }
+    private long shutInAt;
+    private boolean shutIn;
+    /** Failed trips when the bot last stood free, and when it may dig itself out next. */
+    private int shutInFailures;
+    private long stepOutAt;
 
     /**
      * Cut off without the wool for a way out: the number of blocks to dig up from what is lying around, 0 for none. With
@@ -1351,7 +1372,8 @@ public final class BedwarsBrain extends GameBrain {
         }
         if (ctx.tick - lastMovedTick < 45) return;          // two and a bit seconds
         if (task == null) return;
-        if (ctx.combat.engaged() || ctx.nav.bridging() || ctx.c.containerOpen() || ctx.player.isSneaking()) {
+        boolean atCounter = task instanceof ShopTask && !task.interruptible();      // it has its own time limits
+        if (ctx.combat.engaged() || ctx.nav.bridging() || ctx.c.containerOpen() || ctx.player.isSneaking() || atCounter) {
             lastMovedTick = ctx.tick;                        // standing is the job right now
             return;
         }
@@ -1432,6 +1454,8 @@ public final class BedwarsBrain extends GameBrain {
         if (e == null) return false;
         Location me = ctx.pos();
         Player threat = best.player;
+        // in the same hole, or right in front of the one this bot came for: there is no better place to wait for
+        if (e.getWorld() == me.getWorld() && e.distance(me) < 3 && (task instanceof HuntTask || shutIn())) return false;
         // Scareshow #18 / #31 and his own play-by-play ("I don't have time pressure but blue does"): do not attack a
         // team that is more stacked than you when there is nothing to gain. Getting stacked is worth more than a
         // fight you are likely to lose, and a bot that trades at a gear deficit is how a team feeds a diamond sword.

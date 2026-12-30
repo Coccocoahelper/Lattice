@@ -110,7 +110,7 @@ public final class CollectTask extends BwTask {
                 if (ctx.nav.failed()) { followLeader = null; }
                 else return true;
             }
-            NavOptions o = kind == Kind.IRON ? homeward(gen) : NavOptions.bridging(brain.blocks());
+            NavOptions o = kind == Kind.IRON ? homeward(gen) : digging(NavOptions.bridging(brain.blocks()));
             ctx.nav.goTo(gen, 1.0, o);
             ctx.nav.tick();
             if (ctx.nav.failed()) return false;

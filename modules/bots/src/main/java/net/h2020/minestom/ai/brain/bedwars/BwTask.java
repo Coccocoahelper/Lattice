@@ -44,6 +44,14 @@ public abstract class BwTask {
     protected NavOptions homeward(Location to) {
         NavOptions o = NavOptions.bridging(brain.blocks());
         o.pillar = true;
+        return digging(o);
+    }
+
+    /** Shut in by blocks players placed (the hole a broken bed leaves in its walls): the way out goes through them. */
+    protected NavOptions digging(NavOptions o) {
+        if (!brain.shutIn()) return o;
+        o.breakBlocks = true;
+        o.breakable = RushTask.DEFENSE;
         return o;
     }
 

@@ -142,6 +142,7 @@ public final class DefendTask extends BwTask {
             placer.start(c[0], c[1], c[2], mat);
             return true;
         }
+        if (ctx.nav.failed() && brain.shutIn()) return false;          // walled itself in: every stand is outside
         // move to a better spot. Each stand is tried once per pass; when every stand has been tried, a second pass
         // retries the cells that failed from a different angle instead of leaving the defence full of holes.
         if (stand == null || ctx.pos().distance(stand) < 0.6 || ctx.nav.failed() || navFails > 4) {
