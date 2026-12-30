@@ -1268,6 +1268,12 @@ public final class BedwarsGame implements LatticeGame {
         return null;
     }
 
+    @Override public boolean sameTeam(Player a, Player b) {
+        if (a == null || b == null || a.getUuid().equals(b.getUuid())) return false;
+        String team = teamOf(a.getUuid());
+        return team != null && team.equals(teamOf(b.getUuid()));
+    }
+
     /** The team a player is on, or null. */
     public String teamOf(UUID player) {
         for (Map.Entry<String, List<UUID>> e : teams.entrySet())

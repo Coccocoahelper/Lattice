@@ -68,6 +68,9 @@ public final class LegacyTestClient implements AutoCloseable {
     /** Numbers the open window shows, such as the offers of an enchanting table. */
     public final Map<Integer, Integer> properties = new ConcurrentHashMap<>();
     public final java.util.Set<Integer> effects = ConcurrentHashMap.newKeySet();
+    /** How often the client was told to move itself, by a velocity or an explosion, and the last speed in blocks a tick. */
+    public volatile int pushes;
+    public volatile double pushed;
     private volatile int self = -1;
 
     private final Socket sock = new Socket();
@@ -237,6 +240,7 @@ public final class LegacyTestClient implements AutoCloseable {
                 Seen e = players.get(c.readVarInt());
                 if (e != null) { e.yaw = c.readByte(); e.pitch = c.readByte(); }
             }
+            case 0x12 -> { if (c.readVarInt() == self) push((short) c.readUnsignedShort() / 8000.0, (short) c.readUnsignedShort() / 8000.0, (short) c.readUnsignedShort() / 8000.0); }
             case 0x18 -> {
                 Seen e = players.get(c.readVarInt());
                 if (e == null) return;
@@ -288,6 +292,11 @@ public final class LegacyTestClient implements AutoCloseable {
             }
             case 0x23 -> { blockChanges++; blocks.put(c.readLong(), c.readVarInt()); }
             case 0x25 -> cracks++;
+            case 0x27 -> {
+                for (int i = 0; i < 4; i++) c.readFloat();
+                for (int n = c.readInt() * 3; n > 0; n--) c.readByte();
+                push(c.readFloat(), c.readFloat(), c.readFloat());
+            }
             case 0x29 -> sounds.merge(c.readString(), 1, Integer::sum);
             case 0x2A -> particles++;
             case 0x38 -> tabList(c);
@@ -295,6 +304,13 @@ public final class LegacyTestClient implements AutoCloseable {
             case 0x40 -> closedBy = "kicked: " + c.readString();
             default -> { }
         }
+    }
+
+    private void push(double x, double y, double z) {
+        double speed = Math.sqrt(x * x + y * y + z * z);
+        if (speed < 1e-3) return;
+        pushed = speed;
+        pushes++;
     }
 
     private static void at(Seen e, double x, double y, double z) { e.x = x; e.y = y; e.z = z; }

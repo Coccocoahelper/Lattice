@@ -234,7 +234,7 @@ public final class SkywarsGame implements LatticeGame {
         return island >= 0 && island < teams.size() ? new ArrayList<UUID>(teams.get(island))
                 : Collections.<UUID>emptyList();
     }
-    public boolean sameTeam(Player a, Player b) {
+    @Override public boolean sameTeam(Player a, Player b) {
         if (teamSize <= 1 || a == null || b == null || a.equals(b)) return false;
         Integer ta = teamOf.get(a.getUuid());
         return ta != null && ta.equals(teamOf.get(b.getUuid()));

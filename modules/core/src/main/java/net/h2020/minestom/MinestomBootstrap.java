@@ -119,6 +119,7 @@ public final class MinestomBootstrap {
         });
 
         LobbyProtection.install(events, games);
+        TeamMates.install(events, games);
         // item pickup: Minestom fires PickupItemEvent but never puts the stack into the inventory
         ItemPickup.install(events, games);
         ProjectileLimits.install(events);

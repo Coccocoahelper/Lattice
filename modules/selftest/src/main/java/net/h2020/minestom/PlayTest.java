@@ -60,6 +60,7 @@ final class PlayTest {
                         case "private" -> closed();
                         case "abandoned" -> abandoned();
                         case "teams" -> { friends(); teams("teams_normal"); teams("bedwars_eight_two"); }
+                        case "mates" -> { for (String mode : System.getProperty("lattice.play.mates", "teams_normal,bedwars_eight_two").split(",")) TeamMatesTest.run(mode); }
                         case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
@@ -866,7 +867,7 @@ final class PlayTest {
         check(players.stream().noneMatch(Player::isOnline), "crowd: all gone");
     }
 
-    private static String side(LatticeGame g, Player p) {
+    static String side(LatticeGame g, Player p) {
         return g instanceof BedwarsGame b ? b.teamOf(p.getUuid()) : g instanceof SkywarsGame s ? String.valueOf(s.teamIndex(p.getUuid())) : null;
     }
 
@@ -1353,7 +1354,7 @@ final class PlayTest {
         Thread.sleep(500);
     }
 
-    private static LatticeGame join(LegacyTestClient c, Player p, String mode) throws Exception {
+    static LatticeGame join(LegacyTestClient c, Player p, String mode) throws Exception {
         LatticeGame old = game(p);
         c.say("/play " + mode);
         LatticeGame[] g = new LatticeGame[1];
@@ -1401,7 +1402,7 @@ final class PlayTest {
         check(bad.isEmpty(), when + ": nothing left over" + bad);
     }
 
-    private static Player player(String name) {
+    static Player player(String name) {
         await(() -> online(name) != null, 10);
         Player p = online(name);
         await(() -> p.getInstance() != null, 5);
@@ -1411,7 +1412,7 @@ final class PlayTest {
 
     private static Player online(String name) { return MinecraftServer.getConnectionManager().getOnlinePlayerByUsername(name); }
 
-    private static <T> T onTick(Supplier<T> body) {
+    static <T> T onTick(Supplier<T> body) {
         CompletableFuture<T> out = new CompletableFuture<>();
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             try { out.complete(body.get()); } catch (Throwable t) { out.completeExceptionally(t); }
@@ -1419,14 +1420,14 @@ final class PlayTest {
         return out.join();
     }
 
-    private static void await(BooleanSupplier done, int seconds) {
+    static void await(BooleanSupplier done, int seconds) {
         long until = System.currentTimeMillis() + seconds * 1000L;
         while (!done.getAsBoolean() && System.currentTimeMillis() < until) sleep(50);
     }
 
     private static void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
 
-    private static void check(boolean ok, String what) {
+    static void check(boolean ok, String what) {
         if (!ok) failures++;
         System.out.println("[play] " + (ok ? "ok      " : "NOT OK  ") + what);
     }

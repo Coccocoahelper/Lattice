@@ -45,6 +45,9 @@ public interface LatticeGame {
     /** Take a player out of the game. */
     void leave(UUID player);
 
+    /** True for two different players of one team in this game. */
+    default boolean sameTeam(net.minestom.server.entity.Player a, net.minestom.server.entity.Player b) { return false; }
+
     /** Null when a player may place this block in the game, else the denial line to show them. */
     default String placeDenial(net.minestom.server.entity.Player player,
                                net.minestom.server.coordinate.BlockVec pos,
