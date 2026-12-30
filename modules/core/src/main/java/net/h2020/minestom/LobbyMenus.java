@@ -128,8 +128,8 @@ public final class LobbyMenus {
                 "\u00a77match on the server is recorded.", "",
                 "\u00a7a\u25b8 Click to Connect"), pl -> {
                     pl.closeInventory();
-                    try { net.minestom.server.MinecraftServer.getCommandManager().execute(pl, "h2020 replay list"); }
-                    catch (Throwable t) { pl.sendMessage(Component.text("Use /replay list to browse recorded games.")); }
+                    try { net.minestom.server.MinecraftServer.getCommandManager().execute(pl, "lattice replay list"); }
+                    catch (Throwable t) { pl.sendMessage(Component.text("Use /lattice replay list to browse recorded games.")); }
                 });
         deco(inv, 15, Material.OAK_SAPLING, "SkyBlock", "Sandbox",
                 "Collect resources, craft items, and grow your island in the brand-new SkyBlock world!", 31000, 1);

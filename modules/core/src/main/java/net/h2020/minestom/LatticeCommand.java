@@ -20,6 +20,20 @@ public final class LatticeCommand extends Command {
     private final MapEditService editor;
     private java.util.function.BiPredicate<net.minestom.server.command.CommandSender, String[]> fallback;
 
+    /** What everybody may use; every other subcommand, of any module, is for operators. Replays check their own. */
+    private static final java.util.Set<String> OPEN = java.util.Set.of(
+            "maps", "modes", "genspeed", "games", "play", "leave", "answer", "kit", "replay");
+
+    @Override
+    public java.util.Collection<net.minestom.server.command.builder.CommandSyntax> addSyntax(
+            net.minestom.server.command.builder.CommandExecutor executor,
+            net.minestom.server.command.builder.arguments.Argument<?>... args) {
+        if (args.length > 0 && OPEN.contains(args[0].getId())) return super.addSyntax(executor, args);
+        return super.addSyntax((sender, context) -> {
+            if (requireOp(sender)) executor.apply(sender, context);
+        }, args);
+    }
+
     public LatticeCommand(final MapCatalog catalog, final Games games,
                           final net.minestom.server.instance.InstanceContainer lobby,
                           final net.minestom.server.coordinate.Pos lobbySpawn) {

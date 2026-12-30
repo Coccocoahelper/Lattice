@@ -210,6 +210,7 @@ final class BatchThreeSelfTest {
             // subcommands behave (state changes / real work), not just parse
             CapConn probeCap = new CapConn();
             Player probe = rawPlayer("B3Probe", probeCap, Lobby.instance(), Lobby.spawn(), true);
+            probe.setPermissionLevel(4);
             Bot helper = BotRegistry.spawn(Lobby.instance(), Lobby.spawn());
             String prevMode = net.h2020.minestom.ai.api.stats.CombatStats.mode();
             boolean pvp = ok(cm.execute(console, "bot pvp v1").getType())

@@ -247,7 +247,7 @@ public final class ManagementCommands {
     /** True for a connection from this machine (loopback), used by core.op-local-players. */
     public static boolean isLocalAddress(Player player) {
         if (player == null || player.getPlayerConnection() == null) return false;
-        return isLoopback(player.getPlayerConnection().getRemoteAddress());
+        return isLoopback(Origins.of(player.getPlayerConnection().getRemoteAddress()));
     }
 
     public static boolean isLoopback(java.net.SocketAddress address) {

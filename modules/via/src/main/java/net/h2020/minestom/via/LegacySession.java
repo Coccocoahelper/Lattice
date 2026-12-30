@@ -144,7 +144,7 @@ final class LegacySession {
     void start() {
         Thread.ofVirtual().name("lattice-via-session").start(() -> {
             try {
-                modern.connect(backendHost, backendPort, 8000);
+                modern.connect(backendHost, backendPort, 8000, client.getRemoteSocketAddress());
             } catch (Throwable t) {
                 logDebug("backend connect failed: " + t);
                 close();
