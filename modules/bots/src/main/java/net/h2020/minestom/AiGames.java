@@ -118,7 +118,7 @@ public final class AiGames {
     }
 
     private static Player online(UUID id) {
-        net.minestom.server.entity.Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+        net.minestom.server.entity.Player p = MinecraftServerPlayers.byUuid(id);
         return p == null ? null : Player.of(p);
     }
 
@@ -267,8 +267,8 @@ public final class AiGames {
             BwTeam(String name) { this.name = name; }
             @Override public TeamColor color() { return AiGames.color(name); }
             @Override public List<Player> members() {
-                List<Player> out = new ArrayList<>();
                 List<UUID> ids = g.teams().get(name);
+                List<Player> out = new ArrayList<>(ids == null ? 0 : ids.size());
                 if (ids != null) for (UUID id : ids) { Player p = online(id); if (p != null) out.add(p); }
                 return out;
             }

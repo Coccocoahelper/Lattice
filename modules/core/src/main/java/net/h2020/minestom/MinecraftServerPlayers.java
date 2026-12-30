@@ -42,6 +42,36 @@ public final class MinecraftServerPlayers {
         } catch (Throwable ignored) { }
     }
 
+    /** Everybody online by id, made anew every tick. */
+    private static volatile java.util.Map<java.util.UUID, Player> byId;
+
+    /**
+     * The same answer as {@code getOnlinePlayerByUuid}, which goes through all players of the server each time: too slow
+     * for what is asked hundreds of times a tick.
+     */
+    public static Player byUuid(java.util.UUID id) {
+        java.util.Map<java.util.UUID, Player> map = byId;
+        if (map == null) map = startIndex();
+        Player p = map.get(id);
+        // left since the tick began, or not there yet
+        return p != null && !p.isRemoved() && p.isOnline() ? p : MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+    }
+
+    private static synchronized java.util.Map<java.util.UUID, Player> startIndex() {
+        if (byId == null) {
+            index();
+            MinecraftServer.getSchedulerManager().buildTask(MinecraftServerPlayers::index)
+                    .repeat(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
+        }
+        return byId;
+    }
+
+    private static void index() {
+        java.util.Map<java.util.UUID, Player> map = new java.util.HashMap<>();
+        for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) map.put(p.getUuid(), p);
+        byId = map;
+    }
+
     public static int online() {
         return MinecraftServer.getConnectionManager().getOnlinePlayers().size();
     }

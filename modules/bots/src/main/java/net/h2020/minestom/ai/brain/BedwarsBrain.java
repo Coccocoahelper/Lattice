@@ -52,6 +52,9 @@ import java.util.List;
  */
 public final class BedwarsBrain extends GameBrain {
     private final BedwarsView view;
+    /** Where the chests of our base stand, for {@link WithdrawTask}, and when that was looked up. */
+    public java.util.List<net.h2020.minestom.ai.compat.block.Block> baseChests;
+    public long baseChestsAt;
     private TeamColor color;
     private Role role = Role.FARMER;
     private BwTask task;
