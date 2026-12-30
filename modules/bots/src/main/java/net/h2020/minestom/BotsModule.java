@@ -628,13 +628,8 @@ public final class BotsModule implements LatticeModule {
         if (mode == null) { sender.sendMessage("\u00a7cUnknown type " + args[1] + "."); return; }
         MapInfo map = null;
         if (!mode.family().equalsIgnoreCase("PRACTICE")) {
-            List<MapInfo> fitting = new ArrayList<MapInfo>();
-            for (MapInfo m : ctx.catalog().arenas(mode.family())) {
-                if (m.isLobby()) continue;
-                if (m.teams().isEmpty() || m.teams().contains(mode.teams())) fitting.add(m);
-            }
-            if (fitting.isEmpty())
-                for (MapInfo m : ctx.catalog().arenas(mode.family())) if (!m.isLobby()) fitting.add(m);
+            List<MapInfo> fitting = ctx.catalog().arenas(mode);
+            if (fitting.isEmpty()) fitting = ctx.catalog().arenas(mode.family());
             if (fitting.isEmpty()) { sender.sendMessage("\u00a7cCould not create a " + mode.id() + " game."); return; }
             map = fitting.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(fitting.size()));
         }

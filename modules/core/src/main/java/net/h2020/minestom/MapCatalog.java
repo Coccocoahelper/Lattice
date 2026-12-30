@@ -291,6 +291,34 @@ public final class MapCatalog {
      * Maps of one family that can be offered or picked: no lobbies, the same rule the Bukkit selector applies, and none
      * without a world file, which would put the players on bare platforms. Asking for such a map by name still works.
      */
+    /**
+     * The maps a mode can be played on: of its family, for its number of teams and, for Duels, out of its pool. All Duels
+     * maps have two teams, and without the pool a Sumo duel lands on a Bridge or Spleef map. A map without a pool tag
+     * fits everywhere, so that a new one is not left out.
+     */
+    public List<MapInfo> arenas(GameModes.Mode mode) {
+        String pool = mode.family().equalsIgnoreCase("DUELS") ? duelsPool(mode.id()) : null;
+        List<MapInfo> out = new ArrayList<MapInfo>();
+        for (MapInfo m : arenas(mode.family())) {
+            if (!m.teams().isEmpty() && !m.teams().contains(mode.teams())) continue;
+            if (pool != null && !m.tags().contains(pool) && m.tags().stream().anyMatch(DUELS_POOLS::contains)) continue;
+            out.add(m);
+        }
+        return out;
+    }
+
+    private static final java.util.Set<String> DUELS_POOLS = java.util.Set.of("sumo", "bridge", "spleef", "bowspleef", "bedwars",
+            "bedrush", "skywars", "quake", "parkour", "uhc", "classic");
+
+    /** Boxing, NoDebuff, Combo, OP and Bow are all fought on the plain arenas. */
+    private static String duelsPool(String mode) {
+        return switch (mode.toLowerCase(java.util.Locale.ROOT)) {
+            case "duels_sumo" -> "sumo";
+            case "duels_uhc" -> "uhc";
+            default -> "classic";
+        };
+    }
+
     public List<MapInfo> arenas(String family) {
         List<MapInfo> out = new ArrayList<MapInfo>();
         for (MapInfo m : byKey.values())

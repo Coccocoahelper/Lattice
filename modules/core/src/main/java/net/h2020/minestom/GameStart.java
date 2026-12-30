@@ -73,9 +73,7 @@ public final class GameStart {
             LastMode.record(player, mode);
             return waiting;
         }
-        List<MapInfo> fitting = new ArrayList<MapInfo>();
-        for (MapInfo m : catalog.arenas(family))
-            if (m.teams().contains(mode.teams())) fitting.add(m);
+        List<MapInfo> fitting = catalog.arenas(mode);
         if (fitting.isEmpty()) return "No " + mode.family().toLowerCase() + " map for " + mode.id() + ".";
         MapInfo map = fitting.get(ThreadLocalRandom.current().nextInt(fitting.size()));
         boolean insane = mode.family().equalsIgnoreCase("SKYWARS") && mode.id().contains("insane");

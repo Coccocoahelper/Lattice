@@ -5,10 +5,10 @@ tags: [classic]
 teams: [2]
 build-limit: 96
 bounds:
-  min: {x: -76, y: 0, z: -16}
-  max: {x: 111, y: 255, z: 14}
+  min: {x: -15, y: 0, z: -45}
+  max: {x: 16, y: 255, z: 46}
 points:
   duel.spawn.a:
-    - {x: -60.5, y: 100, z: -1}
+    - {x: 0.5, y: 71, z: -29.5}
   duel.spawn.b:
-    - {x: 95.5, y: 100, z: -1}
+    - {x: 0.5, y: 71, z: 30.5, yaw: 180}

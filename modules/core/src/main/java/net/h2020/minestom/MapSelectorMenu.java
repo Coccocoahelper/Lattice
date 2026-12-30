@@ -76,12 +76,8 @@ public final class MapSelectorMenu {
     }
 
     private static List<MapInfo> fitting(MapCatalog cat, GameModes.Mode mode) {
-        List<MapInfo> out = new ArrayList<MapInfo>();
-        if (cat == null || mode == null) return out;
-        for (MapInfo m : cat.arenas(mode.family())) {
-            if (m.isLobby()) continue;
-            if (m.teams().contains(mode.teams()) || m.teams().isEmpty()) out.add(m);
-        }
+        if (cat == null || mode == null) return new ArrayList<MapInfo>();
+        List<MapInfo> out = cat.arenas(mode);
         out.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
         return out;
     }

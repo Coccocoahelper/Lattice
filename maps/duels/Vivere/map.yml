@@ -3,12 +3,12 @@ name: "Vivere"
 family: DUELS
 tags: [sumo]
 teams: [2]
-build-limit: 96
+build-limit: 111
 bounds:
-  min: {x: -59, y: 0, z: -15}
-  max: {x: 59, y: 255, z: 15}
+  min: {x: -15, y: 0, z: -20}
+  max: {x: 16, y: 255, z: 21}
 points:
   duel.spawn.a:
-    - {x: -44, y: 111, z: 0}
+    - {x: 0.5, y: 91, z: -4.5}
   duel.spawn.b:
-    - {x: 44, y: 111, z: 0}
+    - {x: 0.5, y: 91, z: 5.5, yaw: 180}

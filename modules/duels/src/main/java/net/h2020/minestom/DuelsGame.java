@@ -51,7 +51,9 @@ public final class DuelsGame implements LatticeGame {
     private int playingTicks;
     /** NoDebuff: when the border started closing (in playing ticks), and how wide it is now. */
     private int borderStart = -1;
-    private double borderRadius = 12.0;      // DuelsArena.RADIUS
+    private double borderRadius;
+    /** Where the border closes in on, and from how far: the middle between the starts and all the ground around them. */
+    private final double borderX, borderZ, borderFrom;
     private boolean borderWarned;
 
     public DuelsGame(Arena arena) { this(arena, DuelsModes.CLASSIC); }
@@ -61,6 +63,10 @@ public final class DuelsGame implements LatticeGame {
         this.mode = mode;
         this.spawnA = point("duel.spawn.a", new Pos(0, 64, 0));
         this.spawnB = point("duel.spawn.b", new Pos(0, 64, 0));
+        this.borderX = (spawnA.x() + spawnB.x()) / 2;
+        this.borderZ = (spawnA.z() + spawnB.z()) / 2;
+        this.borderFrom = Math.max(12, Math.max(Math.abs(spawnA.x() - spawnB.x()), Math.abs(spawnA.z() - spawnB.z())) / 2 + 12);
+        this.borderRadius = borderFrom;
         Games.register(arena.instance(), this);
         GameEvents.fire(new GameStateChangeEvent(eventView, null,
                 net.h2020.api.game.GameState.WAITING));
@@ -270,7 +276,7 @@ public final class DuelsGame implements LatticeGame {
     public UUID winner() { return winner; }
 
     /**
-     * The border closes in on a schedule for the modes that have one: from the arena radius (12) down to 7 over the
+     * The border closes in on a schedule for the modes that have one: from the whole arena down to 7 over the
      * time left after {@code borderAt} seconds.
      */
     private void tickBorder() {
@@ -285,24 +291,25 @@ public final class DuelsGame implements LatticeGame {
         }
         double left = Math.max(0, mode.roundSeconds() - mode.borderAt());
         double progress = Math.min(1.0, (double) (playingTicks - borderStart) / Math.max(1.0, left * 20));
-        borderRadius = 12.0 - (12.0 - 7.0) * progress;
-        arena.instance().setWorldBorder(arena.instance().getWorldBorder().withDiameter(borderRadius * 2));
+        borderRadius = borderFrom - (borderFrom - 7.0) * progress;
+        arena.instance().setWorldBorder(arena.instance().getWorldBorder().withCenter(borderX, borderZ).withDiameter(borderRadius * 2));
         for (Player p : onlinePlayers()) {
             Pos l = p.getPosition();
-            double d = Math.max(Math.abs(l.x()), Math.abs(l.z()));
-            if (d > borderRadius) {
+            double x = l.x() - borderX, z = l.z() - borderZ;
+            if (Math.max(Math.abs(x), Math.abs(z)) > borderRadius && playingTicks % 10 == 0) {
                 float hp = Math.max(0f, p.getHealth() - 1f);
                 p.setHealth(hp);
                 if (hp <= 0f) { playerDied(p.getUuid()); return; }
-                double len = Math.sqrt(l.x() * l.x() + l.z() * l.z());
+                double len = Math.sqrt(x * x + z * z);
                 if (len > 1e-4) {
-                    p.setVelocity(p.getVelocity().add(new Vec(-l.x() / len, 0.15, -l.z() / len).mul(0.35 * net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND)));
+                    p.setVelocity(p.getVelocity().add(new Vec(-x / len, 0.15, -z / len).mul(0.35 * net.minestom.server.ServerFlag.SERVER_TICKS_PER_SECOND)));
                 }
             }
         }
     }
 
     public double borderRadius() { return borderRadius; }
+    public boolean borderCloses() { return borderStart >= 0; }
     public boolean borderWarned() { return borderWarned; }
 
     public void forceStart() {
@@ -316,7 +323,7 @@ public final class DuelsGame implements LatticeGame {
         playingTicks = 0;
         borderStart = -1;
         borderWarned = false;
-        borderRadius = 12.0;
+        borderRadius = borderFrom;
         hits.clear();
         for (int i = 0; i < 2; i++) if (slots[i] != null) hits.put(slots[i], 0);
         for (int i = 0; i < 2; i++) {

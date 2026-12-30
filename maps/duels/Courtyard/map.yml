@@ -3,12 +3,12 @@ name: "Courtyard"
 family: DUELS
 tags: [classic]
 teams: [2]
-build-limit: 96
+build-limit: 112
 bounds:
-  min: {x: -40, y: 0, z: -15}
-  max: {x: 40, y: 255, z: 15}
+  min: {x: -47, y: 0, z: -31}
+  max: {x: -16, y: 255, z: 32}
 points:
   duel.spawn.a:
-    - {x: -24.8, y: 79, z: 0}
+    - {x: -31.5, y: 92, z: -15.5}
   duel.spawn.b:
-    - {x: 24.8, y: 79, z: 0}
+    - {x: -31.5, y: 92, z: 16.5, yaw: 180}

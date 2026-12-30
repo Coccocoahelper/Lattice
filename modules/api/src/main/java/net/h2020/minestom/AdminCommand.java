@@ -314,14 +314,8 @@ public final class AdminCommand extends Command {
                 return;
             }
         } else if (!mode.family().equalsIgnoreCase("PRACTICE")) {
-            List<MapInfo> fitting = new ArrayList<MapInfo>();
-            for (MapInfo m : ctx.catalog().arenas(mode.family())) {
-                if (m.isLobby()) continue;
-                if (m.teams().isEmpty() || m.teams().contains(mode.teams())) fitting.add(m);
-            }
-            if (fitting.isEmpty()) {
-                for (MapInfo m : ctx.catalog().arenas(mode.family())) if (!m.isLobby()) fitting.add(m);
-            }
+            List<MapInfo> fitting = ctx.catalog().arenas(mode);
+            if (fitting.isEmpty()) fitting = ctx.catalog().arenas(mode.family());
             if (fitting.isEmpty()) { s.sendMessage("\u00a7cNo " + mode.family().toLowerCase(Locale.ROOT) + " map for " + mode.id() + "."); return; }
             map = fitting.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(fitting.size()));
         }
@@ -572,14 +566,8 @@ public final class AdminCommand extends Command {
         GameModes.Mode gm = GameModes.byId(a[1]);
         if (gm == null) { s.sendMessage("\u00a7cUnknown mode " + a[1]); return; }
         List<String> names = new ArrayList<String>();
-        int lobbies = 0;
-        for (MapInfo t : ctx.catalog().arenas(gm.family())) {
-            if (t.isLobby()) { lobbies++; continue; }
-            if (!t.teams().isEmpty() && !t.teams().contains(gm.teams())) continue;
-            names.add(t.name());
-        }
+        for (MapInfo t : ctx.catalog().arenas(gm)) names.add(t.name());
         s.sendMessage("\u00a7amaplist " + gm.id() + ": " + names.size() + " maps (selector view)");
-        if (lobbies > 0) s.sendMessage("\u00a7a  lobbies excluded by the filter: " + lobbies);
     }
 
     private static void genspeed(CommandSender s, String[] a) {

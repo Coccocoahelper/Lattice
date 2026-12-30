@@ -319,13 +319,7 @@ public final class BotQueueFiller {
         String id = backgroundTypes.get(RND.nextInt(backgroundTypes.size()));
         GameModes.Mode mode = GameModes.byId(id);
         if (mode == null || mode.family().equalsIgnoreCase("PRACTICE")) return;
-        String fam = mode.family().toUpperCase(Locale.ROOT);
-        if (fam.startsWith("BEDWARS")) fam = "BEDWARS";
-        List<MapInfo> fitting = new ArrayList<>();
-        for (MapInfo m : catalogRef.arenas(fam)) {
-            if (m.isLobby()) continue;
-            if (m.teams().isEmpty() || m.teams().contains(mode.teams())) fitting.add(m);
-        }
+        List<MapInfo> fitting = catalogRef.arenas(mode);
         if (fitting.isEmpty()) return;
         MapInfo map = fitting.get(RND.nextInt(fitting.size()));
         try {

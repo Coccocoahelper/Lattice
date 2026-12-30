@@ -50,9 +50,8 @@ public final class DuelsModule implements LatticeModule {
                 DuelsModes.Mode dm = DuelsModes.byId(mode.id());
                 String joined = joinWaiting(g, player, mode);
                 if (joined != null) return joined;
-                List<MapInfo> maps = new ArrayList<MapInfo>();
-                for (MapInfo m : ctx.catalog().arenas("DUELS")) if (m.teams().contains(2) || m.teams().isEmpty()) maps.add(m);
-                if (maps.isEmpty()) maps.addAll(ctx.catalog().arenas("DUELS"));
+                List<MapInfo> maps = ctx.catalog().arenas(mode);
+                if (maps.isEmpty()) maps = ctx.catalog().arenas("DUELS");
                 if (maps.isEmpty()) return "No Duels maps available.";
                 MapInfo map = maps.get(ThreadLocalRandom.current().nextInt(maps.size()));
                 return startDuel(g, map, player, null, dm == null ? DuelsModes.CLASSIC : dm);
@@ -256,9 +255,9 @@ public final class DuelsModule implements LatticeModule {
                 if (joined != null) { p.sendMessage(Component.text(joined)); return; }
             }
         }
-        List<MapInfo> maps = new ArrayList<MapInfo>();
-        for (MapInfo m : ctx.catalog().arenas("DUELS")) if (m.teams().contains(2) || m.teams().isEmpty()) maps.add(m);
-        if (maps.isEmpty()) maps.addAll(ctx.catalog().arenas("DUELS"));
+        GameModes.Mode of = GameModes.byId(mode.id());
+        List<MapInfo> maps = of == null ? List.of() : ctx.catalog().arenas(of);
+        if (maps.isEmpty()) maps = ctx.catalog().arenas("DUELS");
         if (maps.isEmpty()) { p.sendMessage(Component.text("\u00a7cNo Duels maps available.")); return; }
         MapInfo map = maps.get(ThreadLocalRandom.current().nextInt(maps.size()));
         Lobby.enterGame(p);

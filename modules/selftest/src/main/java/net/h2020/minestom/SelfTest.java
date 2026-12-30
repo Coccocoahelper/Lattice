@@ -3437,7 +3437,7 @@ public final class SelfTest {
             }
             System.out.println("[selftest] duels kits applied: " + kitCounts);
 
-            // nodebuff border: starts closing at 120 s, 12 -> 7 across the rest of the round
+            // nodebuff border: starts closing at 120 s, down to 7 across the rest of the round
             java.util.UUID bd1 = java.util.UUID.randomUUID(), bd2 = java.util.UUID.randomUUID();
             DuelsGame gBorder = new DuelsGame(a4, DuelsModes.NODEBUFF);
             gBorder.join(bd1); gBorder.join(bd2); gBorder.forceStart();
@@ -3446,7 +3446,7 @@ public final class SelfTest {
             for (int i = 0; i < 390 * 20; i++) gBorder.tick();
             double borderHalf = Math.round(gBorder.borderRadius() * 100) / 100.0;
             System.out.println("[selftest] duels border: atStart=" + borderAt + " half=" + borderHalf
-                    + " (expect 12.0, 9.5)");
+                    + " (expect the whole arena, then half way to 7)");
 
             // sumo: falling out is the loss
             java.util.UUID sm1 = java.util.UUID.randomUUID(), sm2 = java.util.UUID.randomUUID();

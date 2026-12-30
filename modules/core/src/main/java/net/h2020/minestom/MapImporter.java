@@ -458,56 +458,153 @@ public final class MapImporter {
     // ======================================================================================= duels
 
     /**
-     * A duels arena is a single playing floor with two pads at opposite ends, so unlike bedwars there is
-     * nothing to count: the pads come from the world's own footprint.
-     *
-     * <p>Duels maps in the archive are a mix of dedicated arenas and the Bridge's long two-bridge
-     * layout, and neither carries beds or chests, so the bedwars and skywars derivations both throw on
-     * them (`no beds found`, `no chests found`) and the whole group failed to register. The pads are
-     * placed along the arena's longest horizontal axis, inset from each end, which is where both
-     * layouts put them; DuelsMap supplies spectator/mid defaults, so these two keys are all it needs.
+     * The arenas are much smaller than their worlds: around and above the floor there is scenery, and a waiting box hangs
+     * in the sky. Sumo is fought on a round platform 15 or 17 wide, everything else under a lid of barriers, and what is
+     * neither is played on the largest ground there is. The two starts are turned half round the middle of that floor, on
+     * even ground, and look at each other.
      */
     private static Result duels(Scan s, String name) {
         Result r = new Result(name, "DUELS", 2);
-        // the solid columns describe the arena; the extremes along the dominant axis are its ends
-        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-        int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
-        for (Map.Entry<Long, Integer> e : s.top.entrySet()) {
-            int y = e.getValue();
-            if (y <= 1) continue;                  // void / nothing built here
-            int x = xOf(e.getKey()), z = zOf(e.getKey());
-            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-            minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+        List<Set<Long>> floors = floors(s);
+        if (floors.isEmpty()) throw new IllegalStateException("no ground to stand on: the arena is empty");
+        Set<Long> floor = duelFloor(s, floors);
+        int[] b = span(floor);
+        Map<Long, Integer> feet = new HashMap<>();
+        for (long c : floor) feet.merge(key(cellX(c), cellZ(c)), cellY(c), Math::min);
+        double best = Double.MAX_VALUE;
+        int[] at = null;
+        for (int axis = 0; axis < 2; axis++) {
+            int len = axis == 0 ? b[3] - b[2] + 1 : b[1] - b[0] + 1, out = Math.min(32, (int) Math.round(len * (len < 30 ? 0.3 : 0.37)));
+            for (int along = -6; along <= 6; along++)
+                for (int side = -8; side <= 8; side++) {
+                    int away = out + along;
+                    if (away < 3) continue;
+                    int mx = b[0] + b[1], mz = b[2] + b[3];
+                    int ax = axis == 0 ? (mx >> 1) + side : (mx >> 1) - away, az = axis == 0 ? (mz >> 1) - away : (mz >> 1) + side;
+                    int bx = mx - ax, bz = mz - az;
+                    Integer ya = feet.get(key(ax, az)), yb = feet.get(key(bx, bz));
+                    if (ya == null || yb == null) continue;
+                    double cost = Math.abs(along) + Math.abs(side) + 4 * Math.abs(ya - yb) + uneven(feet, ax, ya, az) + uneven(feet, bx, yb, bz);
+                    if (cost < best) { best = cost; at = new int[]{ax, ya, az, bx, yb, bz}; }
+                }
         }
-        if (minX == Integer.MAX_VALUE) throw new IllegalStateException("no built columns: the arena is empty");
-        int spanX = maxX - minX, spanZ = maxZ - minZ;
-        double cx = (minX + maxX) / 2.0, cz = (minZ + maxZ) / 2.0;
-        // inset a tenth of the span from each end, so a pad never lands on the very edge block
-        double y;
-        double ax, az, bx, bz;
-        if (spanX >= spanZ) {
-            double inset = Math.max(2.0, spanX * 0.1);
-            ax = minX + inset; bx = maxX - inset; az = bz = cz;
-        } else {
-            double inset = Math.max(2.0, spanZ * 0.1);
-            az = minZ + inset; bz = maxZ - inset; ax = bx = cx;
-        }
-        y = floorY(s, (int) ax, (int) az);
-        r.points.put(DUEL_A, list(pt(ax, y, az)));
-        r.points.put(DUEL_B, list(pt(bx, y, bz)));
-        r.lines.add("duels arena " + spanX + "x" + spanZ + " pads at y=" + (int) y);
+        if (at == null) throw new IllegalStateException("no two starts facing each other on " + floor.size() + " blocks of ground");
+        r.points.put(DUEL_A, list(pt(at[0] + 0.5, at[1], at[2] + 0.5, yawTowards(at[0], at[2], at[3], at[5]))));
+        r.points.put(DUEL_B, list(pt(at[3] + 0.5, at[4], at[5] + 0.5, yawTowards(at[3], at[5], at[0], at[2]))));
+        r.buildCeiling = Math.max(96, Math.max(at[1], at[4]) + 20);
+        r.lines.add("duels floor " + (b[1] - b[0] + 1) + "x" + (b[3] - b[2] + 1) + ", starts " + Math.round(Math.hypot(at[0] - at[3], at[2] - at[5])) + " apart at y=" + at[1]);
         return r;
+    }
+
+    /** How far the eight blocks around a start are from being level with it; a missing one counts three. */
+    private static double uneven(Map<Long, Integer> feet, int x, int y, int z) {
+        double sum = 0;
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++) {
+                Integer at = feet.get(key(x + dx, z + dz));
+                sum += at == null ? 3 : Math.min(3, Math.abs(at - y));
+            }
+        return sum;
+    }
+
+    /** The floor the fight is on, cut to the arena. */
+    private static Set<Long> duelFloor(Scan s, List<Set<Long>> floors) {
+        int[] lid = lid(s);
+        Set<Long> disc = null;
+        for (Set<Long> f : floors) {
+            if (f.size() < 160 || f.size() > 240) continue;
+            int[] b = span(f);
+            if (b[1] - b[0] != b[3] - b[2] || b[1] - b[0] != 14 && b[1] - b[0] != 16) continue;
+            if (lid != null && Math.abs(b[0] + b[1] - lid[0] - lid[1]) + Math.abs(b[2] + b[3] - lid[2] - lid[3]) > 8) continue;
+            if (disc == null || cellY(f.iterator().next()) < cellY(disc.iterator().next())) disc = f; // the waiting box is higher
+        }
+        if (disc != null && lid == null) return disc;
+        if (lid != null) {
+            Set<Long> best = Set.of();
+            for (Set<Long> f : floors) {
+                if (f.size() <= best.size()) break;                   // sorted by size
+                Set<Long> under = new HashSet<>();
+                for (long c : f) {
+                    int x = cellX(c), y = cellY(c), z = cellZ(c);
+                    if (y < lid[4] && x > lid[0] && x < lid[1] && z > lid[2] && z < lid[3]) under.add(c);
+                }
+                if (under.size() > best.size()) best = under;
+            }
+            if (disc != null && meanY(disc) > meanY(best)) return disc;     // over a pit, not a cellar
+            if (best.size() >= 100) return best;
+        }
+        // a large flat roof can have more ground than what is under it
+        Set<Long> low = floors.get(0);
+        for (Set<Long> f : floors)
+            if (f.size() >= 0.4 * floors.get(0).size() && meanY(f) < meanY(low) - 20) low = f;
+        return low;
+    }
+
+    private static double meanY(Set<Long> cells) { return cells.stream().mapToInt(MapImporter::cellY).average().orElse(0); }
+
+    /** The largest closed layer of barriers: from x, to x, from z, to z, y. Null without one. */
+    private static int[] lid(Scan s) {
+        Map<Integer, int[]> layers = new HashMap<>();
+        for (int[] at : s.barriers) {
+            int[] l = layers.computeIfAbsent(at[1], y -> new int[]{at[0], at[0], at[2], at[2], y, 0});
+            l[0] = Math.min(l[0], at[0]); l[1] = Math.max(l[1], at[0]);
+            l[2] = Math.min(l[2], at[2]); l[3] = Math.max(l[3], at[2]);
+            l[5]++;
+        }
+        int[] best = null;
+        for (int[] l : layers.values())
+            if (l[5] >= 600 && l[5] >= 0.75 * (l[1] - l[0] + 1) * (l[3] - l[2] + 1) && (best == null || l[5] > best[5])) best = l;
+        return best;
+    }
+
+    /** All ground a body can stand on, in pieces that can be walked with steps of one block, the largest first. */
+    private static List<Set<Long>> floors(Scan s) {
+        Set<Long> all = new HashSet<>();
+        for (Map.Entry<Long, Integer> e : s.top.entrySet()) {
+            int x = xOf(e.getKey()), z = zOf(e.getKey());
+            for (int y = s.low.get(e.getKey()) + 1; y <= e.getValue() + 1 && y < 255; y++) {
+                int under = s.id(x, y - 1, z);
+                if (under == BARRIER || under >= 8 && under <= 11 || under == 81) continue;     // water, lava, cactus
+                if (s.solid(x, y - 1, z) && s.passable(x, y, z) && s.passable(x, y + 1, z)) all.add(cell(x, y, z));
+            }
+        }
+        List<Set<Long>> out = new ArrayList<>();
+        while (!all.isEmpty()) {
+            long first = all.iterator().next();
+            all.remove(first);
+            Set<Long> piece = new HashSet<>(Set.of(first));
+            java.util.ArrayDeque<Long> todo = new java.util.ArrayDeque<>(piece);
+            while (!todo.isEmpty()) {
+                long c = todo.poll();
+                for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
+                    for (int dy = -1; dy <= 1; dy++) {
+                        long n = cell(cellX(c) + d[0], cellY(c) + dy, cellZ(c) + d[1]);
+                        if (all.remove(n)) { piece.add(n); todo.add(n); }
+                    }
+            }
+            out.add(piece);
+        }
+        out.sort((a, b) -> b.size() - a.size());
+        return out;
+    }
+
+    private static int cellX(long c) { return (int) (c >> 32) - 32768; }
+    private static int cellZ(long c) { return (int) (c >> 9 & 0x7FFFFF) - 32768; }
+    private static int cellY(long c) { return (int) (c & 511); }
+
+    /** From x, to x, from z, to z. */
+    private static int[] span(Set<Long> cells) {
+        int[] b = {Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE};
+        for (long c : cells) {
+            b[0] = Math.min(b[0], cellX(c)); b[1] = Math.max(b[1], cellX(c));
+            b[2] = Math.min(b[2], cellZ(c)); b[3] = Math.max(b[3], cellZ(c));
+        }
+        return b;
     }
 
     /** Unpack a column key back to x/z, matching however Scan.key() packs it. */
     private static int xOf(long k) { return (int) (k >> 32); }
     private static int zOf(long k) { return (int) k; }
-
-    /** The walking surface at a column: its top solid block, one above, or a sane default when it is void. */
-    private static double floorY(Scan s, int x, int z) {
-        Integer t = s.top.get(key(x, z));
-        return t != null && t > 1 ? t + 1 : 64;
-    }
 
     // ======================================================================================= skywars
 
