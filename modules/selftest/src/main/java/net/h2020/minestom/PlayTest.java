@@ -57,6 +57,7 @@ final class PlayTest {
                         case "build" -> build();
                         case "enchant" -> enchant();
                         case "liquids" -> liquids();
+                        case "private" -> closed();
                         case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
@@ -861,6 +862,41 @@ final class PlayTest {
         for (LegacyTestClient c : all) c.close();
         Thread.sleep(1500);
         check(players.stream().noneMatch(Player::isOnline), "crowd: all gone");
+    }
+
+    /** A game with a code: friends come in with it, others and bots do not. */
+    private static void closed() throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne"); LegacyTestClient d = new LegacyTestClient("PlayTwo"); LegacyTestClient e = new LegacyTestClient("PlayThree")) {
+            Player one = player("PlayOne"), two = player("PlayTwo"), three = player("PlayThree");
+            c.say("/private 99");
+            Thread.sleep(500);
+            check(game(one) == null && c.chat.getLast().contains("Usage"), "private: 99 players: " + c.chat.getLast());
+            c.say("/private 2");
+            await(() -> game(one) != null, 10);
+            Thread.sleep(500);
+            LatticeGame g = game(one);
+            check(g != null && g.privateCode() != null && g.maxPlayers() == 2 && c.chat.stream().anyMatch(l -> l.contains("joincode")), "private: made, code " + (g == null ? "-" : g.privateCode() + ", for " + g.maxPlayers()));
+            if (g == null) return;
+            e.say("/play bedwars_eight_one");
+            await(() -> game(three) != null, 10);
+            check(game(three) != null && game(three) != g, "private: the queue leads elsewhere");
+            Thread.sleep(8000);
+            check(g.gamePlayerCount() == 1 && g.gameState().equals("WAITING"), "private: nobody else comes in 8 s, " + g.gamePlayerCount() + " there, " + g.gameState());
+            d.say("/joincode NOPE1");
+            Thread.sleep(400);
+            check(game(two) == null, "private: a wrong code: " + d.chat.getLast());
+            d.say("/joincode " + g.privateCode().toLowerCase());
+            await(() -> game(two) == g, 5);
+            check(game(two) == g, "private: in with the code");
+            e.say("/joincode " + g.privateCode());
+            Thread.sleep(600);
+            check(game(three) != g, "private: full for a third: " + e.chat.getLast());
+            await(() -> g.gameState().equals("PLAYING"), 40);
+            Thread.sleep(1000);
+            check(g.gameState().equals("PLAYING") && g.gamePlayerCount() == 2 && c.gameMode == 0 && d.gameMode == 0, "private: the two play, " + g.gameState() + " with " + g.gamePlayerCount());
+            for (LegacyTestClient x : new LegacyTestClient[]{c, d, e}) { x.say("/lobby"); Thread.sleep(300); x.say("/lobby"); }
+            Thread.sleep(1000);
+        }
     }
 
     /** Water and lava out of a bucket: how far they run, taking them up again, stone where they meet, what lava does. */

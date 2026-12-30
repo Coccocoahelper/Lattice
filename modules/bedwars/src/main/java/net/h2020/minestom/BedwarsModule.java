@@ -64,7 +64,7 @@ public final class BedwarsModule implements LatticeModule {
                     if (bg.state() != BedwarsGame.State.WAITING && bg.state() != BedwarsGame.State.COUNTDOWN)
                         continue;
                     if (bg.modeId() == null || !bg.modeId().equalsIgnoreCase(mode.id())) continue;
-                    if (bg.totalPlayers() >= bg.maxPlayers()) continue;
+                    if (bg.privateCode() != null || bg.totalPlayers() >= bg.maxPlayers()) continue;
                     if (bg.totalPlayers() > bestCount) { best = bg; bestCount = bg.totalPlayers(); }
                 }
                 if (best == null) return null;
@@ -92,7 +92,7 @@ public final class BedwarsModule implements LatticeModule {
                     String wantMode = mode == null ? null : mode.id();
                     if (wantMode == null ? bg.modeId() != null : !wantMode.equalsIgnoreCase(bg.modeId()))
                         continue;
-                    if (bg.totalPlayers() >= bg.maxPlayers()) continue;
+                    if (bg.privateCode() != null || bg.totalPlayers() >= bg.maxPlayers()) continue;
                     game = bg;
                     break;
                 }
@@ -609,17 +609,70 @@ public final class BedwarsModule implements LatticeModule {
             for (Object o : games.all()) {
                 if (!(o instanceof BedwarsGame bg) || bg.privateCode() == null) continue;
                 if (!bg.privateCode().equalsIgnoreCase(args[0])) continue;
-                if (bg.joinWithCode(player, args[0]) == null) {
-                    player.sendMessage(Component.text("\u00a7cCould not join that private game."));
+                if (bg == games.gameAt(player.getInstance())) { player.sendMessage(Component.text("\u00a7cYou are already in that game.")); return; }
+                if (bg.state() != BedwarsGame.State.WAITING && bg.state() != BedwarsGame.State.COUNTDOWN) {
+                    player.sendMessage(Component.text("\u00a7cThat game has already begun."));
                     return;
                 }
-                bg.scoreboard().show(player);
-                player.sendMessage(Component.text("\u00a7aJoined private game \u00a7f" + bg.arena().map().name() + "\u00a7a."));
+                if (bg.totalPlayers() >= bg.maxPlayers()) { player.sendMessage(Component.text("\u00a7cThat game is full.")); return; }
+                player.sendMessage(Component.text(enterPrivate(bg, player)
+                        ? "\u00a7aJoined the private game on \u00a7f" + bg.arena().map().name() + "\u00a7a."
+                        : "\u00a7cCould not join that private game."));
                 return;
             }
             player.sendMessage(Component.text("\u00a7cNo private game with code " + args[0] + "."));
         });
         MinecraftServer.getCommandManager().register(joinCode);
+
+        // /private [players] [mode] [map] - a game only for those who have its code: no strangers, no bots
+        net.minestom.server.command.builder.Command own = new net.minestom.server.command.builder.Command("private");
+        own.setDefaultExecutor((sender, context) -> {
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in game."); return; }
+            String[] args = rawArgs(context.getInput(), "private");
+            int players = 0;
+            GameModes.Mode mode = GameModes.byId("bedwars_eight_one");
+            if (args.length > 0) try { players = Integer.parseInt(args[0]); } catch (NumberFormatException e) { players = -1; }
+            if (args.length > 1) mode = GameModes.byId(args[1].toLowerCase(java.util.Locale.ROOT));
+            if (players != 0 && (players < 2 || players > 16) || mode == null || !mode.family().equals("BEDWARS")) {
+                player.sendMessage(Component.text("\u00a7cUsage: /private [players 2-16] [mode] [map], for example /private 2 bedwars_eight_one"));
+                return;
+            }
+            java.util.List<MapInfo> maps = ctx.catalog().arenas(mode);
+            if (args.length > 2) {
+                String name = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+                maps = maps.stream().filter(m -> m.name().equalsIgnoreCase(name)).toList();
+            }
+            if (maps.isEmpty()) { player.sendMessage(Component.text("\u00a7cNo such map for that mode.")); return; }
+            MapInfo map = maps.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(maps.size()));
+            if (!(GameStart.create(games, map, mode) instanceof BedwarsGame game)) return;
+            String code = code(games);
+            game.makePrivate(code, players);
+            if (!enterPrivate(game, player)) { game.shutdown(); return; }
+            player.sendMessage(Component.text("\u00a7aPrivate game on \u00a7f" + map.name() + "\u00a7a for up to \u00a7f" + game.maxPlayers()
+                    + "\u00a7a players, it starts with \u00a7f" + game.minPlayers() + "\u00a7a. Others join with ")
+                    .append(Component.text("\u00a7e/joincode " + code)
+                            .clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand("/joincode " + code))));
+        });
+        MinecraftServer.getCommandManager().register(own);
+    }
+
+    private static boolean enterPrivate(BedwarsGame game, Player player) {
+        Lobby.enterGame(player);
+        if (game.joinWithCode(player, game.privateCode()) == null) { Lobby.send(player); return false; }
+        game.scoreboard().show(player);
+        game.onSecond(game.scoreboard()::update);
+        return true;
+    }
+
+    /** Five signs that cannot be taken for one another and make no words, in use by no other game. */
+    private static String code(Games games) {
+        String signs = "BCDFGHJKLMNPQRSTVWXZ23456789";
+        while (true) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 5; i++) b.append(signs.charAt(java.util.concurrent.ThreadLocalRandom.current().nextInt(signs.length())));
+            String code = b.toString();
+            if (games.all().stream().noneMatch(o -> o instanceof LatticeGame g && code.equalsIgnoreCase(g.privateCode()))) return code;
+        }
     }
 
     private static String[] rawArgs(String input, String root) {

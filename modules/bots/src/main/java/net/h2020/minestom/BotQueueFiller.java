@@ -171,6 +171,7 @@ public final class BotQueueFiller {
     }
 
     private static boolean waiting(LatticeGame lg) {
+        if (lg.privateCode() != null) return false; // only for those who have the code
         String st = lg.gameState();
         return "WAITING".equals(st) || "COUNTDOWN".equals(st);
     }

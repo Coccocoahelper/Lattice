@@ -227,7 +227,8 @@ public final class AdminCommand extends Command {
             case "build": s.sendMessage("\u00a7c/h2020 build is not ported on Minestom."); return;
             case "private":
             case "joincode":
-                s.sendMessage("\u00a7cPrivate games are not ported on Minestom (no queue filler / private codes).");
+                if (!(s instanceof net.minestom.server.entity.Player who)) { s.sendMessage("Run this in game."); return; }
+                net.minestom.server.MinecraftServer.getCommandManager().execute(who, String.join(" ", a));
                 return;
             case "mapimport":
                 MapImport.command(s, slice(a, 1), ctx.catalog(),
