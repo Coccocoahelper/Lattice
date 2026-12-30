@@ -2056,7 +2056,7 @@ public final class BedwarsGame implements LatticeGame {
      */
     private void assignWaitingTeams() {
         if (waiting.isEmpty() || teams.isEmpty()) return;
-        List<UUID> list = new ArrayList<UUID>(waiting);
+        List<UUID> came = new ArrayList<UUID>(waiting), list = new ArrayList<UUID>(waiting);
         waiting.clear();
         if (modeId != null && modeId.contains("duel")) {
             List<String> duel = new ArrayList<String>();
@@ -2071,20 +2071,29 @@ public final class BedwarsGame implements LatticeGame {
         java.util.Collections.shuffle(list);
         GameModes.Mode mode = modeId == null ? null : GameModes.byId(modeId);
         int teamSize = mode != null ? Math.max(1, mode.teamSize()) : 1;
-        int used = Math.min(teams.size(), Math.max(1, (int) Math.ceil(list.size() / (double) teamSize)));
+        // two teams at least: a few friends in a private game would all be on one, with nobody against them
+        int used = Math.min(teams.size(), Math.max(Math.min(2, list.size()), (int) Math.ceil(list.size() / (double) teamSize)));
         List<String> names = new ArrayList<String>(teams.keySet());
-        int i = 0;
+        if (teamSize > 1 && privateCode == null) {
+            // those who come together play together: real players share a team in the order they came, bots fill up
+            List<UUID> real = new ArrayList<UUID>(came);
+            real.removeIf(id -> !list.contains(id) || Lobby.isBot(net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id)));
+            list.removeAll(real);
+            java.util.Collections.shuffle(names);
+            // nobody else there: two sides
+            int seats = list.isEmpty() ? Math.min(teamSize, (real.size() + 1) / 2) : teamSize;
+            for (int n = 0; n < real.size(); n++) {
+                String at = names.get(Math.min(used - 1, n / seats));
+                teams.get(at).add(real.get(n));
+            }
+        }
         for (UUID id : list) {
+            // the emptiest of the teams that play, and when all of those are full the emptiest of all
             String pick = null;
-            for (int tries = 0; tries < used; tries++) {
-                String cand = names.get((i + tries) % used);
-                if (teams.get(cand).size() < teamSize) { pick = cand; i = i + tries + 1; break; }
-            }
-            if (pick == null) {
-                for (String cand : names)
-                    if (pick == null || teams.get(cand).size() < teams.get(pick).size()) pick = cand;
-                if (pick != null) i++;
-            }
+            for (String cand : names.subList(0, used))
+                if (teams.get(cand).size() < teamSize && (pick == null || teams.get(cand).size() < teams.get(pick).size())) pick = cand;
+            if (pick == null) for (String cand : names)
+                if (pick == null || teams.get(cand).size() < teams.get(pick).size()) pick = cand;
             if (pick != null) teams.get(pick).add(id);
         }
     }

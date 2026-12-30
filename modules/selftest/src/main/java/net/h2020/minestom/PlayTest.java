@@ -58,6 +58,7 @@ final class PlayTest {
                         case "enchant" -> enchant();
                         case "liquids" -> liquids();
                         case "private" -> closed();
+                        case "teams" -> { friends(); teams("teams_normal"); teams("bedwars_eight_two"); }
                         case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
@@ -862,6 +863,75 @@ final class PlayTest {
         for (LegacyTestClient c : all) c.close();
         Thread.sleep(1500);
         check(players.stream().noneMatch(Player::isOnline), "crowd: all gone");
+    }
+
+    private static String side(LatticeGame g, Player p) {
+        return g instanceof BedwarsGame b ? b.teamOf(p.getUuid()) : g instanceof SkywarsGame s ? String.valueOf(s.teamIndex(p.getUuid())) : null;
+    }
+
+    /** Two of one team: they do not hurt each other, hear each other, and win together. */
+    private static void teams(String mode) throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne"); LegacyTestClient d = new LegacyTestClient("PlayTwo")) {
+            Player one = player("PlayOne"), two = player("PlayTwo");
+            LatticeGame g = null;
+            for (int go = 0; go < 2; go++) {
+                g = join(c, one, mode);
+                Thread.sleep(2500); // bots come in the meantime
+                LatticeGame h = join(d, two, mode);
+                check(g == h, mode + ": both come into the same game");
+                LatticeGame now = g;
+                await(() -> now.gameState().equals("PLAYING"), 50);
+                Thread.sleep(800);
+                if (side(g, one) != null && side(g, one).equals(side(g, two))) break;
+                System.out.println("[play]   on teams " + side(g, one) + " and " + side(g, two) + ", once more");
+                for (LegacyTestClient x : new LegacyTestClient[]{c, d}) { x.say("/lobby"); Thread.sleep(300); x.say("/lobby"); }
+                Thread.sleep(1000);
+            }
+            check(side(g, one).equals(side(g, two)), mode + ": two who come together are on one team, " + side(g, one) + " and " + side(g, two));
+            LatticeGame n = g;
+            if (!side(g, one).equals(side(g, two))) return;
+            Thread.sleep(6000);
+            Pos at = one.getPosition();
+            onTick(() -> { two.teleport(at.add(1, 0, 0)); two.setHealth(20f); one.getInventory().setItemStack(4, ItemStack.of(Material.DIAMOND_SWORD)); return null; });
+            Thread.sleep(500);
+            c.hold(4);
+            c.moveTo(at.x(), at.y(), at.z(), -90, 10, true);
+            for (int i = 0; i < 3; i++) { c.entity(two.getEntityId(), 1); Thread.sleep(550); }
+            check(two.getHealth() >= 20f, mode + ": three hits on one's own team mate leave " + two.getHealth() + " health");
+            d.chat.clear();
+            c.say("over here");
+            Thread.sleep(400);
+            check(d.chat.stream().anyMatch(l -> l.contains("over here")), mode + ": the other one hears it: " + (d.chat.isEmpty() ? "-" : d.chat.getLast()));
+            for (int round = 0; round < 14 && n.gameState().equals("PLAYING"); round++) {
+                onTick(() -> {
+                    if (n instanceof BedwarsGame b) for (String t : java.util.List.of("red", "blue", "green", "yellow", "aqua", "white", "pink", "gray")) if (!t.equals(side(n, one))) try { b.breakBed(t, one); } catch (Throwable ignored) { }
+                    for (Player o : new java.util.ArrayList<>(n.instance().getPlayers())) if (o != one && o != two && !n.isGhost(o)) kill(o.getUuid());
+                    return null;
+                });
+                Thread.sleep(1500);
+            }
+            Thread.sleep(500);
+            check(!n.gameState().equals("PLAYING") && c.title.contains("VICTORY") && d.title.contains("VICTORY"), mode + ": both win, " + n.gameState() + ", " + c.title + " and " + d.title);
+            await(() -> Lobby.isInLobby(one) && Lobby.isInLobby(two), 25);
+            Thread.sleep(700);
+            inLobby(c, one, "after " + mode);
+            inLobby(d, two, "after " + mode);
+        }
+    }
+
+    /** Two alone in a private game of doubles have to be against each other. */
+    private static void friends() throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne"); LegacyTestClient d = new LegacyTestClient("PlayTwo")) {
+            Player one = player("PlayOne"), two = player("PlayTwo");
+            c.say("/private 2 bedwars_eight_two");
+            await(() -> game(one) != null, 10);
+            Thread.sleep(300);
+            LatticeGame g = game(one);
+            d.say("/joincode " + g.privateCode());
+            await(() -> g.gameState().equals("PLAYING"), 45);
+            Thread.sleep(3000);
+            check(g.gameState().equals("PLAYING") && !side(g, one).equals(side(g, two)), "private doubles for two: " + g.gameState() + ", teams " + side(g, one) + " and " + side(g, two));
+        }
     }
 
     /** A game with a code: friends come in with it, others and bots do not. */

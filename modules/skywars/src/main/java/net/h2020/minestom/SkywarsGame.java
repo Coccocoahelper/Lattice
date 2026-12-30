@@ -345,11 +345,12 @@ public final class SkywarsGame implements LatticeGame {
         return false;
     }
 
-    private int pickTeam() {
+    private int pickTeam(int not) {
         List<Integer> partial = new ArrayList<Integer>();
         List<Integer> empty = new ArrayList<Integer>();
         for (int i = 0; i < spawns.size(); i++) {
             int n = teams.get(i).size();
+            if (i == not) continue;
             if (n == 0) empty.add(i);
             else if (n < teamSize) partial.add(i);
         }
@@ -401,15 +402,55 @@ public final class SkywarsGame implements LatticeGame {
         if (spawns.isEmpty() || state == State.ENDING) return -1;
         if (players.contains(player)) return teamIndex(player);
         if (players.size() >= maxPlayers()) return -1;
-        int index = pickTeam();
+        int index = besideSomebody(player);
+        if (index < 0) index = pickTeam(-1);
         if (index < 0) return -1;
-        int slot = memberSlot(index, 0);
         players.add(player);
         alive.add(player);
+        kills.put(player, 0);
+        seat(player, index);
+        broadcast(rankName(player) + "\u00a7e has joined (\u00a7b" + players.size() + "\u00a7e/\u00a7b"
+                + maxPlayers() + "\u00a7e)!");
+        if (state == State.WAITING && players.size() >= minPlayersNeeded()) {
+            setState(State.COUNTDOWN);
+            countdown = players.size() >= maxPlayers() ? FULL_COUNTDOWN_TICKS : COUNTDOWN_TICKS;
+        }
+        return index;
+    }
+
+    /**
+     * Those who come together play together: a real player gets the place beside another one, and a bot that sits there
+     * already moves to a different team. -1 when nobody waits for a team mate.
+     */
+    private int besideSomebody(UUID player) {
+        if (teamSize < 2 || !preGame() || !real(player)) return -1;
+        for (int i = 0; i < spawns.size(); i++) {
+            var team = teams.get(i);
+            if (team.stream().noneMatch(this::real)) continue;
+            if (team.size() < teamSize) return i;
+            for (UUID bot : new ArrayList<UUID>(team)) {
+                if (real(bot)) continue;
+                int other = pickTeam(i);
+                if (other < 0) break;
+                team.remove(bot);
+                seat(bot, other);
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private boolean real(UUID id) {
+        Player p = online(id);
+        return p != null && !Lobby.isBot(p);
+    }
+
+    /** Give a player a place on a team: its island, its cage. */
+    private void seat(UUID player, int index) {
+        int slot = memberSlot(index, 0);
         teamOf.put(player, index);
         teams.get(index).add(player);
         cageSlot.put(player, slot);
-        kills.put(player, 0);
         if (!cageBuilt.contains(index)) {
             cageBuilt.add(index);
             Pos base = memberSpawn(index, 0);
@@ -425,13 +466,6 @@ public final class SkywarsGame implements LatticeGame {
             else p.setInstance(arena.instance(), spawn);
             prepareWaiting(p);
         }
-        broadcast(rankName(player) + "\u00a7e has joined (\u00a7b" + players.size() + "\u00a7e/\u00a7b"
-                + maxPlayers() + "\u00a7e)!");
-        if (state == State.WAITING && players.size() >= minPlayersNeeded()) {
-            setState(State.COUNTDOWN);
-            countdown = players.size() >= maxPlayers() ? FULL_COUNTDOWN_TICKS : COUNTDOWN_TICKS;
-        }
-        return index;
     }
 
     private Player online(UUID id) {
