@@ -44,6 +44,7 @@ public final class Pillarer {
     public Result tick() {
         if (!active) return Result.FAILED;
         ticks++;
+        ctx.motor.stayGrounded(false); // a fight close by keeps the feet down, and this one is all jumps
         if (ticks > 60 + count * 30) { active = false; return Result.FAILED; }
         Location p = ctx.pos();
         if (ctx.c.containerOpen() && !Inv.ownInventoryOpen(ctx.player, ctx.c)) ctx.c.closeWindow(); // stray chest window

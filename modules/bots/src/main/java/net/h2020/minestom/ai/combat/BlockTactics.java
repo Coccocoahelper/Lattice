@@ -78,10 +78,14 @@ final class BlockTactics {
         this.style = style;
         this.pillar = new Pillarer(ctx);
         this.placer = new BlockPlacer(ctx);
+        this.placer.setPatience(14);
         this.breaker = new BlockBreaker(ctx);
     }
 
     boolean busy() { return mode != NONE; }
+
+    /** Taking a block out with the enemy in our face: standing still for it only makes sense while nobody hits us. */
+    boolean digging() { return mode == CUT || mode == MIDDLE; }
 
     void cancel() {
         if (mode == TOWER) pillar.cancel();
@@ -99,7 +103,8 @@ final class BlockTactics {
 
     /** Keep running the current tactic. @return true while it drives the inputs. */
     boolean tick() {
-        if (ctx.tick - started > 200) { cancel(); return false; }
+        // nobody hacks at a block for seconds with somebody a few steps away
+        if (ctx.tick - started > (digging() ? 50 : 200)) { cancel(); return false; }
         switch (mode) {
             case TOWER: {
                 Pillarer.Result r = pillar.tick();
@@ -109,7 +114,7 @@ final class BlockTactics {
                     CombatStats.inc("block.pillar.ok");
                     net.h2020.minestom.ai.ml.PlacementPolicy.placementDone(ctx.player.getUniqueId(), ctx.tick, foe);
                     highY = ctx.pos().getY();
-                    holdHighUntil = ctx.tick + AIMath.range(ctx.rng, 80, 200);
+                    holdHighUntil = ctx.tick + AIMath.range(ctx.rng, 30, 70);
                 }
                 return false;
             }
