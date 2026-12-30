@@ -47,6 +47,7 @@ final class PlayTest {
                         case "skyteams" -> lastOne("teams_insane", "SKYWARS");
                         case "duels" -> { for (GameModes.Mode m : GameModes.all()) if (m.family().equals("DUELS")) lastOne(m.id(), "DUELS"); }
                         case "practice" -> practice();
+                        case "challenge" -> challenge();
                         case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
@@ -479,6 +480,42 @@ final class PlayTest {
             c.moveTo(x, y, z, 0, 0, false);
             Thread.sleep(50);
         }
+    }
+
+    /** One player asks another for a duel: nobody is moved before the answer, not even out of a running game. */
+    private static void challenge() throws Exception {
+        LegacyTestClient a = new LegacyTestClient("PlayOne"), b = new LegacyTestClient("PlayTwo");
+        Player one = player("PlayOne"), two = player("PlayTwo");
+        Thread.sleep(800);
+        LatticeGame busy = join(b, two, "bedwars_eight_one");
+        a.say("/duel PlayTwo sumo");
+        await(() -> b.chat.stream().anyMatch(l -> l.contains("challenged you")), 5);
+        Thread.sleep(500);
+        String asked = b.chat.stream().filter(l -> l.contains("challenged you")).findFirst().orElse("-");
+        check(asked.contains("PlayOne") && asked.contains("/duel accept PlayOne") && asked.contains("/duel deny PlayOne"), "challenge: the other one is asked: " + asked);
+        check(game(two) == busy && game(one) == null, "challenge: both stay where they are");
+        a.say("/duel PlayTwo sumo");
+        await(() -> a.chat.stream().anyMatch(l -> l.contains("already challenged")), 5);
+        check(a.chat.stream().anyMatch(l -> l.contains("already challenged")), "challenge: asking twice changes nothing");
+        b.say("/duel deny PlayOne");
+        await(() -> a.chat.stream().anyMatch(l -> l.contains("turned down")), 5);
+        check(a.chat.stream().anyMatch(l -> l.contains("turned down")) && game(two) == busy, "challenge: denied, nobody moved");
+        b.say("/duel accept PlayOne");
+        await(() -> b.chat.stream().anyMatch(l -> l.contains("no open challenge")), 5);
+        check(b.chat.stream().anyMatch(l -> l.contains("no open challenge")) && game(one) == null, "challenge: a denied one cannot be accepted");
+        a.say("/duel PlayTwo sumo");
+        Thread.sleep(600);
+        b.say("/duel accept PlayOne");
+        await(() -> game(one) instanceof DuelsGame && game(two) == game(one), 8);
+        check(game(one) instanceof DuelsGame d && game(two) == d && d.mode().sumo(), "challenge: accepted, both in one Sumo duel");
+        await(() -> game(one) instanceof DuelsGame d && d.state() == DuelsGame.State.PLAYING, 12);
+        check(game(one) instanceof DuelsGame d && d.state() == DuelsGame.State.PLAYING, "challenge: the duel starts");
+        a.say("/lobby");
+        b.say("/lobby");
+        Thread.sleep(800);
+        a.close();
+        b.close();
+        Thread.sleep(500);
     }
 
     private static LatticeGame join(LegacyTestClient c, Player p, String mode) throws Exception {

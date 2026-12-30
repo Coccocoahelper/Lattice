@@ -153,7 +153,7 @@ public final class DuelsModule implements LatticeModule {
                 attacker.sendMessage(Component.text("You won the duel on hits."));
         });
 
-        // /duel <player> [mode]  |  /duel <mode>  |  /duel (mode menu)
+        // /duel <player> [mode]  |  /duel accept|deny <player>  |  /duel <mode>  |  /duel (mode menu)
         Command duel = new Command("duel", "duels");
         ArgumentWord a1 = (ArgumentWord) ArgumentType.Word("a");
         a1.setSuggestionCallback((sender, context, suggestion) -> {
@@ -195,6 +195,10 @@ public final class DuelsModule implements LatticeModule {
         duel.addSyntax((sender, context) -> {
             if (!(sender instanceof Player p)) { sender.sendMessage("Duels are played by players."); return; }
             String first = context.get("a"), second = context.get("b");
+            if (first.equalsIgnoreCase("accept") || first.equalsIgnoreCase("deny")) {
+                answer(ctx, games, p, second, first.equalsIgnoreCase("accept"));
+                return;
+            }
             DuelsModes.Mode mode = DuelsModes.byId(first);
             Player target = findPlayer(first);
             if (mode != null) {
@@ -249,6 +253,15 @@ public final class DuelsModule implements LatticeModule {
                 p.sendMessage(Component.text("\u00a7c" + target.getUsername() + " is already in a duel."));
                 return;
             }
+            if (!Lobby.isBot(target)) {
+                if (DuelRequests.open(target.getUuid(), p.getUuid()) == mode) answer(ctx, games, p, target.getUsername(), true);
+                else DuelRequests.ask(p, target, mode);
+                return;
+            }
+            if (Lobby.gameOf(target) != null) {
+                p.sendMessage(Component.text("\u00a7c" + target.getUsername() + " is in a game."));
+                return;
+            }
         }
         if (target == null) {
             GameModes.Mode modeSpec = GameModes.byId(mode.id());
@@ -257,6 +270,32 @@ public final class DuelsModule implements LatticeModule {
                 if (joined != null) { p.sendMessage(Component.text(joined)); return; }
             }
         }
+        begin(ctx, games, p, target, mode);
+    }
+
+    /** The answer to a challenge: {@code /duel accept <player>} or {@code /duel deny <player>}. */
+    private static void answer(LatticeContext ctx, Games games, Player p, String name, boolean yes) {
+        Player from = findPlayer(name);
+        DuelsModes.Mode mode = from == null ? null : DuelRequests.open(from.getUuid(), p.getUuid());
+        if (mode == null) {
+            p.sendMessage(Component.text("\u00a7cThere is no open challenge from " + name + "."));
+            return;
+        }
+        LatticeGame now = Lobby.gameOf(from);
+        if (yes && now != null && now.gameState().equals("PLAYING")) {
+            p.sendMessage(Component.text("\u00a7c" + from.getUsername() + " is in a game right now."));
+            return;
+        }
+        DuelRequests.close(from.getUuid(), p.getUuid());
+        if (yes) {
+            begin(ctx, games, from, p, mode);
+            return;
+        }
+        p.sendMessage(Component.text("\u00a7eYou turned down the duel with \u00a7f" + from.getUsername() + "\u00a7e."));
+        from.sendMessage(Component.text("\u00a7f" + p.getUsername() + "\u00a7c turned down your duel."));
+    }
+
+    private static void begin(LatticeContext ctx, Games games, Player p, Player target, DuelsModes.Mode mode) {
         GameModes.Mode of = GameModes.byId(mode.id());
         List<MapInfo> maps = of == null ? List.of() : ctx.catalog().arenas(of);
         if (maps.isEmpty()) maps = ctx.catalog().arenas("DUELS");
@@ -265,9 +304,6 @@ public final class DuelsModule implements LatticeModule {
         Lobby.enterGame(p);
         if (target != null && target != p) Lobby.enterGame(target);
         p.sendMessage(Component.text(startDuel(games, map, p, target == p ? null : target, mode)));
-        if (target != null && target != p)
-            target.sendMessage(Component.text("\u00a7e" + p.getUsername() + " challenged you to a "
-                    + mode.display() + " duel!"));
     }
 
     static String joinWaitingGame(Games g, Player p, GameModes.Mode mode) {
