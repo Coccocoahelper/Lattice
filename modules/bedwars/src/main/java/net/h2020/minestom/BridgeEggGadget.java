@@ -20,8 +20,9 @@ import java.util.Random;
  * The Bed Wars bridge egg: a thrown egg that lays a trail of the thrower's team wool two blocks under its path.
  *
  * <p>The Bukkit rules: no blocks closer than 2.2 blocks to where it was thrown (so the thrower does not get
- * boxed in), none further than 32 blocks, and the trail stops after 40 ticks or when the egg lands. Each step places
- * the centre block plus a random side neighbour with the same 1-in-3 chance and respects the game's build rules.
+ * boxed in), none further than 32 blocks, and the trail stops after 40 ticks or when the egg lands. Each block of the
+ * way gets the centre block plus a random side neighbour with the same 1-in-3 chance and respects the game's build
+ * rules. The egg flies faster than a block a tick, so what lies between two ticks is filled as well: no holes.
  */
 public final class BridgeEggGadget {
 
@@ -57,6 +58,8 @@ public final class BridgeEggGadget {
         Pos start = p;
         Task[] task = new Task[1];
         int[] ticks = {0};
+        Pos[] last = {eye};
+        BlockVec[] laid = {null};
         task[0] = MinecraftServer.getSchedulerManager().buildTask(() -> {
             ticks[0]++;
             if (egg.isRemoved() || ticks[0] > MAX_TICKS) { egg.remove(); task[0].cancel(); return; }
@@ -64,16 +67,23 @@ public final class BridgeEggGadget {
             double dx = l.x() - start.x(), dy = l.y() - start.y(), dz = l.z() - start.z();
             double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (dist > MAX_DISTANCE) { egg.remove(); task[0].cancel(); return; }
-            if (!trailPlaces(dist, ticks[0])) return;
-            int bx = (int) Math.floor(l.x()), by = (int) Math.floor(l.y()) - 2, bz = (int) Math.floor(l.z());
-            if (!instance.isChunkLoaded(bx >> 4, bz >> 4)) return;
+            Pos before = last[0];
+            last[0] = l;
             Vec vel = egg.getVelocity();
-            boolean alongX = Math.abs(vel.x()) > Math.abs(vel.z());
-            boolean any = place(instance, game, thrower, bx, by, bz, woolBlock);
-            if (RANDOM.nextInt(3) == 0)
-                any |= place(instance, game, thrower, alongX ? bx : bx + 1, by, alongX ? bz + 1 : bz, woolBlock);
-            if (RANDOM.nextInt(3) == 0)
-                any |= place(instance, game, thrower, alongX ? bx : bx - 1, by, alongX ? bz - 1 : bz, woolBlock);
+            boolean alongX = Math.abs(vel.x()) > Math.abs(vel.z()), any = false;
+            int steps = Math.max(1, (int) Math.ceil(before.distance(l) / 0.4));
+            for (int i = 1; i <= steps; i++) {
+                Pos at = before.add(l.sub(before).mul((double) i / steps));
+                BlockVec cell = new BlockVec((int) Math.floor(at.x()), (int) Math.floor(at.y()) - 2, (int) Math.floor(at.z()));
+                if (cell.equals(laid[0]) || !trailPlaces(at.distance(start), ticks[0])) continue;
+                laid[0] = cell;
+                int bx = cell.blockX(), by = cell.blockY(), bz = cell.blockZ();
+                any |= place(instance, game, thrower, bx, by, bz, woolBlock);
+                if (RANDOM.nextInt(3) == 0)
+                    any |= place(instance, game, thrower, alongX ? bx : bx + 1, by, alongX ? bz + 1 : bz, woolBlock);
+                if (RANDOM.nextInt(3) == 0)
+                    any |= place(instance, game, thrower, alongX ? bx : bx - 1, by, alongX ? bz - 1 : bz, woolBlock);
+            }
             if (any && ticks[0] % 2 == 0) {
                 for (Player viewer : instance.getPlayers())
                     viewer.playSound(BedwarsSounds.CHICKEN_EGG_POP, l.x(), l.y(), l.z());
