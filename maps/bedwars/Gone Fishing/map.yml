@@ -13,11 +13,11 @@ points:
     - {x: 0, y: 72, z: -83}
     - {x: 0, y: 72, z: -84}
   team.green.spawn:
-    - {x: 0.5, y: 71, z: -98.5, yaw: 0.3}
+    - {x: 0.5, y: 71, z: -100.5, yaw: 0.3}
   team.green.generator:
-    - {x: 0.5, y: 71, z: -101.5}
+    - {x: 0.5, y: 71, z: -105.5}
   team.green.shop:
-    - {x: -2.5, y: 71, z: -101.5, yaw: 358.6000061035156}
+    - {x: -2.5, y: 71, z: -101.5, yaw: 358.6}
   team.green.upgrades:
     - {x: 3.5, y: 71, z: -101.5, yaw: 2}
   team.green.base:
@@ -27,11 +27,11 @@ points:
     - {x: 83, y: 72, z: 0}
     - {x: 84, y: 72, z: 0}
   team.blue.spawn:
-    - {x: 99.5, y: 71, z: 0.5, yaw: 90.3}
+    - {x: 101.5, y: 71, z: 0.5, yaw: 90.3}
   team.blue.generator:
-    - {x: 102.5, y: 71, z: 0.5}
+    - {x: 106.5, y: 71, z: 0.5}
   team.blue.shop:
-    - {x: 102.5, y: 71, z: -2.5, yaw: 88.5999984741211}
+    - {x: 102.5, y: 71, z: -2.5, yaw: 88.6}
   team.blue.upgrades:
     - {x: 102.5, y: 71, z: 3.5, yaw: 92}
   team.blue.base:
@@ -41,13 +41,13 @@ points:
     - {x: 0, y: 72, z: 83}
     - {x: 0, y: 72, z: 84}
   team.red.spawn:
-    - {x: 0.5, y: 71, z: 99.5, yaw: 179.7}
+    - {x: 0.5, y: 71, z: 101.5, yaw: 179.7}
   team.red.generator:
-    - {x: 0.5, y: 71, z: 102.5}
+    - {x: 0.5, y: 71, z: 106.5}
   team.red.shop:
     - {x: 3.5, y: 71, z: 102.5, yaw: 178}
   team.red.upgrades:
-    - {x: -2.5, y: 71, z: 102.5, yaw: 181.39999389648438}
+    - {x: -2.5, y: 71, z: 102.5, yaw: 181.4}
   team.red.base:
     - {x: -19, y: 62, z: 67}
     - {x: 19, y: 92, z: 109}
@@ -55,13 +55,13 @@ points:
     - {x: -83, y: 72, z: 0}
     - {x: -84, y: 72, z: 0}
   team.yellow.spawn:
-    - {x: -98.5, y: 71, z: 0.5, yaw: 269.7}
+    - {x: -100.5, y: 71, z: 0.5, yaw: 269.7}
   team.yellow.generator:
-    - {x: -101.5, y: 71, z: 0.5}
+    - {x: -105.5, y: 71, z: 0.5}
   team.yellow.shop:
     - {x: -101.5, y: 71, z: 3.5, yaw: 268}
   team.yellow.upgrades:
-    - {x: -101.5, y: 71, z: -2.5, yaw: 271.3999938964844}
+    - {x: -101.5, y: 71, z: -2.5, yaw: 271.4}
   team.yellow.base:
     - {x: -109, y: 62, z: -19}
     - {x: -67, y: 92, z: 19}

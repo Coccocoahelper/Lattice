@@ -13,13 +13,13 @@ points:
     - {x: 35, y: 62, z: -48}
     - {x: 35, y: 62, z: -49}
   team.blue.spawn:
-    - {x: 39.5, y: 62, z: -55.5, yaw: 35.400001525878906}
+    - {x: 39.5, y: 62, z: -62.5, yaw: 32.3}
   team.blue.generator:
-    - {x: 40.5, y: 62, z: -62.5}
+    - {x: 39.5, y: 62, z: -67.5}
   team.blue.shop:
-    - {x: 36.5, y: 62, z: -53.5}
+    - {x: 42.5, y: 62, z: -64.5, yaw: 33.4}
   team.blue.upgrades:
-    - {x: 42.5, y: 62, z: -53.5}
+    - {x: 36.5, y: 62, z: -64.5, yaw: 29.5}
   team.blue.base:
     - {x: 26, y: 52, z: -73}
     - {x: 44, y: 82, z: -42}
@@ -27,13 +27,13 @@ points:
     - {x: 35, y: 62, z: 48}
     - {x: 35, y: 62, z: 49}
   team.green.spawn:
-    - {x: 39.5, y: 62, z: 56.5, yaw: 145}
+    - {x: 39.5, y: 62, z: 63.5, yaw: 148.1}
   team.green.generator:
-    - {x: 40.5, y: 62, z: 63.5}
+    - {x: 39.5, y: 62, z: 68.5}
   team.green.shop:
-    - {x: 42.5, y: 62, z: 54.5}
+    - {x: 36.5, y: 62, z: 65.5, yaw: 150.9}
   team.green.upgrades:
-    - {x: 36.5, y: 62, z: 54.5}
+    - {x: 42.5, y: 62, z: 65.5, yaw: 147}
   team.green.base:
     - {x: 26, y: 52, z: 42}
     - {x: 44, y: 82, z: 73}
@@ -41,13 +41,13 @@ points:
     - {x: -35, y: 62, z: 48}
     - {x: -35, y: 62, z: 49}
   team.yellow.spawn:
-    - {x: -38.5, y: 62, z: 56.5, yaw: 214.3000030517578}
+    - {x: -38.5, y: 62, z: 63.5, yaw: 211.2}
   team.yellow.generator:
-    - {x: -39.5, y: 62, z: 63.5}
+    - {x: -38.5, y: 62, z: 68.5}
   team.yellow.shop:
-    - {x: -35.5, y: 62, z: 54.5}
+    - {x: -41.5, y: 62, z: 65.5, yaw: 212.4}
   team.yellow.upgrades:
-    - {x: -41.5, y: 62, z: 54.5}
+    - {x: -35.5, y: 62, z: 65.5, yaw: 208.5}
   team.yellow.base:
     - {x: -44, y: 52, z: 42}
     - {x: -26, y: 82, z: 73}
@@ -55,13 +55,13 @@ points:
     - {x: -35, y: 62, z: -48}
     - {x: -35, y: 62, z: -49}
   team.red.spawn:
-    - {x: -38.5, y: 62, z: -55.5, yaw: 325.29998779296875}
+    - {x: -38.5, y: 62, z: -62.5, yaw: 328.4}
   team.red.generator:
-    - {x: -39.5, y: 62, z: -62.5}
+    - {x: -38.5, y: 62, z: -67.5}
   team.red.shop:
-    - {x: -41.5, y: 62, z: -53.5}
+    - {x: -35.5, y: 62, z: -64.5, yaw: 331.2}
   team.red.upgrades:
-    - {x: -35.5, y: 62, z: -53.5}
+    - {x: -41.5, y: 62, z: -64.5, yaw: 327.2}
   team.red.base:
     - {x: -44, y: 52, z: -73}
     - {x: -26, y: 82, z: -42}

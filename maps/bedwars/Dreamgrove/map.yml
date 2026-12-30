@@ -15,7 +15,7 @@ points:
   team.red.spawn:
     - {x: 44.5, y: 100, z: -50.5, yaw: 41.400001525878906}
   team.red.generator:
-    - {x: 51.5, y: 100, z: -50.5}
+    - {x: 51.5, y: 100, z: -49.5}
   team.red.shop:
     - {x: 51.5, y: 100, z: -53.5, yaw: 43.900001525878906}
   team.red.upgrades:
@@ -43,7 +43,7 @@ points:
   team.green.spawn:
     - {x: -43.5, y: 100, z: 51.5, yaw: 220.1999969482422}
   team.green.generator:
-    - {x: -49.5, y: 100, z: 52.5}
+    - {x: -49.5, y: 100, z: 51.5}
   team.green.shop:
     - {x: -49.5, y: 100, z: 55.5, yaw: 221.6999969482422}
   team.green.upgrades:

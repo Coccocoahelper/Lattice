@@ -13,13 +13,13 @@ points:
     - {x: 0, y: 68, z: -71}
     - {x: 0, y: 68, z: -72}
   team.red.spawn:
-    - {x: 0.5, y: 69, z: -83.5, yaw: 0.4}
+    - {x: 0.5, y: 69, z: -84.5, yaw: 0.3}
   team.red.generator:
-    - {x: 0.5, y: 68, z: -86.5}
+    - {x: 0.5, y: 69, z: -88.5}
   team.red.shop:
-    - {x: -3.5, y: 68, z: -76.5}
+    - {x: -3.5, y: 68, z: -76.5, yaw: 0}
   team.red.upgrades:
-    - {x: 4.5, y: 68, z: -76.5}
+    - {x: 4.5, y: 68, z: -76.5, yaw: 0}
   team.red.base:
     - {x: -16, y: 58, z: -97}
     - {x: 15, y: 88, z: -66}
@@ -27,13 +27,13 @@ points:
     - {x: 71, y: 68, z: 0}
     - {x: 72, y: 68, z: 0}
   team.blue.spawn:
-    - {x: 84.5, y: 69, z: 0.5, yaw: 90.4}
+    - {x: 85.5, y: 69, z: 0.5, yaw: 90.3}
   team.blue.generator:
-    - {x: 87.5, y: 68, z: 0.5}
+    - {x: 89.5, y: 69, z: 0.5}
   team.blue.shop:
-    - {x: 77.5, y: 68, z: -3.5}
+    - {x: 77.5, y: 68, z: -3.5, yaw: 0}
   team.blue.upgrades:
-    - {x: 77.5, y: 68, z: 4.5}
+    - {x: 77.5, y: 68, z: 4.5, yaw: 0}
   team.blue.base:
     - {x: 66, y: 58, z: -16}
     - {x: 97, y: 88, z: 15}
@@ -41,13 +41,13 @@ points:
     - {x: 0, y: 68, z: 71}
     - {x: 0, y: 68, z: 72}
   team.green.spawn:
-    - {x: 0.5, y: 69, z: 84.5, yaw: 179.6}
+    - {x: 0.5, y: 69, z: 85.5, yaw: 179.7}
   team.green.generator:
-    - {x: 0.5, y: 68, z: 87.5}
+    - {x: 0.5, y: 69, z: 89.5}
   team.green.shop:
-    - {x: 4.5, y: 68, z: 77.5}
+    - {x: 4.5, y: 68, z: 77.5, yaw: 0}
   team.green.upgrades:
-    - {x: -3.5, y: 68, z: 77.5}
+    - {x: -3.5, y: 68, z: 77.5, yaw: 0}
   team.green.base:
     - {x: -15, y: 58, z: 66}
     - {x: 16, y: 88, z: 97}
@@ -55,13 +55,13 @@ points:
     - {x: -71, y: 68, z: 0}
     - {x: -72, y: 68, z: 0}
   team.yellow.spawn:
-    - {x: -83.5, y: 69, z: 0.5, yaw: 269.6}
+    - {x: -84.5, y: 69, z: 0.5, yaw: 269.7}
   team.yellow.generator:
-    - {x: -86.5, y: 68, z: 0.5}
+    - {x: -88.5, y: 69, z: 0.5}
   team.yellow.shop:
-    - {x: -76.5, y: 68, z: 4.5}
+    - {x: -76.5, y: 68, z: 4.5, yaw: 0}
   team.yellow.upgrades:
-    - {x: -76.5, y: 68, z: -3.5}
+    - {x: -76.5, y: 68, z: -3.5, yaw: 0}
   team.yellow.base:
     - {x: -97, y: 58, z: -15}
     - {x: -66, y: 88, z: 16}

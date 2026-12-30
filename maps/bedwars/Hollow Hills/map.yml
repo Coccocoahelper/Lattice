@@ -14,13 +14,13 @@ points:
     - {x: 33, y: 84, z: -105}
     - {x: 33, y: 84, z: -104}
   team.white.spawn:
-    - {x: 33.5, y: 84, z: -114.5, yaw: 16.3}
+    - {x: 33.5, y: 84, z: -115.5, yaw: 16.2}
   team.white.generator:
-    - {x: 33.5, y: 84, z: -117.5}
+    - {x: 33.5, y: 84, z: -119.5}
   team.white.shop:
-    - {x: 30.5, y: 84, z: -117.5, yaw: 14.600000381469727}
+    - {x: 30.5, y: 84, z: -117.5, yaw: 14.6}
   team.white.upgrades:
-    - {x: 36.5, y: 84, z: -117.5, yaw: 17.299999237060547}
+    - {x: 36.5, y: 84, z: -117.5, yaw: 17.3}
   team.white.base:
     - {x: 19, y: 74, z: -126}
     - {x: 42, y: 104, z: -92}
@@ -28,11 +28,11 @@ points:
     - {x: 81, y: 84, z: -57}
     - {x: 80, y: 84, z: -57}
   team.pink.spawn:
-    - {x: 91.5, y: 84, z: -56.5, yaw: 58.3}
+    - {x: 92.5, y: 84, z: -56.5, yaw: 58.6}
   team.pink.generator:
-    - {x: 94.5, y: 84, z: -56.5}
+    - {x: 96.5, y: 84, z: -56.5}
   team.pink.shop:
-    - {x: 94.5, y: 84, z: -59.5, yaw: 57.79999923706055}
+    - {x: 94.5, y: 84, z: -59.5, yaw: 57.8}
   team.pink.upgrades:
     - {x: 94.5, y: 84, z: -53.5, yaw: 60.5}
   team.pink.base:
@@ -42,13 +42,13 @@ points:
     - {x: 81, y: 84, z: 57}
     - {x: 80, y: 84, z: 57}
   team.gray.spawn:
-    - {x: 91.5, y: 84, z: 57.5, yaw: 122.1}
+    - {x: 92.5, y: 84, z: 57.5, yaw: 121.9}
   team.gray.generator:
-    - {x: 94.5, y: 84, z: 57.5}
+    - {x: 96.5, y: 84, z: 57.5}
   team.gray.shop:
     - {x: 94.5, y: 84, z: 54.5, yaw: 120}
   team.gray.upgrades:
-    - {x: 94.5, y: 84, z: 60.5, yaw: 122.5999984741211}
+    - {x: 94.5, y: 84, z: 60.5, yaw: 122.6}
   team.gray.base:
     - {x: 68, y: 74, z: 43}
     - {x: 102, y: 104, z: 66}
@@ -56,13 +56,13 @@ points:
     - {x: 33, y: 84, z: 105}
     - {x: 33, y: 84, z: 104}
   team.red.spawn:
-    - {x: 33.5, y: 84, z: 115.5, yaw: 163.8}
+    - {x: 33.5, y: 84, z: 116.5, yaw: 164}
   team.red.generator:
-    - {x: 33.5, y: 84, z: 118.5}
+    - {x: 33.5, y: 84, z: 120.5}
   team.red.shop:
-    - {x: 36.5, y: 84, z: 118.5, yaw: 162.89999389648438}
+    - {x: 36.5, y: 84, z: 118.5, yaw: 162.9}
   team.red.upgrades:
-    - {x: 30.5, y: 84, z: 118.5, yaw: 165.60000610351562}
+    - {x: 30.5, y: 84, z: 118.5, yaw: 165.6}
   team.red.base:
     - {x: 19, y: 74, z: 92}
     - {x: 42, y: 104, z: 126}
@@ -70,13 +70,13 @@ points:
     - {x: -33, y: 84, z: 105}
     - {x: -33, y: 84, z: 104}
   team.blue.spawn:
-    - {x: -32.5, y: 84, z: 115.5, yaw: 195.7}
+    - {x: -32.5, y: 84, z: 116.5, yaw: 195.6}
   team.blue.generator:
-    - {x: -32.5, y: 84, z: 118.5}
+    - {x: -32.5, y: 84, z: 120.5}
   team.blue.shop:
     - {x: -29.5, y: 84, z: 118.5, yaw: 194}
   team.blue.upgrades:
-    - {x: -35.5, y: 84, z: 118.5, yaw: 196.6999969482422}
+    - {x: -35.5, y: 84, z: 118.5, yaw: 196.7}
   team.blue.base:
     - {x: -42, y: 74, z: 92}
     - {x: -19, y: 104, z: 126}
@@ -84,13 +84,13 @@ points:
     - {x: -81, y: 84, z: 57}
     - {x: -80, y: 84, z: 57}
   team.green.spawn:
-    - {x: -90.5, y: 84, z: 57.5, yaw: 237.6}
+    - {x: -91.5, y: 84, z: 57.5, yaw: 237.9}
   team.green.generator:
-    - {x: -93.5, y: 84, z: 57.5}
+    - {x: -95.5, y: 84, z: 57.5}
   team.green.shop:
-    - {x: -93.5, y: 84, z: 60.5, yaw: 237.10000610351562}
+    - {x: -93.5, y: 84, z: 60.5, yaw: 237.1}
   team.green.upgrades:
-    - {x: -93.5, y: 84, z: 54.5, yaw: 239.8000030517578}
+    - {x: -93.5, y: 84, z: 54.5, yaw: 239.8}
   team.green.base:
     - {x: -102, y: 74, z: 43}
     - {x: -68, y: 104, z: 66}
@@ -98,11 +98,11 @@ points:
     - {x: -81, y: 84, z: -57}
     - {x: -80, y: 84, z: -57}
   team.yellow.spawn:
-    - {x: -90.5, y: 84, z: -56.5, yaw: 302.0}
+    - {x: -91.5, y: 84, z: -56.5, yaw: 301.7}
   team.yellow.generator:
-    - {x: -93.5, y: 84, z: -56.5}
+    - {x: -95.5, y: 84, z: -56.5}
   team.yellow.shop:
-    - {x: -93.5, y: 84, z: -53.5, yaw: 299.79998779296875}
+    - {x: -93.5, y: 84, z: -53.5, yaw: 299.8}
   team.yellow.upgrades:
     - {x: -93.5, y: 84, z: -59.5, yaw: 302.5}
   team.yellow.base:
@@ -112,13 +112,13 @@ points:
     - {x: -33, y: 84, z: -105}
     - {x: -33, y: 84, z: -104}
   team.aqua.spawn:
-    - {x: -32.5, y: 84, z: -114.5, yaw: 344.2}
+    - {x: -32.5, y: 84, z: -115.5, yaw: 344.3}
   team.aqua.generator:
-    - {x: -32.5, y: 84, z: -117.5}
+    - {x: -32.5, y: 84, z: -119.5}
   team.aqua.shop:
-    - {x: -35.5, y: 84, z: -117.5, yaw: 343.20001220703125}
+    - {x: -35.5, y: 84, z: -117.5, yaw: 343.2}
   team.aqua.upgrades:
-    - {x: -29.5, y: 84, z: -117.5, yaw: 345.8999938964844}
+    - {x: -29.5, y: 84, z: -117.5, yaw: 345.9}
   team.aqua.base:
     - {x: -42, y: 74, z: -126}
     - {x: -19, y: 104, z: -92}

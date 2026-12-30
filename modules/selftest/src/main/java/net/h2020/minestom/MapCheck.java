@@ -18,7 +18,8 @@ import java.util.TreeMap;
 /**
  * Loads every map as a game does and walks it: {@code -Dlattice.mapcheck=<regex of family/name>}. SkyWars: each cage
  * hangs in open air over its own island, opens, and whoever falls out of it lands on ground and gets to the chests.
- * Prints a line for every map that is wrong and a sum.
+ * Bed Wars: everybody stands on ground, the beds are whole, forge, shop, upgrades and bed are open and within a walk of
+ * the spawn, the shared generators too have ground, and no team has it farther than the others. Prints a line for every map that is wrong and a sum.
  */
 final class MapCheck {
 
@@ -48,6 +49,7 @@ final class MapCheck {
         try {
             return switch (m.family()) {
                 case "SKYWARS" -> skywars(m, arena);
+                case "BEDWARS" -> bedwars(m, arena);
                 default -> List.of();
             };
         } catch (RuntimeException e) {
@@ -106,6 +108,83 @@ final class MapCheck {
                 for (double[] c : e.getValue()) if (!all.add(c[0] + " " + c[1] + " " + c[2])) out.add("a chest belongs to two islands");
         game.shutdown();
         return out;
+    }
+
+    // ------------------------------------------------------------------------------------------------------- Bed Wars
+
+    private static final String[] AT_HOME = {"generator", "shop", "upgrades", "bed"};
+
+    private static List<String> bedwars(MapInfo m, Arena arena) {
+        List<String> out = new ArrayList<>();
+        InstanceContainer w = arena.instance();
+        Set<String> teams = new java.util.TreeSet<>();
+        for (String key : m.allPoints().keySet()) if (key.startsWith("team.")) teams.add(key.split("\\.")[1]);
+        if (teams.size() < 2) out.add(teams.size() + " teams");
+        Map<String, Map<String, double[]>> far = new TreeMap<>();
+        for (String team : teams) {
+            double[] s = first(m, "team." + team + ".spawn");
+            if (s == null) { out.add(team + " has no spawn"); continue; }
+            String at = place(w, s, 1, true);
+            if (at != null) { out.add(team + " spawn " + at); continue; }
+            int x = (int) Math.floor(s[0]), y = (int) Math.floor(s[1]), z = (int) Math.floor(s[2]);
+            if (open(w, x, y - 1, z) && !stands(w, x, y, z)) y--;
+            Set<Long> walk = walk(w, x, y, z, 45, 4);
+            if (walk.size() < 60) out.add(team + " spawn has " + walk.size() + " blocks of ground");
+            bed(m, w, team, out);
+            for (String kind : AT_HOME) {
+                double[] p = first(m, "team." + team + "." + kind);
+                if (p == null) { out.add(team + " has no " + kind); continue; }
+                if (!kind.equals("bed") && (at = place(w, p, kind.equals("generator") ? 2 : 1, !kind.equals("generator"))) != null) out.add(team + " " + kind + " " + at);
+                if (!near(walk, p, kind.equals("generator") ? 1 : 3)) out.add(team + " " + kind + " is out of a walk's reach from the spawn");
+                far.computeIfAbsent(kind, k -> new TreeMap<>()).put(team, new double[]{Math.hypot(p[0] - s[0], p[2] - s[2]), p[1] - s[1]});
+            }
+        }
+        far.forEach((kind, by) -> {
+            double[] d = by.values().stream().mapToDouble(v -> v[0]).sorted().toArray(), h = by.values().stream().mapToDouble(v -> v[1]).sorted().toArray();
+            by.forEach((team, v) -> {
+                if (Math.abs(v[0] - d[d.length / 2]) > 3 || Math.abs(v[1] - h[h.length / 2]) > 2)
+                    out.add(team + " " + kind + " is " + Math.round(v[0]) + " blocks from the spawn and " + Math.round(v[1]) + " up, the others' " + Math.round(d[d.length / 2]) + " and " + Math.round(h[h.length / 2]));
+            });
+        });
+        for (String kind : new String[]{"diamond", "emerald"}) {
+            List<double[]> all = m.pointsOf("gen." + kind);
+            if (all.isEmpty()) out.add("no " + kind + " generator");
+            for (double[] p : all) {
+                String at = place(w, p, 3, false);
+                if (at != null) out.add(kind + " " + Math.round(p[0]) + " " + Math.round(p[1]) + " " + Math.round(p[2]) + " " + at);
+            }
+        }
+        return out;
+    }
+
+    private static double[] first(MapInfo m, String key) {
+        List<double[]> all = m.pointsOf(key);
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    /** What is wrong with standing (or lying) here, or null. */
+    private static String place(InstanceContainer w, double[] p, int drop, boolean head) {
+        int x = (int) Math.floor(p[0]), y = (int) Math.floor(p[1] + 0.01), z = (int) Math.floor(p[2]);
+        if (!open(w, x, y, z)) return "is inside " + block(w, x, y, z).name().substring(10);
+        if (head && !open(w, x, y + 1, z) && !climb(w, x, y + 1, z)) return "has its head inside " + block(w, x, y + 1, z).name().substring(10);
+        for (int down = 0; down <= drop; down++) {
+            if (height(w, x, y - down, z) > 0) return null;
+            if (block(w, x, y - down, z).name().contains("lava")) return "is over lava";
+        }
+        for (int down = drop + 1; down < 12; down++) if (height(w, x, y - down, z) > 0) return "hangs " + (down - 1) + " blocks over the ground";
+        return "is over the void";
+    }
+
+    private static void bed(MapInfo m, InstanceContainer w, String team, List<String> out) {
+        List<double[]> bed = m.pointsOf("team." + team + ".bed");
+        if (bed.size() != 2) { out.add(team + " bed has " + bed.size() + " points"); return; }
+        Block[] b = new Block[2];
+        for (int i = 0; i < 2; i++) {
+            b[i] = block(w, (int) Math.floor(bed.get(i)[0]), (int) Math.floor(bed.get(i)[1]), (int) Math.floor(bed.get(i)[2]));
+            if (!b[i].name().endsWith("_bed")) { out.add(team + " bed is " + b[i].name().substring(10)); return; }
+        }
+        double apart = Math.abs(bed.get(0)[0] - bed.get(1)[0]) + Math.abs(bed.get(0)[1] - bed.get(1)[1]) + Math.abs(bed.get(0)[2] - bed.get(1)[2]);
+        if (apart != 1 || b[0].getProperty("part").equals(b[1].getProperty("part"))) out.add(team + " bed is not two halves of one bed");
     }
 
     // ------------------------------------------------------------------------------------------------------- walking
@@ -167,7 +246,7 @@ final class MapCheck {
         int x = (int) Math.floor(p[0]), y = (int) Math.floor(p[1]), z = (int) Math.floor(p[2]);
         for (int dx = -reach; dx <= reach; dx++)
             for (int dz = -reach; dz <= reach; dz++)
-                for (int dy = -reach; dy <= 2; dy++)
+                for (int dy = -Math.max(2, reach); dy <= 2; dy++)
                     if (y + dy > 0 && walk.contains(cell(x + dx, y + dy, z + dz))) return true;
         return false;
     }

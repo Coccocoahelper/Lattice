@@ -137,8 +137,8 @@ public final class MapImporter {
             // the same set of "walk through me" blocks the Python list had, by id
             switch (id) {
                 case 31: case 37: case 38: case 39: case 40: case 50: case 51: case 55: case 59: case 63:
-                case 65: case 66: case 69: case 70: case 75: case 76: case 78: case 106: case 111: case 115:
-                case 132: case 141: case 142: case 171: case 175: case 30:   // grass, flowers, torch, carpet, sign...
+                case 65: case 66: case 68: case 69: case 70: case 72: case 75: case 76: case 77: case 78: case 106: case 111: case 115:
+                case 132: case 141: case 142: case 143: case 171: case 175: case 30:   // grass, flowers, torch, carpet, sign...
                     return true;
                 default: return false;
             }
@@ -338,6 +338,7 @@ public final class MapImporter {
         boolean[] decoration = new boolean[16];
         for (int i = 0; i < 16; i++) decoration[i] = shared[i] >= Math.max(3, pairs.size() - 1);
         List<String> bedColours = bedColours(s, pairs);
+        List<double[]> forges = forges(s, pairs);
         for (int i = 0; i < pairs.size(); i++) {
             int[] p = pairs.get(i);
             String color = bedColours == null ? teamColorOf(s, tallies.get(i), decoration) : bedColours.get(i);
@@ -397,10 +398,11 @@ public final class MapImporter {
             for (Map.Entry<String, double[]> e : npc.entrySet())
                 r.points.put("team." + color + "." + e.getKey(), list(pt(e.getValue()[0], e.getValue()[1], e.getValue()[2], (float) e.getValue()[3])));
 
+            if (forges != null) baseFromForge(s, r, "team." + color, foot, head, forges.get(i), cx, cz, island);
             // the spawn itself lies halfway between the chests and the forge
             double ahead = (gen[0] - spawnX) * -afx + (gen[2] - spawnZ) * -afz;
             double aside = (gen[0] - spawnX) * afz - (gen[2] - spawnZ) * afx;
-            if (tc != null && ec != null && Math.abs(aside) <= 1 && ahead >= 2) {
+            if (forges == null && tc != null && ec != null && Math.abs(aside) <= 1 && ahead >= 2) {
                 double x = gen[0] + afx * Math.floor(ahead / 2), z = gen[2] + afz * Math.floor(ahead / 2);
                 int y = s.floor((int) Math.floor(x), (int) Math.floor(z), (int) sy);
                 if (y >= 0) r.points.put("team." + color + ".spawn", list(pt(x, y, z, yawTowards(x, z, cx, cz))));
@@ -417,8 +419,8 @@ public final class MapImporter {
         }
 
         // generators: isolated diamond/emerald blocks away from the bases, open to the sky
-        r.points.put("gen.diamond", generatorPoints(s, s.diamonds, pairs));
-        r.points.put("gen.emerald", generatorPoints(s, s.emeralds, pairs));
+        r.points.put("gen.diamond", generators(s, s.diamonds, pairs, cx, cz));
+        r.points.put("gen.emerald", generators(s, s.emeralds, pairs, cx, cz));
         List<double[]> ems = r.points.get("gen.emerald");
         double midY = ems.isEmpty() ? maxY + 1 : ems.stream().mapToDouble(p -> p[1]).average().orElse(maxY + 1);
         double[] mid = midSpot(s, cx, cz, (int) Math.round(midY));
@@ -915,7 +917,7 @@ public final class MapImporter {
     }
 
     /** Connected footprint (8-neighbour) of walkable columns near a start column. */
-    private static Set<Long> component(Scan s, int sx, int sz, int maxR, int maxDy) {
+    static Set<Long> component(Scan s, int sx, int sz, int maxR, int maxDy) {
         Set<Long> seen = new HashSet<>();
         Integer sy = s.top.get(key(sx, sz));
         if (sy == null) return seen;
@@ -1038,6 +1040,89 @@ public final class MapImporter {
             if (d < bd) { bd = d; best = k; }
         }
         return new double[]{((int) (best >> 32)) + 0.5, floor, ((int) best) + 0.5};
+    }
+
+    /**
+     * The forge of every bed, in their order, or null when the world does not say. A forge is a square of nine to sixteen
+     * bottom slabs in the floor; it counts when each team has one at the same distance from its bed and nothing else does.
+     */
+    static List<double[]> forges(Scan s, List<int[]> beds) {
+        List<List<double[]>> by = new ArrayList<>();
+        for (int[] bed : beds) by.add(slabSquares(s, bed));
+        List<double[]> found = null;
+        for (double[] first : by.get(0)) {
+            List<double[]> all = new ArrayList<>();
+            for (List<double[]> squares : by)
+                for (double[] q : squares) if (Math.abs(q[4] - first[4]) < 1.6 && q[3] == first[3]) { all.add(q); break; }
+            if (all.size() < beds.size()) continue;
+            if (found != null) return null;
+            found = all;
+        }
+        return found;
+    }
+
+    /** {x, floor y, z of the middle, slabs, distance} of the squares of slabs to stand on, 8 to 30 blocks from a bed. */
+    private static List<double[]> slabSquares(Scan s, int[] bed) {
+        List<double[]> out = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        for (int y = bed[1] - 5; y <= bed[1] + 5; y++)
+            for (int x = bed[0] - 30; x <= bed[0] + 30; x++)
+                for (int z = bed[2] - 30; z <= bed[2] + 30; z++) {
+                    if (!slabFloor(s, x, y, z) || !seen.add(cell(x, y, z))) continue;
+                    List<int[]> patch = new ArrayList<>(List.of(new int[]{x, z}));
+                    int x0 = x, x1 = x, z0 = z, z1 = z;
+                    for (int i = 0; i < patch.size(); i++)
+                        for (int side = 0; side < 4; side++) {
+                            int nx = patch.get(i)[0] + (side == 0 ? 1 : side == 1 ? -1 : 0), nz = patch.get(i)[1] + (side == 2 ? 1 : side == 3 ? -1 : 0);
+                            if (!slabFloor(s, nx, y, nz) || !seen.add(cell(nx, y, nz))) continue;
+                            patch.add(new int[]{nx, nz});
+                            x0 = Math.min(x0, nx); x1 = Math.max(x1, nx); z0 = Math.min(z0, nz); z1 = Math.max(z1, nz);
+                        }
+                    int w = x1 - x0 + 1, h = z1 - z0 + 1;
+                    if (patch.size() < 9 || patch.size() > 16 || Math.min(w, h) < 3 || Math.max(w, h) > 5 || patch.size() < w * h * 0.7) continue;
+                    double mx = (x0 + x1 + 1) / 2.0, mz = (z0 + z1 + 1) / 2.0, away = Math.hypot(mx - 0.5 - bed[0], mz - 0.5 - bed[2]);
+                    if (away >= 8) out.add(new double[]{mx, y + 1, mz, patch.size(), away});
+                }
+        return out;
+    }
+
+    private static boolean slabFloor(Scan s, int x, int y, int z) {
+        return (s.id(x, y, z) == 44 || s.id(x, y, z) == 126) && (s.data(x, y, z) & 8) == 0 && s.passable(x, y + 1, z) && s.passable(x, y + 2, z);
+    }
+
+    /**
+     * Forge, spawn, shop and upgrades of one team from its forge: the base is built evenly about the line through the
+     * forge, the bed lies on that line, the two chests on either side of it, and the spawn halfway between them and the forge.
+     */
+    static void baseFromForge(Scan s, Result r, String team, int[] foot, int[] head, double[] forge, double cx, double cz, Set<Long> island) {
+        double dx = foot[0] + 0.5 - forge[0], dz = foot[2] + 0.5 - forge[2];
+        int ax = 0, az = 0;
+        // the way the bed points is the line; a bed that lies across it leaves the longer way
+        if (Math.abs(dx) > Math.abs(dz)) ax = (int) Math.signum(dx); else az = (int) Math.signum(dz);
+        double gx = Math.floor(forge[0]) + 0.5, gz = Math.floor(forge[2]) + 0.5;
+        int chests = 0;
+        List<int[]> all = new ArrayList<>(s.chests);
+        all.addAll(s.enders);
+        for (int away = 4; away <= 14 && chests == 0; away++) {
+            boolean left = false, right = false;
+            for (int[] c : all) {
+                if (Math.abs(c[1] - forge[1]) > 3 || Math.round((c[0] + 0.5 - gx) * ax + (c[2] + 0.5 - gz) * az) != away) continue;
+                double side = (c[0] + 0.5 - gx) * az + (c[2] + 0.5 - gz) * ax;
+                if (Math.abs(side) >= 1 && Math.abs(side) <= 7) { if (side < 0) left = true; else right = true; }
+            }
+            if (left && right) chests = away;
+        }
+        int in = chests == 0 ? 4 : Math.max(2, chests / 2);
+        double[] spawn = null;
+        for (int step : new int[]{0, 1, -1, 2, 3}) {
+            int x = (int) Math.floor(gx + ax * (in + step)), z = (int) Math.floor(gz + az * (in + step)), y = s.floor(x, z, (int) forge[1]);
+            if (y >= 0) { spawn = new double[]{x + 0.5, y, z + 0.5}; break; }
+        }
+        if (spawn == null) return;
+        Map<String, double[]> npc = npcSpots(s, foot, head, spawn, cx, cz, island, forge);
+        r.points.put(team + ".generator", list(pt(gx, forge[1], gz)));
+        r.points.put(team + ".spawn", list(pt(spawn[0], spawn[1], spawn[2], yawTowards(spawn[0], spawn[2], cx, cz))));
+        npc.forEach((k, p) -> r.points.put(team + "." + k, list(pt(p[0], p[1], p[2], (float) p[3]))));
     }
 
     private static double meanForward(Set<Long> cells, double[] spawn, double fx, double fz) {
@@ -1194,6 +1279,110 @@ public final class MapImporter {
         return new double[]{x, pen.get(0)[1], z, yawTowards(x, z, spawn[0], spawn[2])};
     }
 
+    /** Places to stand in the 25 blocks around a generator. Under this it is a treetop, a wall or a beacon. */
+    private static final int PAD_ROOM = 19;
+
+    /** Blocks of one ore that belong together, with the generator that would lie on them. */
+    private record Pad(int blocks, double[] point, int open, int room, double out) { }
+
+    /**
+     * The diamond or emerald generators. Mostly the ore is a single block in the ground, but many maps build more of it
+     * into the pad (a stack of two, a plus, a square) and others use the ore as decoration too. When the single blocks do
+     * not make sense, the smallest pads that are open, have ground all around and lie evenly about the middle are taken.
+     */
+    static List<double[]> generators(Scan s, List<int[]> ore, List<int[]> beds, double cx, double cz) {
+        List<double[]> single = generatorPoints(s, ore, beds);
+        if (soundGenerators(s, single, cx, cz)) return single;
+        for (int link = 2; link >= 1; link--) {
+            List<double[]> pads = padGenerators(s, ore, beds, cx, cz, link);
+            if (!pads.isEmpty()) return pads;
+        }
+        return single;
+    }
+
+    /** Two to eight, none in a block or in the air, and evenly around the middle of the map (or one in it). */
+    static boolean soundGenerators(Scan s, List<double[]> points, double cx, double cz) {
+        if (points.isEmpty() || points.size() > 8) return false;
+        double x = 0, z = 0;
+        for (double[] p : points) {
+            int bx = (int) Math.floor(p[0]), by = (int) Math.floor(p[1]), bz = (int) Math.floor(p[2]);
+            if (!s.passable(bx, by, bz) || s.passable(bx, by - 1, bz) && s.passable(bx, by - 2, bz) && s.passable(bx, by - 3, bz)) return false;
+            x += p[0] - 0.5; z += p[2] - 0.5;
+        }
+        return Math.hypot(x / points.size() - cx, z / points.size() - cz) <= 6;
+    }
+
+    private static List<double[]> padGenerators(Scan s, List<int[]> ore, List<int[]> beds, double cx, double cz, int link) {
+        double level = beds.stream().mapToInt(b -> b[1]).average().orElse(0);
+        Set<Long> left = new java.util.LinkedHashSet<>();
+        for (int[] b : ore) left.add(cell(b[0], b[1], b[2]));
+        List<List<Pad>> groups = new ArrayList<>();
+        for (int[] first : ore) {
+            if (!left.remove(cell(first[0], first[1], first[2]))) continue;
+            List<int[]> blocks = new ArrayList<>(List.of(first));
+            for (int i = 0; i < blocks.size(); i++) {
+                int[] b = blocks.get(i);
+                for (int x = b[0] - link; x <= b[0] + link; x++)
+                    for (int y = b[1] - link; y <= b[1] + link; y++)
+                        for (int z = b[2] - link; z <= b[2] + link; z++)
+                            if (left.remove(cell(x, y, z))) blocks.add(new int[]{x, y, z});
+            }
+            Pad pad = blocks.size() > 49 ? null : pad(s, blocks, cx, cz);
+            if (pad == null || beds.stream().anyMatch(b -> Math.hypot(pad.point[0] - b[0], pad.point[2] - b[2]) <= 12)) continue;
+            List<Pad> group = null;
+            for (List<Pad> g : groups) {
+                Pad o = g.get(0);
+                if (Math.abs(o.blocks - pad.blocks) <= o.blocks / 8 && Math.abs(o.point[1] - pad.point[1]) <= 1
+                        && Math.abs(o.out - pad.out) <= 2.5 && o.open >= 7 == pad.open >= 7) { group = g; break; }
+            }
+            if (group == null) groups.add(group = new ArrayList<>());
+            group.add(pad);
+        }
+        groups.removeIf(g -> {
+            double x = 0, z = 0;
+            for (Pad p : g) { x += p.point[0] - 0.5; z += p.point[2] - 0.5; }
+            boolean one = g.size() == 1 && g.get(0).out > 3;
+            return one || g.size() > 4 || Math.hypot(x / g.size() - cx, z / g.size() - cz) > 4;
+        });
+        groups.sort(Comparator.comparingDouble(g -> {
+            Pad p = g.get(0);
+            return (p.open >= 7 ? 0 : 30) + p.blocks + 25 - p.room + Math.max(0, Math.abs(p.point[1] - level) - 8) * 2 + (g.size() == 1 ? 20 : 0);
+        }));
+        List<double[]> out = new ArrayList<>();
+        if (groups.isEmpty()) return out;
+        List<Pad> best = groups.get(0);
+        // a map with two equal halves has its four in two pairs
+        if (best.size() == 2 && groups.size() > 1) {
+            Pad a = best.get(0), b = groups.get(1).get(0);
+            if (groups.get(1).size() == 2 && a.blocks == b.blocks && Math.abs(a.point[1] - b.point[1]) <= 5) best.addAll(groups.get(1));
+        }
+        for (Pad p : best) out.add(p.point);
+        return out;
+    }
+
+    private static long cell(int x, int y, int z) { return ((long) (x + 32768) << 32) | ((long) (z + 32768) << 9) | y; }
+
+    /** The generator on the middle of these blocks, or null when there is no headroom or no ground around it. */
+    private static Pad pad(Scan s, List<int[]> blocks, double cx, double cz) {
+        double x = 0, z = 0;
+        for (int[] b : blocks) { x += b[0]; z += b[2]; }
+        x /= blocks.size(); z /= blocks.size();
+        int[] at = null;
+        double best = Double.MAX_VALUE;
+        for (int[] b : blocks) {
+            double d = Math.hypot(b[0] - x, b[2] - z) - b[1] * 0.001;
+            if (d < best) { best = d; at = b; }
+        }
+        int open = 0, room = 0;
+        while (open < 9 && s.passable(at[0], at[1] + 1 + open, at[2])) open++;
+        if (open < 3) return null;
+        for (int dx = -2; dx <= 2; dx++)
+            for (int dz = -2; dz <= 2; dz++)
+                for (int dy = -1; dy <= 2; dy++) if (standable(s, at[0] + dx, at[1] + dy, at[2] + dz)) { room++; break; }
+        if (room < PAD_ROOM) return null;
+        return new Pad(blocks.size(), pt(at[0] + 0.5, at[1] + 1, at[2] + 0.5), open, room, Math.hypot(at[0] - cx, at[2] - cz));
+    }
+
     private static List<double[]> generatorPoints(Scan s, List<int[]> markers, List<int[]> teams) {
         List<int[]> cand = new ArrayList<>();
         for (int[] b : markers) {
@@ -1327,17 +1516,27 @@ public final class MapImporter {
         return o != null && o[1] == c[1];
     }
 
-    /** A spawn or forge in a wall moves to the nearest place to stand that can be walked to from that team's bed. */
+    /**
+     * A spawn or forge in a block moves to the nearest place to stand that can be walked to from that team's bed, and
+     * whoever hangs up to three blocks over the ground comes down to it.
+     */
     static void unbury(Scan s, Result r) {
         for (Map.Entry<String, List<double[]>> e : r.points.entrySet()) {
             String k = e.getKey();
-            if (!k.endsWith(".spawn") && !k.endsWith(".generator") || e.getValue().isEmpty()) continue;
+            if (!k.startsWith("team.") || e.getValue().isEmpty() || k.endsWith(".bed") || k.endsWith(".base")) continue;
             List<double[]> bed = r.points.get(k.substring(0, k.lastIndexOf('.')) + ".bed");
             double[] p = e.getValue().get(0);
-            if (bed == null || bed.isEmpty() || !buried(s, p)) continue;
+            int px = (int) Math.floor(p[0]), py = (int) Math.floor(p[1]), pz = (int) Math.floor(p[2]);
+            for (int down = 1; down <= 3 && s.passable(px, py, pz); down++)
+                if (!s.passable(px, py - down, pz)) { p[1] -= down - 1; break; }
+            if (!k.endsWith(".spawn") && !k.endsWith(".generator")) continue;
+            boolean chest = s.id(px, py, pz) == CHEST || s.id(px, py, pz) == TRAPPED || s.id(px, py, pz) == ENDER;
+            if (bed == null || bed.isEmpty() || !buried(s, p) && !chest && (s.passable(px, py, pz) || s.bottomSlab(px, py, pz) || s.id(px, py, pz) == 126)) continue;
             int[] best = null;
             double nearest = Double.MAX_VALUE;
             for (int[] c : walkable(s, bed.get(0))) {
+                int on = s.id(c[0], c[1] - 1, c[2]);
+                if (on == CHEST || on == TRAPPED || on == ENDER) continue;
                 double dx = c[0] + 0.5 - p[0], dy = c[1] - p[1], dz = c[2] + 0.5 - p[2];
                 double d = dx * dx + dy * dy + dz * dz;
                 if (d < nearest) { nearest = d; best = c; }

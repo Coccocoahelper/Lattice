@@ -14,13 +14,13 @@ points:
     - {x: 5, y: 77, z: -76}
     - {x: 5, y: 77, z: -77}
   team.green.spawn:
-    - {x: 5.5, y: 77, z: -88.5, yaw: 3.6}
+    - {x: 5.5, y: 77, z: -90.5, yaw: 3.5}
   team.green.generator:
-    - {x: 5.5, y: 77, z: -91.5}
+    - {x: 5.5, y: 77, z: -94.5}
   team.green.shop:
-    - {x: 12.5, y: 77, z: -89.5, yaw: 8.0}
+    - {x: 12.5, y: 77, z: -89.5, yaw: 8}
   team.green.upgrades:
-    - {x: -1.5, y: 77, z: -89.5, yaw: 359.0}
+    - {x: -1.5, y: 77, z: -89.5, yaw: 359}
   team.green.base:
     - {x: -5, y: 67, z: -102}
     - {x: 19, y: 97, z: -63}
@@ -28,9 +28,9 @@ points:
     - {x: 76, y: 77, z: -5}
     - {x: 77, y: 77, z: -5}
   team.yellow.spawn:
-    - {x: 89.5, y: 77, z: -4.5, yaw: 87.1}
+    - {x: 91.5, y: 77, z: -4.5, yaw: 87.2}
   team.yellow.generator:
-    - {x: 92.5, y: 77, z: -4.5}
+    - {x: 95.5, y: 77, z: -4.5}
   team.yellow.shop:
     - {x: 90.5, y: 77, z: 2.5, yaw: 91.6}
   team.yellow.upgrades:
@@ -42,9 +42,9 @@ points:
     - {x: -5, y: 77, z: 76}
     - {x: -5, y: 77, z: 77}
   team.red.spawn:
-    - {x: -4.5, y: 77, z: 89.5, yaw: 182.9}
+    - {x: -4.5, y: 77, z: 91.5, yaw: 182.8}
   team.red.generator:
-    - {x: -4.5, y: 77, z: 92.5}
+    - {x: -4.5, y: 77, z: 95.5}
   team.red.shop:
     - {x: -11.5, y: 77, z: 90.5, yaw: 187.2}
   team.red.upgrades:
@@ -56,13 +56,13 @@ points:
     - {x: -76, y: 77, z: 5}
     - {x: -77, y: 77, z: 5}
   team.blue.spawn:
-    - {x: -88.5, y: 77, z: 5.5, yaw: 266.4}
+    - {x: -90.5, y: 77, z: 5.5, yaw: 266.5}
   team.blue.generator:
-    - {x: -91.5, y: 77, z: 5.5}
+    - {x: -94.5, y: 77, z: 5.5}
   team.blue.shop:
-    - {x: -89.5, y: 77, z: -1.5, yaw: 271.0}
+    - {x: -89.5, y: 77, z: -1.5, yaw: 271}
   team.blue.upgrades:
-    - {x: -89.5, y: 77, z: 12.5, yaw: 262.0}
+    - {x: -89.5, y: 77, z: 12.5, yaw: 262}
   team.blue.base:
     - {x: -102, y: 67, z: -5}
     - {x: -63, y: 97, z: 19}
@@ -72,6 +72,8 @@ points:
     - {x: -31.5, y: 79, z: 32.5}
     - {x: 32.5, y: 79, z: -31.5}
   gen.emerald:
+    - {x: -14.5, y: 70, z: 15.5}
+    - {x: 15.5, y: 70, z: -14.5}
   mid:
     - {x: 0.5, y: 77, z: 0.5}
   spectator:

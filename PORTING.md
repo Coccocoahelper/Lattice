@@ -856,6 +856,14 @@ Gaps/limits:
   whose bases are laid out the same way), and the shopkeepers stand in the booths the
   blocks mark (three slabs under three barriers), the item shop on the right looking at the forge. The keepers of 39 more
   maps were moved into their booths. Spawns of the other maps still are the old importer's, next to the chests.
+  A forge is a square of nine to sixteen bottom slabs in the floor that every team has at the same distance from its bed
+  (`MapImporter.forges`); 58 maps had theirs 2 to 15 blocks beside it and have their bases from it now. The shared
+  generators are the ore pads that lie evenly around the middle with ground around them; 73 maps had none, too many or
+  some inside blocks. `-Dlattice.mapcheck="BEDWARS/.*"` checks ground under everybody, whole beds, open ways from the
+  spawn to bed, forge and shops, shared generators and equal distances for all teams: 214 of 226 maps pass. The rest:
+  no diamond generator on Crypt, Fort Doon, Ironclad, Lucky Rush, Scorched Sands and Varyth, no emerald generator on
+  Crogorm, Fruitbrawl, Mirage and Silver Birch (none of their ore blocks looks like a pad), One Block has neither and
+  spawns over the void. Tuzi and Solace pass, but their forges are not in a square of slabs.
   A map whose team spawns all lack a direction has its players look at the middle (`BedwarsGame.facing`). `mapimportdir`, `slimeimport` and
   `convert` stay unported and say so.
 - Editor floating point labels (marker holograms) are not spawned; the menu's Holograms toggle and flag exist but
