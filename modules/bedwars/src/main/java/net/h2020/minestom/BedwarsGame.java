@@ -438,6 +438,11 @@ public final class BedwarsGame implements LatticeGame {
         return team != null && teams.containsKey(team) && !eliminated.contains(team);
     }
 
+    @Override public boolean awaitsReturn() {
+        for (UUID id : rejoinTeams.keySet()) if (canRejoin(id)) return true;
+        return false;
+    }
+
     /** Put a disconnected player back on their old team with a fresh spawn kit. */
     public boolean rejoin(Player p) {
         if (p == null || !canRejoin(p.getUuid())) return false;
@@ -2545,6 +2550,7 @@ public final class BedwarsGame implements LatticeGame {
         for (UUID id : rejoinTeams.keySet()) Profiles.setPlayerData(id, "bedwars.rejoin", null);
         rejoinTeams.clear();
         for (Player p : gamePlayers()) Lobby.send(p, Lobby.BEDWARS);
+        stop();
     }
 
     // ---------------------------------------------------------------- build rules

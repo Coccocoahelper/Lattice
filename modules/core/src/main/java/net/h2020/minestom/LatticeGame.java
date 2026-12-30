@@ -37,6 +37,8 @@ public interface LatticeGame {
     default void forceStart() { }
     /** End the game immediately and send its players to the lobby. */
     default void shutdown() { }
+    /** Somebody lost the connection and may still come back to this game. */
+    default boolean awaitsReturn() { return false; }
 
     /** Take a player out of the game. */
     void leave(UUID player);

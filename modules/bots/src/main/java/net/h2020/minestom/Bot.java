@@ -144,5 +144,6 @@ public final class Bot {
         }
         if (!entity.isRemoved()) entity.remove();
         MinecraftServerPlayers.untrackBot(entity);
+        net.h2020.minestom.ai.BotEvents.left(entity);
     }
 }

@@ -34,6 +34,9 @@ public final class BotQueueFiller {
     private static boolean enabled = true, full = false;
     /** Bot-only games started by {@link #maintainBackground}: filled although nobody real is in them. */
     private static final Map<Object, Boolean> BACKGROUND = new java.util.WeakHashMap<>();
+    /** Running games that had a real player, and since when they have none. */
+    private static final Map<Object, Long> LEFT_ALONE = new IdentityHashMap<>();
+    private static final long ALONE_MS = 20_000L, ALONE_RETURN_MS = 300_000L;
     private static double minSeconds = 20, maxSeconds = 60, speed = 1.0, cheaterPercent = 0;
     private static List<String> cheatTypes = List.of();
     private static int backgroundGames = 0;
@@ -114,9 +117,43 @@ public final class BotQueueFiller {
                 try { maybeFill(lg, now); } catch (Throwable t) { STATES.put(raw, new FillState(1, Long.MAX_VALUE)); }
             }
         }
+        endAbandoned(now);
+        sendIdleAway(now);
         if (now - lastBackgroundAt >= 10_000L) {
             lastBackgroundAt = now;
             maintainBackground();
+        }
+    }
+
+    /** Bots that have been in a game, and since when they are out of it (0 while they are in one). */
+    private static final Map<Bot, Long> PLAYED = new java.util.WeakHashMap<>();
+
+    /** With {@code lobby-bots: 0} nobody waits in a lobby for ever: a bot whose game is over plays where one is needed, or goes. */
+    private static void sendIdleAway(long now) {
+        if (full || LobbyBots.target() > 0) return;
+        for (Bot b : BotRegistry.all()) {
+            if (b.isRemoved()) continue;
+            if (gamesRef.gameAt(b.entity().getInstance()) != null) { PLAYED.put(b, 0L); continue; }
+            Long since = PLAYED.get(b);
+            if (since == null) continue;
+            if (since == 0) PLAYED.put(b, now);
+            else if (now - since > 20_000L) { PLAYED.remove(b); BotRegistry.remove(b); }
+        }
+    }
+
+    /** Bots do not play on by themselves: a game nobody real plays or watches any more ends. */
+    private static void endAbandoned(long now) {
+        LEFT_ALONE.keySet().retainAll(running());
+        for (Object raw : gamesRef.all()) {
+            if (!(raw instanceof LatticeGame lg) || !"PLAYING".equals(lg.gameState()) || "PRACTICE".equalsIgnoreCase(lg.family())) continue;
+            if (hasHuman(lg)) { LEFT_ALONE.put(raw, 0L); continue; }
+            Long since = LEFT_ALONE.get(raw);
+            if (since == null) continue;
+            if (since == 0) LEFT_ALONE.put(raw, now);
+            else if (now - since > (lg.awaitsReturn() ? ALONE_RETURN_MS : ALONE_MS)) {
+                LEFT_ALONE.remove(raw);
+                lg.shutdown();
+            }
         }
     }
 

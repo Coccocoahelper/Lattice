@@ -61,6 +61,9 @@ public final class AiGames {
     private static Games gamesRef;
     private static final Map<Object, Game> ADAPTERS = new java.util.WeakHashMap<Object, Game>();
 
+    /** The adapter holds its game, so a weak key alone never lets go of it. */
+    static void forget(Object game) { synchronized (ADAPTERS) { ADAPTERS.remove(game); } }
+
     public static void install(Games games) {
         gamesRef = games;
         H2020.register(GameManager.class, new Manager(games));

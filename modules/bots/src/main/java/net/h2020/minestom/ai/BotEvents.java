@@ -24,6 +24,13 @@ public final class BotEvents {
     private static final java.util.concurrent.atomic.AtomicInteger BRIDGED_STATES =
             new java.util.concurrent.atomic.AtomicInteger();
     private static volatile Object lastBridgedKillGame;
+    /** A player or bot is gone; a second later, when nothing asks about them any more, so is what was kept. */
+    public static void left(net.minestom.server.entity.Player who) {
+        LAST_INSTANCE.remove(who.getUuid());
+        net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> Player.forget(who))
+                .delay(net.minestom.server.timer.TaskSchedule.seconds(1)).schedule();
+    }
+
     private static final java.util.Map<java.util.UUID, net.minestom.server.instance.Instance> LAST_INSTANCE =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<String, java.util.concurrent.atomic.AtomicInteger> BRIDGE_COUNTS =
@@ -122,7 +129,7 @@ public final class BotEvents {
             try { l.onRespawn(new PlayerRespawnEvent(Player.of(e.getPlayer()), null)); } catch (Throwable ignored) { }
         });
         events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, e -> {
-            LAST_INSTANCE.remove(e.getPlayer().getUuid());
+            left(e.getPlayer());
             AIListener l = BotAI.listener();
             if (l == null) return;
             try { l.onQuit(new PlayerQuitEvent(Player.of(e.getPlayer()))); } catch (Throwable ignored) { }

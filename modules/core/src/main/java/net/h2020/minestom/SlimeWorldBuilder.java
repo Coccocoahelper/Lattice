@@ -23,8 +23,11 @@ public final class SlimeWorldBuilder {
     /** Place every non-air block of the world into the instance. */
     public static Stats place(InstanceContainer instance, List<SlimeReader.Section> sections) {
         int placed = 0, unknown = 0;
+        // straight into the chunk: InstanceContainer.setBlock keeps a list of what changed this tick, which a whole map
+        // grows to megabytes that every later change in this world has to clear again
         for (SlimeReader.Section s : sections) {
-            for (int i = 0; i < 4096; i++) {
+            net.minestom.server.instance.Chunk chunk = instance.loadChunk(s.worldChunkX, s.worldChunkZ).join();
+            synchronized (chunk) { for (int i = 0; i < 4096; i++) {
                 int id = s.blocks[i];
                 if (id == 0) continue;
                 int data = (s.data[i >> 1] >> ((i & 1) == 0 ? 0 : 4)) & 0xF;
@@ -33,9 +36,9 @@ public final class SlimeWorldBuilder {
                 int x = (s.worldChunkX << 4) + (i & 15);
                 int z = (s.worldChunkZ << 4) + ((i >> 4) & 15);
                 int y = (s.sectionY << 4) + (i >> 8);
-                instance.setBlock(x, y, z, b);
+                chunk.setBlock(x, y, z, b);
                 placed++;
-            }
+            } }
         }
         // 1.8 stores a door's facing/open on the lower half only; modern doors repeat it on the upper half.
         for (SlimeReader.Section s : sections) {

@@ -96,6 +96,8 @@ public final class MinestomBootstrap {
 
         GlobalEventHandler events = MinecraftServer.getGlobalEventHandler();
         Games games = new Games(java.nio.file.Path.of(System.getProperty("lattice.slime", "slime_worlds")));
+        MinecraftServer.getSchedulerManager().buildTask(games::sweep)
+                .repeat(net.minestom.server.timer.TaskSchedule.seconds(3)).schedule();
         Lobby.init(lobby, spawn, games);
         Lobby.setCatalog(catalog);
         // per-game lobbies: real hub captures for Bed Wars / SkyWars / Duels, a generated hub for Practice
@@ -306,7 +308,6 @@ public final class MinestomBootstrap {
             }
             GameModes.Mode mode = GameModes.byId(portal);
             if (mode != null && mode.family().equalsIgnoreCase(fam)) {
-                Lobby.enterGame(ep);
                 ep.sendMessage(Component.text(GameStart.byMode(games, catalog, ep, mode)));
             } else {
                 ModeMenu.open(ep, fam);
@@ -351,7 +352,6 @@ public final class MinestomBootstrap {
                 GameModes.Mode mode = ModeMenu.modeAt(inv, event.getSlot());
                 if (mode == null) return;
                 event.getPlayer().closeInventory();
-                Lobby.enterGame(event.getPlayer());
                 event.getPlayer().sendMessage(Component.text(
                         GameStart.byMode(games, catalog, event.getPlayer(), mode)));
                 return;

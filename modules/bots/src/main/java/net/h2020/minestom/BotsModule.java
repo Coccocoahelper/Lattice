@@ -59,6 +59,12 @@ public final class BotsModule implements LatticeModule {
             BotRegistry.tickAll();
         }).repeat(TaskSchedule.tick(1)).schedule();
         AiGames.install(ctx.games());
+        ctx.games().onClosed((world, game) -> {
+            AiGames.forget(game);
+            net.h2020.minestom.ai.compat.World w = net.h2020.minestom.ai.compat.World.of(world);
+            net.h2020.minestom.ai.api.game.PlacedRegistry.unregister(w);
+            net.h2020.minestom.ai.api.game.GeneratorRegistry.clear(w);
+        });
         LobbyBots.install();
         BotQueueFiller.install(ctx.games(), ctx.catalog());
         net.h2020.api.game.events.GameEvents.register(net.h2020.api.game.events.GameStateChangeEvent.class, event -> {

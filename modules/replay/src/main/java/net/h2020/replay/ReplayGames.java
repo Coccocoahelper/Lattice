@@ -36,6 +36,8 @@ final class ReplayGames {
         }
     }
 
+    static void forget(Object game) { synchronized (IDS) { IDS.remove(game); } }
+
     static String mapName(Object game) {
         if (game instanceof net.h2020.minestom.BedwarsGame bw) return bw.arena().map().name();
         if (game instanceof net.h2020.minestom.SkywarsGame sw) return sw.arena().map().name();
