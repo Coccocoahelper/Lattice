@@ -2590,6 +2590,9 @@ public final class BedwarsGame implements LatticeGame {
         return null;
     }
 
+    /** A bucket is used up here. */
+    @Override public boolean keepsBuckets() { return false; }
+
     private static boolean inBox(double[] c, double x, int y, double z, double r, double dyMin, double dyMax) {
         return x >= c[0] - r && x <= c[0] + r && z >= c[2] - r && z <= c[2] + r
                 && y >= c[1] + dyMin && y <= c[1] + dyMax;
@@ -2729,7 +2732,7 @@ public final class BedwarsGame implements LatticeGame {
                 }
             }
         }
-        // water: douse touching fire (a bucket water source is tracked; it does not flow in this simple model)
+        // water: douse touching fire (how it flows is in Liquids)
         for (net.minestom.server.coordinate.BlockVec p : new java.util.ArrayList<>(waterBlocks)) {
             if (!isWaterBlock(inst.getBlock(p).name())) { waterBlocks.remove(p); continue; }
             for (int[] d : SIDE4) {

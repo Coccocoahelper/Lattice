@@ -56,6 +56,7 @@ final class PlayTest {
                         case "items" -> items();
                         case "build" -> build();
                         case "enchant" -> enchant();
+                        case "liquids" -> liquids();
                         case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
@@ -372,19 +373,34 @@ final class PlayTest {
             int laid = 0;
             float mid = (float) Math.toDegrees(Math.atan2(high.x(), -high.z()));
             StringBuilder each = new StringBuilder();
+            int up = 7; // not out of a roof
+            while (up > 0 && !(world.getBlock(high.add(0, up, 0)).air() && world.getBlock(high.add(0, up + 1, 0)).air() && world.getBlock(high.add(0, up + 2, 0)).air())) up--;
+            Pos sky = high.add(0, up, 0);
             for (int i = 0; i < 6 && laid < 9; i++) {
                 float yaw = mid + i * 60;
                 // from above the houses of the base
-                give(p, high.add(0, 7, 0), Material.EGG, 1);
+                give(p, sky, Material.EGG, 1);
                 int before = around(world, high, 24, "wool");
-                c.moveTo(high.x(), high.y() + 7, high.z(), yaw, 0, true);
+                c.moveTo(sky.x(), sky.y(), sky.z(), yaw, 0, true);
                 c.use();
                 Thread.sleep(2400);
                 laid = around(world, high, 24, "wool") - before;
                 each.append(' ').append(laid);
                 check(p.getInventory().getItemStack(1).isAir(), "bridge egg: used up");
             }
-            check(laid > 8, "bridge egg: blocks behind it, from the middle round:" + each);
+            check(laid > 8, "bridge egg: blocks behind it, from the middle round:" + each + " on " + g.gameMap());
+            // over nothing: a way to walk on
+            var empty = onTick(() -> MinecraftServer.getInstanceManager().createInstanceContainer());
+            for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 4; cz++) empty.loadChunk(cx, cz).join();
+            onTick(() -> { p.setNoGravity(true); p.setInstance(empty, new Pos(0.5, 100, 0.5, 0, 0)); return null; });
+            Thread.sleep(700);
+            onTick(() -> { BridgeEggGadget.launch(p, team, null); return null; });
+            Thread.sleep(2600);
+            int cells = 0, end = 3;
+            for (int far = 3; far < 40; far++) for (int up1 = 60; up1 < 104; up1++) if (!empty.getBlock(0, up1, far).air()) { end = far; cells++; break; }
+            check(cells > 8 && end - 2 == cells, "bridge egg: a way of " + cells + " blocks with " + (end - 2 - cells) + " holes");
+            onTick(() -> { p.setNoGravity(false); p.setInstance(world, high); return null; });
+            Thread.sleep(700);
 
             give(p, high, Material.MILK_BUCKET, 1);
             c.use();
@@ -845,6 +861,97 @@ final class PlayTest {
         for (LegacyTestClient c : all) c.close();
         Thread.sleep(1500);
         check(players.stream().noneMatch(Player::isOnline), "crowd: all gone");
+    }
+
+    /** Water and lava out of a bucket: how far they run, taking them up again, stone where they meet, what lava does. */
+    private static void liquids() throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne")) {
+            Player p = player("PlayOne");
+            LatticeGame g = join(c, p, "duels_uhc");
+            await(() -> g.gameState().equals("PLAYING"), 50);
+            Thread.sleep(500);
+            var world = p.getInstance();
+            int x = p.getPosition().blockX(), y = Math.min(200, p.getPosition().blockY() + 60), z = p.getPosition().blockZ();
+            var stone = net.minestom.server.instance.block.Block.STONE;
+            onTick(() -> {
+                for (int dx = -11; dx <= 11; dx++) for (int dz = -11; dz <= 11; dz++) world.setBlock(x + dx, y, z + dz, stone);
+                p.getInventory().clear();
+                p.getInventory().setItemStack(0, ItemStack.of(Material.WATER_BUCKET, 2));
+                p.getInventory().setItemStack(1, ItemStack.of(Material.LAVA_BUCKET, 1));
+                p.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.FIRE_RESISTANCE, 1, 1200));
+                p.teleport(new Pos(x + 0.5, y + 1, z - 1.5, 0, 45));
+                return null;
+            });
+            Thread.sleep(700);
+            c.hold(0);
+            c.moveTo(x + 0.5, y + 1, z - 1.5, 0, 45, true);
+            Thread.sleep(150);
+            c.useOn(x, y, z, 1);
+            c.use();
+            Thread.sleep(3500);
+            Pos middle = new Pos(x, y + 1, z);
+            int cells = around(world, middle, 9, "water");
+            check(cells == 113 && count(p, "WATER_BUCKET") == 1 && p.getInventory().getItemStacks().length > 0 && empty(p) == 1,
+                    "liquids: water runs over " + cells + " blocks of a floor (113), buckets left: " + count(p, "WATER_BUCKET") + " full, " + empty(p) + " empty");
+            check(c.block(x + 3, y + 1, z) == (9 << 4 | 3) && c.block(x, y + 1, z) == 9 << 4, "liquids: the client sees level " + (c.block(x + 3, y + 1, z) & 15) + " three blocks away, block " + (c.block(x + 3, y + 1, z) >> 4));
+            int slot = 0;
+            for (int i = 0; i < 9; i++) if (p.getInventory().getItemStack(i).material() == Material.BUCKET) slot = i;
+            c.hold(slot);
+            c.moveTo(x + 0.5, y + 1, z - 1.5, 0, 35, true);
+            Thread.sleep(150);
+            c.useOn(x, y, z + 1, 1);
+            c.use();
+            Thread.sleep(300);
+            check(count(p, "WATER_BUCKET") == 2 && empty(p) == 0, "liquids: the empty bucket takes it up again: " + count(p, "WATER_BUCKET") + " full, " + empty(p) + " empty");
+            await(() -> around(world, middle, 9, "water") == 0, 8);
+            check(around(world, middle, 9, "water") == 0, "liquids: what is left dries up, " + around(world, middle, 9, "water") + " blocks");
+            // towards a hole, and down
+            onTick(() -> { world.setBlock(x + 3, y, z, net.minestom.server.instance.block.Block.AIR); return null; });
+            c.hold(0);
+            c.moveTo(x + 0.5, y + 1, z - 1.5, 0, 45, true);
+            Thread.sleep(150);
+            c.useOn(x, y, z, 1);
+            c.use();
+            Thread.sleep(2500);
+            check(world.getBlock(x + 3, y - 3, z).compare(net.minestom.server.instance.block.Block.WATER) && around(world, middle, 9, "water") == 7,
+                    "liquids: with a hole near it runs there and down, " + around(world, middle, 9, "water") + " blocks (4 on the floor, 3 below)");
+            onTick(() -> { world.setBlock(x, y + 1, z, net.minestom.server.instance.block.Block.AIR); return null; });
+            Thread.sleep(4000);
+            onTick(() -> { world.setBlock(x + 3, y, z, stone); return null; });
+            // lava, and what it does to a player
+            c.hold(1);
+            c.moveTo(x + 0.5, y + 1, z - 1.5, 0, 45, true);
+            Thread.sleep(150);
+            c.useOn(x, y, z, 1);
+            c.use();
+            Thread.sleep(7000);
+            int hot = around(world, middle, 9, "lava");
+            check(hot == 25, "liquids: lava runs over " + hot + " blocks (25)");
+            onTick(() -> { p.clearEffects(); p.setHealth(20f); return null; });
+            c.moveTo(x + 0.5, y + 1, z - 0.5, 0, 45, true);
+            Thread.sleep(1500);
+            check(p.getHealth() < 20f && p.getFireTicks() > 0, "liquids: lava burns: health " + p.getHealth() + ", on fire for " + p.getFireTicks());
+            onTick(() -> { p.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.FIRE_RESISTANCE, 1, 1200)); p.setHealth(20f); return null; });
+            // water over it
+            for (int i = 0; i < 9; i++) if (p.getInventory().getItemStack(i).material() == Material.WATER_BUCKET) slot = i;
+            c.hold(slot);
+            c.moveTo(x + 0.5, y + 1, z - 5.5, 0, 45, true);
+            Thread.sleep(150);
+            c.useOn(x, y, z - 2, 1);
+            c.use();
+            Thread.sleep(5000);
+            check(around(world, middle, 9, "obsidian") + around(world, middle, 9, "cobble") > 0, "liquids: water makes " + around(world, middle, 9, "obsidian") + " obsidian and " + around(world, middle, 9, "cobble") + " cobblestone of it, " + around(world, middle, 9, "lava") + " lava left");
+            c.say("/lobby");
+            Thread.sleep(300);
+            c.say("/lobby");
+            Thread.sleep(600);
+        }
+    }
+
+    private static int empty(Player p) {
+        int n = 0;
+        for (ItemStack s : p.getInventory().getItemStacks()) if (s.material() == Material.BUCKET) n += s.amount();
+        return n;
     }
 
     /** Bottles, the table and what the enchantments do to a hit. */

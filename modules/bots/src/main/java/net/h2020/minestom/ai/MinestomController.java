@@ -263,7 +263,7 @@ public final class MinestomController implements BotController {
         if (itemBlock == null || itemBlock.air()) return false;   // not a block item: right-click uses it instead
         int x = tb.getX() + tf.getModX(), y = tb.getY() + tf.getModY(), z = tb.getZ() + tf.getModZ();
         net.minestom.server.instance.block.Block cur = inst.getBlock(x, y, z);
-        if (cur != null && !cur.air()) return false;
+        if (cur != null && !cur.air() && !(cur.replaceable() && !cur.solid())) return false;
         // place what is actually held (team-coloured wool, bought clay/end stone, TNT, ladders), not a colourless key
         net.minestom.server.instance.block.Block b = itemBlock;
         if (b == null || b.air()) return false;

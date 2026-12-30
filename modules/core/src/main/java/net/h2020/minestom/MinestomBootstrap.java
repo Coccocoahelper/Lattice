@@ -413,27 +413,12 @@ public final class MinestomBootstrap {
 
         LobbyCommands.register(catalog, games);
 
-        // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled;
-        // an empty bucket on a liquid source fills it back (the PlayerBucketFillEvent workaround)
+        Liquids.install(events, games);
+        // buckets: Minestom does not place water or lava from a bucket, so the clicked face's neighbour is filled
         events.addListener(net.minestom.server.event.player.PlayerUseItemOnBlockEvent.class, event -> {
             net.minestom.server.item.Material m = event.getItemStack().material();
             Object runningBucket = games.gameAt(event.getPlayer().getInstance());
             if (runningBucket == null) return;
-            if (m == net.minestom.server.item.Material.BUCKET) {
-                net.minestom.server.coordinate.Point click = event.getPosition();
-                int x = click.blockX(), y = click.blockY(), z = click.blockZ();
-                net.minestom.server.instance.block.Block src =
-                        event.getPlayer().getInstance().getBlock(x, y, z);
-                String key = src == null ? "" : src.name();
-                String filled = key.startsWith("minecraft:water") || key.equals("water") ? "WATER_BUCKET"
-                        : key.startsWith("minecraft:lava") || key.equals("lava") ? "LAVA_BUCKET" : null;
-                if (filled == null) return;
-                event.getPlayer().getInstance().setBlock(x, y, z, net.minestom.server.instance.block.Block.AIR);
-                event.getPlayer().getInventory().setItemStack(event.getPlayer().getHeldSlot(),
-                        net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.fromKey(
-                                filled.equals("WATER_BUCKET") ? "minecraft:water_bucket" : "minecraft:lava_bucket")));
-                return;
-            }
             if (m == net.minestom.server.item.Material.FLINT_AND_STEEL) {
                 net.minestom.server.utils.Direction d = event.getBlockFace().toDirection();
                 net.minestom.server.coordinate.Point pos = event.getPosition()
@@ -472,9 +457,11 @@ public final class MinestomBootstrap {
             }
             event.getPlayer().getInstance().setBlock(bpos, fblock);
             if (runningBucket instanceof LatticeGame rule) rule.onBlockPlaced(event.getPlayer(), bpos, fblock);
-            // Hypixel uses the bucket up: no empty bucket is given back
-            event.getPlayer().getInventory().setItemStack(event.getPlayer().getHeldSlot(),
-                    net.minestom.server.item.ItemStack.AIR);
+            boolean keep = !(runningBucket instanceof LatticeGame rule) || rule.keepsBuckets();
+            boolean lava = m == net.minestom.server.item.Material.LAVA_BUCKET;
+            // Bed Wars has rules of its own for lava
+            if (keep || !lava) Liquids.pour(event.getPlayer(), event.getPlayer().getInstance(), bpos, lava);
+            Liquids.emptied(event.getPlayer(), keep);
         });
 
         // block placing: Minestom does not place the block for us, so a game instance gets it set here; the lobby

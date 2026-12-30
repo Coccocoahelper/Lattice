@@ -50,6 +50,9 @@ public interface LatticeGame {
         return null;
     }
 
+    /** An emptied bucket stays with the player and takes liquid up again, as everywhere but in Bed Wars. */
+    default boolean keepsBuckets() { return true; }
+
     /** Called after a block was placed in this game, so the game can track player-placed blocks. */
     default void onBlockPlaced(net.minestom.server.entity.Player player,
                                net.minestom.server.coordinate.BlockVec pos,
