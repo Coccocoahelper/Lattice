@@ -50,6 +50,8 @@ public final class SkywarsGame implements LatticeGame {
     private String modeId;
     private int teamSize = 1;
     private ChestHandler chests;
+    /** Chests somebody opened since the last refill. */
+    private final Set<net.minestom.server.inventory.AbstractInventory> looted = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final List<List<net.minestom.server.inventory.Inventory>> islandInvs =
             new ArrayList<List<net.minestom.server.inventory.Inventory>>();
     private final List<net.minestom.server.inventory.Inventory> midInvs =
@@ -278,12 +280,17 @@ public final class SkywarsGame implements LatticeGame {
     @Override
     public boolean canBreak(Player player, net.minestom.server.coordinate.BlockVec pos, Block block) {
         return state == State.PLAYING && player != null && alive.contains(player.getUuid())
-                && placedBlocks.contains(pos.blockX() + "," + pos.blockY() + "," + pos.blockZ());
+                && !isCageBlock(pos.blockX(), pos.blockY(), pos.blockZ());
     }
 
     @Override
     public void onBlockBroken(Player player, net.minestom.server.coordinate.BlockVec pos, Block block) {
         placedBlocks.remove(pos.blockX() + "," + pos.blockY() + "," + pos.blockZ());
+        BlockDrops.drop(player, arena.instance(), pos, block);
+        net.minestom.server.inventory.Inventory inv = chests == null ? null : chests.remove(pos.blockX(), pos.blockY(), pos.blockZ());
+        if (inv == null) return;
+        for (ItemStack st : inv.getItemStacks()) if (!st.isAir()) BlockDrops.drop(arena.instance(), pos, st);
+        inv.clear();
     }
 
     @Override
@@ -1049,6 +1056,7 @@ public final class SkywarsGame implements LatticeGame {
     /** Refill every chest from the tables - the SkyWars refill event. */
     public void refillAll() {
         refills++;
+        looted.clear();
         java.util.Random r = new java.util.Random();
         for (List<net.minestom.server.inventory.Inventory> invs : islandInvs)
             ChestFiller.fillIsland(invs, SkywarsLoot.island(insane), r);
@@ -1093,6 +1101,15 @@ public final class SkywarsGame implements LatticeGame {
         int x = (int) Math.floor(p[0]), y = (int) Math.floor(p[1]), z = (int) Math.floor(p[2]);
         arena.instance().setBlock(x, y, z, Block.CHEST.withHandler(chests));
         chests.put(x, y, z, inv);
+    }
+
+    public void chestOpened(net.minestom.server.inventory.AbstractInventory inv) {
+        if (state == State.PLAYING && inv != null) looted.add(inv);
+    }
+
+    public boolean chestLooted(int x, int y, int z) {
+        net.minestom.server.inventory.Inventory inv = chestAt(x, y, z);
+        return inv != null && looted.contains(inv);
     }
 
     /** How many chests this game filled, for a diagnostic. */

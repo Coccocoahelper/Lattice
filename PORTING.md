@@ -531,7 +531,7 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     Bed Wars / SkyWars / Duels / Practice items teleport to the matching lobby instead of opening a submenu; hub
     NPCs do the same, family-lobby NPCs launch their mode, and the family Game Menu opens that family's mode list
     (with a Main Lobby return item).
-  - Denied block breaks (Bed Wars waiting/out/own-bed/unplaced, SkyWars waiting/unplaced, and every lobby or
+  - Denied block breaks (Bed Wars waiting/out/own-bed/unplaced, SkyWars waiting/cage, and every lobby or
     non-game instance via the core listener) now cancel and send a `BlockChangePacket` with the server's block
     state at the broken position so the client's break prediction is reverted.
   - Selftest covers it: `[selftest] per-game lobbies: ...`, `[selftest] waiting lobby: ...`,

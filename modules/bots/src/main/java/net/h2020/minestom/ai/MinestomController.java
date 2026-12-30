@@ -366,6 +366,7 @@ public final class MinestomController implements BotController {
         if (containerOpen && openInv == inv) { refreshTop(); return; }
         returnCursor();
         containerOpen = true; containerBlock = block; openInv = inv; shopPage = null;
+        if (Games.gameAtInstance(mp.getInstance()) instanceof net.h2020.minestom.SkywarsGame sw) sw.chestOpened(inv);
         InventoryType type = block != null && block.getType() == Material.ENDER_CHEST
                 ? InventoryType.ENDER_CHEST : InventoryType.CHEST;
         view = new InventoryView(type, makeTop(inv.getSize(), false));

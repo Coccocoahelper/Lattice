@@ -371,7 +371,9 @@ public final class AiGames {
             if (seconds < 360) return 360 - seconds;
             return -1;
         }
-        @Override public boolean chestLooted(Chest chest) { return false; }
+        @Override public boolean chestLooted(Chest chest) {
+            return chest != null && g.chestLooted(chest.getX(), chest.getY(), chest.getZ());
+        }
     }
 
     // ------------------------------------------------------------------------------------------- Duels / Practice

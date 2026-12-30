@@ -209,7 +209,7 @@ public final class SkywarsModule implements LatticeModule {
             }
         });
 
-        // block rules: only player-placed blocks, cage blocks never break, pre-game/spectator denied
+        // block rules: the whole map can be dug, cage blocks never break, pre-game/spectator denied
         ctx.events().addListener(PlayerBlockBreakEvent.class, event -> {
             Object g = games.gameAt(event.getPlayer().getInstance());
             if (!(g instanceof SkywarsGame sw)) return;
@@ -225,7 +225,6 @@ public final class SkywarsModule implements LatticeModule {
             }
             if (!sw.canBreak(p, pos, event.getBlock())) {
                 BlockResync.deny(event);
-                p.sendMessage(Component.text("\u00a7cYou can only break blocks placed by players!"));
                 return;
             }
             sw.onBlockBroken(p, pos, event.getBlock());
@@ -245,6 +244,10 @@ public final class SkywarsModule implements LatticeModule {
                 // no cancellable entity-interact event on this Minestom build; ensure no item/menu opens
                 p.closeInventory();
             }
+        });
+
+        ctx.events().addListener(net.minestom.server.event.inventory.InventoryOpenEvent.class, event -> {
+            if (games.gameAt(event.getPlayer().getInstance()) instanceof SkywarsGame sw) sw.chestOpened(event.getInventory());
         });
 
         ctx.events().addListener(InventoryPreClickEvent.class, event -> {

@@ -22,11 +22,11 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 /**
- * Plays whole bot-only Bed Wars games headless and measures what the bots did with them.
+ * Plays whole bot-only Bed Wars and SkyWars games headless and measures what the bots did with them.
  *
  * <p>{@code -Dlattice.botgame=bedwars/Lighthouse[,bedwars/Airshow]} with {@code -Dlattice.manualticks=true} steps the
  * real server tick (games, bots, Polyp, scheduler) as fast as it runs, so nothing here is simulated. Options:
- * {@code lattice.botgame.mode} (a bedwars mode id), {@code .games} per map, {@code .minutes} of game time at most,
+ * {@code lattice.botgame.mode} (a mode id), {@code .games} per map, {@code .minutes} of game time at most,
  * {@code .trace} a CSV file with one line per bot and second, {@code .falls=true} one line per fall into the void.
  */
 public final class BotGameTrace {
@@ -74,7 +74,8 @@ public final class BotGameTrace {
             for (String name : maps.split(",")) {
                 MapInfo map = catalog.resolve(name.trim());
                 if (map == null) { System.out.println("[botgame] no map " + name); continue; }
-                for (int i = 0; i < games; i++) all.add(play(map, mode, minutes, csv, all.size()));
+                for (int i = 0; i < games; i++) all.add(mode.family().equals("SKYWARS") ? skywars(map, mode, minutes, csv, all.size())
+                        : play(map, mode, minutes, csv, all.size()));
             }
         } catch (IOException e) {
             System.out.println("[botgame] trace file: " + e);
@@ -138,15 +139,13 @@ public final class BotGameTrace {
         for (; t < limit && game.state() == BedwarsGame.State.PLAYING; t++) {
             step();
             falls.tick(bots, t);
-            for (Bot b : bots) body(game, b, rows.get(b.uuid()), t / 20);
+            for (Bot b : bots) body(b, rows.get(b.uuid()), t / 20, !game.isOut(b.uuid()) && !game.respawning(b.uuid())
+                    && b.entity().getInstance() == game.arena().instance());
             if (t % 20 != 19) continue;
             int second = (t + 1) / 20;
             for (Bot b : bots) sample(game, b, rows.get(b.uuid()), second, csv, index);
         }
-        int ticks = 0, hung = 0, jumps = 0, turns = 0;
-        for (Row r : rows.values()) { ticks += r.ticks; hung += r.hung; jumps += r.jumps; turns += r.turns; }
-        System.out.println("[botgame] bodies: " + ticks + " bot ticks | hanging in the air " + hung + " | faster than a sprint jump "
-                + jumps + " | turned over 90 degrees in a tick " + turns);
+        bodies(rows);
         s.tickMs = (System.nanoTime() - started) / 1e6 / Math.max(1, t);
         s.length = t / 20;
         s.ended = game.state() == BedwarsGame.State.PLAYING ? "time limit" : "winner " + game.winner();
@@ -181,9 +180,87 @@ public final class BotGameTrace {
         return s;
     }
 
+    private static void bodies(Map<UUID, Row> rows) {
+        int ticks = 0, hung = 0, jumps = 0, turns = 0;
+        for (Row r : rows.values()) { ticks += r.ticks; hung += r.hung; jumps += r.jumps; turns += r.turns; }
+        System.out.println("[botgame] bodies: " + ticks + " bot ticks | hanging in the air " + hung + " | faster than a sprint jump "
+                + jumps + " | turned over 90 degrees in a tick " + turns);
+    }
+
+    /** The same for SkyWars, from the cages to the last one standing. */
+    private static Summary skywars(MapInfo map, GameModes.Mode mode, int minutes, PrintWriter csv, int index) {
+        Summary s = new Summary();
+        s.map = map.name();
+        SkywarsGame game = (SkywarsGame) GameStart.create(Games.current(), map, mode);
+        List<Bot> bots = BotQueueFiller.fillNow(game, game.maxPlayers());
+        for (int i = 0; i < 40; i++) step();
+        game.forceStart();
+        Map<UUID, Row> rows = new LinkedHashMap<UUID, Row>();
+        Map<UUID, Pos> start = new LinkedHashMap<UUID, Pos>();
+        for (Bot b : bots) {
+            Row r = new Row();
+            r.name = b.name(); r.team = String.valueOf(game.teamIndex(b.uuid()));
+            rows.put(b.uuid(), r);
+            start.put(b.uuid(), b.entity().getPosition());
+        }
+        long started = System.nanoTime();
+        int limit = minutes * 60 * 20, t = 0;
+        double still = 0, seconds = 0;
+        for (; t < limit && game.state() != SkywarsGame.State.ENDING; t++) {
+            step();
+            for (Bot b : bots) body(b, rows.get(b.uuid()), t / 20, game.isAlive(b.uuid()) && game.cagesOpen());
+            if (t % 20 != 19 || !game.cagesOpen()) continue;
+            int second = (t + 1) / 20;
+            for (Bot b : bots) {
+                Row r = rows.get(b.uuid());
+                if (b.isRemoved() || !game.isAlive(b.uuid())) { r.last = null; continue; }
+                Pos at = b.entity().getPosition();
+                BaseBrain brain = BotAI.brainOf(b.player());
+                String task = brain == null ? "nobrain" : brain.taskName(), nav = "-", why = "";
+                if (brain != null && brain.context() != null) {
+                    nav = brain.context().nav.bridging() ? "bridge" : brain.context().nav.active() ? "walk" : "idle";
+                    why = brain.context().nav.describe().replace(',', ';');
+                    if (brain.context().combat.engaged()) task = task + "+fight";
+                }
+                r.seconds++;
+                r.tasks.merge(task, 1, Integer::sum);
+                Pos home = start.get(b.uuid());
+                if (Math.hypot(at.x() - home.x(), at.z() - home.z()) > AWAY) { r.away++; if (r.leftAt < 0) r.leftAt = second; }
+                if (r.last != null && r.last.distance(at) < 0.5) r.still++;
+                r.last = at;
+                int blocks = 0;
+                for (net.minestom.server.item.ItemStack it : ((Player) b.entity()).getInventory().getItemStacks())
+                    if (it.material().block() != null && !it.isAir()) blocks += it.amount();
+                if (csv != null) csv.println(index + "," + second + "," + b.name() + "," + r.team + "," + Math.round(at.x() * 10) / 10.0 + ","
+                        + Math.round(at.y() * 10) / 10.0 + "," + Math.round(at.z() * 10) / 10.0 + "," + task + "," + nav + ",0,0,"
+                        + blocks + "," + Math.round(b.entity().getHealth()) + "," + why);
+            }
+        }
+        s.tickMs = (System.nanoTime() - started) / 1e6 / Math.max(1, t);
+        s.length = t / 20;
+        s.ended = game.state() == SkywarsGame.State.ENDING ? "over" : "time limit";
+        s.bots = bots.size();
+        bodies(rows);
+        for (Bot b : bots) {
+            Row r = rows.get(b.uuid());
+            s.kills += game.kills(b.uuid());
+            if (r.leftAt >= 0) s.left++;
+            if (!game.isAlive(b.uuid())) s.deaths++;
+            s.awayShare += r.away; still += r.still; seconds += r.seconds;
+            System.out.println("[botgame] " + r.name + " (" + r.team + ") left=" + r.leftAt + "s still=" + r.still + "s of " + r.seconds
+                    + "s tasks=" + r.tasks);
+        }
+        s.stillShare = still / Math.max(1, seconds);
+        s.awayShare /= Math.max(1, seconds);
+        for (Bot b : bots) BotRegistry.remove(b);
+        game.stop();
+        for (int i = 0; i < 5; i++) step();
+        return s;
+    }
+
     /** What a body cannot do: stay at one height with nothing under it, or go farther in a tick than legs and knockback carry. */
-    private static void body(BedwarsGame game, Bot b, Row r, int second) {
-        if (b.isRemoved() || game.isOut(b.uuid()) || game.respawning(b.uuid()) || b.entity().getInstance() != game.arena().instance()) {
+    private static void body(Bot b, Row r, int second, boolean playing) {
+        if (b.isRemoved() || !playing) {
             r.before = null;
             return;
         }

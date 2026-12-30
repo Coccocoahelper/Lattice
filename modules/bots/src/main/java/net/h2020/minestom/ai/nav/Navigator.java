@@ -116,10 +116,12 @@ public final class Navigator {
      * "get off this bridge" moves all know the X/Z and not the Y, and demanding the exact Y makes the bot wander the
      * island looking for a floor it was already standing on.
      */
-    public void goToXZ(Location column, double radius) {
+    public void goToXZ(Location column, double radius) { goToXZ(column, radius, NavOptions.walk()); }
+
+    public void goToXZ(Location column, double radius, NavOptions options) {
         if (column == null) { stop(); return; }
         this.anyYGoal = true;
-        try { goTo(column, Math.max(1.0, radius), NavOptions.walk()); } finally { this.anyYGoal = false; }
+        try { goTo(column, Math.max(1.0, radius), options); } finally { this.anyYGoal = false; }
     }
 
     public void goTo(Location target, double radius, NavOptions options) {

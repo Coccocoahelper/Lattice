@@ -95,6 +95,8 @@ public final class SkywarsBrain extends GameBrain {
         thirdPartyLove = AIMath.clamp(0.2 + tr.nextDouble() * 0.6 * (0.6 + ctx.persona.skill.awareness) - 0.3 * ctx.persona.skill.aggression, 0, 1);
     }
 
+    @Override public String taskName() { return st.name().toLowerCase(java.util.Locale.ROOT) + "-" + plan.name().toLowerCase(java.util.Locale.ROOT); }
+
     private void set(St s) { st = s; stTick = ctx.tick; pendingAct = null; }
 
     // ---- human pacing: a look before committing to a plan, a breather after a chest ----
@@ -886,7 +888,7 @@ public final class SkywarsBrain extends GameBrain {
         ctx.combat.allowChase = true;
         if (st == St.DEFEND) { endDefend(); return; }
         if (st == St.LOOT || st == St.ORGANIZE || st == St.GATHER || st == St.TRAVEL) return;
-        if (ctx.health() < 8 && st != St.REGEAR) { startRegear(); return; }
+        if (ctx.health() < 8 && st != St.REGEAR && canHeal()) { startRegear(); return; }
         if (st == St.RUSH && alive(rushTarget) && !ctx.combat.ignoring(rushTarget)) return; // still going for them
         if (st == St.RUSH || st == St.THIRD || st == St.CAMP) set(St.DECIDE);
     }
@@ -934,7 +936,7 @@ public final class SkywarsBrain extends GameBrain {
         double myPower = ctx.perception.selfPower();
 
         // hurt and nobody on us: heal up before anything else
-        if (hp < 8 && ctx.perception.enemiesWithin(10) == 0) { startRegear(); return; }
+        if (hp < 8 && ctx.perception.enemiesWithin(10) == 0 && canHeal()) { startRegear(); return; }
 
         // out of blocks on an island: nothing above works (every way off is a bridge or a pillar). Dig some up.
         if (blocks < 8 && !atMid && findGatherBlock(6) != null && chance(0.85)) {
@@ -1109,7 +1111,7 @@ public final class SkywarsBrain extends GameBrain {
         // island travel knows the column, not the floor: a GoalXZ stops at the island edge instead of hunting for
         // the exact Y the island happens to sit at
         if (hop) ctx.nav.goTo(g, 3.5, travelOpts);
-        else ctx.nav.goToXZ(g, travelRadius);
+        else ctx.nav.goToXZ(g, travelRadius, travelOpts);
         ctx.nav.tick();
         if (ctx.nav.arrived()) {
             if (hop) { seg = null; return; } // next hop
@@ -1271,9 +1273,14 @@ public final class SkywarsBrain extends GameBrain {
         set(St.REGEAR);
     }
 
+    /** Health comes back only on a full stomach: hungry and with nothing to eat, waiting is no use. */
+    private boolean canHeal() {
+        return ctx.player.getFoodLevel() >= 18 || Inv.has(ctx.player, Inv.FOOD);
+    }
+
     private void regearTick() {
         double hp = ctx.health();
-        if (hp >= 14 || ctx.tick > regearUntil) { ctx.nav.stop(); set(St.DECIDE); return; }
+        if (hp >= 14 || ctx.tick > regearUntil || !canHeal()) { ctx.nav.stop(); set(St.DECIDE); return; }
         Location me = ctx.pos();
         Sighting near = ctx.perception.nearestKnownEnemy(16);
         if (near != null && near.lastPos != null && !overVoid()) {

@@ -29,6 +29,9 @@ public final class ChestHandler implements BlockHandler {
     /** The inventory bound to a chest block position, or null. */
     public Inventory getAt(int x, int y, int z) { return byPosition.get(id(x, y, z)); }
 
+    /** The chest is gone: takes its inventory out. */
+    public Inventory remove(int x, int y, int z) { return byPosition.remove(id(x, y, z)); }
+
     @Override public Key getKey() { return KEY; }
 
     @Override public boolean onInteract(Interaction interaction) {
