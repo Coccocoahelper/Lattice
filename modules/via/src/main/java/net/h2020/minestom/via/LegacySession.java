@@ -94,6 +94,8 @@ final class LegacySession {
     int heldSlot = 0;
     int openWindowId = 0;
     int openWindowType = 0;
+    /** What the enchanting table shows, before the level of each offer is known. */
+    final int[] enchants = new int[6];
     int openWindowSlots = 0;
     int stateId = 0;
     int sequence = 0;

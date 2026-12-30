@@ -473,6 +473,8 @@ public final class SkywarsGame implements LatticeGame {
         p.setFlying(false);
         p.setHealth(20f);
         p.setFood(20);
+        p.setLevel(0);
+        p.setExp(0f);
         p.setFoodSaturation(5f);
         p.setFireTicks(0);
         p.setInvisible(false);
@@ -787,6 +789,8 @@ public final class SkywarsGame implements LatticeGame {
             p.setGameMode(GameMode.SURVIVAL);
             p.setHealth(20f);
             p.setFood(20);
+            p.setLevel(0);
+            p.setExp(0f);
             p.setFoodSaturation(5f);
             p.setFireTicks(0);
             p.setInvisible(false);

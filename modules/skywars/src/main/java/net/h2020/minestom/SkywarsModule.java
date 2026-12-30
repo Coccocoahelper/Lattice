@@ -272,6 +272,8 @@ public final class SkywarsModule implements LatticeModule {
             if (SkywarsTeleporterMenu.isMenu(inv)) SkywarsTeleporterMenu.click(p, inv, event.getSlot());
         });
 
+        Enchanting.install(ctx.events(), games);
+
         // cage items (Kit Selector bow, Leave bed) and spectator hotbar (compass, play again, return lobby)
         ctx.events().addListener(PlayerUseItemEvent.class, event -> {
             Player p = event.getPlayer();

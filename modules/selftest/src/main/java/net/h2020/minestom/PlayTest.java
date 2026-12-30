@@ -55,6 +55,7 @@ final class PlayTest {
                         case "crowd" -> crowd();
                         case "items" -> items();
                         case "build" -> build();
+                        case "enchant" -> enchant();
                         case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
@@ -844,6 +845,108 @@ final class PlayTest {
         for (LegacyTestClient c : all) c.close();
         Thread.sleep(1500);
         check(players.stream().noneMatch(Player::isOnline), "crowd: all gone");
+    }
+
+    /** Bottles, the table and what the enchantments do to a hit. */
+    private static void enchant() throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne")) {
+            Player p = player("PlayOne");
+            LatticeGame g = join(c, p, "solo_insane");
+            await(() -> g.gameState().equals("PLAYING"), 50);
+            Thread.sleep(6500);
+            check(p.getLevel() == 0, "enchant: level " + p.getLevel() + " at the start");
+            var world = p.getInstance();
+            Pos at = new Pos(p.getPosition().blockX() + 0.5, 150, p.getPosition().blockZ() + 0.5, 0, 0);
+            int x = at.blockX(), y = 150, z = at.blockZ();
+            onTick(() -> {
+                for (int dx = -5; dx <= 5; dx++) for (int dz = -5; dz <= 5; dz++) world.setBlock(x + dx, y - 1, z + dz, net.minestom.server.instance.block.Block.STONE);
+                world.setBlock(x, y, z + 2, net.minestom.server.instance.block.Block.ENCHANTING_TABLE);
+                for (int dx = -2; dx <= 2; dx++) for (int up = 0; up < 2; up++) world.setBlock(x + dx, y + up, z + 4, net.minestom.server.instance.block.Block.BOOKSHELF);
+                p.getInventory().clear();
+                return null;
+            });
+            give(p, at, Material.EXPERIENCE_BOTTLE, 5);
+            c.hold(1);
+            for (int i = 0; i < 5; i++) { c.moveTo(at.x(), at.y(), at.z(), 180, 60, true); c.use(); Thread.sleep(500); }
+            await(() -> p.getLevel() > 0, 3);
+            Thread.sleep(500);
+            check(count(p, "BOTTLE") == 0 && p.getLevel() > 0, "enchant: five bottles: level " + p.getLevel() + " and " + p.getExp() + ", left " + count(p, "BOTTLE"));
+            onTick(() -> { Enchanting.give(p, 2000); return null; });
+            int level = p.getLevel();
+            check(level == 34, "enchant: 2000 points more: level " + level);
+            onTick(() -> { p.getInventory().clear(); p.getInventory().setItemStack(0, ItemStack.of(Material.DIAMOND_SWORD)); p.getInventory().setItemStack(3, ItemStack.of(Material.LAPIS_LAZULI, 7)); return null; });
+            c.moveTo(at.x(), at.y(), at.z(), 0, 30, true);
+            c.hold(5);
+            c.properties.clear();
+            c.useOn(x, y, z + 2, 2);
+            await(() -> c.windowId != 0, 3);
+            Thread.sleep(300);
+            check(c.windowId != 0 && c.window.getOrDefault(1, -1) == 351, "enchant: the table opens with lapis in it, " + c.windowTitle + " " + c.window.get(1));
+            if (c.windowId == 0) return;
+            // the client's own slots come after the two of the table: 2..28 the pack, 29..37 the hotbar
+            c.click(29, 0, 1);
+            Thread.sleep(400);
+            check(c.window.getOrDefault(0, -1) == 276 && count(p, "SWORD") == 0, "enchant: a shift click puts the sword in, " + c.window.get(0));
+            int[] shown = new int[7];
+            for (int i = 0; i < 7; i++) shown[i] = c.properties.getOrDefault(i, -9);
+            check(shown[2] >= 16 && shown[2] <= 30 && shown[0] >= 1 && shown[1] > shown[0] && shown[6] > 0 && (shown[6] & 255) >= 16 && (shown[6] & 255) <= 34 && shown[6] >> 8 >= 1,
+                    "enchant: offers for levels " + shown[0] + ", " + shown[1] + ", " + shown[2] + ", the last shows number " + (shown[6] & 255) + " at " + (shown[6] >> 8));
+            c.click(1, 0, 0);
+            c.click(32, 0, 1);
+            Thread.sleep(300);
+            check(count(p, "LAPIS") == 7, "enchant: the table's lapis stays there: " + count(p, "LAPIS"));
+            c.closeWindow();
+            Thread.sleep(400);
+            check(count(p, "SWORD") == 1, "enchant: closing gives the sword back");
+            int[] again = new int[7];
+            c.properties.clear();
+            c.useOn(x, y, z + 2, 2);
+            await(() -> c.windowId != 0, 3);
+            Thread.sleep(300);
+            int from = p.getInventory().getItemStack(0).material() == Material.DIAMOND_SWORD ? 29 : -1;
+            c.click(from, 0, 1);
+            Thread.sleep(400);
+            for (int i = 0; i < 7; i++) again[i] = c.properties.getOrDefault(i, -9);
+            check(java.util.Arrays.equals(shown, again), "enchant: the offers are the same as before");
+            c.button(2);
+            Thread.sleep(400);
+            c.closeWindow();
+            Thread.sleep(400);
+            ItemStack done = p.getInventory().getItemStack(0);
+            var list = done.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+            StringBuilder got = new StringBuilder();
+            if (list != null) list.enchantments().forEach((k, v) -> got.append(k.key().value()).append(' ').append(v).append("  "));
+            check(p.getLevel() == level - 3 && !got.isEmpty(), "enchant: the third offer took " + (level - p.getLevel()) + " levels and gave " + got);
+            // what enchantments change
+            Player victim = null;
+            for (Player o : world.getPlayers()) if (o != p && !g.isGhost(o)) victim = o;
+            if (victim != null) {
+                Player v = victim;
+                float[] hp = new float[4];
+                for (int i = 0; i < 4; i++) {
+                    int n = i;
+                    onTick(() -> {
+                        v.getInventory().clear();
+                        ItemStack sword = ItemStack.of(Material.IRON_SWORD), chest = ItemStack.of(Material.DIAMOND_CHESTPLATE);
+                        if (n % 2 == 1) sword = sword.with(net.minestom.server.component.DataComponents.ENCHANTMENTS, net.minestom.server.item.component.EnchantmentList.EMPTY.with(net.minestom.server.item.enchant.Enchantment.SHARPNESS, 5));
+                        if (n >= 2) chest = chest.with(net.minestom.server.component.DataComponents.ENCHANTMENTS, net.minestom.server.item.component.EnchantmentList.EMPTY.with(net.minestom.server.item.enchant.Enchantment.PROTECTION, 4));
+                        p.getInventory().setItemStack(1, sword);
+                        v.setEquipment(net.minestom.server.entity.EquipmentSlot.CHESTPLATE, chest);
+                        v.setHealth(20f);
+                        v.teleport(at.add(0, 0, 1.2));
+                        return null;
+                    });
+                    c.hold(1);
+                    c.moveTo(at.x(), at.y(), at.z(), 0, 10, true);
+                    Thread.sleep(100);
+                    c.entity(v.getEntityId(), 1);
+                    await(() -> v.getHealth() < 20f, 1);
+                    hp[i] = 20f - v.getHealth();
+                    Thread.sleep(700);
+                }
+                check(hp[1] > hp[0] + 2 && hp[2] < hp[0] && hp[3] < hp[1], "enchant: an iron sword on a diamond chestplate takes " + hp[0] + ", with sharpness V " + hp[1] + ", against protection IV " + hp[2] + " and " + hp[3]);
+            }
+        }
     }
 
     /** A block put beside the start of maps whose files have limits that do not fit their world. */

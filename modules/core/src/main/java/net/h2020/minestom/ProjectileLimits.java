@@ -19,7 +19,7 @@ final class ProjectileLimits {
 
     private static final Set<EntityType> FLYING = Set.of(EntityType.SNOWBALL, EntityType.EGG, EntityType.ENDER_PEARL,
             EntityType.ARROW, EntityType.FIREBALL, EntityType.SMALL_FIREBALL, EntityType.SPLASH_POTION,
-            EntityType.FISHING_BOBBER);
+            EntityType.EXPERIENCE_BOTTLE, EntityType.FISHING_BOBBER);
     /** Ticks between two looks at one projectile. */
     private static final int EVERY = 10;
     /** An arrow lies for a minute, as in 1.8; nothing else flies for longer than a quarter of one. */

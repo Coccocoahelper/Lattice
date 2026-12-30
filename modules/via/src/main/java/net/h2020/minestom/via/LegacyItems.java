@@ -96,6 +96,12 @@ final class LegacyItems {
             Map.entry("fortune", 35), Map.entry("power", 48), Map.entry("punch", 49), Map.entry("flame", 50),
             Map.entry("infinity", 51), Map.entry("luck_of_the_sea", 61), Map.entry("lure", 62));
 
+    /** The 1.8 number for an enchantment's place in the registry; what 1.8 does not have looks like unbreaking. */
+    static int enchantment(int id) {
+        var key = net.minestom.server.MinecraftServer.getEnchantmentRegistry().getKey(id);
+        return key == null ? 34 : ENCHANTMENTS.getOrDefault(key.key().value(), 34);
+    }
+
     private static ListBinaryTag enchantments(net.minestom.server.item.component.EnchantmentList of) {
         ListBinaryTag.Builder<CompoundBinaryTag> list = ListBinaryTag.builder(net.kyori.adventure.nbt.BinaryTagTypes.COMPOUND);
         for (var e : of.enchantments().entrySet()) {

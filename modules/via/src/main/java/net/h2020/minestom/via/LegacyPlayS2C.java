@@ -492,9 +492,19 @@ final class LegacyPlayS2C {
             s.sendLegacy(0x2F, w.toByteArray());
         } else if (p instanceof WindowPropertyPacket prop) {
             Wire.Writer w = new Wire.Writer();
+            int property = prop.property(), value = prop.value();
+            if (s.openWindowType == 14 && prop.windowId() == s.openWindowId && property >= 4) {
+                // 1.8 has the enchantment and its level in one number, sent apart now: the level comes second
+                if (property > 9) return;
+                s.enchants[property - 4] = value;
+                if (property < 7) return;
+                int id = s.enchants[property - 7];
+                property -= 3;
+                value = id < 0 || value < 0 ? -1 : LegacyItems.enchantment(id) | value << 8;
+            }
             w.writeByte(prop.windowId());
-            w.writeShort(prop.property());
-            w.writeShort(prop.value());
+            w.writeShort(property);
+            w.writeShort(value);
             s.sendLegacy(0x31, w.toByteArray());
         } else if (p instanceof net.minestom.server.network.packet.server.play.ChunkBatchFinishedPacket finished) {
             // A modern client acknowledges every chunk batch; 1.8 has no equivalent, so the proxy acks for it.

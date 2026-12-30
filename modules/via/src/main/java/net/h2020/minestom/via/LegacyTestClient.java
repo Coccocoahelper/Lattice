@@ -65,6 +65,8 @@ public final class LegacyTestClient implements AutoCloseable {
     /** Movement speed with every modifier, 0.1 when walking. */
     public volatile double walkSpeed = 0.1;
     /** Effects the client shows on its own player. */
+    /** Numbers the open window shows, such as the offers of an enchanting table. */
+    public final Map<Integer, Integer> properties = new ConcurrentHashMap<>();
     public final java.util.Set<Integer> effects = ConcurrentHashMap.newKeySet();
     private volatile int self = -1;
 
@@ -160,6 +162,7 @@ public final class LegacyTestClient implements AutoCloseable {
                     c.skipNbt();
                 }
             }
+            case 0x31 -> { c.readUnsignedByte(); int property = c.readUnsignedShort(); properties.put(property, (int) (short) c.readUnsignedShort()); }
             case 0x39 -> abilities = c.readUnsignedByte();
             case 0x45 -> { if (c.readVarInt() == 0) title = c.readString(); }
             case 0x04 -> {
@@ -430,6 +433,9 @@ public final class LegacyTestClient implements AutoCloseable {
     public void click(int slot, int button, int mode) throws IOException {
         write(0x0E, b -> { b.write(windowId); two(b, slot); b.write(button); two(b, 1); b.write(mode); two(b, -1); });
     }
+
+    /** One of the three offers of an enchanting table. */
+    public void button(int n) throws IOException { write(0x11, b -> { b.write(windowId); b.write(n); }); }
 
     /** A small packed packet that claims to unpack to {@code size} bytes. */
     public void big(int size) throws IOException {
