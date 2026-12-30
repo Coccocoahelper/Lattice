@@ -61,7 +61,7 @@ final class ModernConnection implements AutoCloseable {
     }
 
     byte[] readFrame() throws IOException {
-        return Wire.readFrame(in, () -> readCompressionThreshold);
+        return Wire.readFrame(in, () -> readCompressionThreshold, Wire.SERVER_MAX);
     }
 
     /** Parses a serverbound-facing packet payload (server -> proxy) into a Minestom server packet. */

@@ -50,6 +50,8 @@ final class PlayTest {
                         case "challenge" -> challenge();
                         case "rights" -> rights();
                         case "replay" -> replay();
+                        case "menus" -> menus();
+                        case "rough" -> rough();
                         case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
@@ -538,6 +540,131 @@ final class PlayTest {
         int left = net.minestom.server.MinecraftServer.getInstanceManager().getInstances().size();
         check(left <= worlds + 1, "replay: worlds before " + worlds + ", after " + left);
         b.close();
+        Thread.sleep(300);
+    }
+
+    private static String carried(Player p) {
+        java.util.TreeMap<String, Integer> all = new java.util.TreeMap<>();
+        for (ItemStack s : p.getInventory().getItemStacks()) if (!s.isAir()) all.merge(s.material().name(), s.amount(), Integer::sum);
+        ItemStack held = p.getInventory().getCursorItem();
+        if (!held.isAir()) all.merge(held.material().name(), held.amount(), Integer::sum);
+        return all.toString();
+    }
+
+    /** Every kind of click on every slot of a menu: without money nothing may come out of it, and nothing of one's own go in. */
+    private static void clickAll(LegacyTestClient c, Player p, String name, Runnable open, int size) throws Exception {
+        String before = carried(p);
+        int[][] ways = {{0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 2}, {4, 2}, {0, 4}, {1, 4}, {0, 6}, {2, 3}};
+        int wrong = 0;
+        for (int[] way : ways) {
+            for (int slot = 0; slot < size + 36; slot++) {
+                net.minestom.server.inventory.AbstractInventory now = p.getOpenInventory();
+                if (now == null) {
+                    onTick(() -> { open.run(); return null; });
+                    await(() -> p.getOpenInventory() != null, 2);
+                    Thread.sleep(60);
+                }
+                c.click(slot, way[0], way[1]);
+                Thread.sleep(3);
+            }
+            Thread.sleep(150);
+            onTick(() -> { p.closeInventory(); return null; });
+            Thread.sleep(150);
+            String after = carried(p);
+            if (!after.equals(before) && wrong++ < 4) System.out.println("[play]   " + name + ", button " + way[0] + " mode " + way[1] + ": " + before + " -> " + after);
+        }
+        check(wrong == 0, "menus: " + name + ": every click leaves the items as they were");
+    }
+
+    private static void menus() throws Exception {
+        LegacyTestClient c = new LegacyTestClient("PlayOne");
+        Player p = player("PlayOne");
+        Thread.sleep(800);
+        ManagementState.deop(p.getUuid(), p.getUsername());
+        p.setPermissionLevel(0);
+        clickAll(c, p, "settings", () -> net.minestom.server.MinecraftServer.getCommandManager().execute(p, "settings"), 54);
+        clickAll(c, p, "duel modes", () -> ModeMenu.open(p, "DUELS"), 54);
+        if (!Lobby.isInLobby(p)) { c.say("/lobby"); await(() -> Lobby.isInLobby(p), 5); Thread.sleep(500); }
+        clean(p, "in the lobby after the menus", true);
+
+        BedwarsGame g = (BedwarsGame) join(c, p, "bedwars_eight_one");
+        onTick(() -> { g.forceStart(); return null; });
+        await(() -> g.gameState().equals("PLAYING"), 20);
+        Thread.sleep(600);
+        onTick(() -> { p.getInventory().addItemStack(ItemStack.of(net.minestom.server.item.Material.OAK_PLANKS, 20)); return null; });
+        Thread.sleep(200);
+        clickAll(c, p, "shop", () -> MenuStyle.open(p, "bedwars-shop", ShopMenu.home(p)), 54);
+        clickAll(c, p, "upgrades", () -> MenuStyle.open(p, "bedwars-upgrades", UpgradeShopMenu.build(g, g.teamOf(p.getUuid()), 0)), 54);
+        c.say("/lobby");
+        Thread.sleep(500);
+        c.close();
+        Thread.sleep(300);
+    }
+
+    /** What a broken or unfriendly client does: nonsense, sizes that are not true, silence, a name already in use. */
+    private static void rough() throws Exception {
+        String bind = System.getProperty("lattice.via.bind");
+        int port = Integer.parseInt(bind.substring(bind.lastIndexOf(':') + 1));
+        byte[][] sent = {
+                {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 0x07},           // a packet of two gigabytes
+                {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 1}, // a number without an end
+                {(byte) 0xFE, 0x01, (byte) 0xFA, 0, 11, 0, 77},                       // the server list ping of older clients
+                "GET / HTTP/1.1\r\nHost: x\r\n\r\n".getBytes(),
+                {0x06, 0x00, 0x2F, 0x01, 'x', 0x63, (byte) 0xDD},                     // a handshake that stops in the middle
+                {0x02, 0x00, 0x7F},                                                   // a text longer than its packet
+        };
+        for (int i = 0; i < sent.length; i++) {
+            boolean closed;
+            try (java.net.Socket s = new java.net.Socket("127.0.0.1", port)) {
+                s.setSoTimeout(Integer.getInteger("lattice.via.silent", 30_000) + 2000);
+                s.getOutputStream().write(sent[i]);
+                s.getOutputStream().flush();
+                byte[] buffer = new byte[512];
+                int n;
+                while ((n = s.getInputStream().read(buffer)) > 0) { }
+                closed = n < 0;
+            } catch (java.net.SocketTimeoutException e) {
+                closed = false;
+            } catch (java.io.IOException e) {
+                closed = true;
+            }
+            check(closed, "rough: nonsense " + i + " is hung up on");
+        }
+
+        java.util.List<java.net.Socket> silent = new java.util.ArrayList<>();
+        for (int i = 0; i < 100; i++) silent.add(new java.net.Socket("127.0.0.1", port));
+        Thread.sleep(500);
+        LegacyTestClient a = new LegacyTestClient("PlayOne");
+        Player one = player("PlayOne");
+        Thread.sleep(Integer.getInteger("lattice.via.silent", 30_000) + 1500);
+        int open = 0;
+        for (java.net.Socket s : silent) {
+            s.setSoTimeout(50);
+            try { if (s.getInputStream().read() >= 0) open++; } catch (java.net.SocketTimeoutException e) { open++; } catch (java.io.IOException e) { /* closed */ }
+            s.close();
+        }
+        check(open == 0, "rough: 100 silent connections are closed, " + open + " left open");
+        check(one.isOnline(), "rough: somebody in the lobby stays");
+
+        a.big(1_900_000_000);
+        await(() -> !one.isOnline(), 5);
+        check(!one.isOnline(), "rough: a packet that says it unpacks to two gigabytes ends the connection");
+        a.close();
+
+        LegacyTestClient b = new LegacyTestClient("PlayTwo");
+        Player first = player("PlayTwo");
+        Thread.sleep(600);
+        LegacyTestClient again = null;
+        try { again = new LegacyTestClient("PlayTwo"); } catch (java.io.IOException e) { System.out.println("[play]   the second one got: " + e.getMessage()); }
+        Thread.sleep(2500);
+        long online = net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayers().stream().filter(p -> p.getUsername().equals("PlayTwo")).count();
+        check(online == 1 && !first.isOnline(), "rough: a name in use twice, online " + online + ", the older one " + (first.isOnline() ? "stays" : "goes"));
+        if (again != null) again.close();
+        b.close();
+        await(() -> net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayers().stream().noneMatch(p -> p.getUsername().equals("PlayTwo")), 5);
+        LegacyTestClient d = new LegacyTestClient("PlayTwo");
+        check(player("PlayTwo") != null, "rough: afterwards the name can join again");
+        d.close();
         Thread.sleep(300);
     }
 

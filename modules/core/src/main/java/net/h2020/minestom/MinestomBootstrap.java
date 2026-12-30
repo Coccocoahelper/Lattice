@@ -216,6 +216,7 @@ public final class MinestomBootstrap {
         });
         events.addListener(AsyncPlayerConfigurationEvent.class, event -> {
             if (ManagementCommands.blockJoin(event.getPlayer())) return;
+            ManagementCommands.dropOlder(event.getPlayer());
             event.setSpawningInstance(lobby);
         });
         events.addListener(PlayerSpawnEvent.class, event -> {

@@ -431,6 +431,20 @@ public final class LegacyTestClient implements AutoCloseable {
         write(0x0E, b -> { b.write(windowId); two(b, slot); b.write(button); two(b, 1); b.write(mode); two(b, -1); });
     }
 
+    /** A small packed packet that claims to unpack to {@code size} bytes. */
+    public void big(int size) throws IOException {
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+        ViaClientProbe.writeVarInt(b, size);
+        b.write(new byte[]{0x78, (byte) 0x9C, 0x03, 0, 0, 0, 0, 1});
+        synchronized (this) {
+            java.io.ByteArrayOutputStream frame = new java.io.ByteArrayOutputStream();
+            ViaClientProbe.writeVarInt(frame, b.size());
+            b.writeTo(frame);
+            out.write(frame.toByteArray());
+            out.flush();
+        }
+    }
+
     public void closeWindow() throws IOException { int w = windowId; windowId = 0; write(0x0D, b -> b.write(w)); }
 
     @Override public void close() {

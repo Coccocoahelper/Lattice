@@ -158,7 +158,8 @@ final class LegacySession {
     private void loopClient() {
         try {
             while (!closed) {
-                byte[] payload = Wire.readFrame(cin, () -> clientCompression);
+                byte[] payload = Wire.readFrame(cin, () -> clientCompression,
+                        clientState == ClientState.PLAY ? Wire.CLIENT_MAX : Wire.LOGIN_MAX);
                 if (Boolean.getBoolean("lattice.via.debug")) {
                     StringBuilder sb = new StringBuilder();
                     for (int i = 0; i < Math.min(payload.length, 20); i++) sb.append(String.format("%02x ", payload[i] & 0xFF));

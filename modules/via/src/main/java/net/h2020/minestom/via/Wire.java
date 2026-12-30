@@ -313,12 +313,15 @@ final class Wire {
     }
 
     static byte[] readFrame(InputStream in, int compressionThreshold) throws IOException {
-        return readFrame(in, () -> compressionThreshold);
+        return readFrame(in, () -> compressionThreshold, SERVER_MAX);
     }
 
-    static byte[] readFrame(InputStream in, java.util.function.IntSupplier threshold) throws IOException {
+    /** The most one packet may hold, packed or unpacked: what the server sends, a client in a game, one that logs in. */
+    static final int SERVER_MAX = 8 * 1024 * 1024, CLIENT_MAX = 2 * 1024 * 1024, LOGIN_MAX = 32 * 1024;
+
+    static byte[] readFrame(InputStream in, java.util.function.IntSupplier threshold, int max) throws IOException {
         int length = readVarInt(in);
-        if (length < 0 || length > 8 * 1024 * 1024) throw new IOException("bad frame length " + length);
+        if (length < 0 || length > max) throw new IOException("bad frame length " + length);
         byte[] frame = in.readNBytes(length);
         if (frame.length != length) throw new EOFException("eof in frame");
         int compressionThreshold = threshold.getAsInt();
@@ -328,6 +331,7 @@ final class Wire {
         if (dataLength == 0) {
             return r.readRemaining();
         }
+        if (dataLength < 0 || dataLength > max) throw new IOException("bad unpacked length " + dataLength);
         byte[] compressed = r.readRemaining();
         Inflater inflater = new Inflater();
         inflater.setInput(compressed);

@@ -77,11 +77,15 @@ public final class ViaRuntime {
         return new InetSocketAddress(host, s.bindPort());
     }
 
+    /** A client that says nothing for this long is gone; one that plays answers far more often. */
+    static final int SILENT_MS = Integer.getInteger("lattice.via.silent", 30_000);
+
     private static void acceptLoop(ServerSocket ss, ViaSettings s, String backendHost, int backendPort) {
         while (!ss.isClosed()) {
             try {
                 Socket client = ss.accept();
                 client.setTcpNoDelay(true);
+                client.setSoTimeout(SILENT_MS);
                 try {
                     LegacySession session = new LegacySession(client, s, backendHost, backendPort);
                     session.start();
