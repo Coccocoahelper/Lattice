@@ -135,10 +135,12 @@ public final class BotGameTrace {
         }
         long started = System.nanoTime();
         FallTrace falls = new FallTrace(game);
+        FightTrace fights = new FightTrace(index);
         int limit = minutes * 60 * 20, t = 0;
         for (; t < limit && game.state() == BedwarsGame.State.PLAYING; t++) {
             step();
             falls.tick(bots, t);
+            fights.tick(bots, t, b -> game.teamOf(b.uuid()), b -> !game.isOut(b.uuid()) && !game.respawning(b.uuid()));
             for (Bot b : bots) body(b, rows.get(b.uuid()), t / 20, !game.isOut(b.uuid()) && !game.respawning(b.uuid())
                     && b.entity().getInstance() == game.arena().instance());
             if (t % 20 != 19) continue;
@@ -150,6 +152,7 @@ public final class BotGameTrace {
         s.length = t / 20;
         s.ended = game.state() == BedwarsGame.State.PLAYING ? "time limit" : "winner " + game.winner();
         falls.report();
+        fights.close();
         placed[0] = game.placedBlockCount();
         List<Integer> leaves = new ArrayList<Integer>();
         double forge = 0, still = 0, away = 0, seconds = 0;
@@ -206,9 +209,11 @@ public final class BotGameTrace {
         long started = System.nanoTime();
         int limit = minutes * 60 * 20, t = 0;
         double still = 0, seconds = 0;
+        FightTrace fights = new FightTrace(index);
         for (; t < limit && game.state() != SkywarsGame.State.ENDING; t++) {
             step();
             for (Bot b : bots) body(b, rows.get(b.uuid()), t / 20, game.isAlive(b.uuid()) && game.cagesOpen());
+            if (game.cagesOpen()) fights.tick(bots, t, b -> String.valueOf(game.teamIndex(b.uuid())), b -> game.isAlive(b.uuid()));
             if (t % 20 != 19 || !game.cagesOpen()) continue;
             int second = (t + 1) / 20;
             for (Bot b : bots) {
@@ -253,6 +258,7 @@ public final class BotGameTrace {
         s.stillShare = still / Math.max(1, seconds);
         s.awayShare /= Math.max(1, seconds);
         for (Bot b : bots) BotRegistry.remove(b);
+        fights.close();
         game.stop();
         for (int i = 0; i < 5; i++) step();
         return s;

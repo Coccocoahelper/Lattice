@@ -50,6 +50,7 @@ final class MapCheck {
             return switch (m.family()) {
                 case "SKYWARS" -> skywars(m, arena);
                 case "BEDWARS" -> bedwars(m, arena);
+                case "DUELS" -> duels(m, arena);
                 default -> List.of();
             };
         } catch (RuntimeException e) {
@@ -107,6 +108,32 @@ final class MapCheck {
             if (e.getKey().endsWith("chests"))
                 for (double[] c : e.getValue()) if (!all.add(c[0] + " " + c[1] + " " + c[2])) out.add("a chest belongs to two islands");
         game.shutdown();
+        return out;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------- Duels
+
+    private static List<String> duels(MapInfo m, Arena arena) {
+        List<String> out = new ArrayList<>();
+        InstanceContainer w = arena.instance();
+        double[] a = first(m, "duel.spawn.a"), b = first(m, "duel.spawn.b");
+        if (a == null || b == null) return List.of("a spawn is missing");
+        double apart = Math.hypot(a[0] - b[0], a[2] - b[2]);
+        if (apart < 5) out.add("the players start " + Math.round(apart) + " blocks apart");
+        int[] feet = new int[2];
+        for (int i = 0; i < 2; i++) {
+            double[] p = i == 0 ? a : b;
+            String who = "spawn " + (i == 0 ? "a" : "b");
+            int x = (int) Math.floor(p[0]), y = (int) Math.floor(p[1]), z = (int) Math.floor(p[2]);
+            if (!open(w, x, y, z) || !open(w, x, y + 1, z)) { out.add(who + " is inside " + block(w, x, y, z).name()); continue; }
+            feet[i] = y;
+            while (feet[i] > 0 && open(w, x, feet[i] - 1, z)) feet[i]--;
+            if (feet[i] == 0) { out.add(who + " is over the void"); continue; }
+            if (y - feet[i] > 2) out.add(who + " is " + (y - feet[i]) + " blocks over the ground");
+            int ground = walk(w, x, feet[i], z, 12, 3).size();
+            if (ground < 12) out.add(who + " has " + ground + " blocks of ground");
+        }
+        if (out.isEmpty() && Math.abs(feet[0] - feet[1]) > 3) out.add("one starts " + Math.abs(feet[0] - feet[1]) + " blocks higher");
         return out;
     }
 

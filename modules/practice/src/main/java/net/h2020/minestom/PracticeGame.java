@@ -16,9 +16,8 @@ import java.util.UUID;
 /**
  * A practice session: one drill, one generated arena.
  *
- * <p>What is ported so far is the shell - the empty world with a stone platform (the Bukkit PracticeArena builds a
- * void world and lets the drill place everything), the player on it, and the timer. The drills themselves (what
- * counts, how it is scored, the HUD) are not ported yet, so nothing here ends the session.
+ * <p>This is the shell: the empty world with a stone platform, the player on it and the timer. What counts, how it is
+ * scored and the HUD belong to the drills.
  */
 public final class PracticeGame implements LatticeGame {
 

@@ -47,6 +47,7 @@ final class PlayTest {
                         case "skyteams" -> lastOne("teams_insane", "SKYWARS");
                         case "duels" -> { for (GameModes.Mode m : GameModes.all()) if (m.family().equals("DUELS")) lastOne(m.id(), "DUELS"); }
                         case "practice" -> practice();
+                        case "hands" -> hands();
                         case "memory" -> memory();
                         case "load" -> load();
                         default -> check(false, "unknown part " + part);
@@ -250,6 +251,125 @@ final class PlayTest {
             where.append(' ').append(b.entity().getUsername()).append('@').append(g == null ? Lobby.familyOf(b.entity().getInstance()) : g.gameModeId() + " " + g.gameState() + " ghost " + g.isGhost(b.entity()));
         }
         check(BotRegistry.count() == 0, "no bots are left: " + BotRegistry.count() + where);
+    }
+
+    /** What a player does with their hands in Bed Wars, and what their own client is told about it. */
+    private static void hands() throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne")) {
+            Player p = player("PlayOne");
+            BedwarsGame g = (BedwarsGame) join(c, p, "bedwars_eight_one");
+            await(() -> g.state() == BedwarsGame.State.PLAYING, 40);
+            Thread.sleep(1500);
+            String team = g.teamOf(p.getUuid());
+            var world = g.instance();
+            // over the nearest open floor away from generators and shops
+            Pos home = g.teamSpawn(team), spot = null;
+            search:
+            for (int r = 7; r < 22; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
+                if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                for (int y = home.blockY() + 2; y > home.blockY() - 5; y--) {
+                    int x = home.blockX() + dx, z = home.blockZ() + dz;
+                    if (!world.getBlock(x, y - 1, z).solid() || !world.getBlock(x, y, z).air() || !world.getBlock(x, y + 1, z).air()
+                            || !world.getBlock(x + 1, y, z).air() || !world.getBlock(x + 1, y - 1, z).solid()) continue;
+                    if (g.placeDenial(p, new net.minestom.server.coordinate.BlockVec(x + 1, y, z), net.minestom.server.instance.block.Block.WHITE_WOOL) != null) continue;
+                    spot = new Pos(x + 0.5, y, z + 0.5);
+                    break search;
+                }
+            }
+            if (spot == null) throw new IllegalStateException("no open floor");
+            Pos at = spot;
+            int x = at.blockX(), y = at.blockY(), z = at.blockZ();
+            onTick(() -> { p.teleport(at.withYaw(-90).withPitch(60)); p.getInventory().setItemStack(1, ItemStack.of(Material.WHITE_WOOL, 16)); return null; });
+            Thread.sleep(500);
+            c.hold(1);
+            c.useOn(x + 1, y - 1, z, 1);
+            await(() -> !world.getBlock(x + 1, y, z).air(), 2);
+            Thread.sleep(200);
+            check(world.getBlock(x + 1, y, z).name().contains("wool") && c.block(x + 1, y, z) >> 4 == 35 && count(p, "WHITE_WOOL") == 15,
+                    "place: " + world.getBlock(x + 1, y, z).name() + ", client " + (c.block(x + 1, y, z) >> 4) + ", " + count(p, "WHITE_WOOL") + " left");
+            // the own block, dug by hand
+            c.dig(0, x + 1, y, z, 1);
+            Thread.sleep(1400);
+            c.dig(2, x + 1, y, z, 1);
+            await(() -> world.getBlock(x + 1, y, z).air(), 2);
+            Thread.sleep(300);
+            check(world.getBlock(x + 1, y, z).air() && c.block(x + 1, y, z) == 0, "break: " + world.getBlock(x + 1, y, z).name() + ", client " + c.block(x + 1, y, z));
+            c.moveTo(x + 1.5, y, z + 0.5, -90, 60, true);
+            await(() -> count(p, "WHITE_WOOL") == 16, 4);
+            c.moveTo(x + 0.5, y, z + 0.5, -90, 60, true);
+            check(count(p, "WHITE_WOOL") == 16, "break: the wool comes back, " + count(p, "WHITE_WOOL"));
+            // the map itself
+            c.blocks.clear();
+            var floor = world.getBlock(x + 1, y - 1, z);
+            c.dig(0, x + 1, y - 1, z, 1);
+            Thread.sleep(2500);
+            c.dig(2, x + 1, y - 1, z, 1);
+            Thread.sleep(500);
+            check(world.getBlock(x + 1, y - 1, z).compare(floor) && c.block(x + 1, y - 1, z) > 0, "map block: stays " + floor.name() + ", client told " + (c.block(x + 1, y - 1, z) >> 4));
+            // a place that is not allowed: the client drew the block already and has to be told
+            double[] fp = g.arena().map().point("team." + team + ".generator");
+            Pos forge = new Pos(fp[0], fp[1], fp[2]);
+            onTick(() -> { p.teleport(forge.add(0, 1.5, 0)); return null; });
+            Thread.sleep(400);
+            int fx = forge.blockX(), fz = forge.blockZ(), top = forge.blockY();
+            while (top > forge.blockY() - 4 && world.getBlock(fx + 1, top, fz).air()) top--;
+            int fy = top;
+            c.blocks.clear();
+            c.hold(1);
+            int had = count(p, "WHITE_WOOL");
+            c.useOn(fx + 1, fy, fz, 1);
+            Thread.sleep(500);
+            check(world.getBlock(fx + 1, fy + 1, fz).air() && c.block(fx + 1, fy + 1, fz) == 0 && count(p, "WHITE_WOOL") == had,
+                    "forge: no block there, client told " + c.block(fx + 1, fy + 1, fz) + ", " + had + " -> " + count(p, "WHITE_WOOL"));
+            // chests: shift click the wool in and out
+            onTick(() -> { p.teleport(at); return null; });
+            Pos chest = g.teamChestPos(team);
+            if (chest != null) {
+                onTick(() -> { p.teleport(chest.add(0.5, 1.2, 0.5)); return null; });
+                Thread.sleep(400);
+                c.useOn(chest.blockX(), chest.blockY(), chest.blockZ(), 1);
+                await(() -> c.windowId != 0, 3);
+                Thread.sleep(200);
+                check(c.windowId != 0, "chest: opens, " + c.windowTitle);
+                c.click(27 + 27 + 1, 0, 1);
+                await(() -> count(p, "WHITE_WOOL") == 0, 2);
+                Thread.sleep(300);
+                check(count(p, "WHITE_WOOL") == 0 && c.window.getOrDefault(0, -1) == 35 && c.own.getOrDefault(37, -1) == -1,
+                        "chest: shift click puts the wool in, slot 0 shows " + c.window.get(0) + ", hotbar " + c.own.get(37));
+                c.click(0, 0, 1);
+                await(() -> count(p, "WHITE_WOOL") > 0, 2);
+                Thread.sleep(300);
+                check(count(p, "WHITE_WOOL") == had && c.window.getOrDefault(0, -1) == -1, "chest: and takes it out again, " + count(p, "WHITE_WOOL"));
+                c.closeWindow();
+                Thread.sleep(200);
+            } else check(false, "chest: no team chest on this map");
+            // drop and pick up, blaze rod of a fireball, pearl, TNT, apple
+            onTick(() -> { p.teleport(at.withPitch(80)); p.getInventory().setItemStack(2, ItemStack.of(Material.FIRE_CHARGE, 2)); p.getInventory().setItemStack(3, ItemStack.of(Material.ENDER_PEARL, 1));
+                p.getInventory().setItemStack(4, ItemStack.of(Material.TNT, 1)); p.getInventory().setItemStack(5, ItemStack.of(Material.GOLDEN_APPLE, 1)); return null; });
+            Thread.sleep(400);
+            check(c.own.getOrDefault(38, -1) == 385 && c.own.getOrDefault(39, -1) == 368 && c.own.getOrDefault(40, -1) == 46 && c.own.getOrDefault(41, -1) == 322,
+                    "given items show up: " + c.own.get(38) + " " + c.own.get(39) + " " + c.own.get(40) + " " + c.own.get(41));
+            int objects = c.objects;
+            c.moveTo(at.x(), at.y(), at.z(), -90, -30, true);
+            c.hold(2);
+            c.use();
+            await(() -> count(p, "FIRE_CHARGE") == 1, 2);
+            check(count(p, "FIRE_CHARGE") == 1 && c.objects > objects, "fireball: thrown, " + count(p, "FIRE_CHARGE") + " left, objects " + objects + " -> " + c.objects);
+            c.hold(5);
+            c.use();
+            await(() -> count(p, "GOLDEN_APPLE") == 0, 4);
+            Thread.sleep(200);
+            check(count(p, "GOLDEN_APPLE") == 0 && c.effects.contains(10), "golden apple: eaten, effects " + c.effects);
+            c.hold(4);
+            c.useOn(x + 1, y - 1, z, 1);
+            Thread.sleep(400);
+            check(count(p, "TNT") == 0 && world.getBlock(x + 1, y, z).air(), "TNT: lit when placed, block " + world.getBlock(x + 1, y, z).name());
+            c.say("/lobby"); Thread.sleep(200); c.say("/lobby");
+            await(() -> Lobby.isInLobby(p), 5);
+            Thread.sleep(700);
+            inLobby(c, p, "after everything");
+            check(c.closedBy == null && c.malformed == 0, "the client is still connected: " + c.closedBy + ", malformed fields " + c.malformed);
+        }
     }
 
     /** How long the server stands still while a map is built. */
