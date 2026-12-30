@@ -544,10 +544,8 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
    Bed Wars points stand on their ground, so they are in `slime_worlds/bedwars` now. The Duels copies of Lighthouse,
    Mirage, Rooftop and Grave and the SkyWars copies of Frost, Horizon and Agni Temple have no world and are left out
    of the rotation; they need captures of their own.
-2. **Players** — scoreboard, chat formatting, the lobby, NPCs.
-3. **Remaining families** — SkyWars and Duels both have loop skeletons, but no loot, cages, chest refill or the
-   per-mode Duels rules yet. The cage points come from the glass cages in the worlds, see
-   "SkyWars cages" below.
+2. **Signs on maps**: the loader keeps no block entities, so every sign is empty and skulls have no owner.
+3. **Admin commands**: `npc`, `build`, private games and the Bukkit map probes answer that they are not ported.
 4. **Delete the Bukkit modules** as each is replaced.
 
 ## How the port is being approached
@@ -630,13 +628,13 @@ raw 1.8 clients onto it. Only protocol 47 is accepted.
 - **Serverbound (1.8 -> 779) coverage.** Keep-alive (echoing the original backend long id), chat and `/command`
   (including `/offhand` swap when enabled), interact/attack/interact-at, movement status/position/look/position+look
   (tracking yaw/pitch for Use Item), digging statuses, use item on block / use item (air or face 255), held item
-  change, swing arm, entity actions (sneak ignored, leave bed, sprint start/stop, horse actions), close window,
+  change, swing arm, entity actions (sneak through the input packet, leave bed, sprint start/stop, horse actions), close window,
   click window (modes 0..6 mapped to modern pickup/quick-move/swap/clone/throw/quick-craft/pickup-all; 1.8
   slot numbering matches modern raw window slots for window 0 and chest menus), creative inventory action,
   enchant/button click, player abilities, tab complete, client settings (locale/view distance/chat mode/skin
   parts), client status/respawn, plugin messages (`MC|Brand` -> `minecraft:brand`, generic `MC|...` namespaced),
-  spectate/teleport-to-entity, resource pack status. Teleport confirmations are generated automatically for the
-  backend after each modern Player Position And Look.
+  spectate/teleport-to-entity, resource pack status. A teleport is confirmed to the backend once the client answers
+  it with that very place, so moves sent before it from the old place do not count.
 - **Config and flags.** The `via:` config surface is unchanged: `enabled`, `bind-address`, `backend-address`,
   `auth-method`, `online-mode`, `compression-threshold`, `enable-via-*`, `via.rewind` options, and
   `via.viaversion`/`via.viabackwards` overrides. Since there is no Via* runtime, `enable-via-*`, `viaversion`
@@ -668,15 +666,14 @@ raw 1.8 clients onto it. Only protocol 47 is accepted.
   - World border particles / 1.7 border emulation, book page limits, levitation velocity emulation, combat
     packet translation, cooldown-indicator TITLE/BOSS_BAR rendering (SetCooldown only logs/handles ACTION_BAR
     trivially; Lattice/Polyp does not currently emit modern cooldown packets).
-  - Explosion knockback fields are sent as zero (block changes/sounds still arrive separately); no entity
-    attributes packet translation (1.8 max health etc. defaults apply); no block-entity NBT (signs, banners,
-    skulls, command blocks; chests use plain block textures), no map data, no advancements/recipes/book UI,
-    no server transfer/resource-pack prompts beyond push URL/hash, no 1.8 offhand rendering (hand swap only),
-    no particles with extra data (block/icon/dust colors fall back), no spectator/vehicle passenger packets
-    (`SetPassengers` ignored; Attach Entity supported), and 1.8 chunk sections above y=255 are dropped.
-  - No `SetPlayerInventorySlotPacket` translation (window items/set slot cover inventory refreshes), and no
-    `UpdateViewDistance/ViewPosition` (1.8 has no equivalent; client view distance controls chunks).
-
+  - Explosion knockback fields are sent as zero (block changes/sounds still arrive separately), sign and command
+    block texts are not translated (skulls and banners are), no map data, no advancements/recipes/book UI, no server
+    transfer/resource-pack prompts beyond push URL/hash, no 1.8 offhand rendering (hand swap only), and blocks above
+    y=255 or below y=0 are dropped.
+  - A block display is an invisible armor stand with the block on its head; other displays except text are not shown.
+- **Checking against 1.8.** A test client written next to the server shares its mistakes. `-Dlattice.play=<parts>` plays
+  whole games through this layer, and with `-Dlattice.play.dump=<directory>` it writes down every packet each client
+  got (four bytes length, then the packet), so that a decoder that was not written here can read them.
 
 ### Reference
 

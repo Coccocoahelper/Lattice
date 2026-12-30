@@ -74,12 +74,18 @@ final class LegacySession {
     // Play state.
     int playerEntityId = -1;
     int dimension = 0;
+    /** The section the world starts with, -4 for a world from -64. */
+    int bottomSection = 0;
+    private String world;
+    /** Teams the client has, with their members. */
+    final java.util.Map<String, java.util.Set<String>> teams = new java.util.HashMap<>();
+    private final java.util.Map<Integer, List<Integer>> riders = new java.util.HashMap<>();
+    /** The text a completion was asked for. */
+    volatile String completing = "";
+    private final java.util.ArrayDeque<Teleport> teleports = new java.util.ArrayDeque<>();
     byte difficulty = 0;
     byte gameMode = 0;
     long lastKeepAliveId;
-    int teleportId = -1;
-    double teleportX, teleportY, teleportZ;
-    float teleportYaw, teleportPitch;
     double playerX, playerY, playerZ;
     float playerYaw, playerPitch;
     boolean onGround;
@@ -470,29 +476,83 @@ final class LegacySession {
         sendLegacy(0x02, w.toByteArray());
     }
 
-    void markTeleport(int id, Point position, float yaw, float pitch) {
-        this.teleportId = id;
-        this.teleportX = position.x();
-        this.teleportY = position.y();
-        this.teleportZ = position.z();
-        this.teleportYaw = yaw;
-        this.teleportPitch = pitch;
-        this.playerX = position.x();
-        this.playerY = position.y();
-        this.playerZ = position.z();
-        this.playerYaw = yaw;
-        this.playerPitch = pitch;
+    /** A chat line keeps what can be clicked or hovered; everywhere else 1.8 wants the plain old codes. */
+    void sendChatLine(Component component, int position) throws IOException {
+        Wire.Writer w = new Wire.Writer();
+        w.writeString(LegacyComponents.chat(component));
+        w.writeByte(position);
+        sendLegacy(0x02, w.toByteArray());
     }
 
-    void sendTeleportConfirm() throws IOException {
-        if (teleportId < 0) return;
-        Pos pos = new Pos(teleportX, teleportY, teleportZ, teleportYaw, teleportPitch);
-        modern.writeClient(ConnectionState.PLAY, new net.minestom.server.network.packet.client.play.ClientTeleportConfirmPacket(teleportId, pos));
-        teleportId = -1;
+    /**
+     * The client answers a teleport with its new place. Until then its moves are still from the old one, and the
+     * backend ignores them as long as the teleport is not confirmed.
+     */
+    void markTeleport(int id, Point to, int flags) {
+        synchronized (teleports) { teleports.add(new Teleport(id, to, (flags & 7) != 0)); }
     }
 
-    void sendTeleportConfirmIfPending() throws IOException {
-        sendTeleportConfirm();
+    private record Teleport(int id, Point to, boolean relative) { }
+
+    boolean answersTeleport(double x, double y, double z) {
+        synchronized (teleports) {
+            Teleport next = teleports.peek();
+            return next != null && (next.relative()
+                    || Math.abs(next.to().x() - x) < 1e-3 && Math.abs(next.to().y() - y) < 1e-3 && Math.abs(next.to().z() - z) < 1e-3);
+        }
+    }
+
+    boolean sneaking;
+    private int input;
+
+    void sendInput() throws IOException {
+        modern.writeClient(ConnectionState.PLAY, new net.minestom.server.network.packet.client.play.ClientInputPacket(
+                (input & 1) != 0, (input & 2) != 0, (input & 4) != 0, (input & 8) != 0, (input & 16) != 0, sneaking, false));
+    }
+
+    /** Keys while riding; sneaking is how a rider gets off. */
+    void steer(float side, float ahead, boolean jump, boolean off) throws IOException {
+        int now = (ahead > 0 ? 1 : 0) | (ahead < 0 ? 2 : 0) | (side > 0 ? 4 : 0) | (side < 0 ? 8 : 0) | (jump ? 16 : 0);
+        if (now == input && off == sneaking) return;
+        input = now;
+        sneaking = off;
+        sendInput();
+    }
+
+    void confirmTeleport(double x, double y, double z, float yaw, float pitch) throws IOException {
+        Teleport next;
+        synchronized (teleports) { next = teleports.poll(); }
+        if (next == null) return;
+        modern.writeClient(ConnectionState.PLAY, new net.minestom.server.network.packet.client.play.ClientTeleportConfirmPacket(
+                next.id(), new Pos(x, y, z, yaw, pitch)));
+    }
+
+    boolean awaitsTeleport() {
+        synchronized (teleports) { return !teleports.isEmpty(); }
+    }
+
+    /** 1.8 ties one entity to another at a time, and unties it by tying it to nothing. */
+    void setPassengers(int vehicle, List<Integer> now) throws IOException {
+        List<Integer> before = riders.getOrDefault(vehicle, List.of());
+        for (int id : before) if (!now.contains(id)) attach(id, -1);
+        for (int id : now) if (!before.contains(id)) attach(id, vehicle);
+        if (now.isEmpty()) riders.remove(vehicle);
+        else riders.put(vehicle, List.copyOf(now));
+    }
+
+    private void attach(int rider, int vehicle) throws IOException {
+        Wire.Writer w = new Wire.Writer();
+        w.writeInt(rider);
+        w.writeInt(vehicle);
+        w.writeByte(0);
+        sendLegacy(0x1B, w.toByteArray());
+    }
+
+    /** 1.8 replaces the whole last word, slash included; today only the part from {@code start} is sent. */
+    String completed(int start, String match) {
+        String text = completing;
+        int word = text.lastIndexOf(' ') + 1;
+        return start > word && start <= text.length() ? text.substring(word, start) + match : match;
     }
 
     private void logDebug(String message) {
@@ -501,15 +561,21 @@ final class LegacySession {
         }
     }
 
-    void setDimensionFromSpawnInfo(net.minestom.server.network.packet.server.play.data.PlayerSpawnInfo info) {
-        String world = info.world();
-        if (world != null && (world.contains("nether") || world.contains("the_nether"))) dimension = -1;
-        else if (world != null && world.contains("end")) dimension = 1;
-        else dimension = 0;
+    /** @return whether this is another world than before */
+    boolean setDimensionFromSpawnInfo(net.minestom.server.network.packet.server.play.data.PlayerSpawnInfo info) {
+        String before = world;
+        world = info.world();
+        var types = registries().dimensionType();
+        var key = types.getKey(info.dimensionType());
+        String type = key == null ? "" : key.key().value();
+        dimension = type.equals("the_nether") ? -1 : type.equals("the_end") ? 1 : 0;
+        var shape = key == null ? null : types.get(key);
+        bottomSection = shape == null ? 0 : shape.minY() >> 4;
         try {
             gameMode = (byte) info.gameMode().ordinal();
         } catch (Throwable ignored) {
         }
+        return !java.util.Objects.equals(before, world);
     }
 
     void setDifficulty(Difficulty d) {

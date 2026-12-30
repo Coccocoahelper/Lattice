@@ -37,7 +37,7 @@ final class LegacyItems {
         int count = Math.max(1, Math.min(64, stack.amount()));
         w.writeShort(item.id());
         w.writeByte(count);
-        w.writeShort(item.data());
+        w.writeShort(data(stack, item));
         CompoundBinaryTag nbt = buildNbt(stack);
         // 1.8 has no length field here: a lone zero byte, or the tag itself uncompressed
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -48,6 +48,127 @@ final class LegacyItems {
         }
         if (out.size() == 0) w.writeByte(0);
         else w.writeBytes(out.toByteArray());
+    }
+
+    /** Wear of a tool, colour of a potion, or the kind of an item: 1.8 has one number for all of them. */
+    private static int data(ItemStack stack, LegacyBlocks.LegacyItem item) {
+        Integer worn = stack.get(DataComponents.DAMAGE);
+        if (worn != null && worn > 0) return worn;
+        var potion = stack.get(DataComponents.POTION_CONTENTS);
+        if (item.id() != 373 || potion == null) return item.data();
+        int kind = item.data() == 0 ? 0x2000 : 0x4000;
+        if (!potion.customEffects().isEmpty()) {
+            int id = potionKind(potion.customEffects().getFirst().id().key().value());
+            return id == 0 ? kind | 7 : kind | id;
+        }
+        if (potion.potion() == null) return item.data();
+        String name = potion.potion().key().value();
+        int more = name.startsWith("long_") ? 0x40 : name.startsWith("strong_") ? 0x20 : 0;
+        int id = potionKind(name.substring(name.indexOf(more == 0 ? "" : "_") + (more == 0 ? 0 : 1)));
+        return id == 0 ? item.data() : kind | more | id;
+    }
+
+    private static int potionKind(String name) {
+        return switch (name) {
+            case "regeneration" -> 1;
+            case "speed", "swiftness" -> 2;
+            case "fire_resistance" -> 3;
+            case "poison" -> 4;
+            case "instant_health", "healing" -> 5;
+            case "night_vision" -> 6;
+            case "weakness" -> 8;
+            case "strength" -> 9;
+            case "slowness" -> 10;
+            case "jump_boost", "leaping" -> 11;
+            case "instant_damage", "harming" -> 12;
+            case "water_breathing" -> 13;
+            case "invisibility" -> 14;
+            default -> 0;
+        };
+    }
+
+    private static final Map<String, Integer> ENCHANTMENTS = Map.ofEntries(
+            Map.entry("protection", 0), Map.entry("fire_protection", 1), Map.entry("feather_falling", 2),
+            Map.entry("blast_protection", 3), Map.entry("projectile_protection", 4), Map.entry("respiration", 5),
+            Map.entry("aqua_affinity", 6), Map.entry("thorns", 7), Map.entry("depth_strider", 8), Map.entry("sharpness", 16),
+            Map.entry("smite", 17), Map.entry("bane_of_arthropods", 18), Map.entry("knockback", 19), Map.entry("fire_aspect", 20),
+            Map.entry("looting", 21), Map.entry("efficiency", 32), Map.entry("silk_touch", 33), Map.entry("unbreaking", 34),
+            Map.entry("fortune", 35), Map.entry("power", 48), Map.entry("punch", 49), Map.entry("flame", 50),
+            Map.entry("infinity", 51), Map.entry("luck_of_the_sea", 61), Map.entry("lure", 62));
+
+    private static ListBinaryTag enchantments(net.minestom.server.item.component.EnchantmentList of) {
+        ListBinaryTag.Builder<CompoundBinaryTag> list = ListBinaryTag.builder(net.kyori.adventure.nbt.BinaryTagTypes.COMPOUND);
+        for (var e : of.enchantments().entrySet()) {
+            Integer id = ENCHANTMENTS.get(e.getKey().key().value());
+            if (id != null) list.add(CompoundBinaryTag.builder().putShort("id", id.shortValue()).putShort("lvl", e.getValue().shortValue()).build());
+        }
+        return list.build();
+    }
+
+    /** Enchantments (they change how fast the client digs and swims), what the tooltip hides, potion effects, whose head it is. */
+    private static boolean more(ItemStack stack, CompoundBinaryTag.Builder root) {
+        boolean any = false;
+        var worn = stack.get(DataComponents.ENCHANTMENTS);
+        if (worn != null && !worn.enchantments().isEmpty()) { root.put("ench", enchantments(worn)); any = true; }
+        else if (Boolean.TRUE.equals(stack.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE))) {
+            root.put("ench", ListBinaryTag.empty());
+            any = true;
+        }
+        var stored = stack.get(DataComponents.STORED_ENCHANTMENTS);
+        if (stored != null && !stored.enchantments().isEmpty()) { root.put("StoredEnchantments", enchantments(stored)); any = true; }
+        if (stack.has(DataComponents.UNBREAKABLE)) { root.putByte("Unbreakable", (byte) 1); any = true; }
+        var shown = stack.get(DataComponents.TOOLTIP_DISPLAY);
+        if (shown != null) {
+            var hidden = shown.hiddenComponents();
+            int flags = shown.hideTooltip() ? 63 : (hidden.contains(DataComponents.ENCHANTMENTS) ? 1 : 0)
+                    | (hidden.contains(DataComponents.ATTRIBUTE_MODIFIERS) ? 2 : 0)
+                    | (hidden.contains(DataComponents.UNBREAKABLE) ? 4 : 0)
+                    | (hidden.contains(DataComponents.POTION_CONTENTS) || hidden.contains(DataComponents.STORED_ENCHANTMENTS) ? 32 : 0);
+            if (flags != 0) { root.putInt("HideFlags", flags); any = true; }
+        }
+        var potion = stack.get(DataComponents.POTION_CONTENTS);
+        if (potion != null && !potion.customEffects().isEmpty()) {
+            ListBinaryTag.Builder<CompoundBinaryTag> list = ListBinaryTag.builder(net.kyori.adventure.nbt.BinaryTagTypes.COMPOUND);
+            for (var e : potion.customEffects()) {
+                int id = LegacyPlayS2C.legacyEffectId(e.id().key().value());
+                if (id > 0) list.add(CompoundBinaryTag.builder().putByte("Id", (byte) id).putByte("Amplifier", (byte) e.amplifier())
+                        .putInt("Duration", e.duration() < 0 ? 32767 : e.duration()).putByte("Ambient", (byte) (e.isAmbient() ? 1 : 0))
+                        .putByte("ShowParticles", (byte) (e.showParticles() ? 1 : 0)).build());
+            }
+            root.put("CustomPotionEffects", list.build());
+            any = true;
+        }
+        var head = stack.get(DataComponents.PROFILE);
+        if (head != null && head.profile() instanceof net.minestom.server.utils.Either.Left<?, ?>(var value)
+                && value instanceof net.minestom.server.network.player.GameProfile profile) {
+            root.put("SkullOwner", owner(profile.uuid(), profile.name(), profile.properties()));
+            any = true;
+        } else if (head != null && head.profile() instanceof net.minestom.server.utils.Either.Right<?, ?>(var value)
+                && value instanceof net.minestom.server.network.player.ResolvableProfile.Partial part) {
+            root.put("SkullOwner", owner(part.uuid(), part.name(), part.properties()));
+            any = true;
+        }
+        return any;
+    }
+
+    private static CompoundBinaryTag owner(java.util.UUID id, String name,
+                                           List<net.minestom.server.network.player.GameProfile.Property> properties) {
+        CompoundBinaryTag.Builder owner = CompoundBinaryTag.builder();
+        if (name != null && !name.isEmpty()) owner.putString("Name", name);
+        ListBinaryTag.Builder<CompoundBinaryTag> textures = ListBinaryTag.builder(net.kyori.adventure.nbt.BinaryTagTypes.COMPOUND);
+        String key = "";
+        for (var p : properties) {
+            if (!p.name().equals("textures")) continue;
+            key = p.value();
+            CompoundBinaryTag.Builder t = CompoundBinaryTag.builder().putString("Value", p.value());
+            if (p.signature() != null) t.putString("Signature", p.signature());
+            textures.add(t.build());
+        }
+        // the client keeps skins by this id, so a head without one takes it from its picture
+        if (id == null && !key.isEmpty()) id = java.util.UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (id != null) owner.putString("Id", id.toString());
+        if (!key.isEmpty()) owner.put("Properties", CompoundBinaryTag.builder().put("textures", textures.build()).build());
+        return owner.build();
     }
 
     private static CompoundBinaryTag buildNbt(ItemStack stack) {
@@ -72,6 +193,7 @@ final class LegacyItems {
             any = true;
         }
         if (any) root.put("display", display.build());
+        if (more(stack, root)) any = true;
         try {
             net.minestom.server.item.component.CustomData custom = stack.get(DataComponents.CUSTOM_DATA);
             if (custom != null && custom.nbt() != null && custom.nbt().size() > 0) {

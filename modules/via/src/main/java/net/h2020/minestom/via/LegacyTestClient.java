@@ -2,6 +2,7 @@ package net.h2020.minestom.via;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -59,6 +60,8 @@ public final class LegacyTestClient implements AutoCloseable {
     public final Map<Integer, Integer> window = new ConcurrentHashMap<>(), own = new ConcurrentHashMap<>();
     public volatile int windowId, gameMode = -1, food = -1, teleports, respawns, abilities;
     public volatile float health = -1;
+    /** Block changes as sent, by packed 1.8 position: the last id and data of each. */
+    public final Map<Long, Integer> blocks = new ConcurrentHashMap<>();
     /** Movement speed with every modifier, 0.1 when walking. */
     public volatile double walkSpeed = 0.1;
     /** Effects the client shows on its own player. */
@@ -97,6 +100,8 @@ public final class LegacyTestClient implements AutoCloseable {
                 throw new IOException("login refused, packet " + p.id);
             }
         }
+        String to = System.getProperty("lattice.play.dump");
+        if (to != null) dump = new DataOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(to + "/" + username + ".packets", true)));
         Thread.ofVirtual().name("legacy-test-client").start(this::readLoop);
     }
 
@@ -112,7 +117,15 @@ public final class LegacyTestClient implements AutoCloseable {
         }
     }
 
+    /** Everything received, each packet with its length in front, for a check by something that knows 1.8 better. */
+    private DataOutputStream dump;
+
     private void handle(ViaClientProbe.Packet p) throws IOException {
+        if (dump != null) {
+            dump.writeInt(p.data.length - p.offset + 1);
+            dump.write(p.id); // one byte, there are fewer than 128
+            dump.write(p.data, p.offset, p.data.length - p.offset);
+        }
         ViaClientProbe.Cursor c = new ViaClientProbe.Cursor(p.data, p.offset);
         switch (p.id) {
             case 0x00 -> ViaClientProbe.sendKeepAlive(out, c.readVarInt(), compressed, threshold);
@@ -262,7 +275,15 @@ public final class LegacyTestClient implements AutoCloseable {
                     if (speed) walkSpeed = value * times;
                 }
             }
-            case 0x22, 0x23 -> blockChanges++;
+            case 0x22 -> {
+                blockChanges++;
+                int cx = c.readInt(), cz = c.readInt();
+                for (int n = c.readVarInt(); n > 0; n--) {
+                    int at = c.readUnsignedShort(), y = at & 255;
+                    blocks.put(((long) (cx * 16 + (at >> 12)) & 0x3FFFFFF) << 38 | ((long) y & 0xFFF) << 26 | (cz * 16 + (at >> 8 & 15)) & 0x3FFFFFF, c.readVarInt());
+                }
+            }
+            case 0x23 -> { blockChanges++; blocks.put(c.readLong(), c.readVarInt()); }
             case 0x25 -> cracks++;
             case 0x29 -> sounds.merge(c.readString(), 1, Integer::sum);
             case 0x2A -> particles++;
@@ -380,6 +401,26 @@ public final class LegacyTestClient implements AutoCloseable {
         write(0x08, b -> { for (int i = 0; i < 8; i++) b.write(0xFF); b.write(0xFF); two(b, -1); b.write(new byte[3]); });
     }
 
+    private static long packed(int x, int y, int z) {
+        return ((long) x & 0x3FFFFFF) << 38 | ((long) y & 0xFFF) << 26 | (long) z & 0x3FFFFFF;
+    }
+
+    private static void eight(ByteArrayOutputStream b, long v) { for (int i = 56; i >= 0; i -= 8) b.write((int) (v >> i)); }
+
+    /** The last change of a block this client was told, id in the upper bits and data in the lower four; -1 for none. */
+    public int block(int x, int y, int z) { return blocks.getOrDefault(packed(x, y, z), -1); }
+
+    /** Right click on a face of a block: 0 bottom, 1 top, 2 north, 3 south, 4 west, 5 east. */
+    public void useOn(int x, int y, int z, int face) throws IOException {
+        write(0x08, b -> { eight(b, packed(x, y, z)); b.write(face); two(b, -1); b.write(new byte[]{8, 8, 8}); });
+        write(0x0A, b -> { });
+    }
+
+    /** {@code status}: 0 start digging, 1 stop, 2 done, 3 drop the stack, 4 drop one, 5 let go of the item. */
+    public void dig(int status, int x, int y, int z, int face) throws IOException {
+        write(0x07, b -> { b.write(status); eight(b, packed(x, y, z)); b.write(face); });
+    }
+
     /** {@code kind}: 0 right click, 1 hit. */
     public void entity(int id, int kind) throws IOException {
         if (kind == 1) write(0x0A, b -> { });
@@ -394,6 +435,7 @@ public final class LegacyTestClient implements AutoCloseable {
 
     @Override public void close() {
         closed = true;
+        try { if (dump != null) dump.flush(); } catch (IOException ignored) { }
         try { sock.close(); } catch (IOException ignored) { }
     }
 }

@@ -106,7 +106,6 @@ final class LegacyPlayC2S {
                 s.playerZ = z;
                 s.onGround = onGround;
                 s.modern().writeClient(ConnectionState.PLAY, new ClientPlayerPositionPacket(new Vec(x, y, z), onGround, false));
-                s.sendTeleportConfirmIfPending();
             }
             case 0x05 -> { // Player Look
                 float yaw = r.readFloat();
@@ -130,9 +129,9 @@ final class LegacyPlayC2S {
                 s.playerYaw = yaw;
                 s.playerPitch = pitch;
                 s.onGround = onGround;
+                if (s.awaitsTeleport() && s.answersTeleport(x, y, z)) s.confirmTeleport(x, y, z, yaw, pitch);
                 s.modern().writeClient(ConnectionState.PLAY, new ClientPlayerPositionAndRotationPacket(
                         new Pos(x, y, z, yaw, pitch), onGround, false));
-                s.sendTeleportConfirmIfPending();
             }
             case 0x07 -> { // Digging
                 int status = r.readVarInt();
@@ -187,6 +186,10 @@ final class LegacyPlayC2S {
                 int entityId = r.readVarInt();
                 int action = r.readVarInt();
                 int jump = r.readVarInt();
+                if (action == 0 || action == 1) { // sneaking is a key now
+                    s.sneaking = action == 0;
+                    s.sendInput();
+                }
                 ClientEntityActionPacket.Action modern = switch (action) {
                     case 2 -> ClientEntityActionPacket.Action.LEAVE_BED;
                     case 3 -> ClientEntityActionPacket.Action.START_SPRINTING;
@@ -200,9 +203,10 @@ final class LegacyPlayC2S {
                 }
             }
             case 0x0C -> { // Steer vehicle: 3 floats/byte
-                r.readFloat();
-                r.readFloat();
-                r.readUnsignedByte();
+                float side = r.readFloat();
+                float ahead = r.readFloat();
+                int keys = r.readUnsignedByte();
+                s.steer(side, ahead, (keys & 1) != 0, (keys & 2) != 0);
             }
             case 0x0D -> { // Close window
                 int windowId = r.readUnsignedByte();
@@ -263,11 +267,8 @@ final class LegacyPlayC2S {
             }
             case 0x14 -> { // Tab complete
                 String text = r.readString();
-                boolean assumeCommand = r.readBoolean();
-                boolean hasPosition = r.readBoolean();
-                if (hasPosition) {
-                    r.readLong();
-                }
+                if (r.readBoolean()) r.readPosition(); // the block looked at
+                s.completing = text;
                 s.modern().writeClient(ConnectionState.PLAY, new ClientTabCompletePacket(s.nextSequence(), text));
             }
             case 0x15 -> { // Client settings
