@@ -8,7 +8,7 @@ import net.h2020.minestom.ai.compat.block.Block;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
+
 
 /**
  * Navigation health counters per world family (map), for measuring how often bots get stuck or fail to plan.
@@ -28,10 +28,10 @@ public final class NavStats {
 
     public static final class Counters {
         public long navTicks, stuck, stuckPartial, stuckFails, noPath, searchFails;
-        public final Map<String, Integer> blocks = new TreeMap<>();
+        public final Map<String, Integer> blocks = new java.util.concurrent.ConcurrentSkipListMap<>();
     }
 
-    private static final Map<String, Counters> BY_MAP = new TreeMap<>();
+    private static final Map<String, Counters> BY_MAP = new java.util.concurrent.ConcurrentSkipListMap<>();
 
     public static String key(World w) {
         if (w == null) return "?";

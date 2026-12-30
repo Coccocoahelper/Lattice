@@ -42,6 +42,7 @@ final class EatTest {
         for (ItemStack stack : new ItemStack[]{SkywarsPotions.potion(PotionType.SWIFTNESS, 2, false).withAmount(2),
                 Shop.deliver(ShopItem.JUMP_POTION, "red", 0).withAmount(2), Shop.deliver(ShopItem.INVISIBILITY_POTION, "red", 0).withAmount(2)})
             bad += eat(catalog, stack, "client") ? 0 : 1;
+        bad += eat(catalog, SkywarsPotions.potion(PotionType.SWIFTNESS, 2, true).withAmount(2), "splash") ? 0 : 1;
         System.out.println("[eat] " + (bad == 0 ? "PASSED" : "FAILED: " + bad));
         return true;
     }
@@ -67,7 +68,7 @@ final class EatTest {
         game.forceStart();
         for (int i = 0; i < 5; i++) BotGameTrace.step();
         p.setGameMode(GameMode.SURVIVAL);
-        p.teleport(new Pos(0.5, 200, 0.5)).join();
+        p.teleport(new Pos(0.5, 200, 0.5, 0, who.equals("splash") ? 90 : 0)).join();
         for (int i = 0; i < 10; i++) BotGameTrace.step();
         p.getInventory().clear();
         p.setHeldItemSlot((byte) 0);
@@ -77,7 +78,8 @@ final class EatTest {
         p.setFoodSaturation(0);
         net.h2020.minestom.ai.MinestomController keys = null;
         if (bot != null) { keys = new net.h2020.minestom.ai.MinestomController(bot); keys.setRightHeld(true); keys.tickBody(); }
-        else UseItemListener.useItemListener(new ClientUseItemPacket(PlayerHand.MAIN, 0, 0, 0), p);
+        else UseItemListener.useItemListener(new ClientUseItemPacket(PlayerHand.MAIN, 0, 0, who.equals("splash") ? 90 : 0), p);
+        if (who.equals("splash")) return splash(game, p);
         BotGameTrace.step();
         String start = state(p);
         boolean early = p.getActiveEffects().size() > 0 || p.getFood() > 10 || p.getInventory().getItemStack(0).amount() < 2;
@@ -95,6 +97,16 @@ final class EatTest {
         System.out.println("[eat] " + stack.material().key().value() + " | " + who + " | after one tick: " + start + " | after 46: " + state(p)
                 + " | used up at tick " + done + " | " + (ok ? "right" : "WRONG"));
         if (bot != null) BotRegistry.remove(bot);
+        game.stop();
+        return ok;
+    }
+
+    /** Thrown at the own feet: it works where it breaks, once. */
+    private static boolean splash(SkywarsGame game, Player p) {
+        boolean early = !p.getActiveEffects().isEmpty();
+        for (int i = 0; i < 40; i++) BotGameTrace.step();
+        boolean ok = !early && !p.getActiveEffects().isEmpty() && p.getInventory().getItemStack(0).amount() == 1;
+        System.out.println("[eat] splash potion | client | after 40 ticks: " + state(p) + " | " + (ok ? "right" : "WRONG"));
         game.stop();
         return ok;
     }

@@ -608,7 +608,14 @@ public enum Material {
      * Modern Minestom item key -> compat material. Unknown items become AIR instead of stone: a stone fallback
      * makes tools and junk look like build blocks, and the bot then places stone with them.
      */
-    public static Material fromItemKey(String key) { return fromKey(key, AIR); }
+    public static Material fromItemKey(String key) {
+        if (key == null) return AIR;
+        Material m = ITEMS.get(key);
+        if (m == null) ITEMS.put(key, m = fromKey(key, AIR));
+        return m;
+    }
+    /** Every bot looks through its hotbar many times a tick. */
+    private static final java.util.Map<String, Material> ITEMS = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static Material fromKey(String key, Material unknown) {
         if (key == null) return AIR;

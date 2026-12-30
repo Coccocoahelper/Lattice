@@ -5,7 +5,7 @@ import net.h2020.minestom.ai.compat.World;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
+
 
 /**
  * SkyWars behaviour counters per map, for measuring decision making: the first plan each bot picks after looting
@@ -21,18 +21,18 @@ public final class SwStats {
 
     static final class Counters {
         int bots;
-        final Map<String, Integer> firstPlan = new TreeMap<>();
-        final Map<String, Integer> plans = new TreeMap<>();
-        final Map<String, Integer> fights = new TreeMap<>();
-        final Map<String, Integer> kills = new TreeMap<>();
-        final Map<String, Integer> reactions = new TreeMap<>();
+        final Map<String, Integer> firstPlan = new java.util.concurrent.ConcurrentSkipListMap<>();
+        final Map<String, Integer> plans = new java.util.concurrent.ConcurrentSkipListMap<>();
+        final Map<String, Integer> fights = new java.util.concurrent.ConcurrentSkipListMap<>();
+        final Map<String, Integer> kills = new java.util.concurrent.ConcurrentSkipListMap<>();
+        final Map<String, Integer> reactions = new java.util.concurrent.ConcurrentSkipListMap<>();
         final List<Double> firstFightSec = new ArrayList<>();
         int earlyStuck, earlyFails, earlyLootFails, earlyDeaths;
         double earlyPlanningSec;
         int earlyBots;
     }
 
-    private static final Map<String, Counters> BY_MAP = new TreeMap<>();
+    private static final Map<String, Counters> BY_MAP = new java.util.concurrent.ConcurrentSkipListMap<>();
 
     private static Counters of(World w) {
         return BY_MAP.computeIfAbsent(net.h2020.minestom.ai.nav.NavStats.key(w), k -> new Counters());

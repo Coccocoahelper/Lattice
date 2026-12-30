@@ -99,8 +99,8 @@ the Minestom port, split into Gradle modules mirroring `main`'s layout, plus thi
     persisted 21-slot layout (namespace `bedwars.quickbuy` in the profile), shift-click on a category item opens
     the "Adding to Quick Buy..." picker and shift-click on a Quick Buy slot clears it.
   - `ItemEffects` — consumables: potions map their type to an effect/amplifier/duration (Swiftness -> Speed 3:00,
-    Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption; wired to
-    `PlayerUseItemEvent`.
+    Strong Swiftness -> Speed II 1:30), the golden apple gives Regeneration + Absorption. In a
+    game Polyp's ConsumableSystem applies them when the item is eaten up; `-Dlattice.eattest=true` checks it.
   - `MobGadgets` — Bedbug (silverfish, 15 s) and Dream Defender (iron golem, 240 s), with their labels and a
     lifetime task. Using a snowball in a game throws a SNOWBALL projectile that hatches into a Bedbug where it
     stops; using the golem spawn egg spawns a Dream Defender at the player. Both chase: every 10 ticks they step
@@ -860,7 +860,7 @@ Gaps/limits:
   (`MapImporter.forges`); 58 maps had theirs 2 to 15 blocks beside it and have their bases from it now. The shared
   generators are the ore pads that lie evenly around the middle with ground around them; 73 maps had none, too many or
   some inside blocks. `-Dlattice.mapcheck="BEDWARS/.*"` checks ground under everybody, whole beds, open ways from the
-  spawn to bed, forge and shops, shared generators and equal distances for all teams: 214 of 226 maps pass. The rest:
+  spawn to bed, forge and shops, shared generators and equal distances for all teams: 215 of 226 maps pass. The rest:
   no diamond generator on Crypt, Fort Doon, Ironclad, Lucky Rush, Scorched Sands and Varyth, no emerald generator on
   Crogorm, Fruitbrawl, Mirage and Silver Birch (none of their ore blocks looks like a pad), One Block has neither and
   spawns over the void. Tuzi and Solace pass, but their forges are not in a square of slabs.
@@ -1044,3 +1044,7 @@ closed in the Minestom practice module. Replay and telemetry are ported in the M
 The 1.8 client path is the in-process via module on 25566. The remaining
 "still on main" items are the documented platform/scope gaps: `mapimportdir`/`slimeimport`/`convert`, full virtual-client bot
 physics/cheats, and the Bed Wars/Practice limits listed above. The Bukkit modules go once each has a replacement.
+- `-Dlattice.botgame=<map>` plays SkyWars modes too (`-Dlattice.botgame.mode=solo_normal`) and counts what a body cannot
+  do: hanging in the air, faster than a sprint jump, turned over 90 degrees in a tick. `-Dlattice.loadtest=<games>` runs
+  that many full games in one server and prints the tick times. Both need `-Dlattice.manualticks=true`.
+- SkyWars: every block but the cages can be broken, as on `main`; `BlockDrops` has the 1.8 drops for both games.

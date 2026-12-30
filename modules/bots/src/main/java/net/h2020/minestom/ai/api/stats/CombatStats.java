@@ -3,7 +3,7 @@ package net.h2020.minestom.ai.api.stats;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
+
 
 /**
  * Always-on, cheap PvP telemetry for bots (/bot pvp stats): how often each fight behaviour / item is used per
@@ -19,7 +19,7 @@ public final class CombatStats {
 
     public static void log(String s) { if (debug) net.h2020.minestom.ai.compat.Bukkit.getLogger().info("[pvpdebug] " + s); }
 
-    private static final Map<String, double[]> C = new TreeMap<>();
+    private static final Map<String, double[]> C = new java.util.concurrent.ConcurrentSkipListMap<>();
     private static final long[] combatTicks = new long[2], gameTicks = new long[2];
     private static long since = System.currentTimeMillis();
 
@@ -103,9 +103,7 @@ public final class CombatStats {
     }
 
     public static void add(String key, double n) {
-        double[] v = C.get(key);
-        if (v == null) C.put(key, v = new double[2]);
-        v[seg()] += n;
+        C.computeIfAbsent(key, k -> new double[2])[seg()] += n;
     }
 
     /** One bot tick inside a game (alive, able to act); engaged = in a fight. */
