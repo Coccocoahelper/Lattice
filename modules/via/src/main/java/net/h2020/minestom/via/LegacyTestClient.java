@@ -52,6 +52,18 @@ public final class LegacyTestClient implements AutoCloseable {
     public volatile int unknownSpawns, blockChanges, objects, cracks, particles, malformed;
     public volatile double x, y, z;
     public volatile String closedBy;
+    /** Chat, titles and window titles as they arrived, in the 1.8 text format. */
+    public final java.util.List<String> chat = new java.util.concurrent.CopyOnWriteArrayList<>();
+    public volatile String title = "", windowTitle = "";
+    /** Item ids of the open window (or, with id 0, of the own inventory), -1 for an empty slot. */
+    public final Map<Integer, Integer> window = new ConcurrentHashMap<>(), own = new ConcurrentHashMap<>();
+    public volatile int windowId, gameMode = -1, food = -1, teleports, respawns, abilities;
+    public volatile float health = -1;
+    /** Movement speed with every modifier, 0.1 when walking. */
+    public volatile double walkSpeed = 0.1;
+    /** Effects the client shows on its own player. */
+    public final java.util.Set<Integer> effects = ConcurrentHashMap.newKeySet();
+    private volatile int self = -1;
 
     private final Socket sock = new Socket();
     private final OutputStream out;
@@ -110,7 +122,33 @@ public final class LegacyTestClient implements AutoCloseable {
                 ViaClientProbe.writeString(cs, "en_US");
                 cs.write(new byte[]{8, 0, 1, 0x7F});
                 ViaClientProbe.send(out, cs.toByteArray(), compressed, threshold);
+                self = c.readInt();
+                gameMode = c.readUnsignedByte() & 7;
             }
+            case 0x02 -> { String line = c.readString(); if (c.readByte() != 2) chat.add(line); }
+            case 0x06 -> { health = c.readFloat(); food = c.readVarInt(); }
+            case 0x07 -> { c.readInt(); c.readByte(); gameMode = c.readUnsignedByte() & 7; respawns++; players.clear(); effects.clear(); }
+            case 0x2B -> { if (c.readUnsignedByte() == 3) gameMode = (int) c.readFloat(); }
+            case 0x2D -> { windowId = c.readUnsignedByte(); c.readString(); windowTitle = c.readString(); window.clear(); }
+            case 0x2E -> { windowId = 0; windowTitle = ""; }
+            case 0x2F -> {
+                int w = c.readByte(), slot = (short) c.readUnsignedShort(), item = (short) c.readUnsignedShort();
+                if (w == 0) own.put(slot, item); else if (w == windowId) window.put(slot, item);
+            }
+            case 0x30 -> {
+                int w = c.readUnsignedByte(), n = c.readUnsignedShort();
+                Map<Integer, Integer> into = w == 0 ? own : window;
+                for (int i = 0; i < n && c.remaining() >= 2; i++) {
+                    int item = (short) c.readUnsignedShort();
+                    into.put(i, item);
+                    if (item < 0) continue;
+                    c.readByte();
+                    c.readUnsignedShort();
+                    c.skipNbt();
+                }
+            }
+            case 0x39 -> abilities = c.readUnsignedByte();
+            case 0x45 -> { if (c.readVarInt() == 0) title = c.readString(); }
             case 0x04 -> {
                 Seen e = players.get(c.readVarInt());
                 int slot = c.readUnsignedShort();
@@ -128,6 +166,7 @@ public final class LegacyTestClient implements AutoCloseable {
             }
             case 0x08 -> {
                 x = c.readDouble(); y = c.readDouble(); z = c.readDouble();
+                teleports++;
                 float yaw = c.readFloat(), pitch = c.readFloat();
                 ByteArrayOutputStream pos = new ByteArrayOutputStream();
                 ViaClientProbe.writeVarInt(pos, 0x06);
@@ -204,8 +243,24 @@ public final class LegacyTestClient implements AutoCloseable {
                 }
             }
             case 0x1D, 0x1E -> {
-                Seen e = players.get(c.readVarInt());
-                if (e != null && c.readByte() == 14) e.invisible = p.id == 0x1D;
+                int id = c.readVarInt(), effect = c.readByte();
+                if (id == self) { if (p.id == 0x1D) effects.add(effect); else effects.remove(effect); }
+                Seen e = players.get(id);
+                if (e != null && effect == 14) e.invisible = p.id == 0x1D;
+            }
+            case 0x20 -> {
+                if (c.readVarInt() != self) return;
+                for (int n = c.readInt(); n > 0; n--) {
+                    boolean speed = c.readString().equals("generic.movementSpeed");
+                    double value = c.readDouble(), times = 1;
+                    for (int m = c.readVarInt(); m > 0; m--) {
+                        c.readLong(); c.readLong();
+                        double by = c.readDouble();
+                        int how = c.readByte();
+                        if (how == 0) value += by; else times *= 1 + by;
+                    }
+                    if (speed) walkSpeed = value * times;
+                }
             }
             case 0x22, 0x23 -> blockChanges++;
             case 0x25 -> cracks++;
@@ -290,6 +345,52 @@ public final class LegacyTestClient implements AutoCloseable {
             }
         }
     }
+
+    /** Writes one packet body: the id, then what {@code body} adds. */
+    private void write(int id, Body body) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        ViaClientProbe.writeVarInt(b, id);
+        body.to(b);
+        ViaClientProbe.send(out, b.toByteArray(), compressed, threshold);
+    }
+
+    private interface Body { void to(ByteArrayOutputStream b) throws IOException; }
+
+    private static void two(ByteArrayOutputStream b, int v) { b.write(v >> 8); b.write(v); }
+
+    public void say(String text) throws IOException { write(0x01, b -> ViaClientProbe.writeString(b, text)); }
+
+    /** What the respawn button sends. */
+    public void respawn() throws IOException { write(0x16, b -> b.write(0)); }
+
+    public void moveTo(double x, double y, double z, float yaw, float pitch, boolean ground) throws IOException {
+        this.x = x; this.y = y; this.z = z;
+        write(0x06, b -> {
+            for (double d : new double[]{x, y, z}) ViaClientProbe.writeDouble(b, d);
+            ViaClientProbe.writeFloat(b, yaw);
+            ViaClientProbe.writeFloat(b, pitch);
+            b.write(ground ? 1 : 0);
+        });
+    }
+
+    public void hold(int slot) throws IOException { write(0x09, b -> two(b, slot)); }
+
+    /** Right click in the air with the held item. */
+    public void use() throws IOException {
+        write(0x08, b -> { for (int i = 0; i < 8; i++) b.write(0xFF); b.write(0xFF); two(b, -1); b.write(new byte[3]); });
+    }
+
+    /** {@code kind}: 0 right click, 1 hit. */
+    public void entity(int id, int kind) throws IOException {
+        if (kind == 1) write(0x0A, b -> { });
+        write(0x02, b -> { ViaClientProbe.writeVarInt(b, id); ViaClientProbe.writeVarInt(b, kind); });
+    }
+
+    public void click(int slot, int button, int mode) throws IOException {
+        write(0x0E, b -> { b.write(windowId); two(b, slot); b.write(button); two(b, 1); b.write(mode); two(b, -1); });
+    }
+
+    public void closeWindow() throws IOException { int w = windowId; windowId = 0; write(0x0D, b -> b.write(w)); }
 
     @Override public void close() {
         closed = true;

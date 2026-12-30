@@ -12,12 +12,27 @@ public final class SelfTestModule implements LatticeModule {
                 || MapImportTest.audit(catalog) || MapCheck.run(catalog)
                 || ProjectileTest.run(catalog)
                 || EatTest.run(catalog)
-                || LoadTest.run(catalog)) {
+                || LoadTest.run(catalog)
+                || PlayTest.run(catalog)) {
             System.exit(0);
         }
         MenuStyleTest.run();
         MapImportTest.run(catalog);
         SelfTest.run(catalog);
+    }
+
+    /**
+     * Keeps the server between two ticks until the returned action runs. What is measured tick by tick from the test's
+     * own thread must not have a server tick fall in the middle, which happens on a busy machine.
+     */
+    static Runnable holdTicks() {
+        java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1), go = new java.util.concurrent.CountDownLatch(1);
+        net.minestom.server.MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            held.countDown();
+            try { go.await(60, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        });
+        try { held.await(10, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        return go::countDown;
     }
 
     /** Fills a game on the server's own tick, as the queue does: two threads showing players to each other can lock up. */

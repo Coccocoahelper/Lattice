@@ -796,6 +796,29 @@ final class ViaClientProbe {
             return data.length - pos;
         }
 
+        /** Steps over an item's tag: a lone 0, or a named compound. */
+        void skipNbt() throws IOException {
+            int type = readUnsignedByte();
+            if (type == 0) return;
+            readBytes(readUnsignedShort());
+            skipTag(type);
+        }
+
+        private void skipTag(int type) throws IOException {
+            switch (type) {
+                case 1 -> readBytes(1);
+                case 2 -> readBytes(2);
+                case 3, 5 -> readBytes(4);
+                case 4, 6 -> readBytes(8);
+                case 7 -> readBytes(readInt());
+                case 8 -> readBytes(readUnsignedShort());
+                case 9 -> { int of = readUnsignedByte(); for (int n = readInt(); n > 0; n--) skipTag(of); }
+                case 10 -> { for (int of; (of = readUnsignedByte()) != 0; ) { readBytes(readUnsignedShort()); skipTag(of); } }
+                case 11 -> readBytes(4 * readInt());
+                default -> throw new IOException("bad tag type " + type);
+            }
+        }
+
         String readString() throws IOException {
             int len = readVarInt();
             if (len < 0 || len > 2 * 1024 * 1024) throw new IOException("bad string length " + len);

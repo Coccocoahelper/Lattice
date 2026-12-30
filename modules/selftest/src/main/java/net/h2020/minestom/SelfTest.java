@@ -2675,6 +2675,7 @@ public final class SelfTest {
                     + " ok=" + kbOk + " (expect polypHit=true knockback=true, x=0.400 b/t, x="
                     + String.format(java.util.Locale.ROOT, "%.3f", 0.4 * tps) + " b/s, ok=true)");
 
+            Runnable ticksAgain = SelfTestModule.holdTicks();
             // Horizontal knockback against the real 1.8 client law: a grounded victim's first tick still uses
             // ground friction (0.6*0.91), then air drag; an airborne victim uses 0.91 from the first tick. The
             // user-visible symptom was bots sliding too far (2.714 vs 1.788 blocks over the first 10 ticks, and
@@ -2933,6 +2934,7 @@ public final class SelfTest {
                     + " sprint=" + vSPeak + " jumpApex=" + vJpPeak
                     + " ok=" + verticalKbOk + " (expect ok=true)");
 
+            ticksAgain.run();
             // Large knockback physics on a clean 51x51 stone platform: the entity tick must not decay the
             // controller's velocity (BotPlayer owns movement), open-air travel matches vanilla 0.91 drag, the
             // bot's own airborne input cannot cancel the knockback arc, and an embedded body can still escape.

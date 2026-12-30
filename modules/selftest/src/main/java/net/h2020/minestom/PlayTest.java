@@ -1,0 +1,441 @@
+package net.h2020.minestom;
+
+import net.h2020.minestom.via.LegacyTestClient;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.Player;
+import net.minestom.server.entity.damage.DamageType;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+/**
+ * Whole games as a person plays them, through real 1.8 connections: join by command, start, fall into the void, buy,
+ * lose the connection and come back, watch, lose, win, play again, and stand in the lobby afterwards with nothing left
+ * over. {@code -Dlattice.play=bedwars,skywars,duels,practice}.
+ */
+final class PlayTest {
+
+    private static int failures;
+    private static MapCatalog catalog;
+
+    private PlayTest() { }
+
+    static boolean run(MapCatalog maps) {
+        String what = System.getProperty("lattice.play");
+        if (what == null || what.isBlank()) return false;
+        catalog = maps;
+        try {
+            Path cfg = Files.createTempFile("playtest", ".yml");
+            Files.writeString(cfg, "core:\n  bot-fill:\n    speed: 12\nbedwars:\n  countdown: 6\n");
+            System.setProperty("lattice.config", cfg.toString());
+            LatticeConfig.reload();
+            Files.deleteIfExists(cfg);
+            Thread.sleep(3000);
+            for (String part : what.split(",")) {
+                System.out.println("[play] == " + part);
+                try {
+                    switch (part) {
+                        case "bedwars" -> bedwars();
+                        case "skywars" -> lastOne("solo_normal", "SKYWARS");
+                        case "skyteams" -> lastOne("teams_insane", "SKYWARS");
+                        case "duels" -> { for (GameModes.Mode m : GameModes.all()) if (m.family().equals("DUELS")) lastOne(m.id(), "DUELS"); }
+                        case "practice" -> practice();
+                        case "memory" -> memory();
+                        case "load" -> load();
+                        default -> check(false, "unknown part " + part);
+                    }
+                } catch (Throwable t) {
+                    failures++;
+                    t.printStackTrace(System.out);
+                }
+            }
+        } catch (Throwable t) {
+            failures++;
+            t.printStackTrace(System.out);
+        }
+        System.out.println("[play] " + (failures == 0 ? "PASSED" : "FAILED: " + failures + " checks"));
+        return true;
+    }
+
+    private static void bedwars() throws Exception {
+        try (LegacyTestClient w = new LegacyTestClient("PlayWatch")) {
+            LegacyTestClient c = new LegacyTestClient("PlayOne");
+            Player p = player("PlayOne"), watcher = player("PlayWatch");
+            inLobby(c, p, "after login");
+            BedwarsGame g = (BedwarsGame) join(c, p, "bedwars_eight_one");
+            check(c.gameMode != 3 && !p.getInventory().getItemStack(8).isAir(), "waiting: a leave item in the last slot");
+            await(() -> g.state() == BedwarsGame.State.PLAYING, 40);
+            Thread.sleep(1500);
+            String team = g.teamOf(p.getUuid());
+            check(team != null && c.gameMode == 0 && c.health == 20f, "start: team " + team + ", mode " + c.gameMode + ", health " + c.health);
+            check(near(c, g.teamSpawn(team), 3), "start: the client stands at its team's spawn");
+            check(c.own.containsValue(268), "start: wooden sword in the hotbar, " + c.own);
+
+            // the shop, bought with a click
+            Pos npc = onTick(() -> { p.getInventory().addItemStack(ItemStack.of(Material.IRON_INGOT, 64)); return g.npcFor(team, BedwarsGame.NpcKind.ITEM_SHOP).getPosition(); });
+            onTick(() -> { p.teleport(npc.add(1.5, 0, 0)); return null; });
+            Thread.sleep(700);
+            c.entity(g.npcFor(team, BedwarsGame.NpcKind.ITEM_SHOP).getEntityId(), 0);
+            await(() -> c.windowId != 0, 3);
+            check(c.windowId != 0 && c.window.size() > 20, "shop: opens with " + c.window.size() + " slots, " + c.windowTitle);
+            c.click(19, 0, 0);
+            await(() -> count(p, "WOOL") >= 16, 3);
+            check(count(p, "WOOL") == 16 && count(p, "IRON_INGOT") == 60, "shop: 16 wool for 4 iron, " + count(p, "WOOL") + " wool, " + count(p, "IRON_INGOT") + " iron left");
+            c.closeWindow();
+
+            Thread.sleep(300);
+            check(c.own.containsValue(35), "shop: the client has the wool in a slot " + c.own.values().stream().filter(i -> i > 0).toList());
+            onTick(() -> { p.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.SPEED, 1, 60)); return null; });
+            Thread.sleep(600);
+            check(Math.abs(c.walkSpeed - 0.14) < 1e-6, "speed II: the client walks at " + c.walkSpeed);
+            await(() -> p.getActiveEffects().isEmpty(), 5);
+            Thread.sleep(300);
+            check(Math.abs(c.walkSpeed - 0.1) < 1e-6, "speed over: the client walks at " + c.walkSpeed);
+
+            // the void, with the bed still there
+            stepOff(p);
+            fall(c, () -> c.gameMode == 3 || g.respawning(p.getUuid()));
+            check(g.respawning(p.getUuid()), "void: waits for the respawn");
+            await(() -> !g.respawning(p.getUuid()), 9);
+            Thread.sleep(700);
+            check(c.gameMode == 0 && c.health == 20f && near(c, g.teamSpawn(team), 3) && count(p, "WOOL") == 0 && p.getGameMode() == GameMode.SURVIVAL,
+                    "void: back at the spawn, mode " + c.gameMode + ", health " + c.health + ", wool " + count(p, "WOOL"));
+
+            // somebody watches
+            w.say("/spectate PlayOne");
+            await(() -> watcher.getInstance() == g.instance(), 5);
+            Thread.sleep(700);
+            check(watcher.getInstance() == g.instance() && g.teamOf(watcher.getUuid()) == null, "spectate: in the game's world without a team");
+            check(!c.players.values().stream().anyMatch(s -> s.name.equals("PlayWatch") && !s.invisible), "spectate: the player does not see the watcher");
+            Player watched = watcher;
+            onTick(() -> { watched.teleport(p.getPosition().add(1, 0, 0)); return null; });
+            Thread.sleep(300);
+            float before = p.getHealth();
+            w.entity(p.getEntityId(), 1);
+            Thread.sleep(300);
+            check(p.getHealth() >= before, "spectate: a watcher's hit does nothing");
+            w.say("/lobby");
+            await(() -> Lobby.isInLobby(watcher), 5);
+            Thread.sleep(600);
+            inLobby(w, watcher, "after watching");
+
+            // the connection drops and comes back
+            c.close();
+            await(() -> !p.isOnline(), 5);
+            Thread.sleep(300);
+            check(!g.eliminated(team) && g.canRejoin(p.getUuid()), "lost connection: the team keeps its place");
+            Thread.sleep(1500);
+            LegacyTestClient d = new LegacyTestClient("PlayOne");
+            Player q = player("PlayOne");
+            await(() -> d.chat.stream().anyMatch(l -> l.contains("rejoin")), 5);
+            check(d.chat.stream().anyMatch(l -> l.contains("rejoin")), "login again: the rejoin line is shown");
+            d.say("/rejoin");
+            await(() -> q.getInstance() == g.instance(), 5);
+            Thread.sleep(700);
+            check(team.equals(g.teamOf(q.getUuid())) && d.gameMode == 0 && near(d, g.teamSpawn(team), 3), "rejoin: back on " + g.teamOf(q.getUuid()) + ", mode " + d.gameMode);
+
+            // out for good
+            w.say("/spectate PlayOne");
+            onTick(() -> g.breakBed(team));
+            stepOff(q);
+            fall(d, () -> g.isOut(q.getUuid()) || g.eliminated(team));
+            Thread.sleep(800);
+            check(g.eliminated(team) && !q.isDead(), "final death: the team is out");
+            check(q.getInstance() == g.instance() && d.health > 0, "final death: still watching the game, mode " + d.gameMode + ", health " + d.health);
+            Thread.sleep(3000);
+            d.say("/playagain");
+            LatticeGame[] next = new LatticeGame[1];
+            await(() -> (next[0] = game(q)) != null && next[0] != g, 10);
+            check(next[0] != null && next[0] != g && next[0].gameModeId().equals("bedwars_eight_one"), "play again: a new game of the same mode, last line " + d.chat.getLast());
+            BedwarsGame n = (BedwarsGame) next[0];
+            Thread.sleep(800);
+            clean(q, "waiting for the next game", false);
+            await(() -> n.state() == BedwarsGame.State.PLAYING, 40);
+            Thread.sleep(1000);
+            String mine = n.teamOf(q.getUuid());
+            check(mine != null && d.gameMode == 0 && near(d, n.teamSpawn(mine), 3), "next game: starts on " + mine);
+
+            // and a win
+            for (String t : new java.util.ArrayList<>(n.teams().keySet())) if (!t.equals(mine)) {
+                onTick(() -> n.breakBed(t));
+                for (java.util.UUID id : n.teamIds(t)) onTick(() -> { kill(id); return null; });
+            }
+            await(() -> n.state() == BedwarsGame.State.ENDING, 10);
+            Thread.sleep(500);
+            check(n.state() == BedwarsGame.State.ENDING && d.title.contains("VICTORY"), "win: " + n.state() + ", title " + d.title);
+            await(() -> Lobby.isInLobby(q), 40);
+            Thread.sleep(800);
+            check(Lobby.isInLobby(q), "win: back in a lobby when it is over");
+            inLobby(d, q, "after the win");
+            await(() -> BotRegistry.count() == 0 || game(q) == null && onlyWatched(g), 20);
+            d.close();
+        }
+    }
+
+    private static boolean onlyWatched(BedwarsGame g) { return g.state() != BedwarsGame.State.WAITING; }
+
+    /** SkyWars and Duels: the last one alive wins. */
+    private static void lastOne(String mode, String family) throws Exception {
+        System.out.println("[play] -- " + mode);
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne"); LegacyTestClient w = new LegacyTestClient("PlayWatch")) {
+            Player p = player("PlayOne"), watcher = player("PlayWatch");
+            inLobby(c, p, "after login");
+            LatticeGame g = join(c, p, mode);
+            Thread.sleep(500);
+            if (!family.equals("DUELS")) clean(p, "waiting", false);
+            await(() -> g.gameState().equals("PLAYING"), 50);
+            Thread.sleep(1200);
+            check(g.gameState().equals("PLAYING") && c.gameMode == 0 && c.health >= 20f, "start: " + g.gameState() + ", mode " + c.gameMode + ", health " + c.health);
+            check(others(g, p) > 0, "start: " + others(g, p) + " others");
+            // lose
+            stepOff(p);
+            fall(c, () -> !g.gameState().equals("PLAYING") || g.isGhost(p) || c.health <= 0 || game(p) != g);
+            Thread.sleep(1000);
+            if (c.health <= 0) { c.respawn(); Thread.sleep(700); }
+            check(!p.isDead() && c.health > 0, "lost: not stuck on the death screen, health " + c.health + ", mode " + c.gameMode + ", " + g.gameState());
+            if (g.gameState().equals("ENDING")) {
+                await(() -> game(p) != g, 20);
+                Thread.sleep(800);
+            }
+            c.say("/playagain");
+            LatticeGame[] next = new LatticeGame[1];
+            await(() -> (next[0] = game(p)) != null && next[0] != g, 12);
+            check(next[0] != null && next[0] != g && next[0].gameModeId().equals(mode), "play again: a new game of the same mode");
+            if (next[0] == null) return;
+            LatticeGame n = next[0];
+            Thread.sleep(500);
+            if (!family.equals("DUELS")) clean(p, "waiting for the next game", false);
+            await(() -> n.gameState().equals("PLAYING"), 50);
+            Thread.sleep(1200);
+            check(c.gameMode == 0 && c.health >= 20f, "next game: mode " + c.gameMode + ", health " + c.health);
+            w.say("/spectate PlayOne");
+            onTick(() -> { p.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.SPEED, 1, 2000)); p.setHealth(9f); p.setFireTicks(200); return null; });
+            for (int round = 0; round < 12 && n.gameState().equals("PLAYING"); round++) {
+                for (Player o : new java.util.ArrayList<>(n.instance().getPlayers())) if (o != p && !n.isGhost(o)) onTick(() -> { kill(o.getUuid()); return null; });
+                Thread.sleep(1500);
+            }
+            check(n.gameState().equals("ENDING") || game(p) != n, "win: " + n.gameState() + ", title " + c.title);
+            await(() -> Lobby.isInLobby(p), 25);
+            Thread.sleep(1000);
+            check(Lobby.isInLobby(p), "win: back in a lobby when it is over");
+            inLobby(c, p, "after the win");
+            {
+                await(() -> Lobby.isInLobby(watcher), 5);
+                Thread.sleep(700);
+                inLobby(w, watcher, "for the watcher after the end");
+            }
+            // leaving in the middle
+            LatticeGame m = join(c, p, mode);
+            await(() -> m.gameState().equals("PLAYING"), 50);
+            Thread.sleep(600);
+            c.say("/lobby");
+            Thread.sleep(300);
+            check(game(p) == m, "leave: asks first");
+            c.say("/lobby");
+            await(() -> Lobby.isInLobby(p), 5);
+            Thread.sleep(800);
+            inLobby(c, p, "after leaving a running game");
+        }
+        await(() -> BotRegistry.count() == 0, 50);
+        StringBuilder where = new StringBuilder();
+        for (Bot b : BotRegistry.all()) {
+            LatticeGame g = game(b.entity());
+            where.append(' ').append(b.entity().getUsername()).append('@').append(g == null ? Lobby.familyOf(b.entity().getInstance()) : g.gameModeId() + " " + g.gameState() + " ghost " + g.isGhost(b.entity()));
+        }
+        check(BotRegistry.count() == 0, "no bots are left: " + BotRegistry.count() + where);
+    }
+
+    /** How long the server stands still while a map is built. */
+    private static void load() {
+        for (String family : new String[]{"BEDWARS", "SKYWARS", "DUELS"}) {
+            java.util.List<Double> ms = new java.util.ArrayList<>();
+            java.util.List<MapInfo> maps = catalog.arenas(family);
+            for (int i = 0; i < 30; i++) {
+                MapInfo map = maps.get(i * maps.size() / 30);
+                var world = MinecraftServer.getInstanceManager().createInstanceContainer();
+                ms.add(onTick(() -> {
+                    long t = System.nanoTime();
+                    new Arena(map, world, Games.current().slimeRoot());
+                    return (System.nanoTime() - t) / 1e6;
+                }));
+                sleep(60);
+                onTick(() -> { MinecraftServer.getInstanceManager().unregisterInstance(world); return null; });
+            }
+            java.util.List<Double> warm = new java.util.ArrayList<>(ms.subList(10, 30));
+            java.util.Collections.sort(warm);
+            System.out.printf(java.util.Locale.ROOT, "[play] %s: a map takes %.0f ms (half of them), %.0f ms at most%n", family, warm.get(10), warm.getLast());
+        }
+    }
+
+    /** Game after game on one server: worlds and memory have to come back when a game is over. */
+    private static void memory() throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne")) {
+            Player p = player("PlayOne");
+            int worlds = MinecraftServer.getInstanceManager().getInstances().size();
+            for (int i = 1; i <= 24; i++) {
+                LatticeGame g = join(c, p, i % 2 == 0 ? "bedwars_eight_one" : "solo_normal");
+                await(() -> g.gamePlayerCount() >= g.minPlayers(), 10);
+                onTick(() -> { g.forceStart(); return null; });
+                Thread.sleep(500);
+                onTick(() -> { g.shutdown(); return null; });
+                await(() -> Lobby.isInLobby(p), 10);
+                Thread.sleep(300);
+                if (i % 8 != 0) continue;
+                Thread.sleep(12000);
+                System.gc();
+                Thread.sleep(300);
+                Runtime rt = Runtime.getRuntime();
+                System.out.println("[play] after " + i + " games: " + (rt.totalMemory() - rt.freeMemory() >> 20) + " MB, "
+                        + (MinecraftServer.getInstanceManager().getInstances().size() - worlds) + " worlds more, "
+                        + Games.current().size() + " games kept");
+            }
+            Thread.sleep(6000);
+            check(MinecraftServer.getInstanceManager().getInstances().size() <= worlds, "every game's world is gone");
+        }
+    }
+
+    private static void practice() throws Exception {
+        try (LegacyTestClient c = new LegacyTestClient("PlayOne")) {
+            Player p = player("PlayOne");
+            for (GameModes.Mode m : GameModes.all()) {
+                if (!m.family().equals("PRACTICE")) continue;
+                System.out.println("[play] -- " + m.id());
+                LatticeGame g = join(c, p, m.id());
+                Thread.sleep(2500);
+                check(c.health > 0 && c.gameMode == 0, m.id() + ": mode " + c.gameMode + ", health " + c.health + ", " + g.gameState());
+                double y = c.y;
+                fall(c, () -> c.y > y - 2 && c.teleports > 0 || c.health <= 0);
+                Thread.sleep(1500);
+                if (c.health <= 0) { c.respawn(); Thread.sleep(500); }
+                check(!p.isDead() && game(p) == g && Math.abs(c.y - y) < 12, m.id() + ": back after a fall, y " + y + " -> " + c.y);
+                c.say("/lobby"); Thread.sleep(200); c.say("/lobby");
+                await(() -> Lobby.isInLobby(p), 5);
+                Thread.sleep(700);
+                inLobby(c, p, "after " + m.id());
+            }
+        }
+    }
+
+    /** Sets a player over open void beside the map: the nearest column with nothing in it. */
+    private static void stepOff(Player p) {
+        Pos at = p.getPosition();
+        for (int r = 2; r < 90; r++) for (int[] d : new int[][]{{r, 0}, {-r, 0}, {0, r}, {0, -r}}) {
+            int x = at.blockX() + d[0], z = at.blockZ() + d[1];
+            boolean open = p.getInstance().isChunkLoaded(x >> 4, z >> 4);
+            for (int y = at.blockY() + 3; open && y >= Math.max(-64, at.blockY() - 150); y--) open = p.getInstance().getBlock(x, y, z).air();
+            if (!open) continue;
+            onTick(() -> { p.teleport(new Pos(x + 0.5, at.y(), z + 0.5)); return null; });
+            sleep(300);
+            return;
+        }
+        System.out.println("[play] no open column near " + at);
+    }
+
+    private static int others(LatticeGame g, Player p) {
+        int n = 0;
+        for (Player o : g.instance().getPlayers()) if (o != p) n++;
+        return n;
+    }
+
+    private static void kill(java.util.UUID id) {
+        Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(id);
+        if (p != null && !p.isDead()) { p.setInvulnerable(false); p.damage(DamageType.OUT_OF_WORLD, 1000f); }
+    }
+
+    /** Walks sideways off whatever is below and falls, as the client would tell it. */
+    private static void fall(LegacyTestClient c, BooleanSupplier done) throws Exception {
+        int before = c.teleports;
+        double x = c.x, z = c.z, y = c.y;
+        for (int i = 0; i < 160 && !done.getAsBoolean(); i++) {
+            if (c.teleports != before && i > 8) { before = c.teleports; y = c.y; x = c.x; z = c.z; }
+            y -= 1.5;
+            c.moveTo(x, y, z, 0, 0, false);
+            Thread.sleep(50);
+        }
+    }
+
+    private static LatticeGame join(LegacyTestClient c, Player p, String mode) throws Exception {
+        LatticeGame old = game(p);
+        c.say("/play " + mode);
+        LatticeGame[] g = new LatticeGame[1];
+        await(() -> (g[0] = game(p)) != null && g[0] != old, 12);
+        Thread.sleep(300);
+        if (g[0] == null) throw new IllegalStateException(mode + ": no game, last line " + (c.chat.isEmpty() ? "-" : c.chat.getLast()));
+        Thread.sleep(500);
+        return g[0];
+    }
+
+    private static LatticeGame game(Player p) { return p.getInstance() == null ? null : (LatticeGame) Games.current().gameAt(p.getInstance()); }
+
+    private static boolean near(LegacyTestClient c, Pos at, double within) { return at != null && at.distance(c.x, c.y, c.z) <= within; }
+
+    private static int count(Player p, String part) {
+        int n = 0;
+        for (ItemStack s : p.getInventory().getItemStacks()) if (s.material().name().toUpperCase().contains(part)) n += s.amount();
+        return n;
+    }
+
+    /** What must be true of everybody who stands in a lobby. */
+    private static void inLobby(LegacyTestClient c, Player p, String when) {
+        await(() -> Lobby.isInLobby(p) && c.gameMode == 2, 5);
+        check(Lobby.isInLobby(p) && c.gameMode == 2, "lobby " + when + ": mode " + c.gameMode);
+        check(c.effects.isEmpty(), "lobby " + when + ": the client shows no effects " + c.effects);
+        check(c.health == 20f && c.food == 20, "lobby " + when + ": the client shows health " + c.health + ", food " + c.food);
+        clean(p, when, true);
+    }
+
+    private static void clean(Player p, String when, boolean lobby) {
+        StringBuilder bad = new StringBuilder();
+        if (p.getHealth() < 20) bad.append(" health ").append(p.getHealth());
+        if (p.getFireTicks() > 0) bad.append(" burning");
+        if (!p.getActiveEffects().isEmpty()) bad.append(" effects ").append(p.getActiveEffects().size());
+        if (p.isInvisible()) bad.append(" invisible");
+        if (p.isInvulnerable() && !lobby) bad.append(" invulnerable");
+        if (p.isFlying()) bad.append(" flying");
+        if (p.isAutoViewable() == false) bad.append(" not viewable");
+        if (Math.abs(p.getFieldViewModifier() - 0.1f) > 1e-4) bad.append(" fov ").append(p.getFieldViewModifier());
+        for (net.minestom.server.entity.EquipmentSlot s : net.minestom.server.entity.EquipmentSlot.armors())
+            if (!p.getEquipment(s).isAir()) bad.append(" wears ").append(p.getEquipment(s).material().name());
+        if (!p.getInventory().getCursorItem().isAir()) bad.append(" cursor item");
+        if (p.getOpenInventory() != null) bad.append(" open window");
+        if (p.getAdditionalHearts() > 0) bad.append(" gold hearts");
+        check(bad.isEmpty(), when + ": nothing left over" + bad);
+    }
+
+    private static Player player(String name) {
+        await(() -> online(name) != null, 10);
+        Player p = online(name);
+        await(() -> p.getInstance() != null, 5);
+        sleep(700);
+        return p;
+    }
+
+    private static Player online(String name) { return MinecraftServer.getConnectionManager().getOnlinePlayerByUsername(name); }
+
+    private static <T> T onTick(Supplier<T> body) {
+        CompletableFuture<T> out = new CompletableFuture<>();
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            try { out.complete(body.get()); } catch (Throwable t) { out.completeExceptionally(t); }
+        });
+        return out.join();
+    }
+
+    private static void await(BooleanSupplier done, int seconds) {
+        long until = System.currentTimeMillis() + seconds * 1000L;
+        while (!done.getAsBoolean() && System.currentTimeMillis() < until) sleep(50);
+    }
+
+    private static void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
+
+    private static void check(boolean ok, String what) {
+        if (!ok) failures++;
+        System.out.println("[play] " + (ok ? "ok      " : "NOT OK  ") + what);
+    }
+}
