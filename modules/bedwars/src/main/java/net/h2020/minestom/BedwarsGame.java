@@ -1961,6 +1961,8 @@ public final class BedwarsGame implements LatticeGame {
         if (left != null && board != null) board.hide(left);
         if (waitingState) updateWaitingBoards();
         checkWin();
+        // the queue does not lead into a private game, so an empty one is of no use to anybody
+        if (waitingState && privateCode != null && totalPlayers() == 0) shutdown();
     }
 
     public int totalPlayers() {

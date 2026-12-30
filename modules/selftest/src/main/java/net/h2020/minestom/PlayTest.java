@@ -941,9 +941,15 @@ final class PlayTest {
             c.say("/private 99");
             Thread.sleep(500);
             check(game(one) == null && c.chat.getLast().contains("Usage"), "private: 99 players: " + c.chat.getLast());
-            c.say("/private 2");
-            await(() -> game(one) != null, 10);
-            Thread.sleep(500);
+            int before = Games.current().all().size();
+            for (int i = 0; i < 6; i++) {
+                LatticeGame old = game(one);
+                c.say("/private 2");
+                await(() -> game(one) != null && game(one) != old, 10);
+                Thread.sleep(300);
+            }
+            await(() -> Games.current().all().size() <= before + 1, 30);
+            check(Games.current().all().size() <= before + 1, "private: six made one after another leave " + (Games.current().all().size() - before));
             LatticeGame g = game(one);
             check(g != null && g.privateCode() != null && g.maxPlayers() == 2 && c.chat.stream().anyMatch(l -> l.contains("joincode")), "private: made, code " + (g == null ? "-" : g.privateCode() + ", for " + g.maxPlayers()));
             if (g == null) return;

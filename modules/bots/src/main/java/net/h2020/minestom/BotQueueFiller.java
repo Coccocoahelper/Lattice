@@ -141,16 +141,19 @@ public final class BotQueueFiller {
         }
     }
 
-    /** Bots do not play on by themselves: a game nobody real plays or watches any more ends. */
+    /**
+     * Bots do not play on by themselves: a game nobody real plays or watches any more ends. One that everybody left
+     * before it began waits five minutes for the next, so that the worlds of many maps do not pile up.
+     */
     private static void endAbandoned(long now) {
         LEFT_ALONE.keySet().retainAll(running());
         for (Object raw : gamesRef.all()) {
-            if (!(raw instanceof LatticeGame lg) || !"PLAYING".equals(lg.gameState()) || "PRACTICE".equalsIgnoreCase(lg.family())) continue;
+            if (!(raw instanceof LatticeGame lg) || !"PLAYING".equals(lg.gameState()) && !waiting(lg) || "PRACTICE".equalsIgnoreCase(lg.family())) continue;
             if (hasHuman(lg)) { LEFT_ALONE.put(raw, 0L); continue; }
             Long since = LEFT_ALONE.get(raw);
             if (since == null) continue;
             if (since == 0) LEFT_ALONE.put(raw, now);
-            else if (now - since > (lg.awaitsReturn() ? ALONE_RETURN_MS : ALONE_MS)) {
+            else if (now - since > (lg.awaitsReturn() || waiting(lg) ? ALONE_RETURN_MS : ALONE_MS)) {
                 LEFT_ALONE.remove(raw);
                 lg.shutdown();
             }
@@ -171,7 +174,6 @@ public final class BotQueueFiller {
     }
 
     private static boolean waiting(LatticeGame lg) {
-        if (lg.privateCode() != null) return false; // only for those who have the code
         String st = lg.gameState();
         return "WAITING".equals(st) || "COUNTDOWN".equals(st);
     }
@@ -218,7 +220,7 @@ public final class BotQueueFiller {
     private static boolean fillable(LatticeGame lg) {
         String fam = lg.family();
         if (fam == null || fam.isEmpty() || fam.equalsIgnoreCase("PRACTICE")) return false;
-        if (!waiting(lg)) return false;
+        if (!waiting(lg) || lg.privateCode() != null) return false; // that one is only for those who have the code
         int max = lg.maxPlayers();
         return max > 0 && lg.gamePlayerCount() < max && lg.instance() != null;
     }
